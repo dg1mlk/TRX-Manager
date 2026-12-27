@@ -109,8 +109,9 @@ namespace Ft991aBackup
         private void ToggleMute()
         {
             var c = LiveFuncStrip.Controller();
-            if (c == null || !c.Running || audioLevel == null || previousAudioLevel == null) return;
-            int level = audioLevel == 0 ? previousAudioLevel.Value : 0;
+            if (c == null || !c.Running || audioLevel == null) return;
+            // stand AF schon beim Verbinden auf 0, gibt es keinen vorherigen Wert: dann rund 30 %
+            int level = audioLevel == 0 ? (previousAudioLevel ?? 80) : 0;
             c.Set(LiveFuncs.ByKey("AF"), level.ToString(CultureInfo.InvariantCulture));
         }
 
@@ -140,7 +141,7 @@ namespace Ft991aBackup
         private void UpdateMute()
         {
             var c = LiveFuncStrip.Controller();
-            mute.Enabled = audioLevel.HasValue && previousAudioLevel.HasValue && c != null && c.Running;
+            mute.Enabled = audioLevel.HasValue && c != null && c.Running;
             tip.SetToolTip(mute, audioLevel == 0 ? L.T("Ton an") : L.T("Stumm"));
             mute.Kind = audioLevel == 0 ? ButtonKind.Primary : ButtonKind.Normal;
             mute.Invalidate();
