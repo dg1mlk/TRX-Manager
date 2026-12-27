@@ -184,7 +184,14 @@ namespace Ft991aBackup
             Memories = new List<MemoryEntry>();
         }
 
-        public void Save(string path)
+        /// <summary>Speichern (Fassade, Dateizugriff in <see cref="BackupFileStore"/>).</summary>
+        public void Save(string path) { BackupFileStore.WriteFile(this, path); }
+
+        /// <summary>Laden mit Prüfung (Fassade, Dateizugriff in <see cref="BackupFileStore"/>).</summary>
+        public static BackupData Load(string path) { return BackupFileStore.ReadFile(path); }
+
+        /// <summary>Sicherung als JSON-Text im bisherigen Format (feste Reihenfolge, CRLF).</summary>
+        public string ToJson()
         {
             var sb = new StringBuilder();
             Func<object, string> ser = o => JsonSerializer.Serialize(o, o == null ? typeof(object) : o.GetType(), JsonOpts);
@@ -209,12 +216,13 @@ namespace Ft991aBackup
             }
             sb.Append(Memories.Count > 0 ? "\r\n  ]\r\n" : "]\r\n");
             sb.Append("}\r\n");
-            SafeFile.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+            return sb.ToString();
         }
 
-        public static BackupData Load(string path)
+        /// <summary>JSON-Text einlesen und prüfen (InvalidDataException bei fremdem oder fehlerhaftem Inhalt).</summary>
+        public static BackupData FromJson(string json)
         {
-            var data = JsonSerializer.Deserialize<BackupData>(File.ReadAllText(path, Encoding.UTF8), JsonOpts);
+            var data = JsonSerializer.Deserialize<BackupData>(json, JsonOpts);
             if (data == null || data.Format != FormatName)
                 throw new InvalidDataException(L.T("Die Datei ist keine FT-991A-Sicherung dieses Programms."));
             if (data.Menus == null) data.Menus = new Dictionary<string, string>();
@@ -249,15 +257,18 @@ namespace Ft991aBackup
             return null;
         }
 
-        /// <summary>Speicherkanäle zusätzlich als CSV (zum Ansehen in Excel).</summary>
-        public void SaveMemoriesCsv(string path)
+        /// <summary>Speicherkanäle zusätzlich als CSV (Fassade, Dateizugriff in <see cref="BackupFileStore"/>).</summary>
+        public void SaveMemoriesCsv(string path) { BackupFileStore.WriteCsvFile(this, path); }
+
+        /// <summary>Speicherkanäle als CSV-Text (zum Ansehen in Excel).</summary>
+        public string MemoriesCsv()
         {
             var sb = new StringBuilder();
             sb.Append(L.T("Kanal;Frequenz (MHz);Mode;Name;Ablage")).Append("\r\n");
             foreach (var m in Memories)
                 sb.Append(m.Label).Append(';').Append(m.Frequency).Append(';').Append(m.Mode).Append(';')
                   .Append(m.Name).Append(';').Append(m.Shift).Append("\r\n");
-            SafeFile.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
+            return sb.ToString();
         }
     }
 

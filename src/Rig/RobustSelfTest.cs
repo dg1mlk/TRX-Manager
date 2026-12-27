@@ -41,6 +41,7 @@ namespace Ft991aBackup
                 QueuedCallbacks();
                 LiveSessions();
                 ExclusiveBackup();
+                FilesAndStations();
             }
             catch (Exception ex) { ok = false; o.WriteLine("  Robustheit FEHLER: " + ex); }
             finally
@@ -48,7 +49,7 @@ namespace Ft991aBackup
                 SerialProbe.Open = keepOpen;
                 RigProfiles.Current = keepCurrent; RigProfiles.Selected = keepSelected;
             }
-            o.WriteLine("Robustheit: Standby-Transport, Live-Stop, Vorab-Sicherung, Dateiprüfung, sicheres Speichern, Einstellungen, Verbindungsaufbau, UI-Rückmeldungen, Live-Sitzungen, exklusive Sicherung " + (ok ? "OK" : "FEHLER"));
+            o.WriteLine("Robustheit: Standby-Transport, Live-Stop, Vorab-Sicherung, Dateiprüfung, sicheres Speichern, Einstellungen, Verbindungsaufbau, UI-Rückmeldungen, Live-Sitzungen, exklusive Sicherung, Dateien und Geräte " + (ok ? "OK" : "FEHLER"));
             return ok;
         }
 
@@ -286,6 +287,68 @@ namespace Ft991aBackup
                 Check(refused, "exklusive Operation ohne Live nicht abgelehnt");
             }
             finally { try { Directory.Delete(dir, true); } catch { } }
+        }
+
+        /// <summary>R6: Sicherungsdateien aller Profile lesbar und unverändert wieder speicherbar, alte Dateien, Vorab-Sicherung, Geräteabgleich.</summary>
+        private static void FilesAndStations()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "trx-selftest-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                var store = new BackupFileStore(() => dir);
+                foreach (var rig in new RigProfile[] { RigProfiles.Ft991a, RigProfiles.Ic7300, RigProfiles.Ic705, RigProfiles.Ic7110, RigProfiles.Ts590s })
+                {
+                    var d = new BackupData { RadioId = rig.Id, Created = "2026-12-28T01:00:00" };
+                    d.Menus["001"] = "07"; d.Menus["002"] = "Ä|;\"";
+                    d.Memories.Add(new MemoryEntry { Channel = "001", Label = "001", Frequency = "145,5000", Mode = "FM", Name = "S20", Shift = "", Raw = "x;" });
+                    string a = Path.Combine(dir, rig.Id + "-a.json"), b = Path.Combine(dir, rig.Id + "-b.json");
+                    store.Save(d, a);
+                    var back = store.Load(a);
+                    store.Save(back, b);
+                    Check(File.ReadAllBytes(a).SequenceEqual(File.ReadAllBytes(b)) && back.Menus["002"] == "Ä|;\"" && back.Memories.Count == 1,
+                        rig.Name + ": Sicherungsdatei nicht unverändert wieder speicherbar");
+                    Check(File.ReadAllText(a).Equals(d.ToJson()) && !Directory.GetFiles(dir, "*.tmp").Any(), rig.Name + ": Dateiformat oder Zwischendatei");
+                    // Fassade der bisherigen Methoden liefert dasselbe
+                    string c = Path.Combine(dir, rig.Id + "-c.json");
+                    back.Save(c);
+                    Check(File.ReadAllBytes(a).SequenceEqual(File.ReadAllBytes(c)) && BackupData.Load(c).RadioId == rig.Id, rig.Name + ": Fassade Save/Load weicht ab");
+                }
+                // ältere Datei ohne Version wird gelesen
+                string old = Path.Combine(dir, "alt.json");
+                File.WriteAllText(old, "{\"Format\":\"" + BackupData.FormatName + "\",\"RadioId\":\"0670\",\"Menus\":{\"001\":\"07\"},\"Memories\":[]}", new UTF8Encoding(false));
+                var o2 = store.Load(old);
+                Check(o2.Version == 1 && o2.Menus.Count == 1, "alte Sicherungsdatei ohne Version nicht lesbar");
+                // Vorab-Sicherung: Ordner und Dateinamen wie bisher
+                var s1 = store.SaveSafetyCopy(o2, null); var s2 = store.SaveSafetyCopy(o2, "IC-705");
+                Check(Path.GetDirectoryName(s1) == Path.Combine(dir, "Automatisch") && Path.GetFileName(s1).StartsWith("vor-Schreiben_20") && Path.GetFileName(s2).StartsWith("vor-Schreiben_IC-705_20") && File.Exists(s2),
+                    "Vorab-Sicherung: Ordner oder Dateiname geändert");
+                // CSV wie bisher (UTF-8 mit BOM)
+                string csv = Path.Combine(dir, "k.csv");
+                store.SaveCsv(new BackupData { Memories = { new MemoryEntry { Channel = "001", Label = "001", Frequency = "7,1000", Mode = "LSB", Name = "N", Shift = "" } } }, csv);
+                var bytes = File.ReadAllBytes(csv);
+                Check(bytes.Length > 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF, "CSV ohne BOM");
+            }
+            finally { try { Directory.Delete(dir, true); } catch { } }
+
+            // Geräteabgleich ohne Oberfläche (nur ohne geladene Geräteliste – keine echten Dateien anfassen)
+            if (!Stations.Loaded)
+            {
+                var coord = new StationCoordinator(new AppSettingsStore(Path.Combine(Path.GetTempPath(), "trx-unbenutzt.txt")));
+                var st = new Station { RigId = RigProfiles.Ic7300.Id, Port = "COM1", Baud = "19200", Stop = "1" };
+                byte keep = RigProfiles.Ic7300.Address;
+                try
+                {
+                    RigProfiles.Ic7300.Address = RigProfiles.Ic7300.DefaultAddress;
+                    Check(coord.Sync(st, RigProfiles.Ic7300, "COM5", false, "115200", "2") && st.Port == "COM5" && st.Baud == "115200" && st.Stop == "2" && st.Civ == "",
+                        "Geräteabgleich: USB-Werte nicht übernommen");
+                    RigProfiles.Ic7300.Address = 0x96;
+                    Check(coord.Sync(st, RigProfiles.Ic7300, PortItem.NetworkName, true, "4800", "1") && st.Port == PortItem.NetworkName && st.Baud == "115200" && st.Civ == "96",
+                        "Geräteabgleich: WLAN überschreibt Baudrate oder CI-V-Adresse fehlt");
+                    Check(!coord.Sync(st, RigProfiles.Ic705, "COM7", false, "9600", "1") && st.Port == PortItem.NetworkName, "Geräteabgleich: anderes Modell übernommen");
+                }
+                finally { RigProfiles.Ic7300.Address = keep; }
+            }
         }
 
         private static void Pump(int ms, Func<bool> until = null)

@@ -1278,7 +1278,7 @@ namespace Ft991aBackup
         {
             try
             {
-                var data = BackupData.Load(file);
+                var data = backupFiles.Load(file);
                 if (data.RadioId != null && data.RadioId.StartsWith("IC-"))
                     throw new InvalidDataException(L.F("Das ist eine Sicherung von „{0}“. Sie wird mit „Ins Gerät schreiben“ zurückgespielt (Gerät {0} wählen); die Tabellen zeigen nur FT-991A-Daten.", data.RadioId));
                 LoadDocument(data, "Datei", file);
@@ -1314,7 +1314,7 @@ namespace Ft991aBackup
             try
             {
                 data.Created = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
-                data.Save(file);
+                backupFiles.Save(data, file);
             }
             catch (Exception ex)
             {
@@ -1342,7 +1342,7 @@ namespace Ft991aBackup
             })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
-                data.SaveMemoriesCsv(dlg.FileName);
+                backupFiles.SaveCsv(data, dlg.FileName);
                 Log(L.T("Kanalliste exportiert: ") + dlg.FileName);
             }
         }
@@ -2064,6 +2064,9 @@ namespace Ft991aBackup
 
         private AppSettingsStore SettingsStore { get { return new AppSettingsStore(SettingsFile); } }
 
+        /// <summary>Wechsel und Abgleich der gespeicherten Geräte (ohne Oberfläche).</summary>
+        private StationCoordinator stations { get { return new StationCoordinator(SettingsStore); } }
+
         /// <summary>Design, Anzeigen und Favoriten aus settings.txt auf die Oberfläche anwenden (vor dem Aufbau der Seiten).</summary>
         private void ReadSettingsTheme()
         {
@@ -2116,15 +2119,19 @@ namespace Ft991aBackup
 
         private void WriteSettings(string port, string baud, string stop, string[] rigLines)
         {
-            // Schnappschuss der Oberfläche im UI-Thread; Format und Dateizugriff liegen in AppSettings/AppSettingsStore
-            var s = new AppSettings
+            try { SettingsStore.Save(SettingsSnapshot(port, baud, stop, rigLines)); }
+            catch { }
+        }
+
+        /// <summary>Schnappschuss der Oberfläche im UI-Thread; Format und Dateizugriff liegen in AppSettings/AppSettingsStore.</summary>
+        private AppSettings SettingsSnapshot(string port, string baud, string stop, string[] rigLines)
+        {
+            return new AppSettings
             {
                 Port = port, Baud = baud, Stop = stop, Theme = themeName, DisplayColor = displayColor,
                 Favorites = livePage.Favorites.ToList(), MeterStyle = meter.MeterStyle, WaterfallOff = waterfall.UserOff,
                 ScopeMode = scope.Mode, ScopeTimeBase = scope.TimeBase, RigLines = rigLines
             };
-            try { SettingsStore.Save(s); }
-            catch { }
         }
 
         // ================================================================ Gespeicherte Geräte
@@ -2133,13 +2140,8 @@ namespace Ft991aBackup
         private void SyncActiveStation()
         {
             var st = Stations.Loaded && stationSync ? Stations.Active : null;
-            if (st == null || st.Rig != RigProfiles.Current) return;
             var p = cbPort.SelectedItem as PortItem;
-            if (p != null) st.Port = p.Name;
-            if (p == null || !p.IsNetwork) { st.Baud = (string)cbBaud.SelectedItem ?? st.Baud; st.Stop = (string)cbStop.SelectedItem ?? st.Stop; }
-            var icom = RigProfiles.Current as IcomProfile;
-            st.Civ = icom != null && icom.Address != icom.DefaultAddress ? icom.Address.ToString("X2") : "";
-            try { Stations.Save(); } catch { }
+            if (!stations.Sync(st, RigProfiles.Current, p == null ? null : p.Name, p != null && p.IsNetwork, (string)cbBaud.SelectedItem, (string)cbStop.SelectedItem)) return;
             UpdateStationButton();
         }
 
@@ -2210,22 +2212,17 @@ namespace Ft991aBackup
             if (!force && st.Id == Stations.ActiveId && live != null && live.Running) return;
             if (st.Rig != RigProfiles.Current && !ConfirmDiscard()) return; // Neustart: ungespeicherte Änderungen vorher sichern
             if (live != null && live.Running && !await StopLiveAsync()) return;
-            Stations.ActiveId = st.Id;
-            try { Stations.Save(); st.Net.Save(); }
+            bool restart;
+            try { restart = stations.Activate(st, RigProfiles.Current, SettingsSnapshot("", "", "", new string[0])); }
             catch (Exception ex) { Log(L.T("Geräte konnten nicht gespeichert werden: ") + ex.Message); return; }
-            if (st.Rig != RigProfiles.Current)
+            if (restart)
             {
-                var icom = st.Rig as IcomProfile;
-                int adr = RigProfiles.ParseAddress(st.Civ);
-                WriteSettings(st.Port, st.Baud.Length > 0 ? st.Baud : st.Rig.Bauds.Last(), st.Stop,
-                    new[] { st.Rig.Id, icom != null && adr > 0 && adr != icom.DefaultAddress ? ((byte)adr).ToString("X2") : "" });
                 Log(L.F("Wechsel zu {0} ({1}) – das Programm startet neu und verbindet sich danach.", st.Title, st.Rig.Name));
                 switchingRig = true;
                 Application.Restart();
                 switchingRig = false;
                 return;
             }
-            Stations.ApplyRig(st);
             civSim = null;
             savedPort = st.Port;
             RefreshPorts(false, st.Port.Length > 0 ? st.Port : null);
