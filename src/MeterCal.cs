@@ -42,15 +42,14 @@ namespace Ft991aBackup
         }
 
         /// <summary>
-        /// Ungefährer Empfangspegel in dBm. Bezug nach IARU: S9 = −73 dBm bis 30 MHz, −93 dBm darüber.
-        /// Vorverstärker wird abgezogen, Abschwächer hinzugerechnet (Werte des aktiven Geräts, RigProfile);
-        /// unbekannte Stellung (−1) = keine Korrektur.
+        /// Ungefährer Empfangspegel in dBm, nur aus dem S-Meter: S9 = −73 dBm bis 30 MHz, −93 dBm darüber (IARU), 6 dB je S-Stufe.
+        /// Vorverstärker und Abschwächer werden bewusst nicht eingerechnet: deren Werte sind für die Geräte nicht belegt
+        /// (Entscheidung DG1MLK 2026-12-27). Die Zahl gilt also für die Stellung, die am Gerät gerade eingeschaltet ist.
         /// </summary>
-        public static double Dbm(int raw, long freqHz, int amp, int att)
+        public static double Dbm(int raw, long freqHz)
         {
-            var rig = RigProfiles.Current;
             double s9 = freqHz > 30000000 ? -93 : -73;
-            return s9 + SDb(raw) - (amp > 0 ? rig.AmpGainDb(amp) : 0) + (att == 1 ? rig.AttDb(freqHz) : 0);
+            return s9 + SDb(raw);
         }
 
         /// <summary>„≈ −95 dBm“ (mit echtem Minuszeichen).</summary>
@@ -60,7 +59,8 @@ namespace Ft991aBackup
             return "≈ " + (v < 0 ? "−" + (-v) : v.ToString()) + " dBm";
         }
 
-        /// <summary>Kürzel der eingerechneten Korrektur: „AMP1“, „AMP2“, „ATT“, „AMP1 · ATT“ (TS-590S: „PRE“); leer ohne Korrektur.</summary>
+        /// <summary>Kürzel der eingeschalteten Stufen über der Anzeige: „AMP1“, „AMP2“, „ATT“, „AMP1 · ATT“ (TS-590S: „PRE“); leer, wenn keine an ist.
+        /// Nur zur Information – in die dBm-Zahl wird nichts eingerechnet.</summary>
         public static string GainMark(int amp, int att)
         {
             string a = amp > 0 ? RigProfiles.Current.AmpMark(amp) : "";

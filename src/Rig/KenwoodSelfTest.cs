@@ -211,8 +211,8 @@ namespace Ft991aBackup
                 Check(!simP.PoweredOff && rp.ReadIf().Valid, "Einschalten ; + PS1");
             }
 
-            // dBm: Vorverstärker 12 dB, Abschwächer 12 dB
-            Check(MeterCal.Dbm(130, 7100000, 0, 0) == -73 && MeterCal.Dbm(130, 7100000, 1, 0) == -85 && MeterCal.Dbm(130, 50100000, 0, 1) == -81
+            // dBm ohne Korrektur; Kürzel nur zur Information
+            Check(MeterCal.Dbm(130, 7100000) == -73 && MeterCal.Dbm(130, 50100000) == -93
                 && MeterCal.GainMark(1, 1) == "PRE · ATT", "dBm TS-590S");
 
             // keine Antwort: Fehlermeldung des Profils

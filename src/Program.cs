@@ -168,9 +168,8 @@ namespace Ft991aBackup
             bool meterOk = MeterCal.SText(130) == "S9" && MeterCal.SText(255) == "S9+60" && MeterCal.SText(95) == "S7"
                 && Math.Abs(MeterCal.SPos(130) - 0.6) < 1e-9 && Math.Abs(MeterCal.SPos(255) - 1) < 1e-9
                 && Math.Abs(MeterCal.PoWatts(100) - 26) < 1e-9 && Math.Abs(MeterCal.SwrValue(65) - 1.5) < 1e-9
-                // dBm: Bezug −73 dBm bis 30 MHz, −93 dBm darüber; AMP abziehen, ATT hinzurechnen, unbekannt (−1) = keine Korrektur
-                && MeterCal.Dbm(95, 7100000, 0, 0) == -85 && MeterCal.Dbm(95, 7100000, 1, 0) == -95 && MeterCal.Dbm(95, 7100000, 2, 0) == -105
-                && MeterCal.Dbm(172, 14200000, 0, 1) == -41 && MeterCal.Dbm(65, 145000000, 0, 0) == -117 && MeterCal.Dbm(130, 50100000, -1, -1) == -93
+                // dBm: Bezug −73 dBm bis 30 MHz, −93 dBm darüber; ohne Korrektur für Vorverstärker/Abschwächer
+                && MeterCal.Dbm(95, 7100000) == -85 && MeterCal.Dbm(172, 14200000) == -53 && MeterCal.Dbm(65, 145000000) == -117 && MeterCal.Dbm(130, 50100000) == -93
                 && MeterCal.DbmText(-95.2) == "≈ −95 dBm" && MeterCal.DbmText(3) == "≈ 3 dBm"
                 && MeterCal.GainMark(1, 1) == "AMP1 · ATT" && MeterCal.GainMark(0, 0) == "" && MeterCal.GainMark(-1, 1) == "ATT";
             using (var m = new SMeterControl())

@@ -34,7 +34,7 @@ namespace Ft991aBackup
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             Size = new Size(200, RadioDisplay.HeaderBoxHeight);
             Cursor = Cursors.Hand;
-            tip.SetToolTip(this, L.T("Doppelklick: Anzeige wechseln") + "\n" + L.T("dBm: Näherungswert aus dem S-Meter (nicht kalibriert), Vorverstärker und Abschwächer eingerechnet"));
+            tip.SetToolTip(this, L.T("Doppelklick: Anzeige wechseln") + "\n" + L.T("dBm: Näherungswert aus dem S-Meter (nicht kalibriert), Vorverstärker und Abschwächer nicht eingerechnet"));
             anim.Tick += (s, e) => Step();
             anim.Start();
         }
@@ -76,7 +76,7 @@ namespace Ft991aBackup
         {
             if (!active || sRaw < 0 || Transmitting) return null;
             string s = MeterCal.SText(sRaw);
-            return freqHz > 0 ? s + " · " + MeterCal.DbmText(MeterCal.Dbm(sRaw, freqHz, amp, att)) : s;
+            return freqHz > 0 ? s + " · " + MeterCal.DbmText(MeterCal.Dbm(sRaw, freqHz)) : s;
         }
 
         /// <summary>Kürzel oben rechts, welche Korrektur eingerechnet ist („AMP1“, „ATT“ …).</summary>
@@ -235,7 +235,7 @@ namespace Ft991aBackup
             {
                 // S-Wert, darunter dBm kleiner und gedämpft
                 Center(g, MeterCal.SText(sRaw), f13, Color.FromArgb(232, 234, 237), 100, 64);
-                if (freqHz > 0) Center(g, MeterCal.DbmText(MeterCal.Dbm(sRaw, freqHz, amp, att)), f10, Color.FromArgb(128, 137, 150), 100, 75);
+                if (freqHz > 0) Center(g, MeterCal.DbmText(MeterCal.Dbm(sRaw, freqHz)), f10, Color.FromArgb(128, 137, 150), 100, 75);
             }
             GainMarkAt(g, Color.FromArgb(111, 168, 238), 1);
         }

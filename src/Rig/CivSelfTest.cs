@@ -390,13 +390,9 @@ namespace Ft991aBackup
             Check(wk.Length == 14 && wk.Take(9).All(x => x == 0xFE) && wk[9] == 0x94 && CivWake.Count(115200) == 150 && CivWake.Count(19200) == 25, "Weckzeichen je Baudrate");
             Check(TxGuard.CivBlockReason(B(0x18, 0x02)) != null && TxGuard.CivBlockReason(B(0x18, 0x01, 0x00)) != null, "18: nur 00 und 01");
 
-            // dBm: Vorverstärker und Abschwächer des gewählten Geräts
+            // dBm ohne Korrektur für Vorverstärker/Abschwächer; Kürzel über der Anzeige nur zur Information
             RigProfiles.Current = RigProfiles.Ic7300;
-            Check(MeterCal.Dbm(130, 7100000, 0, 0) == -73 && MeterCal.Dbm(130, 7100000, 1, 0) == -85 && MeterCal.Dbm(130, 7100000, 2, 0) == -93
-                && MeterCal.Dbm(130, 7100000, -1, 1) == -53 && MeterCal.GainMark(2, 1) == "AMP2 · ATT", "dBm IC-7300");
-            RigProfiles.Current = RigProfiles.Ic7110;
-            Check(MeterCal.Dbm(130, 7100000, 0, 1) == -53 && MeterCal.Dbm(130, 145500000, 0, 1) == -83, "dBm IC-7110: 20 dB auf KW, 10 dB auf VHF/UHF");
-            RigProfiles.Current = RigProfiles.Ic7300;
+            Check(MeterCal.Dbm(130, 7100000) == -73 && MeterCal.Dbm(130, 145500000) == -93 && MeterCal.GainMark(2, 1) == "AMP2 · ATT", "dBm IC-7300");
 
             // ohne Echo, falsche Adresse
             var sim2 = new SimulatedCivRadio(0xA4) { Echo = false };
