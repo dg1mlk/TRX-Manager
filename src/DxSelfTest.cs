@@ -112,12 +112,14 @@ namespace Ft991aBackup
                 // Regler beim Ziehen: Werte gehen sofort raus, Zwischenwerte zusammengefasst, ohne Protokoll; Loslassen protokolliert einmal
                 var af = LiveFuncs.ByKey("AF");
                 int logBefore; lock (liveLog) logBefore = liveLog.Count;
+                int agBefore; lock (sim.WrittenCommands) agBefore = sim.WrittenCommands.Count;
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 foreach (var v in new[] { 50, 60, 70, 80 }) live.SetLive(af, v.ToString());
                 Func<bool> afArrived = () => { lock (sim.WrittenCommands) return sim.WrittenCommands.LastOrDefault(x => x.StartsWith("AG0")) == "AG0080;"; };
                 while (sw.ElapsedMilliseconds < 2000 && !afArrived()) Thread.Sleep(10);
                 Check(afArrived() && sw.ElapsedMilliseconds < 700, "Regler wirkt beim Ziehen sofort (" + sw.ElapsedMilliseconds + " ms)");
-                lock (sim.WrittenCommands) Check(sim.WrittenCommands.Count(x => x.StartsWith("AG0")) <= 3, "Zwischenwerte zusammengefasst");
+                // nur Setzbefehle zählen (AG0nnn;), nicht die Abfragen „AG0;“ des Pollings – auf langsamen Rechnern sind das mehr
+                lock (sim.WrittenCommands) Check(sim.WrittenCommands.Skip(agBefore).Count(x => x.StartsWith("AG0") && x.Length > 4) <= 3, "Zwischenwerte zusammengefasst");
                 lock (liveLog) Check(!liveLog.Skip(logBefore).Any(x => x.Contains("AF GAIN")), "kein Protokolleintrag beim Ziehen");
                 live.Set(af, "90");
                 until = DateTime.Now.AddSeconds(2);
