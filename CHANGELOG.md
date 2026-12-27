@@ -2,7 +2,7 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … aufsteigend.
 
-## [0.0.14] – unveröffentlicht
+## [0.0.14] – 2026-12-27
 
 ### Neu
 - Gespeicherte Geräte: Jedes Funkgerät bekommt einen eigenen Eintrag mit Modell, CI-V-Adresse und Verbindung (USB-Port oder WLAN mit eigener IP-Adresse, Benutzer und Kennwort). Dasselbe Modell kann mehrfach angelegt werden (z. B. IC-705 Shack und IC-705 Portabel). Die bisherige Einstellung wird beim ersten Start automatisch das erste Gerät.
