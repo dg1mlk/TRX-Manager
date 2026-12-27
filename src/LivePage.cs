@@ -120,7 +120,11 @@ namespace Ft991aBackup
         private readonly ModernButton btnDown = new ModernButton(L.T("▼  Kanal"));
         private readonly Label lblMemHint = new Label { Dock = DockStyle.Bottom, Height = 34, Text = L.T("Klick = Kanal am Gerät aufrufen"), TextAlign = ContentAlignment.MiddleLeft };
         private readonly Panel leftCard = new Panel { Dock = DockStyle.Left, Width = 362, Padding = new Padding(1) };
-        private readonly Panel gap = new Panel { Dock = DockStyle.Left, Width = 12 };
+        /// <summary>Verschiebbare Trennlinie zwischen Speicher und rechter Seite; die Breite wird gemerkt.</summary>
+        private readonly Splitter gap = new Splitter { Dock = DockStyle.Left, Width = 12, MinSize = 240, MinExtra = 500, Cursor = Cursors.VSplit };
+        /// <summary>Rechte Spalte: oben das Band-Scope (falls vorhanden), darunter die Funktionen.</summary>
+        private readonly Panel rightCol = new Panel { Dock = DockStyle.Fill };
+        private static string MemWidthFile { get { return AppPaths.DataFile("live-speicherbreite.txt"); } }
 
         // rechts: Funktionen
         private readonly Panel right = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
@@ -229,8 +233,11 @@ namespace Ft991aBackup
             right.Controls.Add(favBar);
             right.Resize += (s, e) => inner_resize();
 
-            Controls.Add(right);
+            rightCol.Controls.Add(right);
+            Controls.Add(rightCol);
             Controls.Add(gap);
+            LoadMemWidth();
+            gap.SplitterMoved += (s, e) => SaveMemWidth();
             Controls.Add(leftCard);
             Controls.Add(top);
             BuildFavorites();
@@ -581,13 +588,35 @@ namespace Ft991aBackup
                 r.Panel.Visible = q.Length == 0 || r.Func.Label.ToLowerInvariant().Contains(q) || (r.Func.Hint ?? "").ToLowerInvariant().Contains(q);
         }
 
-        /// <summary>Band-Scope über die ganze Breite unter der oberen Leiste (scrollt nicht mit den Funktionen).</summary>
+        /// <summary>Band-Scope rechts neben dem Speicher über den Funktionen (scrollt nicht mit den Funktionen).
+        /// Der Speicher reicht so von der oberen Leiste bis ganz nach unten.</summary>
         public void AddScope(Control scope)
         {
             scope.Dock = DockStyle.Top;
-            Controls.Add(scope);
-            // Andocken in umgekehrter Reihenfolge: direkt nach der oberen Leiste, vor Speicherliste und Funktionen
-            Controls.SetChildIndex(scope, Controls.GetChildIndex(top));
+            var spacer = new Panel { Dock = DockStyle.Top, Height = 10, Tag = "gap" };
+            rightCol.Controls.Add(spacer);
+            rightCol.Controls.Add(scope);
+            // Andocken in umgekehrter Reihenfolge: Scope oben, dann Abstand, dann die Funktionen (Fill)
+            rightCol.Controls.SetChildIndex(right, 0);
+            rightCol.Controls.SetChildIndex(spacer, 1);
+            rightCol.Controls.SetChildIndex(scope, 2);
+        }
+
+        private void LoadMemWidth()
+        {
+            try
+            {
+                int w;
+                if (System.IO.File.Exists(MemWidthFile) && int.TryParse(System.IO.File.ReadAllText(MemWidthFile).Trim(), out w))
+                    leftCard.Width = Math.Max(240, Math.Min(900, w));
+            }
+            catch { /* ohne gemerkte Breite gilt der Standard */ }
+        }
+
+        private void SaveMemWidth()
+        {
+            try { System.IO.File.WriteAllText(MemWidthFile, leftCard.Width.ToString(CultureInfo.InvariantCulture)); }
+            catch { /* Breite ist nur Komfort */ }
         }
 
         /// <summary>Block „Frequenz und Betriebsart“ oben rechts über den Favoriten einsetzen.</summary>
@@ -604,6 +633,8 @@ namespace Ft991aBackup
             top.BackColor = t.Bg;
             right.BackColor = groups.BackColor = favBar.BackColor = t.Bg;
             foreach (Control c in right.Controls) if ("gap".Equals(c.Tag)) c.BackColor = t.Bg;
+            rightCol.BackColor = t.Bg;
+            foreach (Control c in rightCol.Controls) if ("gap".Equals(c.Tag)) c.BackColor = t.Bg;
             leftCard.BackColor = t.Border;
             left.BackColor = t.Surface;
             gap.BackColor = t.Bg;

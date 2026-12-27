@@ -2,7 +2,7 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … aufsteigend.
 
-## [0.0.11] – unveröffentlicht
+## [0.0.11] – 2026-12-27
 
 ### Umbenannt
 - Aus „FT-991A Manager“ wird **TRX-Manager**, weil das Programm jetzt auch Icom- und Kenwood-Geräte bedient: Programm `TRX-Manager.exe`, Installation unter „TRX-Manager“, GitHub-Repo dg1mlk/TRX-Manager. Das Setup entfernt eine vorhandene Installation „FT-991A Manager“ von selbst.
@@ -23,6 +23,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - KW-Hörplan: neue Spalten „Standort“ (Sendestandort laut EiBi, z. B. Nauen) und „Restzeit“ („noch 2:15 h“ bei laufenden Sendungen, „in 40 min“ bzw. „in 3 Tagen“ bis zum nächsten Beginn). Die Suche findet jetzt auch Standorte.
 
 ### Geändert
+- Live-Reiter: Die Speicherliste reicht jetzt vom Balken „Live starten“ bis ganz nach unten; das Band-Scope steht rechts daneben über den Funktionen. Die Breite der Speicherliste lässt sich an der Trennlinie verschieben und wird gemerkt.
 - Audio-Scope: Equalizer-Ansicht reagiert ruhiger (gedämpfter Anstieg, langsameres Abfallen).
 
 ## [0.0.10] – 2026-12-13

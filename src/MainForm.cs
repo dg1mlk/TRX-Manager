@@ -175,7 +175,7 @@ namespace Ft991aBackup
             {
                 bandScope = new BandScopePanel(() => live);
                 bandScope.TuneRequested += hz => rig.Tune(hz, null, L.T("Band-Scope"));
-                livePage.AddScope(bandScope); // oben über die ganze Breite
+                livePage.AddScope(bandScope); // rechts neben dem Speicher über den Funktionen
                 bandScope.SetConnected(false);
             }
             rig.FrequencyPreview += hz => { display.PreviewHz = hz; display.Invalidate(); };
