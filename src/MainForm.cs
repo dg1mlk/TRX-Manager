@@ -175,6 +175,7 @@ namespace Ft991aBackup
 
         public MainForm(string fileToOpen)
         {
+            ui = new UiDispatcher(this);
             Text = RigProfiles.Brand(L.T("FT-991A Backup & Editor"));
             Width = 1180; Height = 820; MinimumSize = new Size(900, 600);
             StartPosition = FormStartPosition.CenterScreen;
@@ -208,13 +209,18 @@ namespace Ft991aBackup
             display.ModeSelected += m => rig.SetMode(m);
             display.Info += s => Log(s);
             rig.Info += s => Log(s);
-            TxGuard.Blocked += s => Log(s);
-            TxGuard.TxEnabledChanged += (on, call) =>
+            // statische Ereignisse: benannte Handler, beim Schließen wieder lösen (sonst hält TxGuard alte Fenster fest)
+            txBlocked = s => Log(s);
+            txEnabledChanged = (on, call) => Log(on ? L.F("Senden freigegeben für {0} (Rufzeichen eingegeben).", call)
+                                                    : L.T("Senden gesperrt – kein gültiges Rufzeichen eingegeben."));
+            TxGuard.Blocked += txBlocked;
+            TxGuard.TxEnabledChanged += txEnabledChanged;
+            FormClosed += (s, e) =>
             {
-                if (IsDisposed) return;
-                Action a = () => Log(on ? L.F("Senden freigegeben für {0} (Rufzeichen eingegeben).", call)
-                                        : L.T("Senden gesperrt – kein gültiges Rufzeichen eingegeben."));
-                if (InvokeRequired) BeginInvoke(a); else a();
+                ui.Close();
+                TxGuard.Blocked -= txBlocked;
+                TxGuard.TxEnabledChanged -= txEnabledChanged;
+                if (liveSubscription != null) { liveSubscription.Dispose(); liveSubscription = null; }
             };
             dxPage = new DxClusterPage(rig);
             digitalPage = new Digital.DigitalPage(rig);
@@ -1597,15 +1603,15 @@ namespace Ft991aBackup
                 try
                 {
                     bool quit = Updater.DownloadAndRun(this, r, pct => SetProgress(pct, 100));
-                    BeginInvoke(new Action(() =>
+                    Ui(() =>
                     {
                         SetBusy(false);
                         if (quit) { Log(L.T("Setup gestartet – das Programm wird beendet und danach neu gestartet.")); dirty = false; if (live != null) live.Stop(); Close(); }
-                    }));
+                    });
                 }
                 catch (Exception ex)
                 {
-                    BeginInvoke(new Action(() => { SetBusy(false); Log(L.T("Update fehlgeschlagen: ") + ex.Message); MessageBox.Show(this, ex.Message, "Update", MessageBoxButtons.OK, MessageBoxIcon.Warning); }));
+                    Ui(() => { SetBusy(false); Log(L.T("Update fehlgeschlagen: ") + ex.Message); MessageBox.Show(this, ex.Message, "Update", MessageBoxButtons.OK, MessageBoxIcon.Warning); });
                 }
             });
         }
@@ -1630,34 +1636,59 @@ namespace Ft991aBackup
                 var c = connections.Open(opts, true);
                 if (opts.Simulate) return c.Transport;
                 int used = c.UsedBaud;
-                if (used != opts.Baud) BeginInvoke(new Action(() => { cbBaud.SelectedIndex = cbBaud.Items.IndexOf(used.ToString()); SaveSettings(); }));
+                if (used != opts.Baud) Ui(() => { cbBaud.SelectedIndex = cbBaud.Items.IndexOf(used.ToString()); SaveSettings(); });
                 liveConnText = opts.Rig.LiveText + (opts.IsNetwork ? L.T("WLAN") + " " + opts.Host : opts.Port + "  ·  " + used + L.T(" Bd"));
-                BeginInvoke(new Action(() => SetConn(true, liveConnText)));
+                string text = liveConnText;
+                Ui(() => SetConn(true, text));
                 return c.Transport;
             }, Log);
-            live.StatusChanged += st => { if (!IsDisposed) BeginInvoke(new Action(() => { ShowRadioStatus(st); livePage.ShowStatus(st); rig.OnStatus(st); tuning.ShowStatus(st); filter.ShowStatus(st); if (bandScope != null && st.Valid) bandScope.MarkerHz = st.FrequencyHz; meter.SetValues(true, st.SMeter, st.PoRaw, st.SwrRaw, st.AlcRaw, st.FrequencyHz); meterBars.SetValues(true, st.PoRaw, st.SwrRaw, st.AlcRaw); })); };
-            live.ValueChanged += (k, v) => { if (!IsDisposed) BeginInvoke(new Action(() => { livePage.ShowValue(k, v); LiveFuncStrip.Publish(k, v); meter.SetGain(k, v); if (bandScope != null) bandScope.ShowValue(k, v); })); };
-            live.StateChanged += (ok, text) => { if (!IsDisposed) BeginInvoke(new Action(() =>
-            {
-                livePage.SetLive(ok, ok ? null : (text == "pausiert" ? null : L.T("Live-Betrieb: ") + L.T(text)));
-                LiveFuncStrip.SetConnected(ok);
-                if (bandScope != null && ok != scopeConnected)
-                {
-                    scopeConnected = ok;
-                    bandScope.SetConnected(ok);
-                    if (ok && bandScope.UserOn) bandScope.SendOnOff(); // nach (Neu-)Verbindung Scope-Ausgabe einschalten
-                }
-                if (!ok && text != "pausiert") SetConn(false, L.T(text));
-                if (ok && lastConnOk == false) SetConn(true, simulate ? L.T("Simulation live") : liveConnText ?? RigProfiles.Brand("FT-991A live"));
-                UpdatePowerButton();
-                if (!ok) { meter.SetValues(false, -1, -1, -1); meterBars.SetValues(false, -1, -1, -1); }
-                if (simulate && ok) SetConn(true, L.T("Simulation live"));
-            })); };
-            live.PowerChanged += on => { if (!IsDisposed) BeginInvoke(new Action(UpdatePowerButton)); };
+            if (liveSubscription != null) liveSubscription.Dispose(); // Handler der abgelösten Sitzung lösen
+            liveSubscription = BindLive(live, simulate);
             livePage.Controller = live;
             live.Start();
             UpdatePowerButton();
             if (!waterfall.UserOff) waterfall.Start();
+        }
+
+        // ================================================================ Live-Ereignisse (nur aktuelle Sitzung, im UI-Thread)
+
+        private IDisposable liveSubscription;
+
+        /// <summary>Ereignisse einer Sitzung binden. Rückmeldungen einer abgelösten Sitzung (c ≠ live) ändern die Anzeige nicht.</summary>
+        private IDisposable BindLive(LiveController c, bool simulate)
+        {
+            return new LiveEventBinding(c, ui, x => x == live, OnLiveStatus, OnLiveValue, (ok, text) => OnLiveState(ok, text, simulate), on => UpdatePowerButton());
+        }
+
+        private void OnLiveStatus(RadioStatus st)
+        {
+            ShowRadioStatus(st); livePage.ShowStatus(st); rig.OnStatus(st); tuning.ShowStatus(st); filter.ShowStatus(st);
+            if (bandScope != null && st.Valid) bandScope.MarkerHz = st.FrequencyHz;
+            meter.SetValues(true, st.SMeter, st.PoRaw, st.SwrRaw, st.AlcRaw, st.FrequencyHz);
+            meterBars.SetValues(true, st.PoRaw, st.SwrRaw, st.AlcRaw);
+        }
+
+        private void OnLiveValue(string k, string v)
+        {
+            livePage.ShowValue(k, v); LiveFuncStrip.Publish(k, v); meter.SetGain(k, v);
+            if (bandScope != null) bandScope.ShowValue(k, v);
+        }
+
+        private void OnLiveState(bool ok, string text, bool simulate)
+        {
+            livePage.SetLive(ok, ok ? null : (text == "pausiert" ? null : L.T("Live-Betrieb: ") + L.T(text)));
+            LiveFuncStrip.SetConnected(ok);
+            if (bandScope != null && ok != scopeConnected)
+            {
+                scopeConnected = ok;
+                bandScope.SetConnected(ok);
+                if (ok && bandScope.UserOn) bandScope.SendOnOff(); // nach (Neu-)Verbindung Scope-Ausgabe einschalten
+            }
+            if (!ok && text != "pausiert") SetConn(false, L.T(text));
+            if (ok && lastConnOk == false) SetConn(true, simulate ? L.T("Simulation live") : liveConnText ?? RigProfiles.Brand("FT-991A live"));
+            UpdatePowerButton();
+            if (!ok) { meter.SetValues(false, -1, -1, -1); meterBars.SetValues(false, -1, -1, -1); }
+            if (simulate && ok) SetConn(true, L.T("Simulation live"));
         }
 
         /// <summary>Live-Betrieb beenden. false = der Live-Thread beendet sich noch; der Port ist dann noch nicht frei.</summary>
@@ -1793,7 +1824,7 @@ namespace Ft991aBackup
                     if (used != baud)
                     {
                         Log(L.F("Baudrate automatisch erkannt: {0} (entspricht Menü 031 CAT RATE).", used));
-                        BeginInvoke(new Action(() => { cbBaud.SelectedIndex = cbBaud.Items.IndexOf(used.ToString()); SaveSettings(); }));
+                        Ui(() => { cbBaud.SelectedIndex = cbBaud.Items.IndexOf(used.ToString()); SaveSettings(); });
                     }
                     using (var radio = new Ft991a(t, Log))
                     {
@@ -1801,10 +1832,10 @@ namespace Ft991aBackup
                         radio.Connect();
                         string id = radio.RadioId;
                         var rp = opts.Rig;
-                        BeginInvoke(new Action(() => SetConn(rp.IsExpectedId(id), rp.ConnectedText(id) +
-                            (simulate ? L.T(" (Simulation)") : net ? "  ·  " + L.T("WLAN") + " " + host : "  ·  " + port + "  ·  " + used + " Bd"))));
+                        Ui(() => SetConn(rp.IsExpectedId(id), rp.ConnectedText(id) +
+                            (simulate ? L.T(" (Simulation)") : net ? "  ·  " + L.T("WLAN") + " " + host : "  ·  " + port + "  ·  " + used + " Bd")));
                         work(radio);
-                        try { var st = radio.ReadStatus(); BeginInvoke(new Action(() => ShowRadioStatus(st))); } catch { }
+                        try { var st = radio.ReadStatus(); Ui(() => ShowRadioStatus(st)); } catch { }
                     }
                     ok = true;
                     if (!quiet) Log(L.F("{0} abgeschlossen.", L.T(title)));
@@ -1813,28 +1844,28 @@ namespace Ft991aBackup
                 catch (RadioSilentException ex)
                 {
                     Log(L.T("FEHLER: ") + ex.Message);
-                    BeginInvoke(new Action(() => SetConn(false, L.T("Gerät aus"))));
+                    Ui(() => SetConn(false, L.T("Gerät aus")));
                     // Verbindungsprüfung: Live-Betrieb trotzdem starten, damit sich das Gerät mit ⏻ einschalten lässt
                     silent = title == "Verbindungsprüfung" && !simulate;
                 }
                 catch (UnauthorizedAccessException)
                 {
                     Log(L.F("FEHLER: {0} ist belegt – läuft noch ein anderes CAT-Programm (WSJT-X, Log, ADMS)?", port));
-                    BeginInvoke(new Action(() => SetConn(false, port + L.T(" belegt"))));
+                    Ui(() => SetConn(false, port + L.T(" belegt")));
                 }
                 catch (Exception ex)
                 {
                     Log(L.T("FEHLER: ") + ex.Message);
-                    BeginInvoke(new Action(() => SetConn(false, L.T("keine Verbindung"))));
+                    Ui(() => SetConn(false, L.T("keine Verbindung")));
                 }
                 finally
                 {
                     current = null;
-                    BeginInvoke(new Action(() =>
+                    Ui(() =>
                     {
                         SetBusy(false);
                         if ((ok || silent) && onSuccessUi != null) onSuccessUi();
-                    }));
+                    });
                 }
             });
         }
@@ -1904,21 +1935,27 @@ namespace Ft991aBackup
 
         private void SetProgress(int done, int total)
         {
-            if (IsDisposed) return;
-            BeginInvoke(new Action(() => { progress.Maximum = total; progress.Value = done; }));
+            Ui(() => { progress.Maximum = total; progress.Value = done; });
         }
 
         private void Log(string text)
         {
-            if (IsDisposed) return;
             string line = DateTime.Now.ToString("HH:mm:ss") + "   " + text;
             Action a = () =>
             {
                 txtLog.AppendText(line + Environment.NewLine);
                 if (busy) lblStatus.Text = text.Trim();
             };
-            if (InvokeRequired) BeginInvoke(a); else a();
+            if (InvokeRequired) Ui(a); else if (!ui.IsClosed) a();
         }
+
+        /// <summary>Rückmeldungen aus Arbeitsthreads (nach dem Schließen verworfen).</summary>
+        private readonly UiDispatcher ui;
+        private Action<string> txBlocked;
+        private Action<bool, string> txEnabledChanged;
+
+        /// <summary>Rückmeldung aus einem Arbeitsthread im UI-Thread ausführen – siehe <see cref="UiDispatcher"/>.</summary>
+        private void Ui(Action a) { ui.Post(a); }
 
         private void UpdateUi()
         {

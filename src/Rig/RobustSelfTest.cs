@@ -4,6 +4,7 @@ using System.IO.Ports;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using System.Windows.Forms;
 
 namespace Ft991aBackup
 {
@@ -35,6 +36,7 @@ namespace Ft991aBackup
                 SafeWrite();
                 Settings();
                 Factory();
+                Dispatcher();
             }
             catch (Exception ex) { ok = false; o.WriteLine("  Robustheit FEHLER: " + ex); }
             finally
@@ -42,7 +44,7 @@ namespace Ft991aBackup
                 SerialProbe.Open = keepOpen;
                 RigProfiles.Current = keepCurrent; RigProfiles.Selected = keepSelected;
             }
-            o.WriteLine("Robustheit: Standby-Transport, Live-Stop, Vorab-Sicherung, Dateiprüfung, sicheres Speichern, Einstellungen, Verbindungsaufbau " + (ok ? "OK" : "FEHLER"));
+            o.WriteLine("Robustheit: Standby-Transport, Live-Stop, Vorab-Sicherung, Dateiprüfung, sicheres Speichern, Einstellungen, Verbindungsaufbau, UI-Rückmeldungen " + (ok ? "OK" : "FEHLER"));
             return ok;
         }
 
@@ -109,6 +111,65 @@ namespace Ft991aBackup
             var o = new ConnectionOptions(RigProfiles.Ic705, PortItem.NetworkName, 19200, StopBits.One, false, net);
             net.Host = "198.51.100.1";
             Check(o.Host == "192.0.2.1", "Verbindungsaufbau: Einstellungen kein Schnappschuss");
+        }
+
+        private static void Pump(int ms, Func<bool> until = null)
+        {
+            var end = DateTime.Now.AddMilliseconds(ms);
+            while (DateTime.Now < end && (until == null || !until())) { Application.DoEvents(); Thread.Sleep(10); }
+            Application.DoEvents();
+        }
+
+        /// <summary>R3: Rückmeldungen nach dem Schließen verworfen, Reihenfolge erhalten, nur aktuelle Sitzung, Handler lösbar.</summary>
+        private static void Dispatcher()
+        {
+            RigProfiles.Current = RigProfiles.Ft991a;
+            using (var f = new Form())
+            {
+                var h = f.Handle;
+                var ui = new UiDispatcher(f);
+                var seen = new System.Collections.Generic.List<int>();
+                var worker = new Thread(() => { for (int i = 0; i < 20; i++) { int n = i; ui.Post(() => seen.Add(n)); } });
+                worker.Start(); worker.Join();
+                Pump(500, () => seen.Count == 20);
+                Check(seen.SequenceEqual(Enumerable.Range(0, 20)), "UI-Rückmeldungen: Reihenfolge nicht erhalten");
+                int late = 0;
+                ui.Post(() => late++);
+                ui.Close(); // Fenster schließt, Rückmeldung steht noch aus
+                Pump(100);
+                Check(late == 0, "UI-Rückmeldungen: nach dem Schließen noch ausgeführt");
+            }
+            var g = new Form(); var gh = g.Handle; var u2 = new UiDispatcher(g); g.Dispose();
+            try { u2.Post(() => { }); } catch (Exception ex) { Check(false, "UI-Rückmeldungen: Ausnahme nach Dispose: " + ex.GetType().Name); }
+
+            // Sitzungen: nur die aktuelle aktualisiert die Anzeige; mehrfaches Start/Stop ohne doppelte Handler
+            using (var f = new Form())
+            {
+                var h = f.Handle;
+                var ui = new UiDispatcher(f);
+                var sim = new SimulatedRadio();
+                var lc1 = new LiveController(() => sim, s => { });
+                var lc2 = new LiveController(() => sim, s => { });
+                LiveController cur = lc1;
+                int status1 = 0, live1 = 0;
+                var b = new LiveEventBinding(lc1, ui, c => c == cur, st => status1++, (k, v) => { }, (ok, text) => { if (ok && text == "Live") live1++; }, on => { });
+                for (int i = 0; i < 2; i++)
+                {
+                    lc1.Start();
+                    Pump(3000, () => live1 == i + 1 && status1 > 0);
+                    Check(lc1.Stop(5000), "Sitzung: Stop nicht beendet");
+                    Pump(100);
+                }
+                Check(live1 == 2, "Sitzung: Handler doppelt oder fehlend (" + live1 + " statt 2)");
+                cur = lc2; // abgelöst
+                int before = status1;
+                lc1.Start(); Pump(800); lc1.Stop(5000); Pump(100);
+                Check(status1 == before, "Sitzung: abgelöste Sitzung ändert die Anzeige");
+                cur = lc1; b.Dispose();
+                before = status1;
+                lc1.Start(); Pump(800); lc1.Stop(5000); Pump(100);
+                Check(status1 == before, "Sitzung: Handler nach Dispose noch aktiv");
+            }
         }
 
         /// <summary>Transport, der nie antwortet (oder beim Senden einen Fehler wirft) und mitzählt, ob er geschlossen wurde.</summary>
