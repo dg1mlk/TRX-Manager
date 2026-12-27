@@ -824,3 +824,5 @@ Live-Betrieb ist pausiert – zuerst oben rechts „▶ Live“ klicken.¦Live o
 ▶  Live¦▶  Live¦▶  Live¦▶  Live¦▶  Live
 Live-Betrieb pausieren – der COM-Port wird frei (z. B. für WSJT-X)¦Pause live operation – the COM port becomes free (e.g. for WSJT-X)¦Mettre le direct en pause – le port COM est libéré (p. ex. pour WSJT-X)¦Pausar la operación en vivo: el puerto COM queda libre (p. ej. para WSJT-X)¦Mettere in pausa la diretta: la porta COM si libera (ad es. per WSJT-X)
 Live-Betrieb starten – Werte laufend vom Gerät lesen¦Start live operation – read values from the radio continuously¦Démarrer le direct – lire les valeurs du poste en continu¦Iniciar la operación en vivo: leer valores del equipo continuamente¦Avviare la diretta: leggere i valori dall'apparato in continuo
+Simulation¦Simulation¦Simulation¦Simulación¦Simulazione
+nicht verbunden¦not connected¦non connecté¦no conectado¦non collegato

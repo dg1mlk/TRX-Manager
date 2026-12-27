@@ -20,7 +20,7 @@ namespace Ft991aBackup
         private readonly Label lblBy = new Label { Text = "by dg1mlk.de", UseMnemonic = false, AutoSize = true, Cursor = Cursors.Hand, Padding = Padding.Empty, Margin = Padding.Empty };
         private readonly ModernButton btnTheme = new ModernButton("☾  Dunkel", ButtonKind.Ghost);
         /// <summary>Gerät ein-/ausschalten (PS-Befehl über den Live-Betrieb), nur sichtbar solange der Live-Betrieb den Port hält.</summary>
-        private readonly PowerButton btnPower = new PowerButton { Visible = false };
+        private readonly PowerButton btnPower = new PowerButton { Enabled = false };
         /// <summary>Zahnrad oben rechts neben der Verbindungsanzeige: Verbindungseinstellungen (Gerät, Port, WLAN).</summary>
         private readonly ModernButton btnGear = new ModernButton("⚙", ButtonKind.Ghost);
         /// <summary>Gespeichertes Gerät wählen (auch im laufenden Betrieb), oben rechts neben der Verbindungsanzeige.</summary>
@@ -310,8 +310,8 @@ namespace Ft991aBackup
             btnStation.Font = new Font("Segoe UI Semibold", 9.5f);
             btnStation.Click += (s, e) => ShowStationMenu();
             UpdateStationButton();
-            btnGear.Font = new Font("Segoe UI Symbol", 12f);
-            btnGear.Size = new Size(36, 34);
+            btnGear.Font = new Font("Segoe UI Symbol", 15f);
+            btnGear.Size = new Size(42, 38);
             powerTip.SetToolTip(btnGear, L.T("Geräte und Verbindungen verwalten"));
             header.Controls.Add(display);
             header.Controls.Add(meter);
@@ -822,7 +822,8 @@ namespace Ft991aBackup
             }
             // darunter: Gerät, Verbindungsanzeige, ⚙ (mittig im Rest des Kopfbereichs)
             int rowTop = 28, rowMid = rowTop + (header.Height - rowTop) / 2;
-            btnGear.Location = new Point(header.Width - btnGear.Width - 16, rowMid - btnGear.Height / 2);
+            // ⚙ etwas größer, unten rechts (auf Höhe der Verbindungszeile)
+            btnGear.Location = new Point(header.Width - btnGear.Width - 12, header.Height - btnGear.Height - 6);
             int connRight = btnGear.Left - 8;
             int connLeft;
             if (btnStation.Visible)
@@ -832,7 +833,8 @@ namespace Ft991aBackup
                 int colWidth = Math.Max(btnStation.Width, lblConn.Width);
                 connLeft = connRight - colWidth;
                 btnStation.Location = new Point(connLeft - 6, rowTop);
-                lblConn.Location = new Point(connLeft, btnStation.Bottom + 2);
+                lblConn.Location = new Point(connLeft, btnGear.Bottom - lblConn.Height - 4);
+                btnStation.Top = Math.Min(btnStation.Top, lblConn.Top - btnStation.Height);
             }
             else
             {
@@ -844,13 +846,10 @@ namespace Ft991aBackup
             btnLive.Size = new Size(colW, btnH);
             btnPower.Size = new Size(colW, btnH);
             int colX = connLeft - colW - 14;
-            if (btnPower.Visible)
-            {
-                int top = (header.Height - 2 * btnH - gap) / 2;
-                btnLive.Location = new Point(colX, top);
-                btnPower.Location = new Point(colX, top + btnH + gap);
-            }
-            else btnLive.Location = new Point(colX, (header.Height - btnH) / 2);
+            // Lage und Größe bleiben immer gleich (auch ohne Live-Betrieb), ⏻ ist dann nur ausgegraut
+            int top = (header.Height - 2 * btnH - gap) / 2;
+            btnLive.Location = new Point(colX, top);
+            btnPower.Location = new Point(colX, top + btnH + gap);
             int displayRight = colX;
             display.Location = new Point(displayRight - display.Width - 20, (header.Height - display.Height) / 2);
             // S-Meter zwischen Titel und Display, nur wenn genug Platz ist
@@ -900,6 +899,16 @@ namespace Ft991aBackup
         {
             lastConnOk = ok; lastConnText = text;
             var t = Theme.Current;
+            var st = Stations.Loaded && btnStation.Visible ? Stations.Active : null;
+            if (st != null)
+            {
+                // unter dem Geräteknopf nur die Verbindung: grün = verbunden, rot = nicht verbunden; Einzelheiten im Tooltip
+                lblConn.Text = chkSim.Checked ? L.T("Simulation") : st.ConnectionText;
+                lblConn.ForeColor = ok == true ? t.Success : t.Danger;
+                powerTip.SetToolTip(lblConn, ok == null ? L.T("nicht verbunden") : (text ?? ""));
+                PlaceHeader();
+                return;
+            }
             if (ok == null) { lblConn.Text = L.T("○  nicht geprüft"); lblConn.ForeColor = t.Muted; PlaceHeader(); }
             else
             {
@@ -1703,7 +1712,8 @@ namespace Ft991aBackup
             powerTip.SetToolTip(btnLive, running ? L.T("Live-Betrieb pausieren – der COM-Port wird frei (z. B. für WSJT-X)") : L.T("Live-Betrieb starten – Werte laufend vom Gerät lesen"));
             btnLive.Invalidate();
             bool on = running && live.RadioOn != false;
-            btnPower.Visible = running;
+            btnPower.Visible = true;
+            btnPower.Enabled = running; // ohne Live-Betrieb keine Verbindung zum Schalten
             btnPower.On = on;
             btnPower.Invalidate();
             powerTip.SetToolTip(btnPower, on ? RigProfiles.Brand(L.T("FT-991A ausschalten")) : RigProfiles.Brand(L.T("FT-991A einschalten")));
@@ -2124,6 +2134,7 @@ namespace Ft991aBackup
             if (st == null) return;
             btnStation.Text = st.Title + "  ▾";
             btnStation.Width = TextRenderer.MeasureText(btnStation.Text, btnStation.Font).Width + 24;
+            if (lblConn.IsHandleCreated) SetConn(lastConnOk, lastConnText); // Verbindungszeile des neuen Geräts
             powerTip.SetToolTip(btnStation, st.Rig.Name + "  ·  " + st.ConnectionText + "\n" + L.T("Klick: anderes Gerät wählen"));
             if (header.IsHandleCreated) PlaceHeader();
         }
