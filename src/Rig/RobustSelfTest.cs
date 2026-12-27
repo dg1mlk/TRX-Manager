@@ -1,0 +1,170 @@
+using System;
+using System.IO;
+using System.IO.Ports;
+using System.Linq;
+using System.Text;
+using System.Threading;
+
+namespace Ft991aBackup
+{
+    /// <summary>
+    /// Selbsttest für die Befunde der Code-Analyse vom 27.12.2026: Standby-Transport je Profil, Stop wartet wirklich,
+    /// Vorab-Sicherung ohne Antworten blockiert das Schreiben, Sicherungsdateien werden geprüft, sicheres Speichern.
+    /// </summary>
+    public static class RobustSelfTest
+    {
+        private static TextWriter o;
+        private static bool ok;
+
+        private static void Check(bool cond, string what)
+        {
+            if (!cond) { ok = false; o.WriteLine("  Robustheit FEHLER: " + what); }
+        }
+
+        public static bool Run(TextWriter output)
+        {
+            o = output; ok = true;
+            var keepCurrent = RigProfiles.Current; var keepSelected = RigProfiles.Selected;
+            var keepOpen = SerialProbe.Open;
+            try
+            {
+                StandbyTransport();
+                LiveStop();
+                IncompleteBackup();
+                BackupValidation();
+                SafeWrite();
+            }
+            catch (Exception ex) { ok = false; o.WriteLine("  Robustheit FEHLER: " + ex); }
+            finally
+            {
+                SerialProbe.Open = keepOpen;
+                RigProfiles.Current = keepCurrent; RigProfiles.Selected = keepSelected;
+            }
+            o.WriteLine("Robustheit: Standby-Transport, Live-Stop, Vorab-Sicherung, Dateiprüfung, sicheres Speichern " + (ok ? "OK" : "FEHLER"));
+            return ok;
+        }
+
+        /// <summary>Transport, der nie antwortet (oder beim Senden einen Fehler wirft) und mitzählt, ob er geschlossen wurde.</summary>
+        private sealed class SilentTransport : ICatTransport
+        {
+            public RigProfile Rig; public int Baud; public bool Disposed, ThrowOnSend;
+            public void Send(string command) { if (ThrowOnSend) throw new IOException("Port gestört"); }
+            public string ReadAnswer(int timeoutMs) { return null; }
+            public void DiscardInput() { }
+            public bool IsSimulation { get { return true; } }
+            public void Dispose() { Disposed = true; }
+        }
+
+        /// <summary>Befund 1 und 5: auch im Standby entsteht der Transport über das gewählte Profil; Fehlversuche werden geschlossen.</summary>
+        private static void StandbyTransport()
+        {
+            foreach (var rig in new RigProfile[] { RigProfiles.Ic7300, RigProfiles.Ts590s, RigProfiles.Ft991a })
+            {
+                var made = new System.Collections.Generic.List<SilentTransport>();
+                SerialProbe.Open = (r, p, b, s) => { var t = new SilentTransport { Rig = r, Baud = b }; made.Add(t); return t; };
+                int used;
+                var bauds = rig.Bauds.Select(int.Parse).ToList();
+                var standby = SerialProbe.OpenWithAutoBaud(rig, "COM99", bauds[0], bauds, StopBits.One, true, null, out used) as SilentTransport;
+                Check(standby != null && standby.Rig == rig && standby.Baud == bauds[0] && used == bauds[0], rig.Name + ": Standby-Transport nicht über das Profil");
+                Check(made.Count == bauds.Count + 1 && made.Take(bauds.Count).All(t => t.Disposed) && !standby.Disposed, rig.Name + ": Probe-Transporte nicht geschlossen");
+                var none = SerialProbe.OpenWithAutoBaud(rig, "COM99", bauds[0], bauds, StopBits.One, false, null, out used);
+                Check(none == null, rig.Name + ": ohne Standby darf kein Transport offen bleiben");
+            }
+            // Fehler beim Senden: Transport wird trotzdem geschlossen
+            SilentTransport broken = null;
+            SerialProbe.Open = (r, p, b, s) => broken = new SilentTransport { Rig = r, Baud = b, ThrowOnSend = true };
+            try { int used; SerialProbe.OpenWithAutoBaud(RigProfiles.Ic7300, "COM99", 19200, new[] { 19200 }, StopBits.One, true, null, out used); Check(false, "Fehler beim Senden wurde verschluckt"); }
+            catch (IOException) { }
+            Check(broken != null && broken.Disposed, "Transport nach Fehler beim Senden nicht geschlossen");
+        }
+
+        /// <summary>Befund 2: Stop meldet erst dann „beendet“, wenn der Thread wirklich fertig ist; kein zweiter Thread.</summary>
+        private static void LiveStop()
+        {
+            RigProfiles.Current = RigProfiles.Ft991a;
+            var release = new ManualResetEvent(false);
+            int opens = 0;
+            var lc = new LiveController(() =>
+            {
+                Interlocked.Increment(ref opens);
+                release.WaitOne(10000); // Verbindungsaufbau hängt (z. B. WLAN-Anmeldung)
+                return new SimulatedRadio();
+            }, s => { });
+            lc.Start();
+            Thread.Sleep(100);
+            bool stopped = lc.Stop(1200);
+            Check(!stopped && lc.Running, "Stop meldet beendet, obwohl der Live-Thread noch hängt");
+            lc.Start();
+            Thread.Sleep(100);
+            Check(opens == 1, "zweiter Live-Thread gestartet, obwohl der erste noch läuft (" + opens + ")");
+            release.Set();
+            Check(lc.Stop(5000) && !lc.Running, "Stop nach Freigabe nicht beendet");
+        }
+
+        /// <summary>Befund 3: ohne Antworten ist die Sicherung als unvollständig markiert, und Schreiben wird verweigert.</summary>
+        private sealed class DeadCivPort : ICivPort
+        {
+            public bool Write(byte[] frame) { return true; }
+            public bool WriteWake(byte[] frame) { return true; }
+            public int Read(byte[] buffer, int timeoutMs) { return 0; }
+            public void DiscardInput() { }
+            public bool IsSimulation { get { return true; } }
+            public void Dispose() { }
+        }
+
+        private static void IncompleteBackup()
+        {
+            RigProfiles.Current = RigProfiles.Ic7300;
+            var bridge = new CivCatBridge(new DeadCivPort(), RigProfiles.Ic7300) { TimeoutMs = 1 };
+            var data = new IcomBackup(bridge, RigProfiles.Ic7300, s => { }).Backup(true, false, (a, b) => { });
+            Check(data.NoAnswer > 0 && data.Menus.Count == 0, "Sicherung ohne Antworten nicht als unvollständig erkannt");
+            bool refused = false;
+            try { MainForm.RequireComplete(data); } catch (IOException) { refused = true; }
+            Check(refused, "Schreiben trotz unvollständiger Vorab-Sicherung erlaubt");
+            try { MainForm.RequireComplete(new BackupData()); } catch (IOException) { Check(false, "vollständige Sicherung abgelehnt"); }
+        }
+
+        /// <summary>Befund 4: fehlerhafte Sicherungsdateien werden beim Laden abgelehnt, bevor etwas ins Gerät geht.</summary>
+        private static void BackupValidation()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "trx-selftest-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                Func<string, bool> rejected = json =>
+                {
+                    string p = Path.Combine(dir, "t.json");
+                    File.WriteAllText(p, json, new UTF8Encoding(false));
+                    try { BackupData.Load(p); return false; } catch (InvalidDataException) { return true; }
+                };
+                Check(rejected("{\"Format\":\"FT991A-CAT-Backup\",\"Version\":999}"), "unbekannte Formatversion angenommen");
+                Check(rejected("{\"Format\":\"FT991A-CAT-Backup\",\"Version\":1,\"Memories\":[null]}"), "null-Speicherkanal angenommen");
+                Check(rejected("{\"Format\":\"FT991A-CAT-Backup\",\"Version\":1,\"Memories\":[{\"Channel\":\"001\",\"Raw\":\"a\"},{\"Channel\":\"001\",\"Raw\":\"b\"}]}"), "doppelter Kanal angenommen");
+                Check(rejected("{\"Format\":\"FT991A-CAT-Backup\",\"Version\":1,\"Memories\":[{\"Channel\":\"001\"}]}"), "Kanal ohne Daten angenommen");
+                Check(!rejected("{\"Format\":\"FT991A-CAT-Backup\",\"Memories\":[{\"Channel\":\"001\",\"Raw\":\"MT001\"}]}"), "ältere gültige Datei (ohne Version) abgelehnt");
+                var good = new BackupData { RadioId = "IC-7300" };
+                good.Menus["0001"] = "01";
+                good.Memories.Add(new MemoryEntry { Channel = "0001", Label = "1", Raw = "00" });
+                string gp = Path.Combine(dir, "gut.json");
+                good.Save(gp);
+                var back = BackupData.Load(gp);
+                Check(back.Memories.Count == 1 && back.Menus["0001"] == "01", "gültige Sicherung nicht wieder geladen");
+            }
+            finally { try { Directory.Delete(dir, true); } catch { } }
+        }
+
+        /// <summary>Befund 6: erst temporär schreiben, dann ersetzen; keine Restdatei.</summary>
+        private static void SafeWrite()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "trx-selftest-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                string p = Path.Combine(dir, "x.txt");
+                SafeFile.WriteAllText(p, "eins", new UTF8Encoding(false));
+                SafeFile.WriteAllText(p, "zwei", new UTF8Encoding(false));
+                Check(File.ReadAllText(p) == "zwei" && !File.Exists(p + ".tmp"), "sicheres Speichern fehlerhaft");
+            }
+            finally { try { Directory.Delete(dir, true); } catch { } }
+        }
+    }
+}

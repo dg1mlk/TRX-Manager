@@ -113,6 +113,7 @@ namespace Ft991aBackup
                     CheckCancel();
                     string cmd = MenuCmd(i);
                     string a = bridge.RawQuery(cmd, cmd);
+                    if (a == null && !bridge.LastRefused) data.NoAnswer++;
                     if (a != null && a.Length > cmd.Length + 1) data.Menus[i.ToString("000")] = a.Substring(cmd.Length, a.Length - cmd.Length - 1);
                     progress(++done, total);
                 }
@@ -125,7 +126,9 @@ namespace Ft991aBackup
                 for (int ch = 0; ch <= LastChannel; ch++)
                 {
                     CheckCancel();
-                    string r0 = Record(bridge.RawQuery(ReadCmd(ch, false), "MR"));
+                    string q0 = bridge.RawQuery(ReadCmd(ch, false), "MR");
+                    if (q0 == null && !bridge.LastRefused) data.NoAnswer++;
+                    string r0 = Record(q0);
                     string r1 = RecordHz(r0) > 0 ? Record(bridge.RawQuery(ReadCmd(ch, true), "MR")) : null;
                     var m = Decode(ch, r0, r1);
                     if (m != null) { data.Memories.Add(m); log(L.T("  Lese Kanal ") + m.Label + ": " + m.Frequency + " MHz " + m.Mode + (m.Name.Length > 0 ? " \"" + m.Name + "\"" : "")); }

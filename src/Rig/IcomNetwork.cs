@@ -49,8 +49,7 @@ namespace Ft991aBackup
 
         public void Save()
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
-            File.WriteAllLines(FilePath, new[]
+            SafeFile.WriteAllLines(FilePath, new[]
             {
                 Host.Trim(), ControlPort.ToString(), SerialPort.ToString(), User, Password.Length > 0 ? Dpapi.Protect(Password) : "", AudioPort.ToString()
             });

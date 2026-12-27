@@ -183,6 +183,8 @@ namespace Ft991aBackup
         private readonly AutoResetEvent wake = new AutoResetEvent(false);
         private Thread thread;
         private volatile bool stop;
+        /// <summary>Verbindung der laufenden Sitzung – Stop() schließt sie, damit blockierende Lese-/Schreibvorgänge abbrechen.</summary>
+        private volatile Ft991a current;
         private int next;
 
         public event Action<RadioStatus> StatusChanged;
@@ -226,20 +228,34 @@ namespace Ft991aBackup
 
         public void Start()
         {
-            if (Running) return;
+            if (Running) return; // läuft noch oder beendet sich noch (Stop mit Zeitüberschreitung): kein zweiter Thread
             stop = false;
             ClearQueue(); // Befehle aus einer früheren Sitzung nicht nachträglich senden
             thread = new Thread(Loop) { IsBackground = true, Name = "CAT-Live" };
             thread.Start();
         }
 
-        /// <summary>Beendet den Live-Betrieb und gibt den COM-Port frei (wartet bis zu 3 s).</summary>
-        public void Stop()
+        /// <summary>
+        /// Beendet den Live-Betrieb und gibt den COM-Port frei. Wartet, bis der Thread wirklich beendet ist; hängt er in einem
+        /// Lese- oder Schreibvorgang, wird die Verbindung geschlossen. true = beendet, Port frei. false = der Thread beendet sich
+        /// noch (z. B. WLAN-Anmeldung läuft) – dann gilt der Live-Betrieb weiter als laufend (<see cref="Running"/>), und der Port
+        /// darf noch nicht anderweitig geöffnet werden.
+        /// </summary>
+        public bool Stop(int timeoutMs = 8000)
         {
             stop = true;
+            wake.Set();
             var t = thread;
-            if (t != null && t.IsAlive) t.Join(3000);
+            if (t == null) return true;
+            if (t.IsAlive && !t.Join(Math.Min(1000, timeoutMs)))
+            {
+                var c = current;
+                if (c != null) try { c.Dispose(); } catch { } // bricht blockierendes Lesen ab
+                t.Join(Math.Max(0, timeoutMs - 1000));
+            }
+            if (t.IsAlive) return false;
             thread = null;
+            return true;
         }
 
         /// <summary>
@@ -359,7 +375,7 @@ namespace Ft991aBackup
             if (old != null) try { old.Dispose(); } catch { }
             wake.WaitOne(1500);
             if (stop) return null;
-            try { return new Ft991a(open(), s => { }); }
+            try { var r = new Ft991a(open(), s => { }); current = r; if (stop) { r.Dispose(); return null; } return r; }
             catch (Exception ex) { if (!IsPortGone(ex)) throw; return null; }
         }
 
@@ -369,6 +385,8 @@ namespace Ft991aBackup
             try
             {
                 radio = new Ft991a(open(), s => { });
+                current = radio;
+                if (stop) return; // während des Verbindens beendet (finally räumt auf)
                 RadioOn = null;
                 bool connected = TryConnect(radio), offSent = false;
                 int misses = 0;
@@ -472,9 +490,10 @@ namespace Ft991aBackup
             }
             finally
             {
-                ClearQueue();
+                current = null;
                 if (radio != null) try { radio.Dispose(); } catch { }
                 if (stop) Raise(false, "pausiert");
+                // Warteschlange erst leeren, wenn sicher keine neue Sitzung läuft (Start() leert sie selbst)
             }
         }
 

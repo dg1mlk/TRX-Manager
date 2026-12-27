@@ -310,8 +310,8 @@ namespace Ft991aBackup
             btnStation.Font = new Font("Segoe UI Semibold", 9.5f);
             btnStation.Click += (s, e) => ShowStationMenu();
             UpdateStationButton();
-            btnGear.Font = new Font("Segoe UI Symbol", 15f);
-            btnGear.Size = new Size(42, 38);
+            btnGear.Font = new Font("Segoe UI Symbol", 18f);
+            btnGear.Size = new Size(44, 32); // so hoch wie das Symbol, damit es unten bündig wirkt
             powerTip.SetToolTip(btnGear, L.T("Geräte und Verbindungen verwalten"));
             header.Controls.Add(display);
             header.Controls.Add(meter);
@@ -1366,6 +1366,7 @@ namespace Ft991aBackup
             RunRadio("Lesen", radio => { result = RigBackupFor(radio).Backup(menus, mems, SetProgress); }, () =>
             {
                 if (result == null) return;
+                WarnIncomplete(result);
                 using (var dlg = new SaveFileDialog
                 {
                     Filter = RigProfiles.Brand(L.T("FT-991A-Sicherung (*.json)|*.json")), InitialDirectory = DefaultFolder,
@@ -1380,6 +1381,21 @@ namespace Ft991aBackup
         }
 
         /// <summary>Icom: Sicherungsdatei auswählen und ins Gerät zurückspielen (vorher automatische Sicherung).</summary>
+        /// <summary>Vorab-Sicherung muss vollständig sein: sonst wird nichts ins Gerät geschrieben (Rückweg wäre lückenhaft).</summary>
+        internal static void RequireComplete(BackupData before)
+        {
+            if (before.NoAnswer > 0)
+                throw new IOException(L.F("Vorab-Sicherung unvollständig: {0} Einträge ohne Antwort vom Gerät. Es wurde nichts ins Gerät geschrieben – Verbindung prüfen und erneut versuchen.", before.NoAnswer));
+        }
+
+        private void WarnIncomplete(BackupData result)
+        {
+            if (result.NoAnswer == 0) return;
+            string m = L.F("Achtung: {0} Einträge ohne Antwort vom Gerät – die Sicherung ist unvollständig. Bitte erneut lesen.", result.NoAnswer);
+            Log(m);
+            MessageBox.Show(this, m, L.T("Sicherung unvollständig"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
         private void WriteToIcom()
         {
             BackupData data;
@@ -1403,6 +1419,7 @@ namespace Ft991aBackup
                 var ib = RigBackupFor(radio);
                 Log(L.T("Sichere aktuellen Gerätezustand vorab …"));
                 var before = ib.Backup(menus, mems, SetProgress);
+                RequireComplete(before);
                 string dir = Path.Combine(DefaultFolder, "Automatisch");
                 Directory.CreateDirectory(dir);
                 string safety = Path.Combine(dir, "vor-Schreiben_" + RigProfiles.Current.Name + "_" + DateTime.Now.ToString("yyyy-MM-dd_HHmmss") + ".json");
@@ -1433,6 +1450,7 @@ namespace Ft991aBackup
             RunRadio("Lesen", radio => { result = radio.Backup(menus, mems, SetProgress); }, () =>
             {
                 if (result == null) return;
+                WarnIncomplete(result);
                 if (!menus || !mems)
                 {
                     var keep = BuildDocument(new List<string>());
@@ -1479,6 +1497,7 @@ namespace Ft991aBackup
                 }
                 Log(L.T("Sichere aktuellen Gerätezustand vorab …"));
                 var before = radio.Backup(menus, mems, SetProgress);
+                RequireComplete(before);
                 string dir = Path.Combine(DefaultFolder, "Automatisch");
                 Directory.CreateDirectory(dir);
                 string safety = Path.Combine(dir, "vor-Schreiben_" + DateTime.Now.ToString("yyyy-MM-dd_HHmmss") + ".json");
@@ -1539,19 +1558,10 @@ namespace Ft991aBackup
         private ICatTransport OpenWithAutoBaud(string port, int baud, StopBits stop, out int used, bool keepOpenIfSilent = false)
         {
             if (port == PortItem.NetworkName) { used = baud; return OpenNetwork(keepOpenIfSilent); }
-            var order = new List<int> { baud };
-            order.AddRange(Bauds.Where(b => b != baud));
-            foreach (int b in order)
-            {
-                ICatTransport t = RigProfiles.Current.OpenSerial(port, b, stop); // FT-991A: SerialCatTransport wie bisher
-                t.DiscardInput();
-                t.Send("ID;");
-                string a = t.ReadAnswer(700);
-                if (a != null && a.StartsWith("ID")) { used = b; return t; }
-                t.Dispose();
-                if (b == baud) Log(L.T("Keine Antwort mit ") + b + L.T(" Baud – probiere andere Baudraten …"));
-            }
-            if (keepOpenIfSilent) { used = baud; return new SerialCatTransport(port, baud, stop); }
+            // Transport immer über das Geräteprofil (auch im Standby: Icom ohne RTS/DTR, Kenwood-Brücke) – siehe SerialProbe
+            var t = SerialProbe.OpenWithAutoBaud(RigProfiles.Current, port, baud, Bauds, stop, keepOpenIfSilent,
+                b => { if (b == baud) Log(L.T("Keine Antwort mit ") + b + L.T(" Baud – probiere andere Baudraten …")); }, out used);
+            if (t != null) return t;
             throw new RadioSilentException(L.F("Das Funkgerät antwortet auf {0} mit keiner Baudrate. Ist es eingeschaltet und per USB verbunden?", port));
         }
 
@@ -1656,10 +1666,20 @@ namespace Ft991aBackup
             if (!waterfall.UserOff) waterfall.Start();
         }
 
-        private void StopLive()
+        /// <summary>Live-Betrieb beenden. false = der Live-Thread beendet sich noch; der Port ist dann noch nicht frei.</summary>
+        private bool StopLive()
         {
-            if (live == null) return;
-            live.Stop();
+            if (live == null) return true;
+            Cursor = Cursors.WaitCursor;
+            bool done;
+            try { done = live.Stop(); }
+            finally { Cursor = Cursors.Default; }
+            if (!done)
+            {
+                Log(L.T("Der Live-Betrieb beendet sich noch (Verbindung antwortet nicht) – bitte einen Moment warten und dann erneut versuchen."));
+                UpdatePowerButton();
+                return false;
+            }
             livePage.SetLive(false, null);
             LiveFuncStrip.SetConnected(false);
             display.SetStatus(null, "");
@@ -1670,6 +1690,7 @@ namespace Ft991aBackup
             waterfall.Stop();
             UpdatePowerButton();
             Log(L.T("Live-Betrieb pausiert – der COM-Port ist frei (z. B. für WSJT-X)."));
+            return true;
         }
 
         private void ShowConnectionDialog()
@@ -1738,8 +1759,12 @@ namespace Ft991aBackup
             if (busy) return;
             if (live != null && live.Running)
             {
-                // Port für den Vorgang freigeben, danach Live-Betrieb fortsetzen
-                live.Stop();
+                // Port für den Vorgang freigeben, danach Live-Betrieb fortsetzen – nur wenn er wirklich frei ist
+                if (!live.Stop())
+                {
+                    Log(L.T("Der Live-Betrieb beendet sich noch (Verbindung antwortet nicht) – bitte einen Moment warten und dann erneut versuchen."));
+                    return;
+                }
                 var after = onSuccessUi;
                 onSuccessUi = () => { if (after != null) after(); StartLive(); };
             }
@@ -2101,8 +2126,7 @@ namespace Ft991aBackup
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile));
-                File.WriteAllLines(SettingsFile, new[]
+                SafeFile.WriteAllLines(SettingsFile, new[]
                 {
                     port, baud, stop,
                     themeName, displayColor.ToString(), string.Join(",", livePage.Favorites), meter.MeterStyle.ToString(), waterfall.UserOff ? "1" : "0", scope.Mode.ToString(), scope.TimeBase.ToString()
@@ -2193,7 +2217,7 @@ namespace Ft991aBackup
             if (busy) { Log(L.T("Bitte warten, bis der laufende Vorgang beendet ist (oder Abbrechen).")); return; }
             if (!force && st.Id == Stations.ActiveId && live != null && live.Running) return;
             if (st.Rig != RigProfiles.Current && !ConfirmDiscard()) return; // Neustart: ungespeicherte Änderungen vorher sichern
-            if (live != null && live.Running) StopLive();
+            if (live != null && live.Running && !StopLive()) return;
             Stations.ActiveId = st.Id;
             try { Stations.Save(); st.Net.Save(); }
             catch (Exception ex) { Log(L.T("Geräte konnten nicht gespeichert werden: ") + ex.Message); return; }

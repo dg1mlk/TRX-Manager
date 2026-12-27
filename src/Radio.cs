@@ -158,7 +158,14 @@ namespace Ft991aBackup
         public Dictionary<string, string> Menus { get; set; }
         public List<MemoryEntry> Memories { get; set; }
 
+        /// <summary>Beim Lesen: Einträge, auf die das Gerät gar nicht geantwortet hat (Zeitüberschreitung). Leere oder nicht
+        /// vorhandene Einträge zählen nicht. Wird nicht gespeichert. Eine Vorab-Sicherung mit Lücken erlaubt kein Schreiben.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public int NoAnswer { get; set; }
+
         public const string FormatName = "FT991A-CAT-Backup";
+        /// <summary>Höchste Formatversion, die dieses Programm kennt.</summary>
+        public const int CurrentVersion = 1;
 
         /// <summary>JSON wie bisher: Umlaute lesbar, Groß-/Kleinschreibung der Namen beim Lesen egal.</summary>
         private static readonly JsonSerializerOptions JsonOpts = new JsonSerializerOptions
@@ -202,7 +209,7 @@ namespace Ft991aBackup
             }
             sb.Append(Memories.Count > 0 ? "\r\n  ]\r\n" : "]\r\n");
             sb.Append("}\r\n");
-            File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+            SafeFile.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
         }
 
         public static BackupData Load(string path)
@@ -212,7 +219,34 @@ namespace Ft991aBackup
                 throw new InvalidDataException(L.T("Die Datei ist keine FT-991A-Sicherung dieses Programms."));
             if (data.Menus == null) data.Menus = new Dictionary<string, string>();
             if (data.Memories == null) data.Memories = new List<MemoryEntry>();
+            string err = data.Validate();
+            if (err != null) throw new InvalidDataException(L.T("Die Sicherungsdatei ist fehlerhaft: ") + err);
             return data;
+        }
+
+        /// <summary>
+        /// Prüft den Inhalt vor jeder Verwendung (insbesondere vor dem Schreiben ins Gerät): Formatversion, Gerät, leere
+        /// Einträge, Pflichtfelder, doppelte Kanäle. null = in Ordnung, sonst die Fehlerbeschreibung.
+        /// </summary>
+        public string Validate()
+        {
+            if (Version <= 0) Version = 1; // ältere Dateien ohne Angabe
+            if (Version > CurrentVersion)
+                return L.F("Formatversion {0} ist unbekannt (dieses Programm kennt bis {1}) – bitte die neueste Programmversion verwenden.", Version, CurrentVersion);
+            if (RadioId != null && RadioId.Length > 0 && RigProfiles.ById(RadioId) == null && RadioId != "FT-991A" && !RadioId.All(char.IsDigit))
+                return L.F("unbekanntes Gerät „{0}“.", RadioId);
+            if (Menus.Any(kv => string.IsNullOrWhiteSpace(kv.Key) || kv.Value == null))
+                return L.T("Menüeintrag ohne Nummer oder Wert.");
+            for (int i = 0; i < Memories.Count; i++)
+            {
+                var m = Memories[i];
+                if (m == null) return L.F("Speicherkanal Nr. {0} ist leer (null).", i + 1);
+                if (string.IsNullOrWhiteSpace(m.Channel)) return L.F("Speicherkanal Nr. {0} ohne Kanalnummer.", i + 1);
+                if (m.Raw == null) return L.F("Speicherkanal {0} ohne Daten.", m.Channel);
+            }
+            var dup = Memories.GroupBy(m => m.Channel).FirstOrDefault(g => g.Count() > 1);
+            if (dup != null) return L.F("Speicherkanal {0} ist doppelt vorhanden.", dup.Key);
+            return null;
         }
 
         /// <summary>Speicherkanäle zusätzlich als CSV (zum Ansehen in Excel).</summary>
@@ -223,7 +257,7 @@ namespace Ft991aBackup
             foreach (var m in Memories)
                 sb.Append(m.Label).Append(';').Append(m.Frequency).Append(';').Append(m.Mode).Append(';')
                   .Append(m.Name).Append(';').Append(m.Shift).Append("\r\n");
-            File.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
+            SafeFile.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
         }
     }
 
@@ -415,7 +449,7 @@ namespace Ft991aBackup
                     CheckCancel();
                     string key = i.ToString("D3");
                     string a = Query("EX" + key + ";", "EX" + key);
-                    if (a == null) log(L.T("  Lese Menü ") + MenuText(key) + L.T(" … keine Antwort"));
+                    if (a == null) { data.NoAnswer++; log(L.T("  Lese Menü ") + MenuText(key) + L.T(" … keine Antwort")); }
                     else if (a != "?;")
                     {
                         data.Menus[key] = a.Substring(5, a.Length - 6);
@@ -440,7 +474,7 @@ namespace Ft991aBackup
                         data.Memories.Add(m);
                         log(L.T("  Lese Kanal ") + Describe(m));
                     }
-                    else if (a == null) log(L.T("  Lese Kanal ") + ChannelLabel(i) + L.T(" … keine Antwort"));
+                    else if (a == null) { data.NoAnswer++; log(L.T("  Lese Kanal ") + ChannelLabel(i) + L.T(" … keine Antwort")); }
                     else if (a == "?;" || IsEmptyAnswer(a)) log(L.T("  Lese Kanal ") + ChannelLabel(i) + L.T(" … leer"));
                     else log(L.T("  Lese Kanal ") + ChannelLabel(i) + L.T(" … Antwort nicht erkannt: ") + a);
                     progress(++done, total);

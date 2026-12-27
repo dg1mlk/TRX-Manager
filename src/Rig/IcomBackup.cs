@@ -174,6 +174,7 @@ namespace Ft991aBackup
                     bool ng;
                     var d = bridge.RawQuery(new byte[] { 0x1A, 0x05 }.Concat(Bcd.ToBcd(i, 2)).ToArray(), out ng);
                     if (d != null && d.Length > 0) data.Menus[i.ToString("0000")] = ToHex(d);
+                    else if (d == null && !ng) data.NoAnswer++; // NG = Menüpunkt gibt es nicht, kein Fehler
                     progress(++done, total);
                 }
                 log(data.Menus.Count + L.T(" Menüpunkte gelesen."));
@@ -187,6 +188,7 @@ namespace Ft991aBackup
                     CheckCancel();
                     bool ng;
                     var d = bridge.RawQuery(new byte[] { 0x1A, 0x00 }.Concat(adr).ToArray(), out ng);
+                    if (d == null && !ng) data.NoAnswer++; // leere Kanäle antworten mit Daten, nicht vorhandene mit NG
                     var m = Decode(ChannelKey(adr), d);
                     if (m != null) { data.Memories.Add(m); log(L.T("  Lese Kanal ") + m.Label + ": " + m.Frequency + " MHz " + m.Mode + (m.Name.Length > 0 ? " \"" + m.Name + "\"" : "")); }
                     progress(++done, total);

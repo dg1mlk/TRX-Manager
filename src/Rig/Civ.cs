@@ -254,9 +254,13 @@ namespace Ft991aBackup
             port.DtrEnable = false;
             port.ReadTimeout = 500;
             port.WriteTimeout = 1500;
-            port.Open();
-            Thread.Sleep(100);
-            port.DiscardInBuffer();
+            try
+            {
+                port.Open();
+                Thread.Sleep(100);
+                port.DiscardInBuffer();
+            }
+            catch { port.Dispose(); throw; } // bei Fehler nach Open() den Port nicht offen lassen
         }
 
         public bool IsSimulation { get { return false; } }

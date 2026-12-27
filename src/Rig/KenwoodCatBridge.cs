@@ -90,8 +90,12 @@ namespace Ft991aBackup
         // ------------------------------------------------------------ Austausch mit dem Gerät
 
         /// <summary>Abfrage: Antwort mit diesem Präfix (inkl. ';'), null bei Fehler („?;“, „E;“, „O;“), Sperre oder Zeitüberschreitung.</summary>
+        /// <summary>Letzte Abfrage wurde vom Gerät abgelehnt („?;“, „E;“, „O;“) – im Gegensatz zu „keine Antwort“.</summary>
+        public bool LastRefused { get; private set; }
+
         private string Query(string cmd, string prefix)
         {
+            LastRefused = false;
             port.DiscardInput();
             LastSent = cmd + ";";
             if (!port.Write(cmd + ";")) return null;
@@ -104,7 +108,7 @@ namespace Ft991aBackup
                 if (a == null) { if (port.IsSimulation) return null; continue; }
                 a = a.TrimStart('\r', '\n');
                 LastReply = a;
-                if (a == "?;" || a == "E;" || a == "O;") return null;
+                if (a == "?;" || a == "E;" || a == "O;") { LastRefused = true; return null; }
                 if (a.StartsWith(prefix, StringComparison.Ordinal)) return a;
                 // sonstige Meldungen (z. B. Auto-Information) überspringen
             }

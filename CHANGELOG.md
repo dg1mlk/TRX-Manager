@@ -9,7 +9,15 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - „▶ Live“ und ⏻ sind kleiner und stehen übereinander links neben dem Geräteknopf. So bleibt im Kopfbereich wieder Platz für Wasserfall und Oszi (fehlten in 0.0.14 bei schmaleren Fenstern).
 - Geräteauswahl („IC-705 ▾“) als erste Zeile der Verbindungsanzeige, darunter nur die Verbindung („WLAN 192.168.…“ bzw. „USB · COM5“): grün = verbunden, rot = nicht verbunden; Einzelheiten im Tooltip.
 - „▶ Live“ und ⏻ bleiben immer an derselben Stelle und gleich groß; ohne Live-Betrieb ist ⏻ ausgegraut.
-- ⚙ etwas größer, unten rechts.
+- ⚙ größer, unten bündig mit „EIN“ und der Verbindungszeile.
+
+### Behoben (Code-Analyse vom 27.12.2026)
+- Icom/Kenwood über USB, Gerät ausgeschaltet: Die Standby-Verbindung lief bisher über den Yaesu-Weg (mit gesetztem RTS/DTR, das bei Icom die Sendetaste auslösen kann). Jetzt entsteht sie immer über das gewählte Gerät.
+- Live-Betrieb beenden wartet, bis die Verbindung wirklich getrennt ist (hängende Verbindung wird geschlossen). Beendet sie sich nicht, startet kein zweiter Live-Betrieb und kein Sichern auf demselben Port.
+- Ins Gerät schreiben: Hat das Gerät bei der Vorab-Sicherung auf einzelne Einträge nicht geantwortet, wird nichts geschrieben. Beim Lesen erscheint eine Warnung, wenn die Sicherung Lücken hat.
+- Sicherungsdateien werden vor der Verwendung geprüft (Formatversion, leere oder doppelte Kanäle, fehlende Daten).
+- Fehlgeschlagene Verbindungsversuche schließen den Port wieder.
+- Sicherungen, Einstellungen, Geräteliste und WLAN-Daten werden über eine Zwischendatei gespeichert – ein Abbruch beim Schreiben zerstört die bisherige Datei nicht mehr.
 
 ## [0.0.14] – 2026-12-27
 

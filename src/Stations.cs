@@ -150,8 +150,7 @@ namespace Ft991aBackup
                 o.Add("UDP-CI-V=" + s.Net.SerialPort.ToString(CultureInfo.InvariantCulture));
                 o.Add("UDP-Audio=" + s.Net.AudioPort.ToString(CultureInfo.InvariantCulture));
             }
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
-            File.WriteAllLines(FilePath, o);
+            SafeFile.WriteAllLines(FilePath, o);
         }
 
         /// <summary>Aktives Gerät für den Programmstart: Modell und CI-V-Adresse setzen, WLAN-Daten nach wlan.txt.</summary>

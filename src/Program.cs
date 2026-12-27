@@ -452,6 +452,7 @@ namespace Ft991aBackup
             ok &= CivSelfTest.Run(Console.Out);
             // Kenwood TS-590S: Betriebsarten, Messwerte, Sendesperre, Simulation, Sicherung
             ok &= KenwoodSelfTest.Run(Console.Out);
+            ok &= RobustSelfTest.Run(Console.Out);
 
             Console.WriteLine(ok ? "SELFTEST OK" : "SELFTEST FEHLGESCHLAGEN");
             return ok ? 0 : 1;
