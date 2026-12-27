@@ -32,6 +32,8 @@ namespace Ft991aBackup
         private readonly Label lblHint = new Label { AutoSize = false };
         private readonly Panel usbPanel = new Panel(), netPanel = new Panel(), civPanel = new Panel();
         private readonly CheckBox chkSimulation = new CheckBox { AutoSize = true };
+        /// <summary>Linke Spalte für die Beschriftungen (lange Texte wie „IP-Adresse oder Name“).</summary>
+        private const int LabelWidth = 200;
         private Station cur;
         private bool loading;
 
@@ -48,7 +50,7 @@ namespace Ft991aBackup
             StartPosition = FormStartPosition.CenterParent;
             AutoScaleMode = AutoScaleMode.Font;
             Font = new Font("Segoe UI", 9.5f);
-            ClientSize = new Size(820, 560);
+            ClientSize = new Size(880, 560);
             BackColor = t.Surface; ForeColor = t.Text;
             HandleCreated += (o, e) => Theme.ApplyTitleBar(this, t.IsDark);
 
@@ -74,8 +76,9 @@ namespace Ft991aBackup
             Func<string, Control, int, Label> row = (label, c, height) =>
             {
                 var l = new Label { Text = label, AutoSize = true, Location = new Point(16, y + 5), ForeColor = t.Muted };
-                c.Location = new Point(150, y);
+                c.Location = new Point(LabelWidth, y);
                 right.Controls.Add(l); right.Controls.Add(c);
+                c.BringToFront();
                 y += height;
                 return l;
             };
@@ -87,19 +90,19 @@ namespace Ft991aBackup
             row(L.T("Verbindung"), conn, 40);
 
             // USB
-            usbPanel.Location = new Point(0, y); usbPanel.Size = new Size(560, 120); usbPanel.BackColor = t.Surface;
+            usbPanel.Location = new Point(0, y); usbPanel.Size = new Size(600, 120); usbPanel.BackColor = t.Surface;
             AddRow(usbPanel, L.T("COM-Port"), 0, cbPort);
-            btnScan.Text = L.T("Suchen"); btnScan.Width = 80; btnScan.Location = new Point(420, 0);
+            btnScan.Text = L.T("Suchen"); btnScan.Width = 80; btnScan.Location = new Point(LabelWidth + 268, 0);
             usbPanel.Controls.Add(btnScan);
-            lblScan.Location = new Point(150, 32); lblScan.ForeColor = t.Muted;
+            lblScan.Location = new Point(LabelWidth, 32); lblScan.ForeColor = t.Muted;
             usbPanel.Controls.Add(lblScan);
             AddRow(usbPanel, "Baud", 58, cbBaud);
-            var lblStop = new Label { Text = L.T("Stoppbits"), AutoSize = true, Location = new Point(260, 63), ForeColor = t.Muted };
-            cbStop.Location = new Point(340, 58);
+            var lblStop = new Label { Text = L.T("Stoppbits"), AutoSize = true, Location = new Point(LabelWidth + 110, 63), ForeColor = t.Muted };
+            cbStop.Location = new Point(LabelWidth + 190, 58);
             usbPanel.Controls.Add(lblStop); usbPanel.Controls.Add(cbStop);
 
             // WLAN
-            netPanel.Location = new Point(0, y); netPanel.Size = new Size(560, 170); netPanel.BackColor = t.Surface;
+            netPanel.Location = new Point(0, y); netPanel.Size = new Size(600, 170); netPanel.BackColor = t.Surface;
             AddRow(netPanel, L.T("IP-Adresse oder Name"), 0, txtHost);
             AddRow(netPanel, L.T("Netzwerk-Benutzer"), 38, txtUser);
             AddRow(netPanel, L.T("Kennwort"), 76, txtPass);
@@ -112,13 +115,13 @@ namespace Ft991aBackup
             AddRow(netPanel, L.T("UDP-Ports"), 114, ports);
             y += 170;
 
-            civPanel.Location = new Point(0, y); civPanel.Size = new Size(560, 40); civPanel.BackColor = t.Surface;
+            civPanel.Location = new Point(0, y); civPanel.Size = new Size(600, 40); civPanel.BackColor = t.Surface;
             AddRow(civPanel, L.T("CI-V-Adresse"), 0, txtCiv);
-            lblCivDefault.Location = new Point(210, 5); lblCivDefault.ForeColor = t.Muted;
+            lblCivDefault.Location = new Point(LabelWidth + 60, 5); lblCivDefault.ForeColor = t.Muted;
             civPanel.Controls.Add(lblCivDefault);
             y += 44;
 
-            lblHint.Location = new Point(16, y); lblHint.Size = new Size(530, 90); lblHint.ForeColor = t.Muted;
+            lblHint.Location = new Point(16, y); lblHint.Size = new Size(580, 90); lblHint.ForeColor = t.Muted;
             right.Controls.AddRange(new Control[] { usbPanel, netPanel, civPanel, lblHint });
 
             // ---- unten
@@ -175,8 +178,9 @@ namespace Ft991aBackup
         private static void AddRow(Panel p, string label, int y, Control c)
         {
             p.Controls.Add(new Label { Text = label, AutoSize = true, Location = new Point(16, y + 5), ForeColor = Theme.Current.Muted });
-            c.Location = new Point(150, y);
+            c.Location = new Point(LabelWidth, y);
             p.Controls.Add(c);
+            c.BringToFront(); // Eingabefeld vor der Beschriftung, falls diese länger ist
         }
 
         private void DrawStation(object sender, DrawItemEventArgs e)
