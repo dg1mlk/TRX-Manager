@@ -1906,6 +1906,7 @@ namespace Ft991aBackup
         {
             var pi = cbPort.SelectedItem as PortItem;
             IcomNetAudio.Selected = pi != null && pi.IsNetwork && !chkSim.Checked; // Wasserfall, Scope, Decoder: Ton über WLAN
+            receiverBar.RefreshPcAudio();
             if (pi != null && pi.IsNetwork) cbBaud.Enabled = cbStop.Enabled = false;
             else if (!busy && !chkSim.Checked) cbBaud.Enabled = cbStop.Enabled = true;
         }

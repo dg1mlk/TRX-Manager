@@ -17,6 +17,8 @@ namespace Ft991aBackup
         private static readonly AutoResetEvent signal = new AutoResetEvent(false);
 
         public static bool Running { get { return running; } }
+        /// <summary>Wiedergabe gestartet oder beendet (für die Knöpfe; kommt im aufrufenden Thread).</summary>
+        public static event System.Action StateChanged;
         /// <summary>Lautstärke 0–100 % (nur im Programm, ändert nichts am Gerät).</summary>
         public static volatile int Volume = 80;
 
@@ -28,6 +30,7 @@ namespace Ft991aBackup
             IcomNetAudio.Samples += OnSamples;
             worker = new Thread(Run) { IsBackground = true, Name = "WLAN-Ton Wiedergabe" };
             worker.Start();
+            var h = StateChanged; if (h != null) h();
         }
 
         public static void Stop()
@@ -38,6 +41,7 @@ namespace Ft991aBackup
             signal.Set();
             if (worker != null) worker.Join(1000);
             worker = null;
+            var h = StateChanged; if (h != null) h();
         }
 
         private static void OnSamples(short[] pcm)

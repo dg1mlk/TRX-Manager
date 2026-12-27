@@ -30,8 +30,6 @@ namespace Ft991aBackup
         private readonly ModernButton btnSpeed = new ModernButton("MID") { Width = 58, Height = 28, Margin = new Padding(0, 2, 4, 0) };
         private readonly ModernButton btnVbw = new ModernButton("VBW") { Width = 74, Height = 28, Margin = new Padding(0, 2, 4, 0) };
         private readonly ModernButton btnHold = new ModernButton("HOLD") { Width = 62, Height = 28, Margin = new Padding(0, 2, 12, 0) };
-        /// <summary>WLAN-Ton am PC hören (nur bei Port WLAN).</summary>
-        private readonly ModernButton btnPcAudio = new ModernButton("") { Width = 112, Height = 28, Margin = new Padding(0, 2, 4, 0) };
         private int refHalfDb = int.MinValue, speed = -1, vbw = -1, hold = -1;
         private readonly ConcurrentQueue<ScopeLine> lines = new ConcurrentQueue<ScopeLine>();
         private readonly Func<LiveController> live;
@@ -61,21 +59,19 @@ namespace Ft991aBackup
                 spanButtons[i] = b;
                 bar.Controls.Add(b);
             }
-            bar.Controls.AddRange(new Control[] { refLabel, btnRefDown, btnRefUp, btnSpeed, btnVbw, btnHold, btnPcAudio });
+            bar.Controls.AddRange(new Control[] { refLabel, btnRefDown, btnRefUp, btnSpeed, btnVbw, btnHold });
             bar.Controls.Add(info);
             btnRefDown.Click += (o, e) => SetFunc("SREF", (refHalfDb == int.MinValue ? 0 : Math.Max(-40, refHalfDb - 1)).ToString("+0;-0;+0"));
             btnRefUp.Click += (o, e) => SetFunc("SREF", (refHalfDb == int.MinValue ? 0 : Math.Min(40, refHalfDb + 1)).ToString("+0;-0;+0"));
             btnSpeed.Click += (o, e) => SetFunc("SSPD", ((Math.Max(0, speed) + 1) % 3).ToString());
             btnVbw.Click += (o, e) => SetFunc("SVBW", vbw == 1 ? "0" : "1");
             btnHold.Click += (o, e) => SetFunc("SHLD", hold == 1 ? "0" : "1");
-            btnPcAudio.Click += (o, e) => { if (WlanAudioPlayer.Running) WlanAudioPlayer.Stop(); else WlanAudioPlayer.Start(); UpdateButtons(); };
             var tip = new ToolTip();
             tip.SetToolTip(btnRefDown, L.T("Referenzpegel des Band-Scopes"));
             tip.SetToolTip(btnRefUp, L.T("Referenzpegel des Band-Scopes"));
             tip.SetToolTip(btnSpeed, L.T("Geschwindigkeit des Band-Scopes"));
             tip.SetToolTip(btnVbw, L.T("Videobandbreite des Band-Scopes"));
             tip.SetToolTip(btnHold, L.T("Band-Scope anhalten"));
-            tip.SetToolTip(btnPcAudio, L.T("Empfangston über WLAN auf den Lautsprechern des PCs ausgeben"));
             Controls.Add(view);
             Controls.Add(bar);
             btnOn.Click += (o, e) => { UserOn = !UserOn; SendOnOff(); UpdateButtons(); };
@@ -180,10 +176,7 @@ namespace Ft991aBackup
             btnSpeed.Text = speed == 0 ? "FAST" : speed == 2 ? "SLOW" : "MID";
             btnVbw.Text = vbw == 1 ? "VBW W" : "VBW N";
             btnHold.Kind = hold == 1 ? ButtonKind.Primary : ButtonKind.Normal;
-            btnPcAudio.Visible = IcomNetAudio.Selected;
-            btnPcAudio.Text = L.T("Ton am PC");
-            btnPcAudio.Kind = WlanAudioPlayer.Running ? ButtonKind.Primary : ButtonKind.Normal;
-            foreach (var b in new[] { btnSpeed, btnVbw, btnHold, btnPcAudio }) b.Invalidate();
+            foreach (var b in new[] { btnSpeed, btnVbw, btnHold }) b.Invalidate();
             btnOn.Kind = UserOn ? ButtonKind.Primary : ButtonKind.Normal;
             btnMode.Text = fixedMode ? "FIX" : "CENT";
             for (int i = 0; i < spanButtons.Length; i++)

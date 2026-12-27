@@ -2,6 +2,11 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … aufsteigend.
 
+## [0.0.13] – unveröffentlicht
+
+### Geändert
+- „Ton am PC“ (WLAN-Empfangston auf den Lautsprechern des PCs) ist jetzt ein Symbolknopf (Laptop mit Lautsprecher) oben in der Empfängerleiste zwischen Stumm und ATT / AMP – aus jedem Reiter erreichbar, nur bei WLAN sichtbar, blau = an. In der Band-Scope-Leiste entfällt er.
+
 ## [0.0.12] – 2026-12-27
 
 ### Geändert

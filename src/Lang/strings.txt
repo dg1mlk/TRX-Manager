@@ -782,5 +782,6 @@ Referenzpegel des Band-Scopes¦Band scope reference level¦Niveau de référence
 Geschwindigkeit des Band-Scopes¦Band scope sweep speed¦Vitesse du scope de bande¦Velocidad del scope de banda¦Velocità dello scope di banda
 Videobandbreite des Band-Scopes¦Band scope video bandwidth¦Bande vidéo du scope de bande¦Ancho de banda de vídeo del scope de banda¦Larghezza di banda video dello scope di banda
 Band-Scope anhalten¦Hold the band scope¦Figer le scope de bande¦Congelar el scope de banda¦Ferma lo scope di banda
-Empfangston über WLAN auf den Lautsprechern des PCs ausgeben¦Play the receive audio from Wi-Fi on the PC speakers¦Diffuser l'audio de réception Wi-Fi sur les haut-parleurs du PC¦Reproducir el audio de recepción Wi-Fi en los altavoces del PC¦Riprodurre l'audio di ricezione Wi-Fi sugli altoparlanti del PC
+Ton am PC – Empfangston über WLAN auf den Lautsprechern des PCs ausgeben¦PC audio – play the receive audio from Wi-Fi on the PC speakers¦Son sur le PC – diffuser l'audio de réception Wi-Fi sur les haut-parleurs du PC¦Audio en el PC – reproducir el audio de recepción Wi-Fi en los altavoces del PC¦Audio sul PC – riprodurre l'audio di ricezione Wi-Fi sugli altoparlanti del PC
+Ton am PC ausschalten¦Turn off PC audio¦Couper le son sur le PC¦Apagar el audio en el PC¦Spegnere l'audio sul PC
 Ton am PC¦PC audio¦Son sur le PC¦Audio en el PC¦Audio sul PC

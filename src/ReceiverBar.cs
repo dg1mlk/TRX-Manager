@@ -13,6 +13,8 @@ namespace Ft991aBackup
         private readonly LiveFuncStrip strip = new LiveFuncStrip("AF", "SQL", "ATT", "AMP", "RFIN", "NAR", "WIDTH", "NOTCH", "DNF", "DNR", "DNRL", "NB", "NBL");
         // durchgestrichener Lautsprecher (Windows-Symbolschrift Segoe MDL2 Assets, U+E74F); blau = stumm
         private readonly ModernButton mute = new ModernButton("\uE74F") { Enabled = false, Margin = new Padding(0, 3, 12, 0), AutoSize = false, Font = new Font("Segoe MDL2 Assets", 11f) };
+        // Laptop + Lautsprecher (Segoe MDL2 Assets U+E7F8, U+E767): WLAN-Empfangston am PC hören; blau = an. Nur bei Port WLAN sichtbar.
+        private readonly ModernButton pcAudio = new ModernButton("\uE7F8\uE767") { Visible = false, Margin = new Padding(0, 3, 4, 0), AutoSize = false, Font = new Font("Segoe MDL2 Assets", 11f) };
         private readonly ToolTip tip = new ToolTip();
         private int? audioLevel, previousAudioLevel;
 
@@ -27,14 +29,20 @@ namespace Ft991aBackup
             strip.Controls.Add(mute);
             // Stumm direkt hinter SQL (Beschriftung, Regler, Wert von AF und SQL = Index 1–6)
             strip.Controls.SetChildIndex(mute, 7);
+            strip.Controls.Add(pcAudio);
+            strip.Controls.SetChildIndex(pcAudio, 8); // zwischen Stumm und ATT / AMP
             Compact();
             Controls.Add(strip);
             mute.Click += (s, e) => ToggleMute();
             tip.SetToolTip(mute, L.T("Stumm"));
             mute.AccessibleName = L.T("Stumm");
+            pcAudio.Click += (s, e) => { if (WlanAudioPlayer.Running) WlanAudioPlayer.Stop(); else WlanAudioPlayer.Start(); };
+            tip.SetToolTip(pcAudio, L.T("Ton am PC – Empfangston über WLAN auf den Lautsprechern des PCs ausgeben"));
+            pcAudio.AccessibleName = L.T("Ton am PC");
+            WlanAudioPlayer.StateChanged += OnPcAudioChanged;
             LiveFuncStrip.Published += OnValue;
             LiveFuncStrip.ConnectedChanged += OnConnection;
-            Disposed += (s, e) => { LiveFuncStrip.Published -= OnValue; LiveFuncStrip.ConnectedChanged -= OnConnection; };
+            Disposed += (s, e) => { LiveFuncStrip.Published -= OnValue; LiveFuncStrip.ConnectedChanged -= OnConnection; WlanAudioPlayer.StateChanged -= OnPcAudioChanged; };
             Resize += (s, e) => FitHeight();
             strip.Layout += (s, e) => FitHeight();
         }
@@ -51,7 +59,7 @@ namespace Ft991aBackup
                     // breitester möglicher Text (IPO/AMP: „AMP2“)
                     string widest = b.Text.StartsWith("IPO") ? "AMP2" : b.Text;
                     b.Width = TextRenderer.MeasureText(widest, b.Font).Width + 14;
-                    if (b != mute) b.Margin = new Padding(0, 3, 4, 0);
+                    b.Margin = new Padding(0, 3, b == pcAudio || b == mute ? 12 : 4, 0); // Abstand nach dem letzten Symbolknopf
                 }
                 else if (c is Label l && "muted".Equals(l.Tag))
                 {
@@ -104,6 +112,29 @@ namespace Ft991aBackup
             if (c == null || !c.Running || audioLevel == null || previousAudioLevel == null) return;
             int level = audioLevel == 0 ? previousAudioLevel.Value : 0;
             c.Set(LiveFuncs.ByKey("AF"), level.ToString(CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>Port gewechselt: „Ton am PC“ nur bei WLAN zeigen, sonst Wiedergabe beenden.</summary>
+        public void RefreshPcAudio()
+        {
+            if (!IcomNetAudio.Selected && WlanAudioPlayer.Running) WlanAudioPlayer.Stop();
+            pcAudio.Visible = IcomNetAudio.Selected;
+            mute.Margin = new Padding(0, 3, pcAudio.Visible ? 4 : 12, 0);
+            UpdatePcAudio();
+        }
+
+        private void OnPcAudioChanged()
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired) { BeginInvoke((System.Action)UpdatePcAudio); return; }
+            UpdatePcAudio();
+        }
+
+        private void UpdatePcAudio()
+        {
+            pcAudio.Kind = WlanAudioPlayer.Running ? ButtonKind.Primary : ButtonKind.Normal;
+            tip.SetToolTip(pcAudio, WlanAudioPlayer.Running ? L.T("Ton am PC ausschalten") : L.T("Ton am PC – Empfangston über WLAN auf den Lautsprechern des PCs ausgeben"));
+            pcAudio.Invalidate();
         }
 
         private void UpdateMute()
