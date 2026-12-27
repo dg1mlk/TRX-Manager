@@ -143,7 +143,6 @@ namespace Ft991aBackup
         private string sourceText = "";
         private string createdText;
         private bool dirty, loading, busy;
-        private Ft991a current;
         private SimulatedRadio sim;
         /// <summary>Simuliertes Icom-/Kenwood-Gerät, bleibt wie sim über mehrere Live-Sitzungen erhalten.</summary>
         private ICatTransport civSim;
@@ -510,7 +509,7 @@ namespace Ft991aBackup
             btnCsv.Click += (s, e) => ExportCsv();
             btnRead.Click += (s, e) => ReadFromRadio();
             btnWrite.Click += (s, e) => WriteToRadio();
-            btnCancel.Click += (s, e) => { var c = current; if (c != null) { c.CancelRequested = true; Log(L.T("Abbruch angefordert …")); } };
+            btnCancel.Click += (s, e) => { var c = opController; if (c != null) { c.CancelExclusive(); Log(L.T("Abbruch angefordert …")); } };
             btnRefresh.Click += (s, e) => RefreshPorts(true);
             btnNet.Click += (s, e) => EditNetwork();
             cbPort.SelectedIndexChanged += (s, e) => UpdatePortFields();
@@ -1366,13 +1365,11 @@ namespace Ft991aBackup
 
         // ================================================================ Funkgerät
 
-        /// <summary>Icom/Kenwood: Sicherung über den Übertragungsweg der laufenden Sitzung.</summary>
-        private IRigBackup RigBackupFor(Ft991a radio)
-        {
-            var b = RigProfiles.Current.CreateBackup(radio.Transport, Log, () => radio.CancelRequested);
-            if (b == null) throw new InvalidOperationException(L.F("Keine Sicherung möglich – {0} ist nicht verbunden.", RigProfiles.Current.Name));
-            return b;
-        }
+        /// <summary>Sicherungsdateien (Dokumente\TRX-Manager, Vorab-Sicherungen unter „Automatisch“).</summary>
+        private readonly BackupFileStore backupFiles = new BackupFileStore(() => DefaultFolder);
+
+        /// <summary>Lesen/Schreiben für das aktive Gerät (läuft als exklusive Operation über RunRadio).</summary>
+        private BackupService Backups() { return new BackupService(RigProfiles.Current, backupFiles, Log, SetProgress); }
 
         /// <summary>
         /// Icom: aus dem Gerät lesen und direkt als Datei speichern. Die Tabellen „Speicher“/„Menüs“ zeigen das Format
@@ -1384,7 +1381,9 @@ namespace Ft991aBackup
             if (!AskAreas(L.T("Aus Gerät lesen"), RigProfiles.Brand(L.T("Was soll aus dem FT-991A gelesen werden?\nDauer: etwa 1–2 Minuten.")),
                           "Lesen", out menus, out mems)) return;
             BackupData result = null;
-            RunRadio("Lesen", radio => { result = RigBackupFor(radio).Backup(menus, mems, SetProgress); }, () =>
+            var service = Backups();
+            var req = new BackupRequest { Menus = menus, Memories = mems };
+            RunRadio("Lesen", radio => { result = service.Read(radio, req).Data; }, () =>
             {
                 if (result == null) return;
                 WarnIncomplete(result);
@@ -1395,18 +1394,10 @@ namespace Ft991aBackup
                 })
                 {
                     if (dlg.ShowDialog(this) != DialogResult.OK) { Log(L.T("Sicherung nicht gespeichert.")); return; }
-                    result.Save(dlg.FileName);
+                    backupFiles.Save(result, dlg.FileName);
                     Log(L.F("Sicherung gespeichert: {0} ({1} Menüpunkte, {2} Kanäle)", dlg.FileName, result.Menus.Count, result.Memories.Count));
                 }
             });
-        }
-
-        /// <summary>Icom: Sicherungsdatei auswählen und ins Gerät zurückspielen (vorher automatische Sicherung).</summary>
-        /// <summary>Vorab-Sicherung muss vollständig sein: sonst wird nichts ins Gerät geschrieben (Rückweg wäre lückenhaft).</summary>
-        internal static void RequireComplete(BackupData before)
-        {
-            if (before.NoAnswer > 0)
-                throw new IOException(L.F("Vorab-Sicherung unvollständig: {0} Einträge ohne Antwort vom Gerät. Es wurde nichts ins Gerät geschrieben – Verbindung prüfen und erneut versuchen.", before.NoAnswer));
         }
 
         private void WarnIncomplete(BackupData result)
@@ -1417,13 +1408,14 @@ namespace Ft991aBackup
             MessageBox.Show(this, m, L.T("Sicherung unvollständig"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
+        /// <summary>Icom/Kenwood: Sicherungsdatei auswählen und ins Gerät zurückspielen (vorher automatische Sicherung).</summary>
         private void WriteToIcom()
         {
             BackupData data;
             using (var dlg = new OpenFileDialog { Filter = RigProfiles.Brand(L.T("FT-991A-Sicherung (*.json)|*.json")), InitialDirectory = DefaultFolder })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
-                try { data = BackupData.Load(dlg.FileName); }
+                try { data = backupFiles.Load(dlg.FileName); }
                 catch (Exception ex) { MessageBox.Show(this, ex.Message, L.T("Datei kann nicht geöffnet werden"), MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
             }
             if (data.RadioId != RigProfiles.Current.Id)
@@ -1435,28 +1427,9 @@ namespace Ft991aBackup
             if (!AskAreas(L.T("Ins Gerät schreiben"),
                     RigProfiles.Brand(L.T("Was soll in den FT-991A geschrieben werden?\n\nVorher wird der aktuelle Gerätezustand automatisch gesichert (Dokumente\\TRX-Manager\\Automatisch). Geschrieben werden nur Werte, die sich im Gerät unterscheiden.")),
                     "Schreiben", out menus, out mems, data.Menus.Count, data.Memories.Count)) return;
-            RunRadio("Schreiben", radio =>
-            {
-                var ib = RigBackupFor(radio);
-                Log(L.T("Sichere aktuellen Gerätezustand vorab …"));
-                var before = ib.Backup(menus, mems, SetProgress);
-                RequireComplete(before);
-                string dir = Path.Combine(DefaultFolder, "Automatisch");
-                Directory.CreateDirectory(dir);
-                string safety = Path.Combine(dir, "vor-Schreiben_" + RigProfiles.Current.Name + "_" + DateTime.Now.ToString("yyyy-MM-dd_HHmmss") + ".json");
-                before.Save(safety);
-                Log(L.T("Vorab-Sicherung gespeichert: ") + safety);
-                if (menus)
-                {
-                    var rm = ib.RestoreMenus(data, null, SetProgress);
-                    Log(L.F("Menüs: {0} geschrieben, {1} unverändert, {2} übersprungen, {3} Fehler", rm.Written, rm.Unchanged, rm.Skipped, rm.Failed));
-                }
-                if (mems)
-                {
-                    var rs = ib.RestoreMemories(data, SetProgress);
-                    Log(L.F("Kanäle: {0} geschrieben, {1} unverändert, {2} Fehler", rs.Written, rs.Unchanged, rs.Failed));
-                }
-            });
+            var service = Backups();
+            var req = new BackupRequest { Menus = menus, Memories = mems, Data = data };
+            RunRadio("Schreiben", radio => service.Write(radio, req, null));
         }
 
         private void ReadFromRadio()
@@ -1468,7 +1441,9 @@ namespace Ft991aBackup
             if (!AskAreas(L.T("Aus Gerät lesen"), L.T("Was soll aus dem FT-991A gelesen werden?\nDauer: etwa 1–2 Minuten."),
                           "Lesen", out menus, out mems)) return;
             BackupData result = null;
-            RunRadio("Lesen", radio => { result = radio.Backup(menus, mems, SetProgress); }, () =>
+            var service = Backups();
+            var req = new BackupRequest { Menus = menus, Memories = mems };
+            RunRadio("Lesen", radio => { result = service.Read(radio, req).Data; }, () =>
             {
                 if (result == null) return;
                 WarnIncomplete(result);
@@ -1507,36 +1482,13 @@ namespace Ft991aBackup
             if (mems && cleared > 0)
                 Log(L.F("Hinweis: {0} geleerte Kanäle können über CAT nicht gelöscht werden – bitte am Gerät löschen.", cleared));
 
-            RunRadio("Schreiben", radio =>
-            {
-                if (radio.RadioId != Ft991a.Ft991aId)
-                {
-                    bool go = (bool)Invoke(new Func<bool>(() => MessageBox.Show(this,
-                        L.F("Das verbundene Gerät meldet ID {0} (FT-991A = 0670). Trotzdem schreiben?", radio.RadioId),
-                        L.T("Anderes Gerät"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes));
-                    if (!go) throw new OperationCanceledException(L.T("Abgebrochen."));
-                }
-                Log(L.T("Sichere aktuellen Gerätezustand vorab …"));
-                var before = radio.Backup(menus, mems, SetProgress);
-                RequireComplete(before);
-                string dir = Path.Combine(DefaultFolder, "Automatisch");
-                Directory.CreateDirectory(dir);
-                string safety = Path.Combine(dir, "vor-Schreiben_" + DateTime.Now.ToString("yyyy-MM-dd_HHmmss") + ".json");
-                before.Save(safety);
-                Log(L.T("Vorab-Sicherung gespeichert: ") + safety);
-
-                if (menus)
-                {
-                    var r = radio.RestoreMenus(data, Ft991a.DefaultSkipMenus, SetProgress);
-                    Log(string.Format(L.T("Menüs: {0} geschrieben, {1} unverändert, {2} übersprungen, {3} Fehler"), r.Written, r.Unchanged, r.Skipped, r.Failed));
-                }
-                if (mems)
-                {
-                    var r = radio.RestoreMemories(data, SetProgress);
-                    Log(string.Format(L.T("Kanäle: {0} geschrieben, {1} unverändert, {2} Fehler"), r.Written, r.Unchanged, r.Failed));
-                }
-                Log(L.T("Tipp: Funkgerät einmal aus- und einschalten, damit alles sicher übernommen ist."));
-            }, null);
+            var service = Backups();
+            var req = new BackupRequest { Menus = menus, Memories = mems, Data = data, SkipMenus = Ft991a.DefaultSkipMenus };
+            // anderes Gerät gemeldet: Entscheidung im Fenster (Rückfrage, abbrechbar)
+            Func<string, bool> confirmId = id => (bool)Invoke(new Func<bool>(() => MessageBox.Show(this,
+                L.F("Das verbundene Gerät meldet ID {0} (FT-991A = 0670). Trotzdem schreiben?", id),
+                L.T("Anderes Gerät"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes));
+            RunRadio("Schreiben", radio => service.Write(radio, req, confirmId), null);
         }
 
         private bool AskAreas(string title, string text, string okText, out bool menus, out bool mems, int menuCount = -1, int memCount = -1)
@@ -1795,33 +1747,34 @@ namespace Ft991aBackup
                 live.RequestPowerOff();
         }
 
+        /// <summary>Controller der laufenden Geräteoperation (für „Abbrechen“).</summary>
+        private LiveController opController;
+
+        /// <summary>
+        /// Geräteoperation (Lesen, Schreiben, Verbindungsprüfung) ausführen. Läuft der Live-Betrieb, geschieht das exklusiv in dessen
+        /// Sitzung (Polling ruht, danach geht Live weiter); sonst öffnet ein eigener Controller die Verbindung nur für die Operation.
+        /// Das Fenster öffnet keinen Port und hat keinen eigenen Geräte-Thread.
+        /// </summary>
         private async void RunRadio(string title, Action<Ft991a> work, Action onSuccessUi = null, bool quiet = false)
         {
             if (busy || liveStopping) return;
-            if (live != null && live.Running)
-            {
-                // Port für den Vorgang freigeben, danach Live-Betrieb fortsetzen – nur wenn er wirklich frei ist
-                if (!await WaitLiveStoppedAsync())
-                {
-                    Log(L.T("Der Live-Betrieb beendet sich noch (Verbindung antwortet nicht) – bitte einen Moment warten und dann erneut versuchen."));
-                    return;
-                }
-                var after = onSuccessUi;
-                onSuccessUi = () => { if (after != null) after(); StartLive(); };
-            }
+            bool inLive = live != null && live.Running;
             SaveSettings();
             var pi = cbPort.SelectedItem as PortItem;
             string port = pi == null ? null : pi.Name;
             bool simulate = chkSim.Checked;
-            if (!simulate && pi != null && pi.IsNetwork && !NetworkReady()) return;
-            if (!simulate && string.IsNullOrEmpty(port))
+            if (!inLive)
             {
-                MessageBox.Show(this, RigProfiles.Brand(L.T("Kein COM-Port gefunden. Ist der FT-991A per USB angeschlossen und eingeschaltet? (Oder „Simulation“ einschalten.)")));
-                return;
+                if (!simulate && pi != null && pi.IsNetwork && !NetworkReady()) return;
+                if (!simulate && string.IsNullOrEmpty(port))
+                {
+                    MessageBox.Show(this, RigProfiles.Brand(L.T("Kein COM-Port gefunden. Ist der FT-991A per USB angeschlossen und eingeschaltet? (Oder „Simulation“ einschalten.)")));
+                    return;
+                }
+                if (!simulate && pi.IsStandard &&
+                    MessageBox.Show(this, L.F("{0} ist der „Standard COM Port“ (PTT/Tastung) – CAT läuft über den „Enhanced COM Port“.\nTrotzdem verwenden?", port),
+                        L.T("Falscher Port?"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             }
-            if (!simulate && pi.IsStandard &&
-                MessageBox.Show(this, L.F("{0} ist der „Standard COM Port“ (PTT/Tastung) – CAT läuft über den „Enhanced COM Port“.\nTrotzdem verwenden?", port),
-                    L.T("Falscher Port?"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             var opts = ConnectionSnapshot();
             int baud = opts.Baud;
 
@@ -1829,61 +1782,59 @@ namespace Ft991aBackup
             bool net = opts.IsNetwork;
             string host = opts.Host;
             if (!quiet) Log("── " + L.T(title) + (simulate ? L.T(" (Simulation)") : net ? L.T(" über ") + L.T("WLAN") + " " + host : L.T(" über ") + port + ", " + baud + L.T(" Baud")) + " ──");
-            Task.Factory.StartNew(() =>
+            int used = baud;
+            var lc = inLive ? live : new LiveController(ct => { var c = connections.Open(opts, false, ct); used = c.UsedBaud; return c.Transport; }, Log);
+            opController = lc;
+            Action<Ft991a> step = radio =>
             {
-                bool ok = false, silent = false;
-                try
+                if (!inLive && used != baud)
                 {
-                    var c = connections.Open(opts, false);
-                    ICatTransport t = c.Transport;
-                    int used = c.UsedBaud;
-                    if (used != baud)
-                    {
-                        Log(L.F("Baudrate automatisch erkannt: {0} (entspricht Menü 031 CAT RATE).", used));
-                        Ui(() => { cbBaud.SelectedIndex = cbBaud.Items.IndexOf(used.ToString()); SaveSettings(); });
-                    }
-                    using (var radio = new Ft991a(t, Log))
-                    {
-                        current = radio;
-                        radio.Connect();
-                        string id = radio.RadioId;
-                        var rp = opts.Rig;
-                        Ui(() => SetConn(rp.IsExpectedId(id), rp.ConnectedText(id) +
-                            (simulate ? L.T(" (Simulation)") : net ? "  ·  " + L.T("WLAN") + " " + host : "  ·  " + port + "  ·  " + used + " Bd")));
-                        work(radio);
-                        try { var st = radio.ReadStatus(); Ui(() => ShowRadioStatus(st)); } catch { }
-                    }
-                    ok = true;
-                    if (!quiet) Log(L.F("{0} abgeschlossen.", L.T(title)));
+                    Log(L.F("Baudrate automatisch erkannt: {0} (entspricht Menü 031 CAT RATE).", used));
+                    Ui(() => { cbBaud.SelectedIndex = cbBaud.Items.IndexOf(used.ToString()); SaveSettings(); });
                 }
-                catch (OperationCanceledException ex) { Log(ex.Message); }
-                catch (RadioSilentException ex)
+                string id = radio.RadioId;
+                var rp = opts.Rig;
+                Ui(() => SetConn(rp.IsExpectedId(id), rp.ConnectedText(id) +
+                    (simulate ? L.T(" (Simulation)") : net ? "  ·  " + L.T("WLAN") + " " + host : "  ·  " + port + "  ·  " + used + " Bd")));
+                work(radio);
+                try { var st = radio.ReadStatus(); Ui(() => ShowRadioStatus(st)); } catch { }
+            };
+            bool ok = false, silent = false;
+            try
+            {
+                await (inLive ? lc.RunExclusiveAsync(step, Log) : lc.RunOnceAsync(step, Log));
+                ok = true;
+                if (!quiet) Log(L.F("{0} abgeschlossen.", L.T(title)));
+            }
+            catch (OperationCanceledException ex) { Log(ex.Message); }
+            catch (RadioSilentException ex)
+            {
+                Log(L.T("FEHLER: ") + ex.Message);
+                SetConn(false, L.T("Gerät aus"));
+                // Verbindungsprüfung: Live-Betrieb trotzdem starten, damit sich das Gerät mit ⏻ einschalten lässt
+                silent = title == "Verbindungsprüfung" && !simulate && !inLive;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Log(L.F("FEHLER: {0} ist belegt – läuft noch ein anderes CAT-Programm (WSJT-X, Log, ADMS)?", port));
+                SetConn(false, port + L.T(" belegt"));
+            }
+            catch (Exception ex)
+            {
+                Log(L.T("FEHLER: ") + ex.Message);
+                SetConn(false, L.T("keine Verbindung"));
+            }
+            finally
+            {
+                opController = null;
+                if (!ui.IsClosed)
                 {
-                    Log(L.T("FEHLER: ") + ex.Message);
-                    Ui(() => SetConn(false, L.T("Gerät aus")));
-                    // Verbindungsprüfung: Live-Betrieb trotzdem starten, damit sich das Gerät mit ⏻ einschalten lässt
-                    silent = title == "Verbindungsprüfung" && !simulate;
+                    SetBusy(false);
+                    // Live läuft weiter: wieder die Live-Verbindung anzeigen (wie nach dem bisherigen Neustart des Live-Betriebs)
+                    if (ok && inLive && live == lc && live.Running) SetConn(true, simulate ? L.T("Simulation live") : liveConnText ?? RigProfiles.Brand("FT-991A live"));
+                    if ((ok || silent) && onSuccessUi != null) onSuccessUi();
                 }
-                catch (UnauthorizedAccessException)
-                {
-                    Log(L.F("FEHLER: {0} ist belegt – läuft noch ein anderes CAT-Programm (WSJT-X, Log, ADMS)?", port));
-                    Ui(() => SetConn(false, port + L.T(" belegt")));
-                }
-                catch (Exception ex)
-                {
-                    Log(L.T("FEHLER: ") + ex.Message);
-                    Ui(() => SetConn(false, L.T("keine Verbindung")));
-                }
-                finally
-                {
-                    current = null;
-                    Ui(() =>
-                    {
-                        SetBusy(false);
-                        if ((ok || silent) && onSuccessUi != null) onSuccessUi();
-                    });
-                }
-            });
+            }
         }
 
         // ================================================================ UI-Hilfen

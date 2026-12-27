@@ -192,9 +192,23 @@ namespace Ft991aBackup
             public readonly TaskCompletionSource<bool> Done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             public volatile bool PowerOnRequested, PowerOffRequested;
             public volatile bool LiveOk;
+            /// <summary>Exklusive Geräteoperationen (Lesen, Schreiben, Verbindungsprüfung), ausgeführt vom Thread der Sitzung.</summary>
+            public readonly ConcurrentQueue<Exclusive> Exclusives = new ConcurrentQueue<Exclusive>();
+            /// <summary>Eine exklusive Operation läuft: keine Befehle aus den Reitern annehmen.</summary>
+            public volatile bool ExclusiveActive;
+            /// <summary>Sitzung nur für eine exklusive Operation (ohne Live-Betrieb): danach Verbindung schließen.</summary>
+            public Exclusive OneShot;
             public Thread Thread;
             public Session(int id) { Id = id; }
             public bool Ended { get { return Done.Task.IsCompleted; } }
+        }
+
+        /// <summary>Exklusive Geräteoperation: läuft auf dem Thread, dem die Verbindung gehört; Polling ruht währenddessen.</summary>
+        private sealed class Exclusive
+        {
+            public Action<Ft991a> Work;
+            public Action<string> Log;
+            public readonly TaskCompletionSource<bool> Done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         }
 
         private readonly Func<CancellationToken, ICatTransport> open;
@@ -239,7 +253,7 @@ namespace Ft991aBackup
         }
 
         /// <summary>Laufende, nicht zum Beenden aufgeforderte Sitzung (sonst null).</summary>
-        private Session Active { get { var s = session; return s != null && !s.Ended && !s.Stop ? s : null; } }
+        private Session Active { get { var s = session; return s != null && !s.Ended && !s.Stop && !s.ExclusiveActive && s.OneShot == null ? s : null; } }
 
         /// <summary>Eine Sitzung läuft oder beendet sich noch (dann ist die Verbindung noch nicht frei).</summary>
         public bool Running { get { var s = session; return s != null && !s.Ended; } }
@@ -263,6 +277,92 @@ namespace Ft991aBackup
                 session = s;
                 s.Thread.Start();
             }
+        }
+
+        /// <summary>
+        /// Exklusive Geräteoperation in der laufenden Live-Sitzung: die laufende Befehlsgruppe wird abgeschlossen, das Polling ruht,
+        /// <paramref name="work"/> läuft auf dem Thread der Sitzung mit eigener, verbundener Sitzung über dieselbe Verbindung
+        /// (Protokoll <paramref name="opLog"/>), danach geht der Live-Betrieb weiter. Befehle aus den Reitern werden währenddessen
+        /// nicht angenommen. Antwortet das Gerät nicht, endet der Task mit <see cref="RadioSilentException"/>.
+        /// </summary>
+        public Task RunExclusiveAsync(Action<Ft991a> work, Action<string> opLog)
+        {
+            var s = session;
+            if (s == null || s.Ended || s.Stop || s.OneShot != null) return Task.FromException(new InvalidOperationException(L.T("Live-Betrieb läuft nicht.")));
+            var x = new Exclusive { Work = work, Log = opLog };
+            s.Exclusives.Enqueue(x);
+            s.Wake.Set();
+            if (s.Ended) FailPending(s); // gerade beendet: nicht ewig warten
+            return x.Done.Task;
+        }
+
+        /// <summary>
+        /// Exklusive Geräteoperation ohne Live-Betrieb: Verbindung über den Opener aufbauen, verbinden, <paramref name="work"/>
+        /// ausführen und die Verbindung wieder schließen – alles auf einem eigenen Thread des Controllers. Läuft bereits eine
+        /// Sitzung, endet der Task mit InvalidOperationException.
+        /// </summary>
+        public Task RunOnceAsync(Action<Ft991a> work, Action<string> opLog)
+        {
+            lock (gate)
+            {
+                if (Running) return Task.FromException(new InvalidOperationException(L.T("Live-Betrieb läuft noch.")));
+                var x = new Exclusive { Work = work, Log = opLog };
+                var s = new Session(++sessionIds) { OneShot = x };
+                s.Thread = new Thread(() => OneShotLoop(s)) { IsBackground = true, Name = "CAT-Vorgang" };
+                session = s;
+                s.Thread.Start();
+                return x.Done.Task;
+            }
+        }
+
+        /// <summary>Bricht die laufende exklusive Operation zwischen zwei Protokollschritten ab (Knopf „Abbrechen“).</summary>
+        public void CancelExclusive() { var r = exclusiveRadio; if (r != null) r.CancelRequested = true; }
+        private volatile Ft991a exclusiveRadio;
+
+        private void OneShotLoop(Session s)
+        {
+            var x = s.OneShot;
+            try
+            {
+                using (var radio = new Ft991a(open(s.Cancel.Token), x.Log))
+                {
+                    exclusiveRadio = radio;
+                    radio.Connect();
+                    x.Work(radio);
+                }
+                x.Done.TrySetResult(true);
+            }
+            catch (Exception ex) { x.Done.TrySetException(ex); }
+            finally
+            {
+                exclusiveRadio = null;
+                s.Done.TrySetResult(true);
+            }
+        }
+
+        /// <summary>Exklusive Operation auf der Verbindung der Live-Sitzung (eigene Ft991a-Sitzung, die den Transport nicht schließt).</summary>
+        private void RunExclusive(Session s, Ft991a radio, ref bool connected, Exclusive x)
+        {
+            s.ExclusiveActive = true;
+            try
+            {
+                if (!connected) connected = TryConnect(radio);
+                if (!connected) throw new RadioSilentException(L.T("Das Gerät antwortet nicht – vermutlich ausgeschaltet. Mit ⏻ oben rechts lässt es sich einschalten."));
+                Drain(s, radio); // laufende Befehlsgruppe abschließen
+                var op = new Ft991a(radio.Transport, x.Log) { OwnsTransport = false };
+                exclusiveRadio = op;
+                try { op.Connect(); x.Work(op); }
+                finally { exclusiveRadio = null; try { op.Dispose(); } catch { } }
+                x.Done.TrySetResult(true);
+            }
+            catch (Exception ex) { x.Done.TrySetException(ex); }
+            finally { s.ExclusiveActive = false; }
+        }
+
+        private static void FailPending(Session s, Func<Exception> error = null)
+        {
+            Exclusive x;
+            while (s.Exclusives.TryDequeue(out x)) x.Done.TrySetException(error != null ? error() : new OperationCanceledException(L.T("Abgebrochen.")));
         }
 
         /// <summary>
@@ -441,7 +541,11 @@ namespace Ft991aBackup
                 {
                     try
                     {
+                    if (radio == null && !s.Exclusives.IsEmpty)
+                        FailPending(s, () => new RadioSilentException(L.T("Das Gerät antwortet nicht – vermutlich ausgeschaltet. Mit ⏻ oben rechts lässt es sich einschalten.")));
                     if (radio == null && (radio = Reopen(s, null)) == null) continue;
+                    Exclusive ex1;
+                    if (s.Exclusives.TryDequeue(out ex1)) { RunExclusive(s, radio, ref connected, ex1); if (connected) { misses = 0; SetPower(s, true); } continue; }
                     if (s.PowerOffRequested)
                     {
                         s.PowerOffRequested = false;
@@ -533,6 +637,7 @@ namespace Ft991aBackup
                 if (radio != null) try { radio.Dispose(); } catch { }
                 ClearQueue(s); // Befehle dieser Sitzung verfallen mit ihr
                 if (s.Stop) Raise(s, false, "pausiert");
+                FailPending(s);
                 s.Done.TrySetResult(true);
             }
         }

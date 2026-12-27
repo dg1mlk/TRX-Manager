@@ -267,7 +267,7 @@ namespace Ft991aBackup
     }
 
     /// <summary>CAT-Kommunikation mit dem Yaesu FT-991A.</summary>
-    public sealed class Ft991a : IDisposable
+    public sealed class Ft991a : IDisposable, IRigBackup
     {
         public const string Ft991aId = "0670";
         public const int MenuFirst = 1, MenuLast = 160;   // nicht vorhandene Nummern antworten mit "?;"
@@ -293,6 +293,8 @@ namespace Ft991aBackup
         /// <summary>Übertragungsweg (bei Icom die CivCatBridge – für Sicherung und Wiederherstellung über CI-V).</summary>
         public ICatTransport Transport { get { return io; } }
         public volatile bool CancelRequested;
+        /// <summary>false: Dispose lässt den Übertragungsweg offen (exklusive Operation in einer laufenden Live-Sitzung).</summary>
+        public bool OwnsTransport = true;
 
         /// <summary>
         /// CAT-Sitzung in der Zwischensprache des FT-991A. Bei Icom-Geräten ist transport eine CivCatBridge (CI-V);
@@ -428,7 +430,7 @@ namespace Ft991aBackup
         public void Dispose()
         {
             try { if (originalAi != null) Write(originalAi); } catch { }
-            io.Dispose();
+            if (OwnsTransport) io.Dispose();
         }
 
         // ---------------------------------------------------------------- Sicherung

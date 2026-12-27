@@ -840,3 +840,5 @@ Speicherkanal {0} ohne Daten.¦Memory channel {0} without data.¦Canal mémoire 
 Speicherkanal {0} ist doppelt vorhanden.¦Memory channel {0} appears twice.¦Le canal mémoire {0} figure deux fois.¦El canal de memoria {0} aparece dos veces.¦Il canale di memoria {0} compare due volte.
 Kein COM-Port gewählt.¦No COM port selected.¦Aucun port COM sélectionné.¦No se ha seleccionado ningún puerto COM.¦Nessuna porta COM selezionata.
 WLAN ist nicht eingerichtet.¦Wi-Fi is not set up.¦Le Wi-Fi n'est pas configuré.¦El Wi-Fi no está configurado.¦Il Wi-Fi non è configurato.
+Live-Betrieb läuft nicht.¦Live operation is not running.¦Le mode direct n'est pas actif.¦El modo en directo no está activo.¦Il funzionamento live non è attivo.
+Live-Betrieb läuft noch.¦Live operation is still running.¦Le mode direct est encore actif.¦El modo en directo sigue activo.¦Il funzionamento live è ancora attivo.

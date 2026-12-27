@@ -38,6 +38,7 @@ namespace Ft991aBackup
                 Factory();
                 Dispatcher();
                 LiveSessions();
+                ExclusiveBackup();
             }
             catch (Exception ex) { ok = false; o.WriteLine("  Robustheit FEHLER: " + ex); }
             finally
@@ -45,7 +46,7 @@ namespace Ft991aBackup
                 SerialProbe.Open = keepOpen;
                 RigProfiles.Current = keepCurrent; RigProfiles.Selected = keepSelected;
             }
-            o.WriteLine("Robustheit: Standby-Transport, Live-Stop, Vorab-Sicherung, Dateiprüfung, sicheres Speichern, Einstellungen, Verbindungsaufbau, UI-Rückmeldungen, Live-Sitzungen " + (ok ? "OK" : "FEHLER"));
+            o.WriteLine("Robustheit: Standby-Transport, Live-Stop, Vorab-Sicherung, Dateiprüfung, sicheres Speichern, Einstellungen, Verbindungsaufbau, UI-Rückmeldungen, Live-Sitzungen, exklusive Sicherung " + (ok ? "OK" : "FEHLER"));
             return ok;
         }
 
@@ -171,6 +172,63 @@ namespace Ft991aBackup
             Check(rec != null && rec.Disposes == 1, "Live-Sitzung: Transport nicht genau einmal freigegeben (" + (rec == null ? -1 : rec.Disposes) + ")");
             lc2.Enqueue("MC011;", "nach Stop");
             Check(!rec.Sent.Contains("MC011;"), "Live-Sitzung: Befehl nach Stop angenommen");
+        }
+
+        /// <summary>R5: Lesen/Schreiben als exklusive Operation – mit und ohne Live, alle Protokolle, Abbruch, Verbindungsfehler.</summary>
+        private static void ExclusiveBackup()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "trx-selftest-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var files = new BackupFileStore(() => dir);
+                foreach (var rig in new RigProfile[] { RigProfiles.Ft991a, RigProfiles.Ic7300, RigProfiles.Ts590s })
+                {
+                    RigProfiles.Current = rig;
+                    var sim = rig.CreateSimulation();
+                    int opens = 0;
+                    var lc = new LiveController(ct => { Interlocked.Increment(ref opens); return sim; }, s => { });
+                    var service = new BackupService(rig, files, s => { }, (a, b) => { });
+
+                    // ohne Live: eigene Verbindung nur für die Operation, danach geschlossen und Live bleibt aus
+                    BackupData read = null;
+                    Check(lc.RunOnceAsync(r => read = service.Read(r, new BackupRequest { Menus = true, Memories = true }).Data, s => { }).Wait(60000), rig.Name + ": Lesen ohne Live hängt");
+                    Check(read != null && read.Menus.Count > 0 && read.NoAnswer == 0, rig.Name + ": Lesen ohne Live liefert keine Daten");
+                    Check(!lc.Running && opens == 1, rig.Name + ": Verbindung nach Lesen nicht geschlossen oder Live gestartet");
+
+                    // mit Live: Vorab-Sicherung und Schreiben in der laufenden Sitzung, Live läuft danach weiter, kein zweiter Port
+                    int lives = 0, paused = 0;
+                    lc.StateChanged += (ok, t) => { if (ok && t == "Live") Interlocked.Increment(ref lives); if (t == "pausiert") Interlocked.Increment(ref paused); };
+                    lc.Start();
+                    for (int i = 0; i < 300 && lives == 0; i++) Thread.Sleep(10);
+                    BackupResult w = null;
+                    var req = new BackupRequest { Menus = true, Memories = true, Data = read, SkipMenus = rig.Protocol == RigProtocol.YaesuCat ? Ft991a.DefaultSkipMenus : null };
+                    bool asked = false;
+                    Check(lc.RunExclusiveAsync(r => w = service.Write(r, req, id => { asked = true; return false; }), s => { }).Wait(90000), rig.Name + ": Schreiben in Live hängt");
+                    Check(w != null && w.SafetyFile != null && File.Exists(w.SafetyFile) && w.Menus != null && w.Menus.Failed == 0 && w.Memories != null && w.Memories.Failed == 0,
+                        rig.Name + ": Schreiben in Live ohne Vorab-Sicherung oder mit Fehlern");
+                    Check(!asked, rig.Name + ": Rückfrage trotz passender Geräte-ID");
+                    Check(lc.Running && paused == 0 && opens == 2, rig.Name + ": Live nach exklusiver Operation nicht fortgesetzt oder zweiter Port (" + opens + ")");
+                    lc.Enqueue("FA014074000;", "nach Operation");
+                    // Abbruch zwischen zwei Protokollschritten
+                    bool armed = true;
+                    var cancelService = new BackupService(rig, files, s => { }, (a, b) => { if (armed) { armed = false; lc.CancelExclusive(); } });
+                    bool canceled = false;
+                    try { lc.RunExclusiveAsync(r => cancelService.Read(r, new BackupRequest { Menus = true, Memories = true }), s => { }).Wait(60000); }
+                    catch (AggregateException ae) { canceled = ae.InnerException is OperationCanceledException; }
+                    Check(canceled && lc.Running, rig.Name + ": Abbruch nicht wirksam oder Live beendet");
+                    Check(lc.Stop(5000), rig.Name + ": Live nach Operationen nicht beendet");
+                }
+                // Verbindungsfehler ohne Live: Fehler kommt beim Aufrufer an, kein Controller bleibt aktiv
+                var bad = new LiveController(ct => { throw new RadioSilentException("stumm"); }, s => { });
+                bool silent = false;
+                try { bad.RunOnceAsync(r => { }, s => { }).Wait(5000); } catch (AggregateException ae) { silent = ae.InnerException is RadioSilentException; }
+                Check(silent && !bad.Running, "exklusive Operation: Verbindungsfehler nicht weitergegeben");
+                // Live läuft nicht: exklusive Operation in Live abgelehnt
+                bool refused = false;
+                try { bad.RunExclusiveAsync(r => { }, s => { }).Wait(1000); } catch (AggregateException ae) { refused = ae.InnerException is InvalidOperationException; }
+                Check(refused, "exklusive Operation ohne Live nicht abgelehnt");
+            }
+            finally { try { Directory.Delete(dir, true); } catch { } }
         }
 
         private static void Pump(int ms, Func<bool> until = null)
@@ -307,9 +365,9 @@ namespace Ft991aBackup
             var data = new IcomBackup(bridge, RigProfiles.Ic7300, s => { }).Backup(true, false, (a, b) => { });
             Check(data.NoAnswer > 0 && data.Menus.Count == 0, "Sicherung ohne Antworten nicht als unvollständig erkannt");
             bool refused = false;
-            try { MainForm.RequireComplete(data); } catch (IOException) { refused = true; }
+            try { BackupService.RequireComplete(data); } catch (IOException) { refused = true; }
             Check(refused, "Schreiben trotz unvollständiger Vorab-Sicherung erlaubt");
-            try { MainForm.RequireComplete(new BackupData()); } catch (IOException) { Check(false, "vollständige Sicherung abgelehnt"); }
+            try { BackupService.RequireComplete(new BackupData()); } catch (IOException) { Check(false, "vollständige Sicherung abgelehnt"); }
         }
 
         /// <summary>Befund 4: fehlerhafte Sicherungsdateien werden beim Laden abgelehnt, bevor etwas ins Gerät geht.</summary>
