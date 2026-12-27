@@ -2,6 +2,11 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … aufsteigend.
 
+## [0.0.15] – unveröffentlicht
+
+### Geändert
+- Sprache, Info und Hilfe stehen jetzt klein oben rechts im Kopfbereich, über Gerät und Verbindungsanzeige.
+
 ## [0.0.14] – 2026-12-27
 
 ### Neu

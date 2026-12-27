@@ -333,9 +333,8 @@ namespace Ft991aBackup
             actionsRight.Controls.Add(btnCancel); // Abbrechen muss in jedem Reiter sichtbar sein (auch bei der Verbindungsprüfung)
             actionsRight.Controls.Add(btnUpdate);
 
-            actionsRight.Controls.Add(btnLang);
-            actionsRight.Controls.Add(btnInfo);
-            actionsRight.Controls.Add(btnHelp);
+            // Sprache, Info, Hilfe: klein oben rechts im Kopfbereich, über Gerät und Verbindungsanzeige
+            foreach (var b in new[] { btnLang, btnInfo, btnHelp }) { b.Font = new Font("Segoe UI", 9f); b.Height = 26; header.Controls.Add(b); }
             btnTheme.Kind = ButtonKind.Ghost;
             tabBar.Dock = DockStyle.Fill;
             actionsRow.Controls.Add(tabBar);       // füllt den Rest
@@ -811,9 +810,20 @@ namespace Ft991aBackup
         private void PlaceHeader()
         {
             PlaceTitle();
-            btnGear.Location = new Point(header.Width - btnGear.Width - 16, (header.Height - btnGear.Height) / 2);
-            lblConn.Location = new Point(btnGear.Left - lblConn.Width - 8, (header.Height - lblConn.Height) / 2);
-            btnStation.Location = new Point(lblConn.Left - btnStation.Width - 8, (header.Height - btnStation.Height) / 2);
+            // obere Zeile rechts: Sprache · Info · Hilfe
+            int x = header.Width - 12;
+            foreach (var b in new[] { btnHelp, btnInfo, btnLang })
+            {
+                b.Width = TextRenderer.MeasureText(b.Text, b.Font).Width + 18;
+                x -= b.Width;
+                b.Location = new Point(x, 2);
+                x -= 2;
+            }
+            // darunter: Gerät, Verbindungsanzeige, ⚙ (mittig im Rest des Kopfbereichs)
+            int rowTop = 28, rowMid = rowTop + (header.Height - rowTop) / 2;
+            btnGear.Location = new Point(header.Width - btnGear.Width - 16, rowMid - btnGear.Height / 2);
+            lblConn.Location = new Point(btnGear.Left - lblConn.Width - 8, Math.Max(rowTop, rowMid - lblConn.Height / 2));
+            btnStation.Location = new Point(lblConn.Left - btnStation.Width - 8, rowMid - btnStation.Height / 2);
             btnPower.Location = new Point(btnStation.Left - btnPower.Width - 14, (header.Height - btnPower.Height) / 2);
             int liveRight = btnPower.Visible ? btnPower.Left : btnStation.Left;
             btnLive.Location = new Point(liveRight - btnLive.Width - 8, (header.Height - btnLive.Height) / 2);
