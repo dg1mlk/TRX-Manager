@@ -38,6 +38,7 @@ namespace Ft991aBackup
                 Factory();
                 FrozenConnection();
                 Dispatcher();
+                QueuedCallbacks();
                 LiveSessions();
                 ExclusiveBackup();
             }
@@ -292,6 +293,56 @@ namespace Ft991aBackup
             var end = DateTime.Now.AddMilliseconds(ms);
             while (DateTime.Now < end && (until == null || !until())) { Application.DoEvents(); Thread.Sleep(10); }
             Application.DoEvents();
+        }
+
+        /// <summary>
+        /// R3-Korrektur: Rückmeldungen, die schon eingereiht sind, werden nach Dispose bzw. bewusstem Stop verworfen
+        /// (Status und Werte); der Abschlusszustand „pausiert“ wird beim Stop weiterhin gemeldet.
+        /// </summary>
+        private static void QueuedCallbacks()
+        {
+            RigProfiles.Current = RigProfiles.Ft991a;
+            foreach (bool useStop in new[] { false, true })
+            {
+                using (var f = new Form())
+                {
+                    var h = f.Handle;
+                    var ui = new UiDispatcher(f);
+                    var lc = new LiveController(() => new SimulatedRadio(), s => { });
+                    int raw = 0, shown = 0, values = 0, power = 0;
+                    var states = new System.Collections.Generic.List<string>();
+                    lc.StatusChanged += st => Interlocked.Increment(ref raw); // CAT-Thread, ohne die UI-Warteschlange
+                    var b = new LiveEventBinding(lc, ui, c => c == lc, st => shown++, (k, v) => values++, (ok, t) => states.Add(t), on => power++);
+                    lc.Start();
+                    for (int i = 0; i < 500 && raw == 0; i++) Thread.Sleep(10); // bewusst nicht pumpen: Meldungen bleiben eingereiht
+                    string what = useStop ? "Stop" : "Dispose";
+                    if (useStop) { b.EndUpdates(); Check(lc.Stop(5000), "eingereihte Rückmeldungen: Stop nicht beendet"); }
+                    else { b.Dispose(); lc.Stop(5000); }
+                    Check(raw > 0 && shown == 0, "eingereihte Rückmeldungen: Testaufbau (" + what + ")");
+                    Pump(300);
+                    Check(shown == 0 && values == 0 && power == 0, "eingereihte Rückmeldungen nach " + what + " noch angezeigt (Status " + shown + ", Werte " + values + ", Ein/Aus " + power + ")");
+                    if (useStop) Check(states.Count > 0 && states[states.Count - 1] == "pausiert", "Stop: Abschlusszustand „pausiert“ nicht gemeldet");
+                    else Check(states.Count == 0, "Dispose: Zustandsmeldung nach Dispose angezeigt");
+                    b.Dispose();
+                }
+            }
+            // Wechsel: Meldungen der alten Sitzung, die vor dem Wechsel eingereiht wurden, ändern die neue Anzeige nicht
+            using (var f = new Form())
+            {
+                var h = f.Handle;
+                var ui = new UiDispatcher(f);
+                var old = new LiveController(() => new SimulatedRadio(), s => { });
+                var neu = new LiveController(() => new SimulatedRadio(), s => { });
+                LiveController cur = old; int raw = 0, shownOld = 0;
+                old.StatusChanged += st => Interlocked.Increment(ref raw);
+                var bOld = new LiveEventBinding(old, ui, c => c == cur, st => shownOld++, (k, v) => { }, (ok, t) => { }, on => { });
+                old.Start();
+                for (int i = 0; i < 500 && raw == 0; i++) Thread.Sleep(10);
+                bOld.EndUpdates(); old.Stop(5000);
+                cur = neu; bOld.Dispose(); // neue Sitzung übernimmt
+                Pump(300);
+                Check(shownOld == 0, "Wechsel: alte Sitzung ändert nach dem Wechsel die Anzeige");
+            }
         }
 
         /// <summary>R3: Rückmeldungen nach dem Schließen verworfen, Reihenfolge erhalten, nur aktuelle Sitzung, Handler lösbar.</summary>

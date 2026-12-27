@@ -1583,17 +1583,19 @@ namespace Ft991aBackup
                 return;
             }
             var opts = ConnectionSnapshot();
-            live = new LiveController(ct =>
+            LiveController lc = null;
+            lc = new LiveController(ct =>
             {
                 var c = connections.Open(opts, true, ct);
                 if (opts.Simulate) return c.Transport;
                 int used = c.UsedBaud;
-                if (used != opts.Baud) Ui(() => { cbBaud.SelectedIndex = cbBaud.Items.IndexOf(used.ToString()); SaveSettings(); });
-                liveConnText = opts.Rig.LiveText + (opts.IsNetwork ? L.T("WLAN") + " " + opts.Host : opts.Port + "  ·  " + used + L.T(" Bd"));
-                string text = liveConnText;
-                Ui(() => SetConn(true, text));
+                // nur, solange diese Sitzung noch die aktuelle ist (nicht nach Stop oder Wechsel)
+                if (used != opts.Baud) Ui(() => { if (IsCurrentLive(lc)) { cbBaud.SelectedIndex = cbBaud.Items.IndexOf(used.ToString()); SaveSettings(); } });
+                string text = opts.Rig.LiveText + (opts.IsNetwork ? L.T("WLAN") + " " + opts.Host : opts.Port + "  ·  " + used + L.T(" Bd"));
+                Ui(() => { if (IsCurrentLive(lc)) { liveConnText = text; SetConn(true, text); } });
                 return c.Transport;
             }, Log);
+            live = lc;
             if (liveSubscription != null) liveSubscription.Dispose(); // Handler der abgelösten Sitzung lösen
             liveSubscription = BindLive(live, simulate);
             livePage.Controller = live;
@@ -1604,10 +1606,17 @@ namespace Ft991aBackup
 
         // ================================================================ Live-Ereignisse (nur aktuelle Sitzung, im UI-Thread)
 
-        private IDisposable liveSubscription;
+        private LiveEventBinding liveSubscription;
+
+        /// <summary>Sitzung ist die aktuelle und nimmt noch normale Rückmeldungen an (nicht gestoppt, nicht abgelöst).</summary>
+        private bool IsCurrentLive(LiveController c)
+        {
+            var b = liveSubscription;
+            return c != null && c == live && b != null && b.Controller == c && b.Accepting;
+        }
 
         /// <summary>Ereignisse einer Sitzung binden. Rückmeldungen einer abgelösten Sitzung (c ≠ live) ändern die Anzeige nicht.</summary>
-        private IDisposable BindLive(LiveController c, bool simulate)
+        private LiveEventBinding BindLive(LiveController c, bool simulate)
         {
             return new LiveEventBinding(c, ui, x => x == live, OnLiveStatus, OnLiveValue, (ok, text) => OnLiveState(ok, text, simulate), on => UpdatePowerButton());
         }
@@ -1666,6 +1675,8 @@ namespace Ft991aBackup
         private async Task<bool> StopLiveAsync()
         {
             if (live == null) return true;
+            // bewusster Stop: Status-/Wertmeldungen des endenden Laufs (auch schon eingereihte) nicht mehr anzeigen
+            if (liveSubscription != null && liveSubscription.Controller == live) liveSubscription.EndUpdates();
             bool done = await WaitLiveStoppedAsync();
             if (!done)
             {

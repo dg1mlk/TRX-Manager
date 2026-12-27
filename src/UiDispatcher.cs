@@ -30,12 +30,20 @@ namespace Ft991aBackup
     }
 
     /// <summary>
-    /// Abonnements einer Live-Sitzung. Alle Rückmeldungen laufen über den <see cref="UiDispatcher"/> und nur, solange die Sitzung
-    /// noch die aktuelle ist (<paramref name="isCurrent"/>); Dispose löst alle Handler.
+    /// Abonnements einer Live-Sitzung. Alle Rückmeldungen laufen über den <see cref="UiDispatcher"/> und nur, solange die Bindung
+    /// gültig und die Sitzung noch die aktuelle ist (<c>isCurrent</c>). Die Prüfung geschieht erst bei der Ausführung im UI-Thread,
+    /// sodass auch bereits eingereihte Rückmeldungen verworfen werden:
+    /// <see cref="Dispose"/> verwirft alle, <see cref="EndUpdates"/> (bewusster Stop) verwirft Status-, Wert- und Ein/Aus-Meldungen
+    /// des endenden Laufs, lässt aber Zustandsmeldungen (pausiert, Fehler) zur Darstellung des Abschlusses durch.
     /// </summary>
     public sealed class LiveEventBinding : IDisposable
     {
         private readonly LiveController c;
+        private volatile bool disposed, ended;
+
+        public LiveController Controller { get { return c; } }
+        /// <summary>Normale Rückmeldungen (Status, Werte) dieser Sitzung werden noch angenommen.</summary>
+        public bool Accepting { get { return !disposed && !ended; } }
         private readonly Action<RadioStatus> status;
         private readonly Action<string, string> value;
         private readonly Action<bool, string> state;
@@ -45,15 +53,19 @@ namespace Ft991aBackup
             Action<RadioStatus> onStatus, Action<string, string> onValue, Action<bool, string> onState, Action<bool> onPower)
         {
             this.c = c;
-            status = st => ui.Post(() => { if (isCurrent(c)) onStatus(st); });
-            value = (k, v) => ui.Post(() => { if (isCurrent(c)) onValue(k, v); });
-            state = (ok, text) => ui.Post(() => { if (isCurrent(c)) onState(ok, text); });
-            power = on => ui.Post(() => { if (isCurrent(c)) onPower(on); });
+            status = st => ui.Post(() => { if (Accepting && isCurrent(c)) onStatus(st); });
+            value = (k, v) => ui.Post(() => { if (Accepting && isCurrent(c)) onValue(k, v); });
+            state = (ok, text) => ui.Post(() => { if (!disposed && isCurrent(c)) onState(ok, text); });
+            power = on => ui.Post(() => { if (Accepting && isCurrent(c)) onPower(on); });
             c.StatusChanged += status; c.ValueChanged += value; c.StateChanged += state; c.PowerChanged += power;
         }
 
+        /// <summary>Bewusster Stop: ab jetzt (auch schon eingereihte) Status-, Wert- und Ein/Aus-Meldungen verwerfen.</summary>
+        public void EndUpdates() { ended = true; }
+
         public void Dispose()
         {
+            disposed = true;
             c.StatusChanged -= status; c.ValueChanged -= value; c.StateChanged -= state; c.PowerChanged -= power;
         }
     }
