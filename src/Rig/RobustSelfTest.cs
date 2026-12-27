@@ -41,6 +41,7 @@ namespace Ft991aBackup
                 QueuedCallbacks();
                 LiveSessions();
                 ExclusiveBackup();
+                CancelBeforeWork();
                 FilesAndStations();
             }
             catch (Exception ex) { ok = false; o.WriteLine("  Robustheit FEHLER: " + ex); }
@@ -287,6 +288,63 @@ namespace Ft991aBackup
                 Check(refused, "exklusive Operation ohne Live nicht abgelehnt");
             }
             finally { try { Directory.Delete(dir, true); } catch { } }
+        }
+
+        /// <summary>
+        /// Korrektur R5: Abbruch vor dem Öffnen, während des Verbindungsaufbaus, vor Work und während eines Protokollschritts.
+        /// Nach Abbruch vor Work läuft der Auftrag nicht mehr (kein Schreiben); der nächste Vorgang funktioniert normal.
+        /// </summary>
+        private static void CancelBeforeWork()
+        {
+            RigProfiles.Current = RigProfiles.Ft991a;
+            var opening = new ManualResetEventSlim(false); var release = new ManualResetEventSlim(false);
+            bool block = true;
+            var lc = new LiveController(ct =>
+            {
+                if (block) { opening.Set(); release.Wait(10000); } // Opener hängt (ohne das Abbruchsignal zu beachten)
+                return new SimulatedRadio();
+            }, s => { });
+            // während des Verbindungsaufbaus
+            bool ran = false;
+            var t = lc.RunOnceAsync(r => ran = true, s => { });
+            Check(opening.Wait(3000), "Abbruch: Opener nicht gestartet");
+            lc.CancelExclusive();
+            release.Set();
+            bool canceled = false;
+            try { t.Wait(5000); } catch (AggregateException ae) { canceled = ae.InnerException is OperationCanceledException; }
+            Check(canceled && !ran, "Abbruch während des Verbindungsaufbaus vergessen – Auftrag lief trotzdem");
+            for (int i = 0; i < 100 && lc.Running; i++) Thread.Sleep(10);
+            // Abbruch wird nicht auf den nächsten Vorgang übertragen
+            block = false; ran = false;
+            Check(lc.RunOnceAsync(r => ran = true, s => { }).Wait(5000) && ran, "Abbruch: nächster Vorgang läuft nicht");
+            // Opener beachtet das Abbruchsignal: Abbruch vor dem Öffnen bricht den Aufbau sofort ab
+            var lc2 = new LiveController(ct => { ct.WaitHandle.WaitOne(10000); ct.ThrowIfCancellationRequested(); return new SimulatedRadio(); }, s => { });
+            ran = false;
+            var t2 = lc2.RunOnceAsync(r => ran = true, s => { });
+            lc2.CancelExclusive();
+            canceled = false;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try { t2.Wait(5000); } catch (AggregateException ae) { canceled = ae.InnerException is OperationCanceledException; }
+            Check(canceled && !ran && sw.ElapsedMilliseconds < 3000, "Abbruch vor dem Öffnen nicht wirksam");
+            // in laufender Live-Sitzung: Abbruch vor Work (Operation wartet hinter einer anderen) – Live läuft weiter, kein Schreiben
+            var sim = new RecordingTransport();
+            var lc3 = new LiveController(() => sim, s => { });
+            int lives = 0; lc3.StateChanged += (ok, s) => { if (ok && s == "Live") lives++; };
+            lc3.Start();
+            for (int i = 0; i < 300 && lives == 0; i++) Thread.Sleep(10);
+            var gate = new ManualResetEventSlim(false);
+            var first = lc3.RunExclusiveAsync(r => gate.Wait(5000), s => { });
+            bool wrote = false;
+            var second = lc3.RunExclusiveAsync(r => { wrote = true; r.SendCommand("MC010;"); }, s => { });
+            lc3.CancelExclusive(); // gilt der zuletzt angeforderten (wartenden) Operation
+            gate.Set();
+            first.Wait(5000);
+            canceled = false;
+            try { second.Wait(5000); } catch (AggregateException ae) { canceled = ae.InnerException is OperationCanceledException; }
+            Check(canceled && !wrote && !sim.Sent.Contains("MC010;") && lc3.Running, "Abbruch vor Work in Live: Auftrag lief oder Live beendet");
+            Check(lc3.RunExclusiveAsync(r => { }, s => { }).Wait(5000), "Abbruch in Live: nächster Vorgang läuft nicht");
+            lc3.Stop(5000);
+            release.Set();
         }
 
         /// <summary>R6: Sicherungsdateien aller Profile lesbar und unverändert wieder speicherbar, alte Dateien, Vorab-Sicherung, Geräteabgleich.</summary>

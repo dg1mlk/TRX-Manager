@@ -208,6 +208,12 @@ namespace Ft991aBackup
         {
             public Action<Ft991a> Work;
             public Action<string> Log;
+            /// <summary>Abbruch dieser Operation (auch schon vor oder während des Verbindungsaufbaus angefordert).</summary>
+            public volatile bool Canceled;
+            public readonly CancellationTokenSource OpenCancel = new CancellationTokenSource();
+            /// <summary>Verbundene Sitzung der Operation, sobald vorhanden (für Abbruch zwischen Protokollschritten).</summary>
+            public volatile Ft991a Radio;
+            public void ThrowIfCanceled() { if (Canceled) throw new OperationCanceledException(L.T("Vom Benutzer abgebrochen.")); }
             public readonly TaskCompletionSource<bool> Done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         }
 
@@ -290,6 +296,7 @@ namespace Ft991aBackup
             var s = session;
             if (s == null || s.Ended || s.Stop || s.OneShot != null) return Task.FromException(new InvalidOperationException(L.T("Live-Betrieb läuft nicht.")));
             var x = new Exclusive { Work = work, Log = opLog };
+            currentOp = x;
             s.Exclusives.Enqueue(x);
             s.Wake.Set();
             if (s.Ended) FailPending(s); // gerade beendet: nicht ewig warten
@@ -307,6 +314,7 @@ namespace Ft991aBackup
             {
                 if (Running) return Task.FromException(new InvalidOperationException(L.T("Live-Betrieb läuft noch.")));
                 var x = new Exclusive { Work = work, Log = opLog };
+                currentOp = x;
                 var s = new Session(++sessionIds) { OneShot = x };
                 s.Thread = new Thread(() => OneShotLoop(s)) { IsBackground = true, Name = "CAT-Vorgang" };
                 session = s;
@@ -315,9 +323,27 @@ namespace Ft991aBackup
             }
         }
 
-        /// <summary>Bricht die laufende exklusive Operation zwischen zwei Protokollschritten ab (Knopf „Abbrechen“).</summary>
-        public void CancelExclusive() { var r = exclusiveRadio; if (r != null) r.CancelRequested = true; }
-        private volatile Ft991a exclusiveRadio;
+        /// <summary>
+        /// Bricht die zuletzt angeforderte exklusive Operation ab (Knopf „Abbrechen“): vor dem Verbindungsaufbau, währenddessen
+        /// (Abbruchsignal an den Opener) oder zwischen zwei Protokollschritten. Die Live-Sitzung selbst läuft weiter; spätere
+        /// Operationen sind nicht betroffen.
+        /// </summary>
+        public void CancelExclusive()
+        {
+            var x = currentOp;
+            if (x == null) return;
+            x.Canceled = true;
+            try { x.OpenCancel.Cancel(); } catch (ObjectDisposedException) { }
+            var r = x.Radio; if (r != null) r.CancelRequested = true;
+        }
+        private volatile Exclusive currentOp;
+
+        /// <summary>Verbundene Sitzung einer Operation setzen; ein schon angeforderter Abbruch wirkt sofort.</summary>
+        private static void Attach(Exclusive x, Ft991a radio)
+        {
+            x.Radio = radio;
+            if (x.Canceled) radio.CancelRequested = true;
+        }
 
         private void OneShotLoop(Session s)
         {
@@ -325,17 +351,23 @@ namespace Ft991aBackup
             Exception error = null;
             try
             {
-                using (var radio = new Ft991a(open(s.Cancel.Token), x.Log))
+                x.ThrowIfCanceled();
+                using (var both = CancellationTokenSource.CreateLinkedTokenSource(s.Cancel.Token, x.OpenCancel.Token))
+                using (var radio = new Ft991a(open(both.Token), x.Log))
                 {
-                    exclusiveRadio = radio;
+                    Attach(x, radio);
+                    x.ThrowIfCanceled(); // während des Verbindungsaufbaus abgebrochen
                     radio.Connect();
+                    x.ThrowIfCanceled();
                     x.Work(radio);
                 }
             }
+            catch (OperationCanceledException) when (x.Canceled) { error = new OperationCanceledException(L.T("Vom Benutzer abgebrochen.")); }
             catch (Exception ex) { error = ex; }
             finally
             {
-                exclusiveRadio = null;
+                x.Radio = null;
+                if (currentOp == x) currentOp = null;
                 s.Done.TrySetResult(true); // erst Sitzung beenden (Verbindung frei), dann melden – sonst startet Live danach nicht
             }
             if (error == null) x.Done.TrySetResult(true); else x.Done.TrySetException(error);
@@ -347,17 +379,19 @@ namespace Ft991aBackup
             s.ExclusiveActive = true;
             try
             {
+                x.ThrowIfCanceled();
                 if (!connected) connected = TryConnect(radio);
                 if (!connected) throw new RadioSilentException(L.T("Das Gerät antwortet nicht – vermutlich ausgeschaltet. Mit ⏻ oben rechts lässt es sich einschalten."));
                 Drain(s, radio); // laufende Befehlsgruppe abschließen
+                x.ThrowIfCanceled();
                 var op = new Ft991a(radio.Transport, x.Log) { OwnsTransport = false };
-                exclusiveRadio = op;
-                try { op.Connect(); x.Work(op); }
-                finally { exclusiveRadio = null; try { op.Dispose(); } catch { } }
+                Attach(x, op);
+                try { op.Connect(); x.ThrowIfCanceled(); x.Work(op); }
+                finally { x.Radio = null; try { op.Dispose(); } catch { } }
                 x.Done.TrySetResult(true);
             }
             catch (Exception ex) { x.Done.TrySetException(ex); }
-            finally { s.ExclusiveActive = false; }
+            finally { s.ExclusiveActive = false; if (currentOp == x) currentOp = null; }
         }
 
         private static void FailPending(Session s, Func<Exception> error = null)
