@@ -891,6 +891,9 @@ namespace Ft991aBackup
             {
                 // dreizeilig und schmal: „FT-991A live“, Port, Baudrate untereinander
                 var parts = (text ?? "").Split(new[] { "·" }, StringSplitOptions.RemoveEmptyEntries).Select(p => p.Trim()).Where(p => p.Length > 0);
+                // Der Geräteknopf daneben nennt das Gerät schon: „IC-705 live“ → „live“
+                string rigPrefix = RigProfiles.Current.Name + " ";
+                if (btnStation.Visible) parts = parts.Select(p => p.StartsWith(rigPrefix, StringComparison.Ordinal) ? p.Substring(rigPrefix.Length) : p);
                 lblConn.Text = "●  " + string.Join("\n     ", parts);
                 lblConn.ForeColor = ok.Value ? t.Success : t.Danger;
             }
