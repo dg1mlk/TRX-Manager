@@ -4,28 +4,35 @@ using System.IO.Ports;
 namespace Ft991aBackup
 {
     /// <summary>
-    /// Unveränderlicher Schnappschuss der Verbindungseinstellungen für einen Verbindungsversuch: Gerät, Port bzw. WLAN,
-    /// Baudrate, Stoppbits, Simulation und WLAN-Zugang. Entsteht im UI-Thread; Hintergrundcode liest keine Steuerelemente.
+    /// Unveränderlicher Schnappschuss der Verbindungseinstellungen für einen Verbindungsversuch: Gerät (eingefroren, Icom mit
+    /// CI-V-Adresse), Port bzw. WLAN, Baudrate, Stoppbits, Simulation und WLAN-Zugang. Entsteht im UI-Thread; Hintergrundcode
+    /// liest keine Steuerelemente. Spätere Änderungen am globalen Profil oder an den WLAN-Daten wirken nicht zurück.
     /// </summary>
     public sealed class ConnectionOptions
     {
+        /// <summary>Eingefrorene Fassung des Geräteprofils (<see cref="RigProfile.Freeze"/>); die Brücke der Verbindung verwendet sie.</summary>
         public RigProfile Rig { get; }
+        /// <summary>CI-V-Adresse dieser Verbindung (Icom), sonst 0.</summary>
+        public byte CivAddress { get; }
         /// <summary>COM-Port oder <see cref="PortItem.NetworkName"/>; null nur bei Simulation.</summary>
         public string? Port { get; }
         public int Baud { get; }
         public StopBits Stop { get; }
         public bool Simulate { get; }
-        /// <summary>WLAN-Zugang (Kopie), nur bei WLAN gesetzt.</summary>
-        public IcomNetSettings? Network { get; }
+        private readonly IcomNetSettings? network;
+        /// <summary>WLAN-Zugang, nur bei WLAN gesetzt – jedes Mal eine neue Kopie (der Schnappschuss selbst bleibt unverändert).</summary>
+        public IcomNetSettings? Network { get { return network == null ? null : Copy(network); } }
 
         public ConnectionOptions(RigProfile rig, string? port, int baud, StopBits stop, bool simulate, IcomNetSettings? network)
         {
-            Rig = rig; Port = port; Baud = baud; Stop = stop; Simulate = simulate;
-            Network = network == null ? null : Copy(network);
+            Rig = rig.Freeze(); Port = port; Baud = baud; Stop = stop; Simulate = simulate;
+            var icom = Rig as IcomProfile;
+            CivAddress = icom != null ? icom.Address : (byte)0;
+            this.network = network == null ? null : Copy(network);
         }
 
         public bool IsNetwork { get { return !Simulate && Port == PortItem.NetworkName; } }
-        public string Host { get { return Network != null ? Network.Host : ""; } }
+        public string Host { get { return network != null ? network.Host : ""; } }
 
         private static IcomNetSettings Copy(IcomNetSettings s)
         {

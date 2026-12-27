@@ -36,6 +36,7 @@ namespace Ft991aBackup
                 SafeWrite();
                 Settings();
                 Factory();
+                FrozenConnection();
                 Dispatcher();
                 LiveSessions();
                 ExclusiveBackup();
@@ -59,6 +60,61 @@ namespace Ft991aBackup
             public void DiscardInput() { }
             public bool IsSimulation { get { return true; } }
             public void Dispose() { Disposed = true; }
+        }
+
+        /// <summary>CI-V-Port, der jeden gesendeten Rahmen mitschreibt und nie antwortet.</summary>
+        private sealed class RecordingCivPort : ICivPort
+        {
+            public readonly System.Collections.Generic.List<byte[]> Frames = new System.Collections.Generic.List<byte[]>();
+            public bool Write(byte[] frame) { lock (Frames) Frames.Add(frame); return true; }
+            public bool WriteWake(byte[] frame) { return true; }
+            public int Read(byte[] buffer, int timeoutMs) { return 0; }
+            public void DiscardInput() { }
+            public bool IsSimulation { get { return true; } }
+            public void Dispose() { }
+        }
+
+        /// <summary>
+        /// R2-Korrektur: CI-V-Adresse und WLAN-Daten gelten je Verbindung unveränderlich. Eine spätere Änderung am globalen Profil
+        /// oder an den WLAN-Daten beeinflusst weder vorhandene Optionen noch die daraus erzeugte Brücke; neue Optionen übernehmen sie.
+        /// </summary>
+        private static void FrozenConnection()
+        {
+            var ic = RigProfiles.Ic705;
+            byte keep = ic.Address;
+            try
+            {
+                ic.Address = 0xA4;
+                var port = new RecordingCivPort();
+                SerialProbe.Open = (r, p, b, s) => new CivCatBridge(port, (IcomProfile)r) { TimeoutMs = 1 };
+                IcomProfile netProfile = null;
+                var f = new RadioConnectionFactory(r => null, s => { }, (icom, s) => { netProfile = icom; return new CivCatBridge(new RecordingCivPort(), icom) { TimeoutMs = 1 }; });
+
+                var o = new ConnectionOptions(ic, "COM9", 19200, StopBits.One, false, null);
+                ic.Address = 0xA5; // z. B. neue CI-V-Adresse eingegeben, gilt erst ab der nächsten Verbindung
+                Check(o.CivAddress == 0xA4 && ((IcomProfile)o.Rig).Address == 0xA4, "Verbindung: CI-V-Adresse der Optionen nachträglich geändert");
+                var bridge = (CivCatBridge)f.Open(o, true).Transport;
+                Check(bridge.Profile.Address == 0xA4, "Verbindung: Brücke übernimmt nachträglich geänderte CI-V-Adresse");
+                lock (port.Frames) port.Frames.Clear();
+                ic.Address = 0xA6;
+                bridge.Send("FA;");
+                bool allA4;
+                lock (port.Frames) allA4 = port.Frames.Count > 0 && port.Frames.All(fr => fr.Length > 3 && fr[2] == 0xA4);
+                Check(allA4, "Verbindung: Brücke sendet an geänderte CI-V-Adresse");
+                var o2 = new ConnectionOptions(ic, "COM9", 19200, StopBits.One, false, null);
+                Check(o2.CivAddress == 0xA6 && ((CivCatBridge)f.Open(o2, true).Transport).Profile.Address == 0xA6, "Verbindung: neue Optionen übernehmen neue CI-V-Adresse nicht");
+
+                // WLAN: Daten und Adresse eingefroren, abgegebene Kopie nicht rückwirkend veränderbar
+                var net = new IcomNetSettings { Host = "192.0.2.1", User = "u", Password = "p" };
+                ic.Address = 0xA4;
+                var w = new ConnectionOptions(ic, PortItem.NetworkName, 19200, StopBits.One, false, net);
+                net.Host = "198.51.100.9"; ic.Address = 0xA5;
+                var exposed = w.Network; exposed.Host = "198.51.100.1"; exposed.User = "x";
+                Check(w.Host == "192.0.2.1" && w.Network.Host == "192.0.2.1" && w.Network.User == "u", "Verbindung: WLAN-Daten der Optionen veränderbar");
+                f.Open(w, true);
+                Check(netProfile != null && netProfile.Address == 0xA4, "Verbindung: WLAN-Brücke übernimmt nachträglich geänderte CI-V-Adresse");
+            }
+            finally { ic.Address = keep; }
         }
 
         /// <summary>R2: Verbindungsaufbau ohne MainForm – Baudratenfolge, Fehler, USB/WLAN-Auswahl, Simulation bleibt erhalten, Abbruch.</summary>

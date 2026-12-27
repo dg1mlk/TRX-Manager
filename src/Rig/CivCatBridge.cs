@@ -38,6 +38,9 @@ namespace Ft991aBackup
         }
 
         public bool IsSimulation { get { return port.IsSimulation; } }
+
+        /// <summary>Geräteprofil dieser Verbindung (bei neuen Verbindungen mit eingefrorener CI-V-Adresse).</summary>
+        public IcomProfile Profile { get { return profile; } }
         public ICivPort Port { get { return port; } }
 
         public void Send(string command)

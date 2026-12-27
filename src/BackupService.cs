@@ -44,7 +44,10 @@ namespace Ft991aBackup
         private IRigBackup For(Ft991a radio)
         {
             if (rig.Protocol == RigProtocol.YaesuCat) return radio;
-            var b = rig.CreateBackup(radio.Transport, log, () => radio.CancelRequested);
+            // Icom: das (eingefrorene) Profil der Verbindung verwenden, nicht das inzwischen evtl. geänderte globale
+            var cb = radio.Transport as CivCatBridge;
+            var rp = cb != null ? cb.Profile : rig;
+            var b = rp.CreateBackup(radio.Transport, log, () => radio.CancelRequested);
             if (b == null) throw new InvalidOperationException(L.F("Keine Sicherung möglich – {0} ist nicht verbunden.", rig.Name));
             return b;
         }

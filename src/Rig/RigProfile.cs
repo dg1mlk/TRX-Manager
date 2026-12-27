@@ -37,6 +37,11 @@ namespace Ft991aBackup
         public abstract string[] Bauds { get; }
         public abstract ICatTransport OpenSerial(string port, int baud, StopBits stop);
         public abstract ICatTransport CreateSimulation();
+        /// <summary>
+        /// Unveränderliche Fassung für eine Verbindung: Profile mit veränderlichen Einstellungen (Icom: CI-V-Adresse) liefern eine
+        /// Kopie mit den aktuellen Werten, damit spätere Änderungen eine bestehende Verbindung nicht beeinflussen.
+        /// </summary>
+        public virtual RigProfile Freeze() { return this; }
         /// <summary>Beim Start den „Enhanced COM Port“ (Silicon Labs, FT-991A) bevorzugen.</summary>
         public virtual bool PrefersEnhancedPort { get { return false; } }
 
@@ -226,6 +231,9 @@ namespace Ft991aBackup
         public readonly byte DefaultAddress;
         /// <summary>CI-V-Adresse des Geräts (IC-7300: 94h, IC-705: A4h, IC-7110: BAh; am Gerät einstellbar).</summary>
         public byte Address;
+
+        /// <summary>Kopie mit der jetzigen CI-V-Adresse (für eine Verbindung; das globale Profil bleibt veränderlich).</summary>
+        public override RigProfile Freeze() { return (IcomProfile)MemberwiseClone(); }
 
         public IcomProfile(string id, byte defaultAddress)
         {
