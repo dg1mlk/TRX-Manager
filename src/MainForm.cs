@@ -234,7 +234,7 @@ namespace Ft991aBackup
                     };
                     updateTimer.Start();
                 }
-                if (p != null && p.IsEnhanced && !chkSim.Checked && !NoAutoConnect) RunRadio("Verbindungsprüfung", r => { }, StartLive, true);
+                if (p != null && !chkSim.Checked && !NoAutoConnect && AutoConnectPossible(p)) RunRadio("Verbindungsprüfung", r => { }, StartLive, true);
             };
         }
 
@@ -1910,6 +1910,18 @@ namespace Ft991aBackup
             else if (!busy && !chkSim.Checked) cbBaud.Enabled = cbStop.Enabled = true;
         }
 
+        /// <summary>Beim Start sofort verbinden? FT-991A über den Enhanced COM Port, Icom/Kenwood über den gewählten
+        /// COM-Port (nicht den Standard-Port für PTT), WLAN nur mit vollständigen Zugangsdaten (beim Start kein Dialog).</summary>
+        private bool AutoConnectPossible(PortItem p)
+        {
+            if (p.IsNetwork) return IcomNetSettings.Load().IsComplete;
+            if (RigProfiles.Current.Protocol == RigProtocol.YaesuCat) return p.IsEnhanced;
+            return !p.IsStandard && p.Name == savedPort; // nur der zuletzt benutzte Port, kein fremdes COM-Gerät
+        }
+
+        /// <summary>Beim letzten Beenden gewählter Port (aus den Einstellungen).</summary>
+        private string savedPort;
+
         /// <summary>WLAN gewählt: Zugangsdaten vorhanden? Sonst den Dialog öffnen.</summary>
         private bool NetworkReady()
         {
@@ -1992,6 +2004,7 @@ namespace Ft991aBackup
                 }
             }
             catch { }
+            savedPort = port;
             RefreshPorts(true, port);
             cbBaud.SelectedIndex = Math.Max(0, cbBaud.Items.IndexOf(baud));
             cbStop.SelectedIndex = Math.Max(0, cbStop.Items.IndexOf(stop));

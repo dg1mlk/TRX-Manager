@@ -2,6 +2,11 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … aufsteigend.
 
+## [0.0.12] – unveröffentlicht
+
+### Geändert
+- Beim Programmstart verbindet sich der TRX-Manager jetzt auch über WLAN (IC-705, IC-7110) und bei Icom/Kenwood über USB sofort und startet den Live-Betrieb – wie bisher beim FT-991A. Voraussetzung: WLAN-Zugangsdaten gespeichert bzw. derselbe COM-Port wie beim letzten Mal.
+
 ## [0.0.11] – 2026-12-27
 
 ### Umbenannt
