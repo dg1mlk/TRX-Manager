@@ -84,7 +84,7 @@ namespace Ft991aBackup
             };
             row(L.T("Name"), txtName, 38);
             row(L.T("Gerät"), cbModel, 38);
-            var conn = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = t.Surface, Margin = Padding.Empty };
+            var conn = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Size = new Size(10, 10), WrapContents = false, BackColor = t.Surface, Margin = Padding.Empty }; // ohne GrowAndShrink bliebe sie 200×100 groß und verdeckte die Felder darunter
             rbUsb.Margin = new Padding(0, 4, 20, 0); rbNet.Margin = new Padding(0, 4, 0, 0);
             conn.Controls.Add(rbUsb); conn.Controls.Add(rbNet);
             row(L.T("Verbindung"), conn, 40);
@@ -106,7 +106,7 @@ namespace Ft991aBackup
             AddRow(netPanel, L.T("IP-Adresse oder Name"), 0, txtHost);
             AddRow(netPanel, L.T("Netzwerk-Benutzer"), 38, txtUser);
             AddRow(netPanel, L.T("Kennwort"), 76, txtPass);
-            var ports = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = t.Surface, Margin = Padding.Empty };
+            var ports = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Size = new Size(10, 10), WrapContents = false, BackColor = t.Surface, Margin = Padding.Empty };
             ports.Controls.Add(txtCtl);
             ports.Controls.Add(new Label { Text = "CI-V", AutoSize = true, Margin = new Padding(10, 6, 4, 0), ForeColor = t.Muted });
             ports.Controls.Add(txtSer);
