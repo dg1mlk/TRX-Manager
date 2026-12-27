@@ -25,6 +25,8 @@ namespace Ft991aBackup
         private readonly ModernButton btnGear = new ModernButton("⚙", ButtonKind.Ghost);
         /// <summary>Gespeichertes Gerät wählen (auch im laufenden Betrieb), oben rechts neben der Verbindungsanzeige.</summary>
         private readonly ModernButton btnStation = new ModernButton("", ButtonKind.Ghost);
+        /// <summary>Live-Betrieb starten/pausieren, oben rechts neben ⏻ (früher im Live-Reiter).</summary>
+        private readonly ModernButton btnLive = new ModernButton("");
         private readonly ContextMenuStrip stationMenu = new ContextMenuStrip();
         /// <summary>Wechsel auf ein anderes Modell: Neustart läuft, Einstellungen sind schon geschrieben.</summary>
         private bool switchingRig;
@@ -298,6 +300,11 @@ namespace Ft991aBackup
             btnPower.Click += (s, e) => TogglePower();
             header.Controls.Add(btnGear);
             header.Controls.Add(btnStation);
+            header.Controls.Add(btnLive);
+            btnLive.Height = 34;
+            btnLive.Text = L.T("▶  Live"); btnLive.Kind = ButtonKind.Primary;
+            btnLive.Width = TextRenderer.MeasureText(btnLive.Text, btnLive.Font).Width + 28;
+            btnLive.Click += (s, e) => { if (live != null && live.Running) StopLive(); else StartLive(); };
             btnStation.Height = 34;
             btnStation.Font = new Font("Segoe UI Semibold", 9.5f);
             btnStation.Click += (s, e) => ShowStationMenu();
@@ -516,7 +523,6 @@ namespace Ft991aBackup
                 if (check) Updater.CheckAsync(this, true, ShowUpdate);
             };
             btnUpdate.Click += (s, e) => { if (pendingUpdate != null) ShowUpdate(pendingUpdate); };
-            livePage.BtnLive.Click += (s, e) => { if (live != null && live.Running) StopLive(); else StartLive(); };
             livePage.Info += s => Log(s);
             livePage.FavoritesChanged += () => SaveSettings();
 
@@ -809,7 +815,9 @@ namespace Ft991aBackup
             lblConn.Location = new Point(btnGear.Left - lblConn.Width - 8, (header.Height - lblConn.Height) / 2);
             btnStation.Location = new Point(lblConn.Left - btnStation.Width - 8, (header.Height - btnStation.Height) / 2);
             btnPower.Location = new Point(btnStation.Left - btnPower.Width - 14, (header.Height - btnPower.Height) / 2);
-            int displayRight = btnPower.Visible ? btnPower.Left : btnStation.Left;
+            int liveRight = btnPower.Visible ? btnPower.Left : btnStation.Left;
+            btnLive.Location = new Point(liveRight - btnLive.Width - 8, (header.Height - btnLive.Height) / 2);
+            int displayRight = btnLive.Left;
             display.Location = new Point(displayRight - display.Width - 20, (header.Height - display.Height) / 2);
             // S-Meter zwischen Titel und Display, nur wenn genug Platz ist
             meter.Location = new Point(Math.Max(lblSubtitle.Right, lblBy.Right) + 20, (header.Height - meter.Height) / 2);
@@ -1653,6 +1661,11 @@ namespace Ft991aBackup
         private void UpdatePowerButton()
         {
             bool running = live != null && live.Running;
+            btnLive.Text = running ? L.T("⏸  Live") : L.T("▶  Live");
+            btnLive.Kind = running ? ButtonKind.Normal : ButtonKind.Primary;
+            btnLive.Width = TextRenderer.MeasureText(btnLive.Text, btnLive.Font).Width + 28;
+            powerTip.SetToolTip(btnLive, running ? L.T("Live-Betrieb pausieren – der COM-Port wird frei (z. B. für WSJT-X)") : L.T("Live-Betrieb starten – Werte laufend vom Gerät lesen"));
+            btnLive.Invalidate();
             bool on = running && live.RadioOn != false;
             btnPower.Visible = running;
             btnPower.On = on;
@@ -1807,7 +1820,7 @@ namespace Ft991aBackup
         private void SetBusy(bool b)
         {
             busy = b;
-            foreach (var btn in new Control[] { btnOpen, btnSave, btnSaveAs, btnRead, btnWrite, btnCsv, btnRefresh, btnNet, btnTest, chkSim }) btn.Enabled = !b;
+            foreach (var btn in new Control[] { btnOpen, btnSave, btnSaveAs, btnRead, btnWrite, btnCsv, btnRefresh, btnNet, btnTest, chkSim, btnLive, btnStation }) btn.Enabled = !b;
             cbPort.Enabled = cbBaud.Enabled = cbStop.Enabled = !b && !chkSim.Checked;
             UpdatePortFields();
             cbRig.Enabled = txtCiv.Enabled = !b;

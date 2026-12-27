@@ -100,7 +100,7 @@ Bedienung:
 - Das Feld **„Funktion suchen“** filtert die Liste.
 - **Rechtsklick** auf eine Funktion legt sie als große **Favoriten-Kachel** oben ab; ein weiterer Rechtsklick nimmt sie wieder heraus.
 
-**„Live pausieren“** gibt den COM-Port frei, z. B. für WSJT-X. **„Live starten“** verbindet wieder. Beim Lesen und Schreiben einer Sicherung pausiert Live automatisch.
+Der Live-Betrieb startet nach dem Programmstart von selbst, sobald die Verbindung steht. Der Knopf **„⏸ Live“** oben rechts neben ⏻ pausiert ihn und gibt den COM-Port frei, z. B. für WSJT-X; **„▶ Live“** verbindet wieder. Beim Lesen und Schreiben einer Sicherung pausiert Live automatisch.
 
 ## DX-Cluster
 Der Reiter zeigt DX-Meldungen eines Clusters (Telnet).

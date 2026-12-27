@@ -10,6 +10,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ### Geändert
 - Verbindungseinstellungen neu gestaltet (⚙ „Geräte und Verbindungen“): Liste der Geräte links, rechts nur die Felder, die zur gewählten Verbindung passen (USB: COM-Port mit „Suchen“ und Rückmeldung, Baud, Stoppbits; WLAN: IP-Adresse, Benutzer, Kennwort, UDP-Ports), dazu Hinweise, was am Gerät einzustellen ist.
+- Live-Betrieb starten/pausieren ist jetzt der Knopf „▶ Live“ / „⏸ Live“ oben rechts neben ⏻ (aus jedem Reiter erreichbar); im Live-Reiter bleibt nur die Statuszeile.
 - dBm-Anzeige am S-Meter ohne Korrektur für Vorverstärker und Abschwächer (alle Geräte): Die bisher angenommenen Werte waren nicht belegt, eine Messung am IC-7110 passte nicht dazu. Die Zahl gilt jetzt für die gerade eingeschaltete Stellung; das Kürzel AMP1/AMP2/ATT/PRE über der Anzeige bleibt als Hinweis.
 - S-Meter in der Ansicht mit waagerechter Skala: ohne den blaugrauen Hintergrund, die Skala steht direkt auf dem Kopfbereich.
 - Icom: ATT und P.AMP sind wieder zwei Knöpfe, die sich gegenseitig ausschalten. Bei einem starken Signal genügt ein Klick auf ATT, egal wo der Vorverstärker steht; P.AMP schaltet OFF → P.AMP1 → P.AMP2 (auf 144/430 MHz beim IC-705/IC-7110 nur P.AMP1). Ersetzt den gemeinsamen Knopf OFF → ATT → P.AMP1 → P.AMP2 aus 0.0.11.

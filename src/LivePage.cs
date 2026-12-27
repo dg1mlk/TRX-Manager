@@ -161,14 +161,12 @@ namespace Ft991aBackup
             rowMenu.Renderer = new ToolStripProfessionalRenderer(new ThemedColorTable());
 
             // oben
-            BtnLive.Location = new Point(0, 4);
-            lblState.Location = new Point(BtnLive.Right + 14, 13);
-            top.Controls.Add(BtnLive);
+            // Live starten/pausieren sitzt oben rechts im Kopfbereich (MainForm); hier nur die Statuszeile
+            lblState.Location = new Point(0, 13);
             top.Controls.Add(lblState);
             top.Controls.Add(lblSearch);
             top.Controls.Add(txtSearch);
             top.Resize += (s, e) => { txtSearch.Location = new Point(top.Width - txtSearch.Width, 8); lblSearch.Location = new Point(txtSearch.Left - lblSearch.Width - 8, 12); };
-            BtnLive.SizeChanged += (s, e) => lblState.Left = BtnLive.Right + 14;
             txtSearch.TextChanged += (s, e) => ApplySearch();
 
             // links
@@ -417,7 +415,7 @@ namespace Ft991aBackup
         {
             if (Controller == null || !liveOn)
             {
-                Notify(L.T("Live-Betrieb ist pausiert – zuerst „Live starten“."));
+                Notify(L.T("Live-Betrieb ist pausiert – zuerst oben rechts „▶ Live“ klicken."));
                 ShowValue(f.Key, values.ContainsKey(f.Key) ? values[f.Key] : null);
                 return;
             }
@@ -426,7 +424,7 @@ namespace Ft991aBackup
 
         private void Send(string cmd, string text)
         {
-            if (Controller == null || !liveOn) { Notify(L.T("Live-Betrieb ist pausiert – zuerst „Live starten“.")); return; }
+            if (Controller == null || !liveOn) { Notify(L.T("Live-Betrieb ist pausiert – zuerst oben rechts „▶ Live“ klicken.")); return; }
             Controller.Enqueue(cmd, text);
         }
 
