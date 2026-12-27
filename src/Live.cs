@@ -322,6 +322,7 @@ namespace Ft991aBackup
         private void OneShotLoop(Session s)
         {
             var x = s.OneShot;
+            Exception error = null;
             try
             {
                 using (var radio = new Ft991a(open(s.Cancel.Token), x.Log))
@@ -330,14 +331,14 @@ namespace Ft991aBackup
                     radio.Connect();
                     x.Work(radio);
                 }
-                x.Done.TrySetResult(true);
             }
-            catch (Exception ex) { x.Done.TrySetException(ex); }
+            catch (Exception ex) { error = ex; }
             finally
             {
                 exclusiveRadio = null;
-                s.Done.TrySetResult(true);
+                s.Done.TrySetResult(true); // erst Sitzung beenden (Verbindung frei), dann melden – sonst startet Live danach nicht
             }
+            if (error == null) x.Done.TrySetResult(true); else x.Done.TrySetException(error);
         }
 
         /// <summary>Exklusive Operation auf der Verbindung der Live-Sitzung (eigene Ft991a-Sitzung, die den Transport nicht schließt).</summary>
