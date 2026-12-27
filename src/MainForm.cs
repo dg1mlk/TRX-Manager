@@ -591,7 +591,7 @@ namespace Ft991aBackup
             FormClosing += (s, e) =>
             {
                 if (busy) { MessageBox.Show(this, L.T("Bitte warten, bis der laufende Vorgang beendet ist (oder Abbrechen).")); e.Cancel = true; return; }
-                if (!ConfirmDiscard()) e.Cancel = true;
+                if (!switchingRig && !ConfirmDiscard()) e.Cancel = true; // beim Gerätewechsel wurde schon gefragt
                 else { if (!switchingRig) SaveSettings(); dxPage.Shutdown(); if (live != null) live.Stop(); }
             };
             deviceTimer.Tick += (s, e) =>
@@ -2132,6 +2132,7 @@ namespace Ft991aBackup
             if (st == null) return;
             if (busy) { Log(L.T("Bitte warten, bis der laufende Vorgang beendet ist (oder Abbrechen).")); return; }
             if (!force && st.Id == Stations.ActiveId && live != null && live.Running) return;
+            if (st.Rig != RigProfiles.Current && !ConfirmDiscard()) return; // Neustart: ungespeicherte Änderungen vorher sichern
             if (live != null && live.Running) StopLive();
             Stations.ActiveId = st.Id;
             try { Stations.Save(); st.Net.Save(); }
@@ -2145,7 +2146,7 @@ namespace Ft991aBackup
                 Log(L.F("Wechsel zu {0} ({1}) – das Programm startet neu und verbindet sich danach.", st.Title, st.Rig.Name));
                 switchingRig = true;
                 Application.Restart();
-                switchingRig = false; // Schließen abgebrochen (z. B. ungespeicherte Änderungen behalten)
+                switchingRig = false;
                 return;
             }
             Stations.ApplyRig(st);
