@@ -287,6 +287,15 @@ namespace Ft991aBackup
 
         public override ICatTransport CreateSimulation() { return new CivCatBridge(new SimulatedCivRadio(Address, HasMemoryGroups ? 4 : 2, IsIc7110), this); }
 
+        /// <summary>Fernsteuerung über WLAN (Remote Settings / RS-BA1-Protokoll): IC-705 und IC-7110. Der IC-7300 hat kein WLAN.</summary>
+        public bool SupportsNetwork { get { return IsIc705 || IsIc7110; } }
+
+        /// <summary>CI-V über WLAN statt USB – sonst gleich wie OpenSerial (Brücke, Sendesperre).</summary>
+        public ICatTransport OpenNetwork(IcomNetSettings s)
+        {
+            return new CivCatBridge(new IcomNetCivPort(s, Name), this);
+        }
+
         /// <summary>FM-N/AM-N gibt es als eigene Betriebsart nicht (Filter FIL1–3), C4FM gar nicht.</summary>
         public override char MapMode(char code)
         {
@@ -452,8 +461,9 @@ namespace Ft991aBackup
                     Min = 0, Max = 49, Digits = 2, Format = FilterWidth.Text, Clamp = FilterWidth.Clamp, SimDefault = "34" },
                 new LiveFunc { Group = rx, Key = "SHIFT", Label = "IF SHIFT", Hint = L.T("Filter verschieben (PBT)"), ReadCmd = "IS0", Prefix = "IS0", Kind = LiveKind.Level,
                     Min = -1200, Max = 1200, Digits = 4, Step = 25, Signed = true, Format = v => (v > 0 ? "+" : "") + v + " Hz", SimDefault = "+0000" },
-                Choice(rx, "AMP", "P.AMP", "Vorverstärker", "PA0", new[] { new[] { "0", "OFF" }, new[] { "1", "AMP1" }, new[] { "2", "AMP2" } }, "1"),
-                Choice(rx, "ATT", "ATT", "Abschwächer", "RA0", OnOff("0", "1"), "0"),
+                // Ein Knopf für Abschwächer und Vorverstärker (schließen sich am Gerät ohnehin aus): OFF → ATT → P.AMP1 → P.AMP2
+                Choice(rx, "RFIN", "ATT / AMP", "Abschwächer und Vorverstärker", "ZR",
+                    new[] { new[] { "0", "OFF" }, new[] { "1", "ATT" }, new[] { "2", "P.AMP1" }, new[] { "3", "P.AMP2" } }, "0"),
                 Level(fm, "SQL", "SQL", "Rauschsperre", "SQ0", 255, 3, Pct, 0),
                 new LiveFunc { Group = fm, Key = "MOX", Label = "MOX", Hint = L.T("Senden – im Programm gesperrt"), Kind = LiveKind.Fixed },
             };

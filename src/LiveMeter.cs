@@ -64,6 +64,11 @@ namespace Ft991aBackup
             if (!int.TryParse(value, out v)) v = -1;
             if (key == "AMP" && v != amp) { amp = v; Invalidate(); }
             else if (key == "ATT" && v != att) { att = v; Invalidate(); }
+            else if (key == "RFIN") // Icom: ein Knopf für ATT und P.AMP
+            {
+                int na = v == 1 ? 1 : v < 0 ? -1 : 0, np = v == 2 ? 1 : v == 3 ? 2 : v < 0 ? -1 : 0;
+                if (na != att || np != amp) { att = na; amp = np; Invalidate(); }
+            }
         }
 
         /// <summary>Empfangsanzeige „S7 · ≈ −95 dBm“; nur S-Wert, solange die Frequenz unbekannt ist; null beim Senden oder ohne Wert.</summary>

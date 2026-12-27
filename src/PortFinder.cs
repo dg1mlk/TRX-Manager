@@ -12,9 +12,13 @@ namespace Ft991aBackup
         public string Name;
         public string Description = "";
         public bool IsEnhanced, IsStandard;
+        /// <summary>Eintrag „WLAN“ (IC-705/IC-7110) statt eines COM-Ports.</summary>
+        public bool IsNetwork;
+        public const string NetworkName = "WLAN";
 
         public override string ToString()
         {
+            if (IsNetwork) return Description.Length > 0 ? L.T("WLAN") + "  ·  " + Description : L.T("WLAN (nicht eingerichtet)");
             if (IsEnhanced) return Name + "  ·  Enhanced (CAT)";
             if (IsStandard) return Name + "  ·  Standard (PTT/Tastung)";
             return Description.Length > 0 ? Name + "  ·  " + Shorten(Description) : Name;

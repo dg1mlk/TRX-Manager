@@ -174,7 +174,7 @@ internal sealed class BeaconListener
     {
         if (cts != null) return;
         AudioInputDevice? dev;
-        try { dev = DigitalAudioInput.ListDevices().FirstOrDefault(d => d.Name.IndexOf("USB Audio CODEC", StringComparison.OrdinalIgnoreCase) >= 0); }
+        try { dev = DigitalAudioInput.FindRigInput(); }
         catch { dev = null; }
         if (dev == null) { Problem = L.T("kein USB-Audio"); return; }
         Problem = null;

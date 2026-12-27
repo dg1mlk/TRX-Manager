@@ -1,0 +1,342 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace Ft991aBackup
+{
+    /// <summary>
+    /// Band-Scope der Icom-Geräte (CI-V 27 00) mit Wasserfall, über WLAN oder USB. Oben Spektrum, darunter Wasserfall;
+    /// Klick stellt die Frequenz ein, Mausrad ändert den Span. Die Daten kommen fertig vom Gerät (475 Punkte, 0–160).
+    /// Befehle an das Gerät gehen über den LiveController (ZS/ZP/ZM der CI-V-Brücke) – nur Anzeige, nichts wird gesendet.
+    /// </summary>
+    public sealed class BandScopePanel : Panel
+    {
+        private readonly FlowLayoutPanel bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, WrapContents = false };
+        private readonly ScopeView view = new ScopeView { Dock = DockStyle.Fill };
+        private readonly Label title = new Label { Text = L.T("Band-Scope"), AutoSize = true, Font = new Font("Segoe UI Semibold", 9.5f), Margin = new Padding(4, 8, 12, 0) };
+        private readonly ModernButton btnOn = new ModernButton(L.T("Scope")) { Width = 74, Height = 28, Margin = new Padding(0, 2, 12, 0) };
+        private readonly ModernButton btnMode = new ModernButton("CENT") { Width = 64, Height = 28, Margin = new Padding(0, 2, 12, 0) };
+        private readonly ModernButton[] spanButtons = new ModernButton[IcomScope.Spans.Length];
+        private readonly Label info = new Label { AutoSize = true, Margin = new Padding(8, 8, 0, 0) };
+        private readonly Func<LiveController> live;
+        private readonly Timer repaint = new Timer { Interval = 60 };
+        private volatile ScopeLine latest;
+        private ScopeLine shown;
+        private int span = 25000;
+        private bool fixedMode;
+
+        /// <summary>Der Nutzer möchte das Scope sehen (wird beim Live-Start eingeschaltet).</summary>
+        public bool UserOn = true;
+        /// <summary>Klick ins Scope: diese Frequenz einstellen.</summary>
+        public event Action<long> TuneRequested;
+
+        public BandScopePanel(Func<LiveController> live)
+        {
+            this.live = live;
+            Dock = DockStyle.Top;
+            Height = 250;
+            Padding = new Padding(10, 4, 10, 8);
+            bar.Controls.Add(title);
+            bar.Controls.Add(btnOn);
+            bar.Controls.Add(btnMode);
+            for (int i = 0; i < spanButtons.Length; i++)
+            {
+                int s = IcomScope.Spans[i];
+                var b = new ModernButton("±" + SpanText(s)) { Width = 62, Height = 28, Margin = new Padding(0, 2, 4, 0) };
+                b.Click += (o, e) => SetSpan(s);
+                spanButtons[i] = b;
+                bar.Controls.Add(b);
+            }
+            bar.Controls.Add(info);
+            Controls.Add(view);
+            Controls.Add(bar);
+            btnOn.Click += (o, e) => { UserOn = !UserOn; SendOnOff(); UpdateButtons(); };
+            btnMode.Click += (o, e) => { fixedMode = !fixedMode; Send(fixedMode ? "ZM1;" : "ZM0;", L.T("Band-Scope: ") + (fixedMode ? "FIX" : "CENT")); UpdateButtons(); };
+            view.Clicked += hz => { var h = TuneRequested; if (h != null) h(hz); };
+            view.Wheel += up =>
+            {
+                int i = Array.IndexOf(IcomScope.Spans, span);
+                if (i < 0) i = 3;
+                i = Math.Max(0, Math.Min(IcomScope.Spans.Length - 1, i + (up ? -1 : 1)));
+                SetSpan(IcomScope.Spans[i]);
+            };
+            IcomScope.LineReceived += OnLine;
+            repaint.Tick += (o, e) => Pull();
+            repaint.Start();
+            UpdateButtons();
+        }
+
+        private static string SpanText(int hz) { return hz >= 1000 ? (hz / 1000.0).ToString("0.#", CultureInfo.CurrentCulture) + "k" : hz.ToString(); }
+
+        /// <summary>Aus dem CAT-Thread: nur merken, gezeichnet wird im Takt des Timers.</summary>
+        private void OnLine(ScopeLine l) { latest = l; }
+
+        private void Pull()
+        {
+            var l = latest;
+            if (l == null || l == shown) return;
+            shown = l;
+            if (l.Mode == 0 || l.Mode == 2) { fixedMode = false; if (l.SpanHz > 0) span = (int)l.SpanHz; } else fixedMode = true;
+            view.AddLine(l);
+            info.Text = l.OutOfRange ? L.T("außerhalb des Scope-Bereichs")
+                : Mhz(l.LowHz) + " – " + Mhz(l.HighHz) + " MHz";
+            UpdateButtons();
+        }
+
+        private static string Mhz(long hz) { return (hz / 1e6).ToString("0.000", CultureInfo.CurrentCulture); }
+
+        public long MarkerHz { get { return view.MarkerHz; } set { if (view.MarkerHz != value) { view.MarkerHz = value; view.Invalidate(); } } }
+
+        private void SetSpan(int s)
+        {
+            span = s;
+            if (fixedMode) { fixedMode = false; Send("ZM0;", L.T("Band-Scope: ") + "CENT"); }
+            Send("ZP" + s.ToString(CultureInfo.InvariantCulture) + ";", L.T("Band-Scope: ") + "±" + SpanText(s) + "Hz");
+            UpdateButtons();
+        }
+
+        private void Send(string cmd, string text)
+        {
+            var c = live();
+            if (c == null || !c.Running) return;
+            c.Enqueue(cmd, text);
+        }
+
+        /// <summary>Scope ein- bzw. ausschalten (nach dem Live-Start und bei Klick auf „Scope“).</summary>
+        public void SendOnOff()
+        {
+            Send(UserOn ? "ZS1;" : "ZS0;", UserOn ? L.T("Band-Scope an") : L.T("Band-Scope aus"));
+            if (!UserOn) view.Clear();
+        }
+
+        /// <summary>Verbindung weg: Anzeige leeren.</summary>
+        public void SetConnected(bool on)
+        {
+            if (!on) { view.Clear(); info.Text = ""; latest = null; shown = null; }
+            view.Message = on ? (UserOn ? L.T("warte auf Scope-Daten …") : L.T("Band-Scope aus"))
+                              : L.T("„Live starten“ – dann zeigt das Gerät hier sein Band-Scope.");
+            view.Invalidate();
+        }
+
+        private void UpdateButtons()
+        {
+            btnOn.Kind = UserOn ? ButtonKind.Primary : ButtonKind.Normal;
+            btnMode.Text = fixedMode ? "FIX" : "CENT";
+            for (int i = 0; i < spanButtons.Length; i++)
+            {
+                spanButtons[i].Kind = !fixedMode && IcomScope.Spans[i] == span ? ButtonKind.Primary : ButtonKind.Normal;
+                spanButtons[i].Invalidate();
+            }
+            btnOn.Invalidate(); btnMode.Invalidate();
+        }
+
+        public void ApplyTheme()
+        {
+            var t = Theme.Current;
+            BackColor = t.Surface;
+            bar.BackColor = t.Surface;
+            title.ForeColor = t.Text;
+            info.ForeColor = t.Muted;
+            view.BackColor = t.Surface;
+            view.Invalidate();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { IcomScope.LineReceived -= OnLine; repaint.Dispose(); }
+            base.Dispose(disposing);
+        }
+
+        /// <summary>Zeichenfläche: Spektrum (oben, 40 %) und Wasserfall.</summary>
+        private sealed class ScopeView : Control
+        {
+            private Bitmap fall;
+            private int[] pixels;
+            private ScopeLine line;
+            private long lowHz, highHz;
+            private int hoverX = -1;
+            private readonly Font f9 = new Font("Segoe UI", 8.5f);
+            public long MarkerHz;
+            public string Message = "";
+            public event Action<long> Clicked;
+            public event Action<bool> Wheel;
+
+            public ScopeView()
+            {
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+                Cursor = Cursors.Cross;
+            }
+
+            private int SpecH { get { return Math.Max(40, (Height - 20) * 2 / 5); } }
+            private int LabelH { get { return 18; } }
+
+            public void Clear()
+            {
+                line = null;
+                if (pixels != null) for (int i = 0; i < pixels.Length; i++) pixels[i] = ColorOf(0);
+                Blit();
+                Invalidate();
+            }
+
+            public void AddLine(ScopeLine l)
+            {
+                line = l;
+                if (l.Data == null || l.Data.Length < 2) { Invalidate(); return; }
+                // Neuer Bereich (Span/Frequenz gewechselt): Wasserfall läuft trotzdem weiter, wie am Gerät
+                lowHz = l.LowHz; highHz = l.HighHz;
+                int w = Math.Max(1, Width - 2), h = Math.Max(1, Height - SpecH - LabelH - 2);
+                if (fall == null || fall.Width != w || fall.Height != h)
+                {
+                    if (fall != null) fall.Dispose();
+                    fall = new Bitmap(w, h, PixelFormat.Format32bppRgb);
+                    pixels = new int[w * h];
+                    for (int i = 0; i < pixels.Length; i++) pixels[i] = ColorOf(0);
+                }
+                Array.Copy(pixels, 0, pixels, w, w * (h - 1));
+                for (int x = 0; x < w; x++) pixels[x] = ColorOf(Level(l.Data, x, w) / 160.0 * 1.15 - 0.05);
+                Blit();
+                Invalidate();
+            }
+
+            /// <summary>Höchster Pegel der Punkte, die auf Pixel x fallen (bei weniger Pixeln als Punkten).</summary>
+            private static double Level(byte[] d, int x, int w)
+            {
+                int a = (int)((long)x * d.Length / w), b = (int)((long)(x + 1) * d.Length / w);
+                if (b <= a) b = a + 1;
+                int m = 0;
+                for (int i = a; i < b && i < d.Length; i++) if (d[i] > m) m = d[i];
+                return Math.Min(160, m);
+            }
+
+            private void Blit()
+            {
+                if (fall == null || pixels == null) return;
+                var data = fall.LockBits(new Rectangle(0, 0, fall.Width, fall.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppRgb);
+                try { for (int y = 0; y < fall.Height; y++) Marshal.Copy(pixels, y * fall.Width, data.Scan0 + y * data.Stride, fall.Width); }
+                finally { fall.UnlockBits(data); }
+            }
+
+            private static readonly int[][] Palette = { new[] { 0, 0, 40 }, new[] { 0, 40, 200 }, new[] { 0, 200, 255 }, new[] { 255, 235, 0 }, new[] { 255, 40, 0 } };
+
+            private static int ColorOf(double v)
+            {
+                v = Math.Max(0, Math.Min(1, v)) * (Palette.Length - 1);
+                int i = Math.Min(Palette.Length - 2, (int)v);
+                double t = v - i;
+                int r = (int)(Palette[i][0] + (Palette[i + 1][0] - Palette[i][0]) * t);
+                int g = (int)(Palette[i][1] + (Palette[i + 1][1] - Palette[i][1]) * t);
+                int b = (int)(Palette[i][2] + (Palette[i + 1][2] - Palette[i][2]) * t);
+                return unchecked((int)0xFF000000) | (r << 16) | (g << 8) | b;
+            }
+
+            private long HzAt(int x)
+            {
+                if (highHz <= lowHz || Width < 3) return -1;
+                long hz = lowHz + (long)((highHz - lowHz) * Math.Max(0, Math.Min(1, (x - 1) / (double)(Width - 2))));
+                return (hz + 5) / 10 * 10;
+            }
+
+            private float XOf(long hz) { return 1 + (float)((hz - lowHz) / (double)(highHz - lowHz) * (Width - 2)); }
+
+            protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); hoverX = e.X; Invalidate(); }
+            protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hoverX = -1; Invalidate(); }
+
+            protected override void OnMouseClick(MouseEventArgs e)
+            {
+                base.OnMouseClick(e);
+                long hz = HzAt(e.X);
+                if (e.Button == MouseButtons.Left && hz > 0 && line != null && !line.OutOfRange) { var h = Clicked; if (h != null) h(hz); }
+            }
+
+            protected override void OnMouseWheel(MouseEventArgs e)
+            {
+                base.OnMouseWheel(e);
+                var h = Wheel; if (h != null) h(e.Delta > 0);
+            }
+
+            protected override void OnMouseEnter(EventArgs e)
+            {
+                base.OnMouseEnter(e);
+                var f = FindForm();
+                if (f != null && !(f.ActiveControl is TextBoxBase)) Focus(); // Mausrad fürs Scope, ohne eine Eingabe zu unterbrechen
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                g.Clear(BackColor);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                int specH = SpecH;
+                using (var face = new GraphicsPath())
+                {
+                    float w = Width - 1, h = Height - LabelH - 1;
+                    face.AddArc(0, 0, 10, 10, 180, 90); face.AddArc(w - 10, 0, 10, 10, 270, 90);
+                    face.AddArc(w - 10, h - 10, 10, 10, 0, 90); face.AddArc(0, h - 10, 10, 10, 90, 90); face.CloseFigure();
+                    using (var b = new SolidBrush(Color.Black)) g.FillPath(b, face);
+                    g.SetClip(face);
+                }
+                using (var grid = new Pen(Color.FromArgb(70, 76, 86), 1f) { DashStyle = DashStyle.Dot })
+                {
+                    for (int k = 1; k < 10; k++) { float x = 1 + (Width - 2) * k / 10f; g.DrawLine(grid, x, 1, x, specH); }
+                    for (int k = 1; k < 4; k++) g.DrawLine(grid, 1, specH * k / 4f, Width - 1, specH * k / 4f);
+                }
+                if (fall != null) g.DrawImageUnscaled(fall, 1, specH + 1);
+                var d = line != null ? line.Data : null;
+                if (d != null && d.Length > 1 && Width > 3)
+                {
+                    int w = Width - 2;
+                    var pts = new PointF[w + 2];
+                    for (int x = 0; x < w; x++) pts[x + 1] = new PointF(x + 1, (float)(specH - Level(d, x, w) / 160.0 * (specH - 3)));
+                    pts[0] = new PointF(1, specH); pts[w + 1] = new PointF(w, specH);
+                    using (var b = new SolidBrush(Color.FromArgb(110, 60, 140, 230))) g.FillPolygon(b, pts);
+                    var top = new PointF[w]; Array.Copy(pts, 1, top, 0, w);
+                    using (var p = new Pen(Color.FromArgb(170, 215, 255), 1f)) g.DrawLines(p, top);
+                }
+                if (highHz > lowHz && MarkerHz >= lowHz && MarkerHz <= highHz)
+                {
+                    float x = XOf(MarkerHz);
+                    using (var p = new Pen(Color.FromArgb(220, 255, 90, 80), 1.5f)) g.DrawLine(p, x, 1, x, Height - LabelH);
+                }
+                if (hoverX >= 0 && highHz > lowHz)
+                {
+                    using (var p = new Pen(Color.FromArgb(140, 255, 255, 255), 1f)) g.DrawLine(p, hoverX, 1, hoverX, Height - LabelH);
+                    string t = (HzAt(hoverX) / 1e6).ToString("0.00000", CultureInfo.CurrentCulture) + " MHz";
+                    var sz = g.MeasureString(t, f9);
+                    float tx = Math.Min(Width - sz.Width - 4, hoverX + 6);
+                    using (var bg = new SolidBrush(Color.FromArgb(180, 0, 0, 0))) g.FillRectangle(bg, tx - 2, 3, sz.Width + 4, sz.Height);
+                    using (var tb = new SolidBrush(Color.White)) g.DrawString(t, f9, tb, tx, 3);
+                }
+                bool noData = line == null || line.Data == null;
+                if (noData)
+                {
+                    string m = line != null && line.OutOfRange ? L.T("außerhalb des Scope-Bereichs") : Message;
+                    using (var t = new SolidBrush(Color.FromArgb(174, 182, 194)))
+                    using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                        g.DrawString(m ?? "", f9, t, Width / 2f, (Height - LabelH) / 2f, sf);
+                }
+                g.ResetClip();
+                // Frequenzen unten: links, Mitte, rechts
+                if (highHz > lowHz)
+                    using (var b = new SolidBrush(Color.FromArgb(120, 128, 140)))
+                    using (var sfC = new StringFormat { Alignment = StringAlignment.Center })
+                    using (var sfR = new StringFormat { Alignment = StringAlignment.Far })
+                    {
+                        float y = Height - LabelH + 2;
+                        g.DrawString((lowHz / 1e6).ToString("0.000", CultureInfo.CurrentCulture), f9, b, 2, y);
+                        g.DrawString(((lowHz + highHz) / 2 / 1e6).ToString("0.000", CultureInfo.CurrentCulture), f9, b, Width / 2f, y, sfC);
+                        g.DrawString((highHz / 1e6).ToString("0.000", CultureInfo.CurrentCulture), f9, b, Width - 2, y, sfR);
+                    }
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) { if (fall != null) fall.Dispose(); f9.Dispose(); }
+                base.Dispose(disposing);
+            }
+        }
+    }
+}

@@ -23,3 +23,9 @@ ft8_lib (FT8-Verfahren: LDPC-Tabellen, Nachrichtenformat, Decoder- und GFSK-Abla
 Copyright (c) 2018 Kārlis Goba
 Lizenz: MIT (https://github.com/kgoba/ft8_lib/blob/master/LICENSE)
 Es gilt derselbe MIT-Lizenztext wie oben.
+
+kappanhang (Beschreibung des Icom-Netzwerkprotokolls: Paketaufbau, Anmeldung, Verschleierungstabelle für
+Benutzer/Kennwort; in C# neu umgesetzt in src\Rig\IcomNetwork.cs)
+Copyright (c) 2020 Norbert Varga HA2NON, Akos Marton ES1AKOS
+Lizenz: MIT (https://github.com/nonoo/kappanhang/blob/master/LICENSE)
+Es gilt derselbe MIT-Lizenztext wie oben.

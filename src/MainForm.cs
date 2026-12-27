@@ -20,7 +20,9 @@ namespace Ft991aBackup
         private readonly Label lblBy = new Label { Text = "by dg1mlk.de", UseMnemonic = false, AutoSize = true, Cursor = Cursors.Hand, Padding = Padding.Empty, Margin = Padding.Empty };
         private readonly ModernButton btnTheme = new ModernButton("☾  Dunkel", ButtonKind.Ghost);
         /// <summary>Gerät ein-/ausschalten (PS-Befehl über den Live-Betrieb), nur sichtbar solange der Live-Betrieb den Port hält.</summary>
-        private readonly ModernButton btnPower = new ModernButton("⏻", ButtonKind.Ghost) { Visible = false };
+        private readonly PowerButton btnPower = new PowerButton { Visible = false };
+        /// <summary>Zahnrad oben rechts neben der Verbindungsanzeige: Verbindungseinstellungen (Gerät, Port, WLAN).</summary>
+        private readonly ModernButton btnGear = new ModernButton("⚙", ButtonKind.Ghost);
         private readonly ToolTip powerTip = new ToolTip();
         private string liveConnText;
         private readonly RadioDisplay display = new RadioDisplay { Anchor = AnchorStyles.Top | AnchorStyles.Right };
@@ -41,6 +43,9 @@ namespace Ft991aBackup
         private readonly ModernButton btnHelp = new ModernButton(L.T("❔  Hilfe"), ButtonKind.Ghost);
         private int currentPage;
         private TuningPanel tuning;
+        /// <summary>Band-Scope des Geräts (nur Icom, CI-V 27 00); null bei FT-991A und Kenwood.</summary>
+        private BandScopePanel bandScope;
+        private bool scopeConnected;
         private FilterPanel filter;
         private readonly ModernButton btnInfo = new ModernButton(L.T("ⓘ  Info"), ButtonKind.Ghost);
         private readonly ModernButton btnLang = new ModernButton("🌐  " + L.Code.ToUpperInvariant(), ButtonKind.Ghost);
@@ -62,6 +67,8 @@ namespace Ft991aBackup
         private readonly ModernCombo cbBaud = new ModernCombo { Width = 80 };
         private readonly ModernCombo cbStop = new ModernCombo { Width = 50 };
         private readonly ModernButton btnRefresh = new ModernButton("↻", ButtonKind.Ghost) { Width = 34 };
+        /// <summary>WLAN-Zugang (IC-705/IC-7110) einrichten.</summary>
+        private readonly ModernButton btnNet = new ModernButton(L.T("WLAN …"), ButtonKind.Ghost) { Width = 76 };
         private readonly CheckBox chkSim = new CheckBox { Text = "Simulation", AutoSize = true, Margin = new Padding(4, 9, 14, 0), FlatStyle = FlatStyle.Flat };
         private readonly ModernButton btnTest = new ModernButton(L.T("Verbindung prüfen"));
         private readonly Label lblConn = new Label { AutoSize = true, Margin = new Padding(10, 9, 0, 0), Text = L.T("○  nicht geprüft") };
@@ -164,6 +171,13 @@ namespace Ft991aBackup
             filter = new FilterPanel();
             livePage.SetFilter(filter); // in der Spalte „Filter“
             livePage.AddTuning(tuning);
+            if (RigProfiles.Current is IcomProfile)
+            {
+                bandScope = new BandScopePanel(() => live);
+                bandScope.TuneRequested += hz => rig.Tune(hz, null, L.T("Band-Scope"));
+                livePage.AddTuning(bandScope); // über „Frequenz und Betriebsart“
+                bandScope.SetConnected(false);
+            }
             rig.FrequencyPreview += hz => { display.PreviewHz = hz; display.Invalidate(); };
             display.FrequencyEntered += hz => rig.Tune(hz, null, L.T("Eingabe"));
             display.FrequencyStepped += hz => rig.SetFrequencyQuick(hz);
@@ -274,9 +288,11 @@ namespace Ft991aBackup
             header.Controls.Add(lblBy);
             header.Controls.Add(lblConn);
             header.Controls.Add(btnPower);
-            btnPower.Font = new Font("Segoe UI Symbol", 12f);
-            btnPower.Size = new Size(38, 34);
             btnPower.Click += (s, e) => TogglePower();
+            header.Controls.Add(btnGear);
+            btnGear.Font = new Font("Segoe UI Symbol", 12f);
+            btnGear.Size = new Size(36, 34);
+            powerTip.SetToolTip(btnGear, L.T("Verbindung: Gerät, Port, WLAN"));
             header.Controls.Add(display);
             header.Controls.Add(meter);
             header.Controls.Add(meterBars);
@@ -298,7 +314,6 @@ namespace Ft991aBackup
             actionsRight.Controls.Add(btnCancel); // Abbrechen muss in jedem Reiter sichtbar sein (auch bei der Verbindungsprüfung)
             actionsRight.Controls.Add(btnUpdate);
 
-            actionsRight.Controls.Add(btnConn);
             actionsRight.Controls.Add(btnLang);
             actionsRight.Controls.Add(btnInfo);
             actionsRight.Controls.Add(btnHelp);
@@ -317,12 +332,16 @@ namespace Ft991aBackup
             connBar.Controls.AddRange(new Control[]
             {
                 Muted(L.T("Gerät"), new Padding(0, 9, 8, 0)), cbRig, lblCiv, txtCiv, Spacer(10),
-                Muted("Port", new Padding(0, 9, 8, 0)), cbPort, btnRefresh, Spacer(10),
+                Muted("Port", new Padding(0, 9, 8, 0)), cbPort, btnRefresh, btnNet, Spacer(10),
                 Muted("Baud", new Padding(0, 9, 8, 0)), cbBaud,
                 Muted(L.T("Stoppbits"), new Padding(0, 9, 8, 0)), cbStop, chkSim, btnTest
             });
             btnRefresh.Margin = new Padding(0, 2, 0, 0);
             btnRefresh.Height = 30;
+            btnNet.Margin = new Padding(4, 2, 0, 0);
+            btnNet.Height = 30;
+            var icomNet = RigProfiles.Current as IcomProfile;
+            btnNet.Visible = icomNet != null && icomNet.SupportsNetwork;
             btnTest.Margin = new Padding(0, 1, 0, 0);
             btnTest.Height = 32;
 
@@ -453,6 +472,8 @@ namespace Ft991aBackup
             btnWrite.Click += (s, e) => WriteToRadio();
             btnCancel.Click += (s, e) => { var c = current; if (c != null) { c.CancelRequested = true; Log(L.T("Abbruch angefordert …")); } };
             btnRefresh.Click += (s, e) => RefreshPorts(true);
+            btnNet.Click += (s, e) => EditNetwork();
+            cbPort.SelectedIndexChanged += (s, e) => UpdatePortFields();
             btnTest.Click += (s, e) => RunRadio("Verbindungsprüfung", r => { }, null, true);
             btnTheme.Click += (s, e) =>
             {
@@ -464,7 +485,7 @@ namespace Ft991aBackup
             cbRig.SelectionChangeCommitted += (s, e) => OnRigSelected();
             txtCiv.Leave += (s, e) => OnCivAddressEntered();
             txtCiv.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; OnCivAddressEntered(); } };
-            chkSim.CheckedChanged += (s, e) => { cbPort.Enabled = cbBaud.Enabled = cbStop.Enabled = !chkSim.Checked; SetConn(null, null); };
+            chkSim.CheckedChanged += (s, e) => { cbPort.Enabled = cbBaud.Enabled = cbStop.Enabled = !chkSim.Checked; UpdatePortFields(); SetConn(null, null); };
             tabLive.Click += (s, e) => ShowPage(0);
             tabDx.Click += (s, e) => ShowPage(1);
             tabDigital.Click += (s, e) => ShowPage(2);
@@ -473,6 +494,7 @@ namespace Ft991aBackup
             tabKw.Click += (s, e) => ShowPage(5);
             tabBeacon.Click += (s, e) => ShowPage(6);
             btnConn.Click += (s, e) => ShowConnectionDialog();
+            btnGear.Click += (s, e) => ShowConnectionDialog();
             btnLang.Click += (s, e) => ShowLanguageMenu();
             btnHelp.Click += (s, e) => HelpDialog.ShowAt(this, HelpDialog.ChapterForTab[currentPage]);
             btnInfo.Click += (s, e) =>
@@ -685,6 +707,7 @@ namespace Ft991aBackup
 
             foreach (var g in new[] { gridMem, gridMenu }) StyleGrid(g, t);
             livePage.ApplyTheme();
+            if (bandScope != null) bandScope.ApplyTheme();
             tuning.ApplyTheme();
             filter.ApplyTheme();
             dxPage.ApplyTheme();
@@ -770,8 +793,9 @@ namespace Ft991aBackup
         private void PlaceHeader()
         {
             PlaceTitle();
-            lblConn.Location = new Point(header.Width - lblConn.Width - 22, (header.Height - lblConn.Height) / 2);
-            btnPower.Location = new Point(lblConn.Left - btnPower.Width - 8, (header.Height - btnPower.Height) / 2);
+            btnGear.Location = new Point(header.Width - btnGear.Width - 16, (header.Height - btnGear.Height) / 2);
+            lblConn.Location = new Point(btnGear.Left - lblConn.Width - 8, (header.Height - lblConn.Height) / 2);
+            btnPower.Location = new Point(lblConn.Left - btnPower.Width - 14, (header.Height - btnPower.Height) / 2);
             int displayRight = btnPower.Visible ? btnPower.Left : lblConn.Left;
             display.Location = new Point(displayRight - display.Width - 20, (header.Height - display.Height) / 2);
             // S-Meter zwischen Titel und Display, nur wenn genug Platz ist
@@ -1447,6 +1471,7 @@ namespace Ft991aBackup
         /// gewählten Baudrate öffnen, damit es sich über ⏻ einschalten lässt.</param>
         private ICatTransport OpenWithAutoBaud(string port, int baud, StopBits stop, out int used, bool keepOpenIfSilent = false)
         {
+            if (port == PortItem.NetworkName) { used = baud; return OpenNetwork(keepOpenIfSilent); }
             var order = new List<int> { baud };
             order.AddRange(Bauds.Where(b => b != baud));
             foreach (int b in order)
@@ -1519,6 +1544,7 @@ namespace Ft991aBackup
             if (busy || (live != null && live.Running)) return;
             var pi = cbPort.SelectedItem as PortItem;
             bool simulate = chkSim.Checked;
+            if (!simulate && pi != null && pi.IsNetwork && !NetworkReady()) return;
             if (!simulate && pi == null)
             {
                 Log(RigProfiles.Current.Protocol == RigProtocol.YaesuCat ? L.T("Live-Betrieb: kein COM-Port gefunden – ist der FT-991A per USB angeschlossen und eingeschaltet?")
@@ -1534,16 +1560,22 @@ namespace Ft991aBackup
                 int used;
                 var t = OpenWithAutoBaud(port, baud, stop, out used, true);
                 if (used != baud) BeginInvoke(new Action(() => { cbBaud.SelectedIndex = cbBaud.Items.IndexOf(used.ToString()); SaveSettings(); }));
-                liveConnText = RigProfiles.Current.LiveText + port + "  ·  " + used + L.T(" Bd");
+                liveConnText = RigProfiles.Current.LiveText + (port == PortItem.NetworkName ? L.T("WLAN") + " " + netHost : port + "  ·  " + used + L.T(" Bd"));
                 BeginInvoke(new Action(() => SetConn(true, liveConnText)));
                 return t;
             }, Log);
-            live.StatusChanged += st => { if (!IsDisposed) BeginInvoke(new Action(() => { ShowRadioStatus(st); livePage.ShowStatus(st); rig.OnStatus(st); tuning.ShowStatus(st); filter.ShowStatus(st); meter.SetValues(true, st.SMeter, st.PoRaw, st.SwrRaw, st.AlcRaw, st.FrequencyHz); meterBars.SetValues(true, st.PoRaw, st.SwrRaw, st.AlcRaw); })); };
+            live.StatusChanged += st => { if (!IsDisposed) BeginInvoke(new Action(() => { ShowRadioStatus(st); livePage.ShowStatus(st); rig.OnStatus(st); tuning.ShowStatus(st); filter.ShowStatus(st); if (bandScope != null && st.Valid) bandScope.MarkerHz = st.FrequencyHz; meter.SetValues(true, st.SMeter, st.PoRaw, st.SwrRaw, st.AlcRaw, st.FrequencyHz); meterBars.SetValues(true, st.PoRaw, st.SwrRaw, st.AlcRaw); })); };
             live.ValueChanged += (k, v) => { if (!IsDisposed) BeginInvoke(new Action(() => { livePage.ShowValue(k, v); LiveFuncStrip.Publish(k, v); meter.SetGain(k, v); })); };
             live.StateChanged += (ok, text) => { if (!IsDisposed) BeginInvoke(new Action(() =>
             {
                 livePage.SetLive(ok, ok ? null : (text == "pausiert" ? null : L.T("Live-Betrieb: ") + L.T(text)));
                 LiveFuncStrip.SetConnected(ok);
+                if (bandScope != null && ok != scopeConnected)
+                {
+                    scopeConnected = ok;
+                    bandScope.SetConnected(ok);
+                    if (ok && bandScope.UserOn) bandScope.SendOnOff(); // nach (Neu-)Verbindung Scope-Ausgabe einschalten
+                }
                 if (!ok && text != "pausiert") SetConn(false, L.T(text));
                 if (ok && lastConnOk == false) SetConn(true, simulate ? L.T("Simulation live") : liveConnText ?? RigProfiles.Brand("FT-991A live"));
                 UpdatePowerButton();
@@ -1610,7 +1642,7 @@ namespace Ft991aBackup
             bool running = live != null && live.Running;
             bool on = running && live.RadioOn != false;
             btnPower.Visible = running;
-            btnPower.Tag = on ? Theme.Current.Success : Theme.Current.Muted;
+            btnPower.On = on;
             btnPower.Invalidate();
             powerTip.SetToolTip(btnPower, on ? RigProfiles.Brand(L.T("FT-991A ausschalten")) : RigProfiles.Brand(L.T("FT-991A einschalten")));
             PlaceHeader();
@@ -1643,6 +1675,7 @@ namespace Ft991aBackup
             var pi = cbPort.SelectedItem as PortItem;
             string port = pi == null ? null : pi.Name;
             bool simulate = chkSim.Checked;
+            if (!simulate && pi != null && pi.IsNetwork && !NetworkReady()) return;
             if (!simulate && string.IsNullOrEmpty(port))
             {
                 MessageBox.Show(this, RigProfiles.Brand(L.T("Kein COM-Port gefunden. Ist der FT-991A per USB angeschlossen und eingeschaltet? (Oder „Simulation“ einschalten.)")));
@@ -1655,7 +1688,8 @@ namespace Ft991aBackup
             var stop = (string)cbStop.SelectedItem == "2" ? StopBits.Two : StopBits.One;
 
             SetBusy(true);
-            if (!quiet) Log("── " + L.T(title) + (simulate ? L.T(" (Simulation)") : L.T(" über ") + port + ", " + baud + L.T(" Baud")) + " ──");
+            bool net = port == PortItem.NetworkName;
+            if (!quiet) Log("── " + L.T(title) + (simulate ? L.T(" (Simulation)") : net ? L.T(" über ") + L.T("WLAN") + " " + netHost : L.T(" über ") + port + ", " + baud + L.T(" Baud")) + " ──");
             Task.Factory.StartNew(() =>
             {
                 bool ok = false, silent = false;
@@ -1677,7 +1711,7 @@ namespace Ft991aBackup
                         string id = radio.RadioId;
                         var rp = RigProfiles.Current;
                         BeginInvoke(new Action(() => SetConn(rp.IsExpectedId(id), rp.ConnectedText(id) +
-                            (simulate ? L.T(" (Simulation)") : "  ·  " + port + "  ·  " + used + " Bd"))));
+                            (simulate ? L.T(" (Simulation)") : net ? "  ·  " + L.T("WLAN") + " " + netHost : "  ·  " + port + "  ·  " + used + " Bd"))));
                         work(radio);
                         try { var st = radio.ReadStatus(); BeginInvoke(new Action(() => ShowRadioStatus(st))); } catch { }
                     }
@@ -1760,8 +1794,9 @@ namespace Ft991aBackup
         private void SetBusy(bool b)
         {
             busy = b;
-            foreach (var btn in new Control[] { btnOpen, btnSave, btnSaveAs, btnRead, btnWrite, btnCsv, btnRefresh, btnTest, chkSim }) btn.Enabled = !b;
+            foreach (var btn in new Control[] { btnOpen, btnSave, btnSaveAs, btnRead, btnWrite, btnCsv, btnRefresh, btnNet, btnTest, chkSim }) btn.Enabled = !b;
             cbPort.Enabled = cbBaud.Enabled = cbStop.Enabled = !b && !chkSim.Checked;
+            UpdatePortFields();
             cbRig.Enabled = txtCiv.Enabled = !b;
             btnCancel.Visible = b;
             gridMem.ReadOnly = gridMenu.ReadOnly = b;
@@ -1835,7 +1870,22 @@ namespace Ft991aBackup
             var ports = PortFinder.Find();
             cbPort.Items.Clear();
             foreach (var p in ports) cbPort.Items.Add(p);
-            if (cbPort.Items.Count == 0) { SetConn(false, L.T("kein COM-Port gefunden")); return; }
+            var icom = RigProfiles.Current as IcomProfile;
+            if (icom != null && icom.SupportsNetwork)
+            {
+                var ns = IcomNetSettings.Load();
+                var ni = new PortItem { Name = PortItem.NetworkName, IsNetwork = true, Description = ns.IsComplete ? ns.Host : "" };
+                cbPort.Items.Add(ni);
+                if (keep == PortItem.NetworkName) { cbPort.SelectedItem = ni; SetConn(null, null); return; }
+            }
+            if (ports.Count == 0)
+            {
+                if (cbPort.Items.Count > 0) cbPort.SelectedIndex = 0;
+                var sel = cbPort.SelectedItem as PortItem;
+                if (sel != null && sel.IsNetwork) SetConn(null, null); // nur WLAN: kein Fehler
+                else SetConn(false, L.T("kein COM-Port gefunden"));
+                return;
+            }
 
             var enhanced = ports.FirstOrDefault(p => p.IsEnhanced);
             PortItem pick = null;
@@ -1845,6 +1895,61 @@ namespace Ft991aBackup
             cbPort.SelectedItem = pick;
             if (enhanced != null && (old == null || old.Name != enhanced.Name) && pick == enhanced)
                 Log(L.T("FT-991A CAT-Port automatisch erkannt: ") + enhanced.Name + " (" + enhanced.Description + ")");
+        }
+
+        // ================================================================ WLAN (IC-705, IC-7110)
+
+        private string netHost = "";
+
+        /// <summary>Baud und Stoppbits gelten nur für USB.</summary>
+        private void UpdatePortFields()
+        {
+            var pi = cbPort.SelectedItem as PortItem;
+            IcomNetAudio.Selected = pi != null && pi.IsNetwork && !chkSim.Checked; // Wasserfall, Scope, Decoder: Ton über WLAN
+            if (pi != null && pi.IsNetwork) cbBaud.Enabled = cbStop.Enabled = false;
+            else if (!busy && !chkSim.Checked) cbBaud.Enabled = cbStop.Enabled = true;
+        }
+
+        /// <summary>WLAN gewählt: Zugangsdaten vorhanden? Sonst den Dialog öffnen.</summary>
+        private bool NetworkReady()
+        {
+            var s = IcomNetSettings.Load();
+            if (s.IsComplete) { netHost = s.Host; return true; }
+            return EditNetwork();
+        }
+
+        private bool EditNetwork()
+        {
+            var icom = RigProfiles.Current as IcomProfile;
+            if (icom == null || !icom.SupportsNetwork) return false;
+            using (var d = new NetworkDialog(IcomNetSettings.Load(), icom.Name))
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return false;
+                try { d.Result.Save(); }
+                catch (Exception ex) { Log(L.T("WLAN-Einstellungen konnten nicht gespeichert werden: ") + ex.Message); return false; }
+                netHost = d.Result.Host;
+            }
+            RefreshPorts(false, PortItem.NetworkName);
+            SaveSettings();
+            Log(L.F("WLAN eingerichtet: {0} – Verbindung über „Port: WLAN“.", netHost));
+            return true;
+        }
+
+        /// <summary>CI-V über WLAN öffnen und mit 19 00 prüfen, ob das Gerät antwortet.</summary>
+        private ICatTransport OpenNetwork(bool keepOpenIfSilent)
+        {
+            var icom = RigProfiles.Current as IcomProfile;
+            if (icom == null || !icom.SupportsNetwork) throw new IOException(L.F("{0}: keine WLAN-Fernsteuerung – bitte USB verwenden.", RigProfiles.Current.Name));
+            var s = IcomNetSettings.Load();
+            netHost = s.Host;
+            var t = icom.OpenNetwork(s);
+            t.DiscardInput();
+            t.Send("ID;");
+            string a = t.ReadAnswer(1500);
+            if (a != null && a.StartsWith("ID")) return t;
+            if (keepOpenIfSilent) return t; // Standby: über ⏻ einschalten
+            t.Dispose();
+            throw new RadioSilentException(L.F("Das {0} ist über WLAN angemeldet, antwortet aber nicht auf CI-V. Ist es eingeschaltet?", icom.Name));
         }
 
         // ================================================================ Einstellungen merken

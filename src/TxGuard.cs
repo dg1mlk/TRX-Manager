@@ -157,6 +157,11 @@ namespace Ft991aBackup
                     if (sub == 0x01 || sub == 0x02 || sub == 0x05) return null; // nur lesen (Länge oben geprüft)
                     return "unbekannt";
                 case 0x1C: return len <= 3 ? null : "unbekannt";                  // 1C 00 lesen/00, 1C 01 Tuner aus/ein/lesen
+                case 0x27:                                                          // Spektrum-Scope (nur Anzeige)
+                    if (sub == 0x10 || sub == 0x11) return len <= 3 ? null : "unbekannt"; // Scope / Datenausgabe an/aus
+                    if (sub == 0x14) return len <= 4 ? null : "unbekannt";       // Center/Fixed
+                    if (sub == 0x15) return len == 3 || len == 8 ? null : "unbekannt"; // Span (00 + 5 Byte BCD)
+                    return "unbekannt";
                 default: return "unbekannt";
             }
         }

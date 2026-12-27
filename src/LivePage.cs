@@ -134,7 +134,7 @@ namespace Ft991aBackup
         /// <summary>Spalten des Live-Reiters: Überschrift, dann Funktionen – Regler werden Zeilen, Schalter/Auswahl Knöpfe.</summary>
         private static readonly string[][] ColumnLayout =
         {
-            new[] { "Empfang", "AF", "DNRL", "NBL", "AGC", "AMP", "ATT", "DNR", "DNF", "NB" },
+            new[] { "Empfang", "AF", "DNRL", "NBL", "AGC", "RFIN", "AMP", "ATT", "DNR", "DNF", "NB" },
             new[] { "Filter", "NAR", "NOTCH", "CONT", "APF" },
             new[] { "Senden", "PWR", "MICG", "MONIL", "PROC", "MICEQ", "VOX", "MONI" },
             new[] { "FM, CW und Anzeige", "SQL", "SPEED", "PITCH", "TONE", "TFREQ", "RPT", "METER", "TUNER", "KEYER", "BKIN", "MOX" },
@@ -376,7 +376,7 @@ namespace Ft991aBackup
         {
             if (f.Kind == LiveKind.Fixed || IsSwitch(f)) return f.Label;
             string shown = value == null ? "…" : f.Display(value);
-            return f.Key == "TFREQ" || f.Key == "AMP" ? shown : f.Label + "  " + shown; // „67,0 Hz“ bzw. „IPO“/„AMP1“ sagt genug
+            return f.Key == "TFREQ" || ((f.Key == "AMP" || f.Key == "RFIN") && shown != "OFF") ? shown : f.Label + "  " + shown; // „67,0 Hz“ bzw. „IPO“/„AMP1“ sagt genug
         }
 
         private static int ChipWidth(ModernButton b)

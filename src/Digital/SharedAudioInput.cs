@@ -118,6 +118,7 @@ internal sealed class SharedAudioInput
 
     private static void CaptureDevice(AudioInputDevice device, CancellationToken token, Action<int> onStarted, Action<short[]> onSamples)
     {
+        if (device.Id == IcomNetAudio.DeviceId) { IcomNetAudio.Capture(token, onStarted, onSamples); return; }
         using var audio = new DigitalAudioInput();
         onStarted(audio.Start(device.Id));
         audio.Read(token, onSamples);

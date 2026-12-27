@@ -87,8 +87,7 @@ namespace Ft991aBackup
         private Result Exchange(byte[] payload, bool query, out byte[] data)
         {
             data = null;
-            parser.Clear();
-            port.DiscardInput();
+            Drain(); // liegengebliebene Rahmen (Scope-Daten 27 00) auswerten, Rest verwerfen
             var frame = CivFrame.Build(profile.Address, CivFrame.Controller, payload);
             LastSent = frame;
             if (!port.Write(frame)) return Result.Blocked;
@@ -101,6 +100,7 @@ namespace Ft991aBackup
                 if (n <= 0) { if (port.IsSimulation) return Result.NoAnswer; continue; }
                 foreach (var f in parser.Feed(rx, n))
                 {
+                    if (IsScope(f)) continue; // Scope-Daten kommen laufend dazwischen
                     // Echo des eigenen Befehls (CI-V-Bus bzw. „CI-V USB Echo Back“ ON) und Meldungen an andere überspringen
                     if (f.To != CivFrame.Controller || f.From != profile.Address) continue;
                     LastReply = f;
@@ -114,6 +114,30 @@ namespace Ft991aBackup
                     // sonstige Antworten (z. B. Transceive-Meldungen 00/01) ignorieren
                 }
             }
+        }
+
+        /// <summary>Was seit dem letzten Befehl angekommen ist, lesen: Scope-Rahmen weitergeben, alles andere verwerfen.</summary>
+        private void Drain()
+        {
+            parser.Clear();
+            for (int i = 0; i < 64; i++)
+            {
+                int n = port.Read(rx, 1);
+                if (n <= 0) break;
+                foreach (var f in parser.Feed(rx, n)) IsScope(f);
+                if (port.IsSimulation) break;
+            }
+            parser.Clear();
+            port.DiscardInput();
+        }
+
+        /// <summary>27 00 vom eigenen Gerät (an den PC oder an alle): an IcomScope weitergeben.</summary>
+        private bool IsScope(CivFrame f)
+        {
+            if (f.From != profile.Address || (f.To != CivFrame.Controller && f.To != 0x00)) return false;
+            if (f.Payload.Length < 2 || f.Payload[0] != 0x27 || f.Payload[1] != 0x00) return false;
+            IcomScope.Feed(f.Payload.Skip(2).ToArray());
+            return true;
         }
 
         private byte[] Query(params byte[] payload)
@@ -187,6 +211,18 @@ namespace Ft991aBackup
             }
             // Menü- und Speichersicherung für Icom gibt es noch nicht: ohne Busverkehr ablehnen
             if (c.StartsWith("EX") || c.StartsWith("MT")) return "?;";
+
+            // Spektrum-Scope (nur Anzeige): ZS1/ZS0 = Scope und Datenausgabe an/aus (27 10, 27 11), ZP<Hz> = Span ± (27 15),
+            // ZM0/ZM1 = Center/Fixed (27 14). Die Datenausgabe schaltet das Gerät beim Ausschalten selbst ab.
+            if (c == "ZS1") return Set(0x27, 0x10, 0x01) && Set(0x27, 0x11, 0x01) ? null : "?;";
+            if (c == "ZS0") return Set(0x27, 0x11, 0x00) ? null : "?;";
+            if (c == "ZM0" || c == "ZM1") return Set(0x27, 0x14, 0x00, c == "ZM1" ? (byte)0x01 : (byte)0x00) ? null : "?;";
+            if (c.StartsWith("ZP") && c.Length > 2)
+            {
+                int span;
+                if (!int.TryParse(c.Substring(2), NumberStyles.None, CultureInfo.InvariantCulture, out span) || Array.IndexOf(IcomScope.Spans, span) < 0) return "?;";
+                return Set(Cat(new byte[] { 0x27, 0x15, 0x00 }, Bcd.FrequencyToBcd(span))) ? null : "?;";
+            }
 
             var map = FuncMap.FirstOrDefault(m => c.StartsWith(m.Prefix, StringComparison.Ordinal));
             if (map != null)
@@ -350,7 +386,41 @@ namespace Ft991aBackup
             ByteFunc("NR0", new byte[] { 0x16, 0x40 }, "0", 0x00, "1", 0x01),               // NR
             ByteFunc("BC0", new byte[] { 0x16, 0x41 }, "0", 0x00, "1", 0x01),               // Auto-Notch
             ByteFunc("BP00", new byte[] { 0x16, 0x48 }, "000", 0x00, "001", 0x01),          // manueller Notch
-            ByteFunc("PA0", new byte[] { 0x16, 0x02 }, "0", 0x00, "1", 0x01, "2", 0x02),    // Vorverstärker OFF/P.AMP1/P.AMP2
+            new CivFunc
+            {
+                // ATT/AMP in einem Knopf: 0 = beides aus, 1 = ATT (11), 2 = P.AMP1, 3 = P.AMP2 (16 02).
+                // Auf 144/430 MHz (IC-705/IC-7110) gibt es nur eine Vorverstärkerstufe: P.AMP2 wird dort zu „aus“.
+                Prefix = "ZR",
+                Read = b =>
+                {
+                    var a = b.Query(0x11); var p = b.Query(0x16, 0x02);
+                    if (a == null || p == null) return null;
+                    if (a.Length >= 1 && a[0] != 0x00) return "ZR1;";
+                    return p.Length >= 1 && p[0] == 0x01 ? "ZR2;" : p.Length >= 1 && p[0] == 0x02 ? "ZR3;" : "ZR0;";
+                },
+                Write = (b, s) =>
+                {
+                    if (s.Length != 1 || s[0] < '0' || s[0] > '3') return false;
+                    int v = s[0] - '0';
+                    if (v == 3 && b.profile.HasMemoryGroups && b.CurrentHz(true) >= 100000000) v = 0;
+                    if (v == 1) return b.Set(0x16, 0x02, 0x00) && b.Set(0x11, b.profile.AttenuatorOn(b.CurrentHz(true)));
+                    if (!b.Set(0x11, 0x00)) return false;
+                    return b.Set(0x16, 0x02, (byte)(v == 0 ? 0 : v - 1));
+                }
+            },
+            new CivFunc
+            {
+                // Vorverstärker OFF/P.AMP1/P.AMP2 (16 02). IC-705/IC-7110 auf 144/430 MHz kennen nur OFF/ON: dort wird aus AMP2 wieder OFF.
+                Prefix = "PA0",
+                Read = b => { var d = b.Query(0x16, 0x02); return d == null ? null : d.Length < 1 || d[0] > 2 ? "?;" : "PA0" + d[0] + ";"; },
+                Write = (b, s) =>
+                {
+                    if (s != "0" && s != "1" && s != "2") return false;
+                    byte v = (byte)(s[0] - '0');
+                    if (v == 2 && b.profile.HasMemoryGroups && b.CurrentHz(true) >= 100000000) v = 0;
+                    return b.Set(0x16, 0x02, v);
+                }
+            },
             ByteFunc("GT0", new byte[] { 0x16, 0x12 }, "1", 0x01, "2", 0x02, "3", 0x03),    // AGC FAST/MID/SLOW
             new CivFunc // Abschwächer 11: aus / 20 dB (IC-7110 auf VHF/UHF 10 dB) // ungeprüft am Gerät (IC-705, IC-7110)
             {

@@ -65,8 +65,7 @@ namespace Ft991aBackup
             AudioInputDevice dev;
             try
             {
-                var all = DigitalAudioInput.ListDevices();
-                dev = all.FirstOrDefault(d => d.Name.IndexOf("USB Audio CODEC", StringComparison.OrdinalIgnoreCase) >= 0);
+                dev = DigitalAudioInput.FindRigInput();
             }
             catch { dev = null; }
             if (dev == null) { message = L.T("kein USB-Audio"); Invalidate(); return; }

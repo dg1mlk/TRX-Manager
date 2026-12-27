@@ -87,7 +87,7 @@ namespace Ft991aBackup
                     if (f != null) done.Add(f);
                     buf.Clear();
                 }
-                else if (buf.Count > 512) buf.Clear(); // kein CI-V-Rahmen ist so lang (IC-705-Speichersatz ~125 Byte; Bandscope 27 nicht genutzt)
+                else if (buf.Count > 1024) buf.Clear(); // kein CI-V-Rahmen ist so lang (Scope 27 00 über WLAN ~500 Byte)
             }
             return done;
         }

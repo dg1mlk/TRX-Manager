@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 
 namespace Ft991aBackup
 {
@@ -15,6 +16,14 @@ namespace Ft991aBackup
             if (!cond) { ok = false; o.WriteLine("  CI-V FEHLER: " + what); }
         }
 
+        /// <summary>Abschnitt ausführen; dauert er auffällig lange, steht die Zeit in der Ausgabe.</summary>
+        private static void Timed(string name, Action a)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            a();
+            if (sw.ElapsedMilliseconds > 10000) o.WriteLine("  CI-V Hinweis: " + name + " dauerte " + sw.ElapsedMilliseconds + " ms");
+        }
+
         private static byte[] B(params int[] x) { return x.Select(v => (byte)v).ToArray(); }
         private static bool Same(byte[] a, byte[] b) { return a != null && b != null && a.SequenceEqual(b); }
 
@@ -25,14 +34,16 @@ namespace Ft991aBackup
             byte keep7300 = RigProfiles.Ic7300.Address, keep705 = RigProfiles.Ic705.Address, keep7110 = RigProfiles.Ic7110.Address;
             try
             {
-                Frames();
-                BcdValues();
-                Modes();
-                Guard();
-                Profiles();
-                Bridge();
-                LivePower();
-                Backup();
+                Timed("Rahmen", Frames);
+                Timed("BCD", BcdValues);
+                Timed("Betriebsarten", Modes);
+                Timed("Sendesperre", Guard);
+                Timed("Profile", Profiles);
+                Timed("Brücke", Bridge);
+                Timed("Ein/Aus", LivePower);
+                Timed("Sicherung", Backup);
+                Timed("WLAN", Network);
+                Timed("Scope", Scope);
             }
             catch (Exception ex) { ok = false; o.WriteLine("  CI-V FEHLER: " + ex); }
             finally
@@ -40,7 +51,7 @@ namespace Ft991aBackup
                 RigProfiles.Current = keepCurrent; RigProfiles.Selected = keepSelected;
                 RigProfiles.Ic7300.Address = keep7300; RigProfiles.Ic705.Address = keep705; RigProfiles.Ic7110.Address = keep7110;
             }
-            o.WriteLine("CI-V (IC-7300/IC-705/IC-7110): Rahmen, BCD, Betriebsarten, Sendesperre, Simulation " + (ok ? "OK" : "FEHLER"));
+            o.WriteLine("CI-V (IC-7300/IC-705/IC-7110): Rahmen, BCD, Betriebsarten, Sendesperre, Simulation, WLAN " + (ok ? "OK" : "FEHLER"));
             return ok;
         }
 
@@ -147,7 +158,7 @@ namespace Ft991aBackup
                 new[] { 0x09 }, new[] { 0x0B }, new[] { 0x1A, 0x00, 0x00, 0x01, 0x01 }, new[] { 0x1A, 0x05, 0x00, 0x78, 0x01 }, new[] { 0x1A, 0x01, 0x03, 0x01, 0x00 },
             };
             foreach (var x in mem) Check(!allow(x) && TxGuard.CivBlockReason(B(x)) == "mem", "Schreibbefehl verworfen: " + CivFrame.Hex(B(x)));
-            var unknown = new[] { new[] { 0x1A, 0x00, 0x00 }, new[] { 0x24, 0x00, 0x00, 0x01 }, new[] { 0x25, 0x00 }, new[] { 0x27, 0x10, 0x01 }, new[] { 0x05, 0x00 }, new[] { 0x19, 0x01 } };
+            var unknown = new[] { new[] { 0x1A, 0x00, 0x00 }, new[] { 0x24, 0x00, 0x00, 0x01 }, new[] { 0x25, 0x00 }, new[] { 0x27, 0x1E, 0x01 }, new[] { 0x05, 0x00 }, new[] { 0x19, 0x01 } };
             foreach (var x in unknown) Check(!allow(x), "nicht freigegebener Befehl verworfen: " + CivFrame.Hex(B(x)));
             Check(!TxGuard.AllowCiv(B(0xFE, 0xFE, 0x94, 0xE0, 0x1C, 0x00, 0x01)), "Rahmen ohne FD verworfen");
             int blocked = TxGuard.BlockedCount - before;
@@ -332,6 +343,8 @@ namespace Ft991aBackup
                     string exp = f.Kind == LiveKind.Level ? int.Parse(want).ToString(new string('0', f.Digits)) : want;
                     Check(a != null && a != "?;" && gotv != null && f.Display(gotv) == f.Display(exp), "Live-Funktion " + f.Key + ": " + a + " -> " + b);
                 }
+                r.SendCommand("ZR1;"); // ATT/AMP-Knopf auf ATT: P.AMP aus, ATT 20 dB
+                Check(r.QueryFast("ZR;", "ZR") == "ZR1;" && sim.Written.Contains("16 02 02"), "ATT/AMP-Knopf: ATT und P.AMP2");
                 Check(sim.Written.Contains("11 20") && sim.Written.Contains("14 01 01 27") && sim.Written.Contains("1A 03 24") && sim.Written.Contains("06 01 03")
                     && sim.Written.Contains("14 0A 01 28") && sim.Written.Contains("14 07 01 28") && sim.Written.Contains("14 08 01 28"), "Live-Befehle als CI-V");
                 r.SendCommand("IS0-0100;");
@@ -418,6 +431,111 @@ namespace Ft991aBackup
                 r71.SendCommand("RA00;");
                 Check(sim71.Written.Contains("11 00") && r71.QueryFast("RA0;", "RA0") == "RA00;", "IC-7110 Abschwächer aus");
             }
+        }
+
+        /// <summary>CI-V über WLAN: Anmeldung, falsches Kennwort, CI-V-Rahmen, Sendesperre, Abmelden – gegen ein simuliertes Gerät auf 127.0.0.1.</summary>
+        private static void Network()
+        {
+            Check(IcomNet.Passcode("a")[0] == 0x38 && IcomNet.Passcode("ab")[1] == 0x2E && IcomNet.Passcode("").All(b => b == 0), "WLAN: Verschleierung Benutzer/Kennwort");
+            var sim = new SimulatedCivRadio(0xBA, 4, true);
+            using (var srv = new IcomNetSimServer(sim, "dg1test", "geheim1", "IC-7110"))
+            {
+                var bad = new IcomNetSettings { Host = "127.0.0.1", ControlPort = srv.ControlPort, SerialPort = srv.SerialPort, User = "dg1test", Password = "falsch" };
+                bool refused = false;
+                try { using (new IcomNetCivPort(bad, "IC-7110")) { } } catch (IcomNetException ex) { refused = ex.Refused; }
+                Check(refused, "WLAN: falsches Kennwort wird abgelehnt");
+
+                var good = new IcomNetSettings { Host = "127.0.0.1", ControlPort = srv.ControlPort, SerialPort = srv.SerialPort, AudioPort = srv.AudioPort, User = "dg1test", Password = "geheim1" };
+                var swn = System.Diagnostics.Stopwatch.StartNew();
+                var port = new IcomNetCivPort(good, "IC-7110");
+                long tLogin = swn.ElapsedMilliseconds;
+                Check(port.RadioName == "IC-7110" && srv.TxAudioRequested == 0, "WLAN: angemeldet, Ton senden aus");
+                // Ton über WLAN: wie ein Audioeingang lesen
+                int rate = 0, got = 0; bool same = true;
+                using (var cts = new CancellationTokenSource(2500))
+                {
+                    try
+                    {
+                        IcomNetAudio.Capture(cts.Token, x => rate = x, pcm =>
+                        {
+                            got += pcm.Length; same &= pcm.All(v => v == IcomNetSimServer.AudioValue);
+                            if (got >= 480) cts.Cancel();
+                        });
+                    }
+                    catch (OperationCanceledException) { }
+                }
+                Check(port.AudioOpen && rate == 48000 && got >= 480 && same && IcomNetAudio.Active == port, "WLAN: Ton empfangen (" + got + " Werte, " + port.AudioProblem + ")");
+                using (var r = new Ft991a(new CivCatBridge(port, RigProfiles.Ic7110), s => { }, RigProfiles.Ic7110))
+                {
+                    r.Connect();
+                    long tConn = swn.ElapsedMilliseconds;
+                    Check(r.RadioId == "BA", "WLAN: IC-7110 antwortet (" + r.RadioId + ")");
+                    Check(r.ReadStatus().FrequencyHz == 14074000, "WLAN: Frequenz gelesen");
+                    if (swn.ElapsedMilliseconds > 10000) o.WriteLine("  CI-V Hinweis: WLAN Anmeldung " + tLogin + " ms, Verbinden " + tConn + " ms, Status " + swn.ElapsedMilliseconds + " ms");
+                    int before = srv.CivFrames;
+                    Check(!port.Write(CivFrame.Build(0xBA, 0xE0, 0x1C, 0x00, 0x01)) && srv.CivFrames == before && !sim.Transmitting, "WLAN: Senden ohne Rufzeichen gesperrt");
+                }
+                Thread.Sleep(200);
+                Check(srv.SerialClosed && srv.Deauth && IcomNetAudio.Active == null, "WLAN: sauber abgemeldet");
+            }
+        }
+
+        /// <summary>Band-Scope (27 00): Zeile über WLAN in einem Teil, über USB in 11 Teilen, „außerhalb“, Weitergabe durch die Brücke.</summary>
+        private static void Scope()
+        {
+            var data = Enumerable.Range(0, 475).Select(i => (byte)(i % 161)).ToArray();
+            var l = IcomScope.Feed(IcomScope.BuildFirst(1, 1, 0, 14100000, 25000, false, data));
+            Check(l != null && l.LowHz == 14075000 && l.HighHz == 14125000 && l.SpanHz == 25000 && l.Data.Length == 475 && l.Data[160] == 160, "Scope: WLAN-Zeile (Center ±25 kHz)");
+            ScopeLine usb = null;
+            Check(IcomScope.Feed(IcomScope.BuildFirst(1, 11, 1, 7000000, 7200000, false, null)) == null, "Scope: USB Teil 1 wartet");
+            for (int part = 2; part <= 11; part++)
+            {
+                var p = new System.Collections.Generic.List<byte> { 0x00, Bcd.ToBcd(part, 1)[0], 0x11 };
+                p.AddRange(data.Skip((part - 2) * 48).Take(part == 11 ? 475 - 9 * 48 : 48));
+                usb = IcomScope.Feed(p.ToArray());
+            }
+            Check(usb != null && usb.Mode == 1 && usb.LowHz == 7000000 && usb.HighHz == 7200000 && usb.Data.Length == 475, "Scope: USB-Zeile aus 11 Teilen");
+            var oor = IcomScope.Feed(IcomScope.BuildFirst(1, 1, 1, 7000000, 7200000, true, null));
+            Check(oor != null && oor.OutOfRange && oor.Data == null, "Scope: außerhalb");
+
+            // Brücke: Scope-Rahmen, die zwischen den Antworten kommen, gehen an IcomScope, die Antwort bleibt richtig
+            var sim = new ScopeSim(0xBA, CivFrame.Build(0xE0, 0xBA, new byte[] { 0x27, 0x00 }.Concat(IcomScope.BuildFirst(1, 1, 0, 145500000, 10000, false, data)).ToArray()));
+            ScopeLine got = null;
+            Action<ScopeLine> h = x => got = x;
+            IcomScope.LineReceived += h;
+            try
+            {
+                var bridge = new CivCatBridge(sim, RigProfiles.Ic7110);
+                bridge.Send("FA;");
+                string a = bridge.ReadAnswer(100);
+                Check(a == "FA014074000;" && got != null && got.LowHz == 145490000, "Scope: Brücke trennt Scope-Daten und Antwort (" + a + ")");
+                bridge.Send("ZS1;"); bridge.Send("ZP25000;"); bridge.Send("ZM1;");
+                Check(sim.Inner.Received.Any(f => f.SequenceEqual(CivFrame.Build(0xBA, 0xE0, 0x27, 0x11, 0x01)))
+                    && sim.Inner.Received.Any(f => f.SequenceEqual(CivFrame.Build(0xBA, 0xE0, 0x27, 0x15, 0x00, 0x00, 0x50, 0x02, 0x00, 0x00)))
+                    && sim.Inner.Received.Any(f => f.SequenceEqual(CivFrame.Build(0xBA, 0xE0, 0x27, 0x14, 0x00, 0x01))), "Scope: Befehle 27 11 / 27 15 / 27 14");
+            }
+            finally { IcomScope.LineReceived -= h; }
+        }
+
+        /// <summary>Simuliertes Gerät, das vor jeder Antwort einen Scope-Rahmen schickt.</summary>
+        private sealed class ScopeSim : ICivPort
+        {
+            public readonly SimulatedCivRadio Inner;
+            private readonly byte[] scope;
+            private bool pending;
+            public ScopeSim(byte address, byte[] scope) { Inner = new SimulatedCivRadio(address, 4, true) { Echo = false }; this.scope = scope; }
+            public bool IsSimulation { get { return true; } }
+            public bool Write(byte[] frame) { pending = true; return Inner.Write(frame); }
+            public bool WriteWake(byte[] frame) { return Inner.WriteWake(frame); }
+            public int Read(byte[] buffer, int timeoutMs)
+            {
+                if (pending) { pending = false; var tmp = new byte[1024]; int n = Inner.Read(tmp, 0); var all = scope.Concat(tmp.Take(n)).ToArray(); Array.Copy(all, buffer, Math.Min(all.Length, buffer.Length)); rest = all.Skip(buffer.Length).ToArray(); return Math.Min(all.Length, buffer.Length); }
+                if (rest.Length > 0) { int n = Math.Min(rest.Length, buffer.Length); Array.Copy(rest, buffer, n); rest = rest.Skip(n).ToArray(); return n; }
+                return 0;
+            }
+            private byte[] rest = new byte[0];
+            public void DiscardInput() { Inner.DiscardInput(); rest = new byte[0]; }
+            public void Dispose() { }
         }
     }
 }

@@ -10,7 +10,7 @@ namespace Ft991aBackup
     /// </summary>
     public sealed class ReceiverBar : Panel
     {
-        private readonly LiveFuncStrip strip = new LiveFuncStrip("AF", "SQL", "ATT", "AMP", "NAR", "WIDTH", "NOTCH", "DNF", "DNR", "DNRL", "NB", "NBL");
+        private readonly LiveFuncStrip strip = new LiveFuncStrip("AF", "SQL", "ATT", "AMP", "RFIN", "NAR", "WIDTH", "NOTCH", "DNF", "DNR", "DNRL", "NB", "NBL");
         // durchgestrichener Lautsprecher (Windows-Symbolschrift Segoe MDL2 Assets, U+E74F); blau = stumm
         private readonly ModernButton mute = new ModernButton("\uE74F") { Enabled = false, Margin = new Padding(0, 3, 12, 0), AutoSize = false, Font = new Font("Segoe MDL2 Assets", 11f) };
         private readonly ToolTip tip = new ToolTip();

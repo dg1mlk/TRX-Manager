@@ -27,9 +27,21 @@ internal sealed class DigitalAudioInput : IDisposable
     private IntPtr handle;
     private int nextBuffer;
 
+    /// <summary>Eintrag für den Ton des Icom-Geräts über WLAN (nur bei „Port: WLAN“).</summary>
+    internal static readonly AudioInputDevice NetworkDevice = new(IcomNetAudio.DeviceId, "Icom WLAN Audio");
+
+    /// <summary>Audioeingang des Funkgeräts: bei „Port: WLAN“ der WLAN-Ton, sonst „USB Audio CODEC“.</summary>
+    public static AudioInputDevice? FindRigInput(AudioInputDevice[]? all = null)
+    {
+        all ??= ListDevices();
+        if (IcomNetAudio.Selected) return NetworkDevice;
+        return Array.Find(all, d => d.Name.IndexOf("USB Audio CODEC", StringComparison.OrdinalIgnoreCase) >= 0);
+    }
+
     public static AudioInputDevice[] ListDevices()
     {
         var devices = new List<AudioInputDevice>();
+        if (IcomNetAudio.Selected) devices.Add(NetworkDevice);
         for (uint id = 0, count = waveInGetNumDevs(); id < count; id++)
         {
             if (waveInGetDevCapsW((nuint)id, out var caps, (uint)Marshal.SizeOf<WaveInCaps>()) == 0)

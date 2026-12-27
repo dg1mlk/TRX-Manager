@@ -163,11 +163,12 @@ internal sealed class DigitalPage : Panel
         var entries = DigitalAudioInput.ListDevices();
         devices.Items.Clear();
         devices.Items.AddRange(entries);
-        var usbInputs = entries.Where(d => d.Name.Contains("USB Audio CODEC", StringComparison.OrdinalIgnoreCase)).ToArray();
+        var usbInputs = IcomNetAudio.Selected ? new[] { DigitalAudioInput.NetworkDevice }
+            : entries.Where(d => d.Name.Contains("USB Audio CODEC", StringComparison.OrdinalIgnoreCase)).ToArray();
         devices.SelectedItem =
             entries.FirstOrDefault(d => previous?.Id == d.Id && previous.Name == d.Name) ??
             entries.FirstOrDefault(d => previous?.Name == d.Name) ??
-            (usbInputs.Length == 1 ? usbInputs[0] : null);
+            (usbInputs.Length == 1 ? entries.FirstOrDefault(d => d.Id == usbInputs[0].Id) : null);
         status.Text = entries.Length == 0 ? L.T("Windows meldet keine Audioeingänge.")
             : devices.SelectedItem is null ? RigProfiles.Brand(L.T("Audioeingang auswählen. Der FT-991A heißt in Windows meist „USB Audio CODEC“."))
             : L.T("Audioeingang ausgewählt. Empfang starten, um das Signal zu analysieren.");

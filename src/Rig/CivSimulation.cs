@@ -226,6 +226,7 @@ namespace Ft991aBackup
                         values[key] = p.Skip(head).ToArray();
                         return Done(p);
                     }
+                case 0x27: return len >= 3 && (p[1] == 0x10 || p[1] == 0x11 || p[1] == 0x14 || p[1] == 0x15) ? Done(p) : Ng; // Scope-Einstellungen
                 default: return Ng;
             }
         }
