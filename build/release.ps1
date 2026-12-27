@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Baut ein komplettes Release des FT-991A Managers:
+  Baut ein komplettes Release des TRX-Managers:
   Programm + Selbsttest, Windows-Setup (Inno Setup), portable ZIP und SHA256SUMS.txt.
   Ergebnis liegt in dist\. Wird lokal und vom GitHub-Workflow (.github\workflows\release.yml) verwendet.
 #>
@@ -14,7 +14,7 @@ Set-Location $root
 # Version aus src\AssemblyInfo.cs
 $version = [regex]::Match((Get-Content src\AssemblyInfo.cs -Raw), 'Version = "([\d\.]+)"').Groups[1].Value
 if (-not $version) { throw 'Version in src\AssemblyInfo.cs nicht gefunden.' }
-Write-Host "== FT-991A Manager $version"
+Write-Host "== TRX-Manager $version"
 
 $dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
 if (-not $dotnet) { $dotnet = "$env:ProgramFiles\dotnet\dotnet.exe" }
@@ -27,15 +27,15 @@ foreach ($d in 'bin\app', 'bin\test') { if (Test-Path $d) { Remove-Item $d -Recu
 if ($LASTEXITCODE -ne 0) { throw 'Übersetzungen unvollständig (src\Lang\strings.txt).' }
 
 # 1. Selbsttest (Konsolen-Variante, damit die Ausgabe lesbar ist)
-& $dotnet build FT991A-Manager.csproj -c Release -p:OutputType=Exe -o bin\test --nologo -v q
+& $dotnet build TRX-Manager.csproj -c Release -p:OutputType=Exe -o bin\test --nologo -v q
 if ($LASTEXITCODE -ne 0) { throw 'Build (Test) fehlgeschlagen.' }
-$test = & .\bin\test\FT991A-Manager.exe --selftest
+$test = & .\bin\test\TRX-Manager.exe --selftest
 $test | Where-Object { $_ -match 'FEHLER|False' } | ForEach-Object { Write-Host "   $_" }
 $test | Select-Object -Last 4 | ForEach-Object { Write-Host "   $_" }
 if (-not ($test -contains 'SELFTEST OK')) { throw 'Selbsttest fehlgeschlagen.' }
 
 # 2. Programm (framework-abhängig: benötigt die .NET 10 Desktop Runtime, das Setup prüft das)
-& $dotnet publish FT991A-Manager.csproj -c Release -r win-x64 --self-contained false -o bin\app --nologo -v q -p:DebugType=none
+& $dotnet publish TRX-Manager.csproj -c Release -r win-x64 --self-contained false -o bin\app --nologo -v q -p:DebugType=none
 if ($LASTEXITCODE -ne 0) { throw 'Build fehlgeschlagen.' }
 Copy-Item LICENSE bin\app\LICENSE.txt -Force
 Copy-Item NOTICE bin\app\NOTICE.txt -Force
@@ -50,7 +50,7 @@ if (-not $Iscc) { throw 'Inno Setup 6 (ISCC.exe) nicht gefunden – winget insta
 if ($LASTEXITCODE -ne 0) { throw 'Setup-Erstellung fehlgeschlagen.' }
 
 # 4. Portable ZIP
-$zip = "dist\FT991A-Manager-$version-portable.zip"
+$zip = "dist\TRX-Manager-$version-portable.zip"
 if (Test-Path $zip) { Remove-Item $zip }
 Compress-Archive -Path bin\app\* -DestinationPath $zip
 

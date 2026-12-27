@@ -41,7 +41,7 @@ namespace Ft991aBackup
     {
         private static string StateFile
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FT991A-Backup", "update.txt"); }
+            get { return AppPaths.DataFile("update.txt"); }
         }
 
         public static Version Current { get { return new Version(AppInfo.Version); } }
@@ -90,7 +90,7 @@ namespace Ft991aBackup
         private static System.Net.Http.HttpClient CreateClient()
         {
             var h = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(60) };
-            h.DefaultRequestHeaders.UserAgent.ParseAdd("FT991A-Manager/" + AppInfo.Version);
+            h.DefaultRequestHeaders.UserAgent.ParseAdd("TRX-Manager/" + AppInfo.Version);
             return h;
         }
 
@@ -229,7 +229,7 @@ namespace Ft991aBackup
         public static bool DownloadAndRun(IWin32Window owner, ReleaseInfo r, Action<int> progress)
         {
             if (r.SetupUrl == null) { Shell.Open(r.PageUrl); return false; }
-            string dir = Path.Combine(Path.GetTempPath(), "FT991A-Manager-Update");
+            string dir = Path.Combine(Path.GetTempPath(), "TRX-Manager-Update");
             Directory.CreateDirectory(dir);
             string file = Path.Combine(dir, Path.GetFileName(r.SetupName));
 
@@ -361,10 +361,10 @@ namespace Ft991aBackup
             var text = new Label
             {
                 Location = new Point(24, 92), Size = new Size(510, 120),
-                Text = L.T("Sichern, Bearbeiten und Live-Bedienung des Yaesu FT-991A über die CAT-Schnittstelle.") + "\n\n" +
+                Text = L.T("Sichern, Bearbeiten und Live-Bedienung von Funkgeräten: Yaesu FT-991A, Icom IC-7300/IC-705/IC-7110 und Kenwood TS-590S.") + "\n\n" +
                        L.T("Copyright © 2026 Markus Kuchler, DG1MLK – alle Rechte vorbehalten. Kostenlos nutzbar, Weitergabe nur mit Zustimmung.") + "\n" +
                        L.T("Die Software wird ohne Gewährleistung bereitgestellt (siehe LICENSE).") + "\n\n" +
-                       L.T("Yaesu und FT-991A sind Marken der Yaesu Musen Co., Ltd. Dies ist kein offizielles Yaesu-Produkt.")
+                       L.T("Yaesu, Icom und Kenwood sind Marken ihrer jeweiligen Inhaber. Dies ist kein offizielles Produkt dieser Hersteller.")
             };
             var link = new LinkLabel { Text = AppInfo.WebUrl, AutoSize = true, Location = new Point(24, 222), LinkColor = t.Accent, ActiveLinkColor = t.AccentHover };
             link.LinkClicked += (s, e) => { Shell.Open(AppInfo.WebUrl); };

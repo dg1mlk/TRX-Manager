@@ -1,4 +1,4 @@
-// Übernommen aus Shortwave Decoder (DG1MLK), angepasst für FT-991A Manager
+// Übernommen aus Shortwave Decoder (DG1MLK), angepasst für TRX-Manager
 #nullable enable
 using System;
 using System.Collections.Generic;

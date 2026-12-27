@@ -4,6 +4,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [0.0.11] – unveröffentlicht
 
+### Umbenannt
+- Aus „FT-991A Manager“ wird **TRX-Manager**, weil das Programm jetzt auch Icom- und Kenwood-Geräte bedient: Programm `TRX-Manager.exe`, Installation unter „TRX-Manager“, GitHub-Repo dg1mlk/TRX-Manager. Das Setup entfernt eine vorhandene Installation „FT-991A Manager“ von selbst.
+- Einstellungen liegen jetzt in `%AppData%\TRX-Manager`, Sicherungen in `Dokumente\TRX-Manager`. Beim ersten Start übernimmt das Programm alles aus den bisherigen Ordnern `FT991A-Backup`; die alten Ordner bleiben als Reserve liegen.
+
 ### Neu
 - Ein Programm für alle Geräte: neben dem FT-991A jetzt auch Icom IC-7300, IC-705, IC-7110 (CI-V über USB) und Kenwood TS-590S, wählbar über „Gerät“ neben dem COM-Port (gilt nach einem Neustart). Live-Betrieb, Sicherung und Wiederherstellung je Gerät; Voreinstellung bleibt der FT-991A. Icom und Kenwood sind noch nicht am echten Gerät geprüft.
 - Icom: Band-Scope des Geräts mit Wasserfall im Live-Reiter (CI-V 27 00, über WLAN und USB). Span ±2,5 bis ±500 kHz per Knopf oder Mausrad, CENT/FIX, Klick ins Scope stellt die Frequenz ein, rote Linie = eingestellte Frequenz. Am echten Gerät noch nicht geprüft.

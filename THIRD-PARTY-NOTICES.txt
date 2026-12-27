@@ -1,4 +1,4 @@
-FT-991A Manager verwendet folgende Fremdkomponenten:
+TRX-Manager verwendet folgende Fremdkomponenten:
 
 System.IO.Ports, System.Management
 Copyright (c) .NET Foundation and Contributors

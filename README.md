@@ -1,10 +1,10 @@
-# FT-991A Manager
+# TRX-Manager
 
-Windows-Programm (C#, .NET 10) für den Yaesu FT-991A. Es kann Menü-Einstellungen und Speicherkanäle über CAT (USB) **lesen, anzeigen, bearbeiten, als Datei speichern und zurück ins Gerät schreiben**.
+Windows-Programm (C#, .NET 10) für den Yaesu FT-991A, Icom IC-7300/IC-705/IC-7110 (IC-705/IC-7110 auch über WLAN) und Kenwood TS-590S. Bis Version 0.0.10 hieß es „FT-991A Manager“. Es kann Menü-Einstellungen und Speicherkanäle über CAT (USB) **lesen, anzeigen, bearbeiten, als Datei speichern und zurück ins Gerät schreiben**.
 
 ## Start
 
-**Installation:** `FT991A-Manager-Setup-x.y.zz.exe` von [dg1mlk.de](https://dg1mlk.de/software.html) ausführen (ohne Administratorrechte möglich). Alternativ die portable ZIP entpacken. Benötigt wird die kostenlose [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64); das Setup prüft das und öffnet bei Bedarf die Download-Seite. Eine Sicherungsdatei kann man auch einfach auf das Fenster ziehen.
+**Installation:** `TRX-Manager-Setup-x.y.zz.exe` von [dg1mlk.de](https://dg1mlk.de/software.html) ausführen (ohne Administratorrechte möglich). Alternativ die portable ZIP entpacken. Benötigt wird die kostenlose [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (x64); das Setup prüft das und öffnet bei Bedarf die Download-Seite. Eine Sicherungsdatei kann man auch einfach auf das Fenster ziehen.
 
 **Updates:** Das Programm prüft beim Start (höchstens einmal am Tag) über dg1mlk.de auf eine neue Version und bietet sie oben rechts an. Das Setup wird vor dem Ausführen per SHA-256 geprüft. Abschaltbar unter **Info**.
 
@@ -55,9 +55,9 @@ Empfang digitaler Betriebsarten über die USB-Soundkarte des FT-991A („USB Aud
      Per Rechtsklick lassen sich Kanäle kopieren, in markierte Kanäle einfügen, leeren oder auf den Ausgangszustand zurücksetzen.
    * **Menü-Einstellungen:** Nummer, Bezeichnung, Wert, und daneben der ursprüngliche Wert. Die Werte stehen im CAT-Format (siehe CAT-Handbuch, Befehl `EX`). Die Länge des Werts muss gleich bleiben.
    * **Gelb** = geändert, **Rot** = ungültig (der Tooltip zeigt den Grund). Mit „Suchen“, „Nur belegte“ bzw. „Nur geänderte“ lässt sich filtern.
-3. **💾 Speichern** (Strg+S) als `.json`. Standardordner: *Dokumente\FT991A-Backup*. **Kanalliste als CSV** exportiert die Kanäle zum Ansehen in Excel.
+3. **💾 Speichern** (Strg+S) als `.json`. Standardordner: *Dokumente\TRX-Manager*. **Kanalliste als CSV** exportiert die Kanäle zum Ansehen in Excel.
 4. **⬆ Ins Gerät schreiben:**
-   * Vorher wird automatisch der aktuelle Gerätezustand gesichert (*Dokumente\FT991A-Backup\Automatisch*).
+   * Vorher wird automatisch der aktuelle Gerätezustand gesichert (*Dokumente\TRX-Manager\Automatisch*).
    * Geschrieben werden nur Werte, die im Gerät anders sind. Jeder geschriebene Wert wird zur Kontrolle zurückgelesen, und das Protokoll zeigt „alt → neu ✓“.
    * Die Menüs **031–033** (CAT RATE/TOT/RTS) werden nie geschrieben, damit die Verbindung nicht abreißt.
 

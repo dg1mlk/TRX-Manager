@@ -1270,7 +1270,7 @@ namespace Ft991aBackup
         {
             get
             {
-                string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "FT991A-Backup");
+                string d = AppPaths.Documents;
                 Directory.CreateDirectory(d);
                 return d;
             }
@@ -1329,7 +1329,7 @@ namespace Ft991aBackup
             }
             bool menus, mems;
             if (!AskAreas(L.T("Ins Gerät schreiben"),
-                    RigProfiles.Brand(L.T("Was soll in den FT-991A geschrieben werden?\n\nVorher wird der aktuelle Gerätezustand automatisch gesichert (Dokumente\\FT991A-Backup\\Automatisch). Geschrieben werden nur Werte, die sich im Gerät unterscheiden.")),
+                    RigProfiles.Brand(L.T("Was soll in den FT-991A geschrieben werden?\n\nVorher wird der aktuelle Gerätezustand automatisch gesichert (Dokumente\\TRX-Manager\\Automatisch). Geschrieben werden nur Werte, die sich im Gerät unterscheiden.")),
                     "Schreiben", out menus, out mems, data.Menus.Count, data.Memories.Count)) return;
             RunRadio("Schreiben", radio =>
             {
@@ -1391,7 +1391,7 @@ namespace Ft991aBackup
 
             bool menus, mems;
             if (!AskAreas(L.T("Ins Gerät schreiben"),
-                    L.T("Was soll in den FT-991A geschrieben werden?\n\nVorher wird der aktuelle Gerätezustand automatisch gesichert (Dokumente\\FT991A-Backup\\Automatisch). Geschrieben werden nur Werte, die sich im Gerät unterscheiden."),
+                    L.T("Was soll in den FT-991A geschrieben werden?\n\nVorher wird der aktuelle Gerätezustand automatisch gesichert (Dokumente\\TRX-Manager\\Automatisch). Geschrieben werden nur Werte, die sich im Gerät unterscheiden."),
                     "Schreiben", out menus, out mems, data.Menus.Count, data.Memories.Count)) return;
 
             int cleared = gridMem.Rows.Cast<DataGridViewRow>().Count(r =>
@@ -1956,7 +1956,7 @@ namespace Ft991aBackup
 
         internal static string SettingsFile
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FT991A-Backup", "settings.txt"); }
+            get { return AppPaths.DataFile("settings.txt"); }
         }
 
         private void ReadSettingsTheme()

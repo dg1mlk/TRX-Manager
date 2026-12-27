@@ -25,7 +25,7 @@ namespace Ft991aBackup
 
         private static string SettingsFile
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FT991A-Backup", "language.txt"); }
+            get { return AppPaths.DataFile("language.txt"); }
         }
 
         /// <summary>Gespeicherte Sprache laden, sonst die Windows-Sprache (Englisch, wenn nicht unterstützt).</summary>

@@ -9,7 +9,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <RootNamespace>Ft991aBackup</RootNamespace>
-    <AssemblyName>FT991A-Manager</AssemblyName>
+    <AssemblyName>TRX-Manager</AssemblyName>
     <!-- Version und Produktdaten stehen in src\AssemblyInfo.cs (AppInfo.Version) -->
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <ApplicationIcon>assets\app.ico</ApplicationIcon>

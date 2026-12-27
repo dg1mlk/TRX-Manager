@@ -50,8 +50,8 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
 ## Technik (Kurzfassung)
 
 - C# WinForms, **.NET 10** (`net10.0-windows`).
-- Testbuild: `dotnet build FT991A-Manager.csproj -c Release -p:OutputType=Exe -o bin\test`
-- Selbsttest: `bin\test\FT991A-Manager.exe --selftest` muss mit `SELFTEST OK` enden. Vor jeder Freigabe ausführen.
+- Testbuild: `dotnet build TRX-Manager.csproj -c Release -p:OutputType=Exe -o bin\test`
+- Selbsttest: `bin\test\TRX-Manager.exe --selftest` muss mit `SELFTEST OK` enden. Vor jeder Freigabe ausführen.
 - **Der COM-Port gehört allein dem `LiveController`.** Gerätebefehle immer über `RigControl` bzw.
   `LiveController.Enqueue(befehl, text)`, nie selbst einen Port öffnen.
 - **Senden nur mit Rufzeichen:** `src\TxGuard.cs` sperrt an der Schnittstelle jeden Sendebefehl (CAT TX1/TX2/MX1,

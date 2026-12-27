@@ -144,7 +144,7 @@ namespace Ft991aBackup
     /// <summary>
     /// Deutschsprachige Kurzwellensendungen aus dem EiBi-Sendeplan (eibispace.de, frei nutzbar mit Quellenangabe).
     /// Im Programm liegt ein Stand bei; „Aktualisieren“ lädt den Plan der laufenden Saison und speichert die
-    /// deutschsprachigen Einträge in %APPDATA%\FT991A-Backup\kw-hoerplan.csv.
+    /// deutschsprachigen Einträge in %APPDATA%\TRX-Manager\kw-hoerplan.csv.
     /// </summary>
     public static class ShortwaveSchedule
     {
@@ -187,7 +187,7 @@ namespace Ft991aBackup
 
         public static string CacheFile
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FT991A-Backup", "kw-hoerplan.csv"); }
+            get { return AppPaths.DataFile("kw-hoerplan.csv"); }
         }
 
         /// <summary>Sprachauswahl im KW-Hörplan: EiBi-Sprachcode und deutscher Name (Anzeige über L.T).</summary>
@@ -302,7 +302,7 @@ namespace Ft991aBackup
             string season = SeasonFor(DateTime.UtcNow);
             using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = MaxDownload })
             {
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("FT991A-Manager/" + AppInfo.Version);
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("TRX-Manager/" + AppInfo.Version);
                 var resp = await http.GetAsync(DownloadUrl(season)).ConfigureAwait(false);
                 if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
                 {

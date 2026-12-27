@@ -1,12 +1,12 @@
 ﻿using System.Reflection;
 using System.Runtime.InteropServices;
 
-[assembly: AssemblyTitle("FT-991A Manager")]
-[assembly: AssemblyDescription("Sichern, Bearbeiten und Live-Bedienung des Yaesu FT-991A über CAT")]
+[assembly: AssemblyTitle("TRX-Manager")]
+[assembly: AssemblyDescription("Sichern, Bearbeiten und Live-Bedienung von Funkgeräten (Yaesu FT-991A, Icom, Kenwood)")]
 [assembly: AssemblyCompany("DG1MLK")]
-[assembly: AssemblyProduct("FT-991A Manager")]
+[assembly: AssemblyProduct("TRX-Manager")]
 [assembly: AssemblyCopyright("Copyright © 2026 Markus Kuchler, DG1MLK · Alle Rechte vorbehalten")]
-[assembly: AssemblyTrademark("Yaesu und FT-991A sind Marken der Yaesu Musen Co., Ltd. – kein offizielles Yaesu-Produkt")]
+[assembly: AssemblyTrademark("Yaesu, Icom und Kenwood sind Marken ihrer Inhaber – kein offizielles Herstellerprodukt")]
 [assembly: ComVisible(false)]
 [assembly: Guid("6f3d2a6e-8b1c-4f6e-9a57-2e1c0d991a01")]
 [assembly: AssemblyVersion(Ft991aBackup.AppInfo.Version)]
@@ -19,12 +19,12 @@ namespace Ft991aBackup
     {
         /// <summary>Programmversion – Schema 0.0.01, 0.0.02, … – beim Release hier und im Git-Tag (v0.0.02) anheben.</summary>
         public const string Version = "0.0.11";
-        public const string Name = "FT-991A Manager";
+        public const string Name = "TRX-Manager";
         public const string GitHubOwner = "dg1mlk";
-        public const string GitHubRepo = "FT991A-Manager";
+        public const string GitHubRepo = "TRX-Manager";
         public const string RepoUrl = "https://github.com/" + GitHubOwner + "/" + GitHubRepo;
         /// <summary>Programmseite und Update-Manifest auf dg1mlk.de (wie beim Shortwave Decoder).</summary>
-        public const string WebUrl = "https://dg1mlk.de/software.html#ft991a-manager";
-        public const string ManifestUrl = "https://www.dg1mlk.de/downloads/ft991a-manager-update.json";
+        public const string WebUrl = "https://dg1mlk.de/software.html#trx-manager";
+        public const string ManifestUrl = "https://www.dg1mlk.de/downloads/trx-manager-update.json";
     }
 }

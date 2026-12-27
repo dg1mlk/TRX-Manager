@@ -1,8 +1,7 @@
-# Anleitung FT-991A Managernur seine festen Stufen. Neben den Knöpfen steht der Bereich, der gerade gilt.
-- **SSB:** schmal (NAR an) 200 – 1800 Hz, breit 1800 – 3200 Hz.
-- **CW, RTTY und DATA:** schmal 50 – 500 Hz, breit 500 – 3000 Hz.
+# Anleitung TRX-Manager
+
 ## Überblick
-Der FT-991A Manager bedient und sichert den Yaesu FT-991A über das USB-Kabel (CAT-Schnittstelle).
+Der TRX-Manager (bis Version 0.0.10 „FT-991A Manager“) bedient und sichert den Yaesu FT-991A über das USB-Kabel (CAT-Schnittstelle), außerdem Icom IC-7300, IC-705 und IC-7110 (USB, IC-705/IC-7110 auch über WLAN) und den Kenwood TS-590S.
 
 Was das Programm kann:
 - **Live-Betrieb:** Speicherkanäle aufrufen und alle wichtigen Funktionen (Filter, DNR, ATT, Leistung, CW …) vom PC aus schalten.
@@ -16,7 +15,7 @@ Das Programm sendet nie selbst: MOX/PTT ist gesperrt. Mehr dazu im Kapitel „Si
 Die Reiter oben wählen den Bereich. Rechts in der Reiterzeile stehen „Verbindung“, Sprache (🌐), „Hilfe“ und „Info“. Unten läuft das Protokoll mit allen Meldungen.
 
 ## Installation und Updates
-**Installieren:** `FT991A-Manager-Setup-….exe` von dg1mlk.de ausführen. Administratorrechte sind nicht nötig. Das Programm braucht die kostenlose **.NET 10 Desktop Runtime** (x64); fehlt sie, öffnet das Setup die Download-Seite.
+**Installieren:** `TRX-Manager-Setup-….exe` von dg1mlk.de ausführen. Administratorrechte sind nicht nötig. Das Programm braucht die kostenlose **.NET 10 Desktop Runtime** (x64); fehlt sie, öffnet das Setup die Download-Seite.
 
 **USB-Treiber:** Für den FT-991A muss der Yaesu-USB-Treiber (Silicon Labs CP210x) installiert sein. Er legt zwei COM-Ports an; das Programm verwendet den „Enhanced COM Port“.
 
@@ -28,7 +27,7 @@ Die Reiter oben wählen den Bereich. Rechts in der Reiterzeile stehen „Verbind
 - Nach dem Update zeigt das Programm einmal „Neu in Version …“.
 - Abschalten lässt sich die automatische Suche unter **Info**. Dort gibt es auch „Jetzt nach Updates suchen“.
 
-**Eigene Daten** liegen in `%APPDATA%\FT991A-Backup` (Einstellungen, DX-Cluster-Zugang, KW-Sendeplan mit Senderstandorten, eigener Locator, letzte Frequenz je Band). Sicherungen landen standardmäßig in `Dokumente\FT991A-Backup`. Eine Deinstallation lässt beides stehen.
+**Eigene Daten** liegen in `%APPDATA%\TRX-Manager` (Einstellungen, DX-Cluster-Zugang, KW-Sendeplan mit Senderstandorten, eigener Locator, letzte Frequenz je Band). Sicherungen landen standardmäßig in `Dokumente\FT991A-Backup`. Eine Deinstallation lässt beides stehen.
 
 ## Verbindung zum Gerät
 Normalerweise ist nichts einzustellen:
@@ -242,7 +241,7 @@ Der Ablauf für Speicherkanäle und Menü-Einstellungen:
 2. **Ansehen und bearbeiten** in den Tabellen.
 3. **Speichern** (💾, Strg+S) als `.json`-Datei. **Öffnen** mit Strg+O oder die Datei einfach auf das Fenster ziehen.
 4. **Ins Gerät schreiben** (⬆):
-   - Vorher sichert das Programm automatisch den aktuellen Gerätezustand nach `Dokumente\FT991A-Backup\Automatisch`.
+   - Vorher sichert das Programm automatisch den aktuellen Gerätezustand nach `Dokumente\TRX-Manager\Automatisch`.
    - Geschrieben werden nur Werte, die im Gerät anders sind.
    - Jeder Wert wird zur Kontrolle zurückgelesen; das Protokoll zeigt „alt → neu ✓“.
    - Die Menüs **031–033** (CAT RATE, CAT TOT, CAT RTS) werden nie geschrieben, damit die Verbindung nicht abreißt.

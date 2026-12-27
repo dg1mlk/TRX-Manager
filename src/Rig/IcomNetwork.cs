@@ -11,7 +11,7 @@ namespace Ft991aBackup
 {
     /// <summary>
     /// Zugangsdaten für die Fernsteuerung über WLAN/LAN (IC-705, IC-7110: MENU » SET » Wi-Fi Set » Remote Settings).
-    /// Gespeichert in %AppData%\FT991A-Backup\wlan.txt; das Kennwort ist mit Windows (DPAPI) für das eigene Benutzerkonto
+    /// Gespeichert in %AppData%\TRX-Manager\wlan.txt; das Kennwort ist mit Windows (DPAPI) für das eigene Benutzerkonto
     /// verschlüsselt. Nichts davon wird vorbelegt – Adresse, Benutzer und Kennwort gibt nur der Nutzer ein.
     /// </summary>
     public sealed class IcomNetSettings
@@ -24,7 +24,7 @@ namespace Ft991aBackup
 
         public static string FilePath
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FT991A-Backup", "wlan.txt"); }
+            get { return AppPaths.DataFile("wlan.txt"); }
         }
 
         public static IcomNetSettings Load()
@@ -83,7 +83,7 @@ namespace Ft991aBackup
             {
                 var inp = new Blob { Size = data.Length, Data = pin.AddrOfPinnedObject() };
                 var outp = new Blob();
-                bool ok = protect ? CryptProtectData(ref inp, "FT991A-Manager", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, UiForbidden, ref outp)
+                bool ok = protect ? CryptProtectData(ref inp, "TRX-Manager", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, UiForbidden, ref outp)
                                   : CryptUnprotectData(ref inp, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, UiForbidden, ref outp);
                 if (!ok) throw new IOException("DPAPI " + Marshal.GetLastWin32Error());
                 try
@@ -447,7 +447,7 @@ namespace Ft991aBackup
             p[26] = authId[0]; p[27] = authId[1];
             IcomNet.Passcode(user).CopyTo(p, 64);
             IcomNet.Passcode(password).CopyTo(p, 80);
-            IcomNet.PutText(p, 96, "FT991A-Manager", 16);
+            IcomNet.PutText(p, 96, "TRX-Manager", 16);
             control.SendTracked(p);
             if (!WaitFor(() => loginState != 0, 3000)) throw new IcomNetException(L.T("WLAN: Das Gerät antwortet nicht auf die Anmeldung."));
             if (loginState < 0) throw new IcomNetException(L.T("WLAN: Anmeldung abgelehnt – Netzwerk-Benutzer oder Kennwort falsch (MENU » SET » Wi-Fi Set » Remote Settings)."), true);

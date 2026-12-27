@@ -30,7 +30,7 @@ namespace Ft991aBackup
             {
                 using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) })
                 {
-                    http.DefaultRequestHeaders.UserAgent.ParseAdd("FT991A-Manager/" + AppInfo.Version);
+                    http.DefaultRequestHeaders.UserAgent.ParseAdd("TRX-Manager/" + AppInfo.Version);
                     string flux = await http.GetStringAsync("https://services.swpc.noaa.gov/products/summary/10cm-flux.json");
                     var m = Regex.Match(flux, "\"Flux\"\\s*:\\s*\"?([0-9.]+)", RegexOptions.IgnoreCase);
                     double v;

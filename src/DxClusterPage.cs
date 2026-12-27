@@ -381,7 +381,7 @@ namespace Ft991aBackup
 
         private static string SettingsFile
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FT991A-Backup", "dxcluster.txt"); }
+            get { return AppPaths.DataFile("dxcluster.txt"); }
         }
 
         private void LoadSettings()

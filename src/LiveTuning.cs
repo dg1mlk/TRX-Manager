@@ -230,7 +230,7 @@ namespace Ft991aBackup
 
         // ------------------------------------------------------------ Bandspeicher (je Band letzte Frequenz und Betriebsart)
 
-        private static string StackFile { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FT991A-Backup", "bandstack.txt"); } }
+        private static string StackFile { get { return AppPaths.DataFile("bandstack.txt"); } }
 
         private void LoadStack()
         {

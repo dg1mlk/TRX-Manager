@@ -1,4 +1,4 @@
-﻿// Übernommen aus Shortwave Decoder (DG1MLK), angepasst für FT-991A Manager
+﻿// Übernommen aus Shortwave Decoder (DG1MLK), angepasst für TRX-Manager
 #nullable enable
 using System;
 using System.Collections.Generic;
@@ -234,7 +234,7 @@ internal sealed class WsprDecoder
     {
         try
         {
-            var dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FT991A-Backup");
+            var dir = AppPaths.Data;
             System.IO.Directory.CreateDirectory(dir);
             using var w = new System.IO.BinaryWriter(System.IO.File.Create(System.IO.Path.Combine(dir, "wspr-letzter-zyklus.bin")));
             w.Write(cycle); w.Write(_settings.CenterFrequency); w.Write(_settings.SearchWidth); w.Write(real.Length);
