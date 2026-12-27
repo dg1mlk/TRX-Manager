@@ -811,13 +811,13 @@ namespace Ft991aBackup
         {
             PlaceTitle();
             // obere Zeile rechts: Sprache · Info · Hilfe
-            int x = header.Width - 12;
+            int topX = header.Width - 12;
             foreach (var b in new[] { btnHelp, btnInfo, btnLang })
             {
                 b.Width = TextRenderer.MeasureText(b.Text, b.Font).Width + 18;
-                x -= b.Width;
-                b.Location = new Point(x, 2);
-                x -= 2;
+                topX -= b.Width;
+                b.Location = new Point(topX, 2);
+                topX -= 2;
             }
             // darunter: Gerät, Verbindungsanzeige, ⚙ (mittig im Rest des Kopfbereichs)
             int rowTop = 28, rowMid = rowTop + (header.Height - rowTop) / 2;
