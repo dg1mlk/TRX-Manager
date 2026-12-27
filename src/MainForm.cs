@@ -2070,21 +2070,24 @@ namespace Ft991aBackup
             get { return AppPaths.DataFile("settings.txt"); }
         }
 
+        private AppSettingsStore SettingsStore { get { return new AppSettingsStore(SettingsFile); } }
+
+        /// <summary>Design, Anzeigen und Favoriten aus settings.txt auf die Oberfläche anwenden (vor dem Aufbau der Seiten).</summary>
         private void ReadSettingsTheme()
         {
             try
             {
-                if (!File.Exists(SettingsFile)) return;
-                var lines = File.ReadAllLines(SettingsFile);
+                var s = SettingsStore.Load();
+                if (s == null) return;
                 themeName = "radio";
-                if (lines.Length >= 5) int.TryParse(lines[4], out displayColor);
-                int ms; if (lines.Length >= 7 && int.TryParse(lines[6], out ms)) meter.MeterStyle = ms;
-                waterfall.UserOff = lines.Length >= 8 && lines[7] == "1";
-                int sm; if (lines.Length >= 9 && int.TryParse(lines[8], out sm)) scope.Mode = sm;
-                int tb; if (lines.Length >= 10 && int.TryParse(lines[9], out tb)) scope.TimeBase = tb;
-                if (lines.Length >= 6 && lines[5].Length > 0)
+                if (s.DisplayColor.HasValue) displayColor = s.DisplayColor.Value;
+                if (s.MeterStyle.HasValue) meter.MeterStyle = s.MeterStyle.Value;
+                waterfall.UserOff = s.WaterfallOff;
+                if (s.ScopeMode.HasValue) scope.Mode = s.ScopeMode.Value;
+                if (s.ScopeTimeBase.HasValue) scope.TimeBase = s.ScopeTimeBase.Value;
+                if (s.Favorites != null)
                 {
-                    livePage.Favorites = lines[5].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Where(k => LiveFuncs.ByKey(k) != null).ToList();
+                    livePage.Favorites = s.Favorites.Where(k => LiveFuncs.ByKey(k) != null).ToList();
                     livePage.BuildFavorites();
                 }
             }
@@ -2096,11 +2099,8 @@ namespace Ft991aBackup
             string port = null, baud = "4800", stop = "1";
             try
             {
-                if (File.Exists(SettingsFile))
-                {
-                    var lines = File.ReadAllLines(SettingsFile);
-                    if (lines.Length >= 3) { port = lines[0]; baud = lines[1]; stop = lines[2]; }
-                }
+                var s = SettingsStore.Load();
+                if (s != null && s.HasConnection) { port = s.Port; baud = s.Baud; stop = s.Stop; }
             }
             catch { }
             var st = Stations.Loaded ? Stations.Active : null;
@@ -2124,14 +2124,14 @@ namespace Ft991aBackup
 
         private void WriteSettings(string port, string baud, string stop, string[] rigLines)
         {
-            try
+            // Schnappschuss der Oberfläche im UI-Thread; Format und Dateizugriff liegen in AppSettings/AppSettingsStore
+            var s = new AppSettings
             {
-                SafeFile.WriteAllLines(SettingsFile, new[]
-                {
-                    port, baud, stop,
-                    themeName, displayColor.ToString(), string.Join(",", livePage.Favorites), meter.MeterStyle.ToString(), waterfall.UserOff ? "1" : "0", scope.Mode.ToString(), scope.TimeBase.ToString()
-                }.Concat(rigLines)); // angehängt: Gerät, CI-V-Adresse (ältere Versionen lesen nur die ersten Zeilen)
-            }
+                Port = port, Baud = baud, Stop = stop, Theme = themeName, DisplayColor = displayColor,
+                Favorites = livePage.Favorites.ToList(), MeterStyle = meter.MeterStyle, WaterfallOff = waterfall.UserOff,
+                ScopeMode = scope.Mode, ScopeTimeBase = scope.TimeBase, RigLines = rigLines
+            };
+            try { SettingsStore.Save(s); }
             catch { }
         }
 

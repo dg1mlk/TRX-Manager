@@ -33,6 +33,7 @@ namespace Ft991aBackup
                 IncompleteBackup();
                 BackupValidation();
                 SafeWrite();
+                Settings();
             }
             catch (Exception ex) { ok = false; o.WriteLine("  Robustheit FEHLER: " + ex); }
             finally
@@ -40,7 +41,7 @@ namespace Ft991aBackup
                 SerialProbe.Open = keepOpen;
                 RigProfiles.Current = keepCurrent; RigProfiles.Selected = keepSelected;
             }
-            o.WriteLine("Robustheit: Standby-Transport, Live-Stop, Vorab-Sicherung, Dateiprüfung, sicheres Speichern " + (ok ? "OK" : "FEHLER"));
+            o.WriteLine("Robustheit: Standby-Transport, Live-Stop, Vorab-Sicherung, Dateiprüfung, sicheres Speichern, Einstellungen " + (ok ? "OK" : "FEHLER"));
             return ok;
         }
 
@@ -149,6 +150,36 @@ namespace Ft991aBackup
                 good.Save(gp);
                 var back = BackupData.Load(gp);
                 Check(back.Memories.Count == 1 && back.Menus["0001"] == "01", "gültige Sicherung nicht wieder geladen");
+            }
+            finally { try { Directory.Delete(dir, true); } catch { } }
+        }
+
+        /// <summary>R1: settings.txt ohne Oberfläche lesen und schreiben – Format unverändert, fehlende Werte bleiben „nicht vorhanden“.</summary>
+        private static void Settings()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "trx-selftest-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var store = new AppSettingsStore(Path.Combine(dir, "settings.txt"));
+                Check(store.Load() == null, "Einstellungen: fehlende Datei nicht als null erkannt");
+                // vollständige Datei: Lesen und Schreiben ergibt dieselben Zeilen
+                var full = new[] { "WLAN", "38400", "1", "radio", "3", "AF,METER,PWR", "4", "1", "2", "5", "IC-705", "A5" };
+                var s = AppSettings.Parse(full);
+                Check(s.HasConnection && s.Port == "WLAN" && s.DisplayColor == 3 && s.MeterStyle == 4 && s.WaterfallOff && s.ScopeMode == 2 && s.ScopeTimeBase == 5
+                    && s.Favorites != null && s.Favorites.Count == 3 && s.RigLines.Length == 2 && s.RigLines[1] == "A5", "Einstellungen: vollständige Datei falsch gelesen");
+                store.Save(s);
+                var back = File.ReadAllLines(Path.Combine(dir, "settings.txt"));
+                Check(back.SequenceEqual(full), "Einstellungen: Lesen–Schreiben ändert das Format");
+                Check(store.Load().ToLines().SequenceEqual(full), "Einstellungen: Lesen–Schreiben–Lesen nicht gleich");
+                // alte, kurze Datei: nur Verbindung; alles andere „nicht vorhanden“
+                var old = AppSettings.Parse(new[] { "COM4", "4800", "2" });
+                Check(old.HasConnection && old.Stop == "2" && old.DisplayColor == null && old.MeterStyle == null && old.Favorites == null && !old.WaterfallOff && old.RigLines.Length == 0,
+                    "Einstellungen: alte kurze Datei falsch gelesen");
+                Check(!AppSettings.Parse(new[] { "COM4" }).HasConnection, "Einstellungen: unvollständige Verbindungszeilen angenommen");
+                // ungültige Zahlen und leere Favoriten
+                var bad = AppSettings.Parse(new[] { "", "4800", "1", "radio", "x", "", "y", "0", "", "z" });
+                Check(bad.DisplayColor == null && bad.MeterStyle == null && bad.ScopeMode == null && bad.ScopeTimeBase == null && bad.Favorites == null,
+                    "Einstellungen: ungültige Zahlen oder leere Favoriten nicht als „nicht vorhanden“ behandelt");
             }
             finally { try { Directory.Delete(dir, true); } catch { } }
         }
