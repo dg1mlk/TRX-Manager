@@ -833,7 +833,7 @@ namespace Ft991aBackup
                 int colWidth = Math.Max(btnStation.Width, lblConn.Width);
                 connLeft = connRight - colWidth;
                 btnStation.Location = new Point(connLeft - 6, rowTop);
-                lblConn.Location = new Point(connLeft, btnGear.Bottom - lblConn.Height - 4);
+                lblConn.Location = new Point(connLeft, btnGear.Bottom - lblConn.Height - 2);
                 btnStation.Top = Math.Min(btnStation.Top, lblConn.Top - btnStation.Height);
             }
             else
@@ -847,7 +847,7 @@ namespace Ft991aBackup
             btnPower.Size = new Size(colW, btnH);
             int colX = connLeft - colW - 14;
             // Lage und Größe bleiben immer gleich (auch ohne Live-Betrieb), ⏻ ist dann nur ausgegraut
-            int top = (header.Height - 2 * btnH - gap) / 2;
+            int top = btnGear.Bottom - 2 * btnH - gap; // unten bündig mit ⚙ und der Verbindungszeile
             btnLive.Location = new Point(colX, top);
             btnPower.Location = new Point(colX, top + btnH + gap);
             int displayRight = colX;
