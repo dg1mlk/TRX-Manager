@@ -23,6 +23,13 @@ namespace Ft991aBackup
         private readonly PowerButton btnPower = new PowerButton { Visible = false };
         /// <summary>Zahnrad oben rechts neben der Verbindungsanzeige: Verbindungseinstellungen (Gerät, Port, WLAN).</summary>
         private readonly ModernButton btnGear = new ModernButton("⚙", ButtonKind.Ghost);
+        /// <summary>Gespeichertes Gerät wählen (auch im laufenden Betrieb), oben rechts neben der Verbindungsanzeige.</summary>
+        private readonly ModernButton btnStation = new ModernButton("", ButtonKind.Ghost);
+        private readonly ContextMenuStrip stationMenu = new ContextMenuStrip();
+        /// <summary>Wechsel auf ein anderes Modell: Neustart läuft, Einstellungen sind schon geschrieben.</summary>
+        private bool switchingRig;
+        /// <summary>Erst nach LoadSettings das aktive Gerät aus der Oberfläche nachführen.</summary>
+        private bool stationSync;
         private readonly ToolTip powerTip = new ToolTip();
         private string liveConnText;
         private readonly RadioDisplay display = new RadioDisplay { Anchor = AnchorStyles.Top | AnchorStyles.Right };
@@ -290,9 +297,14 @@ namespace Ft991aBackup
             header.Controls.Add(btnPower);
             btnPower.Click += (s, e) => TogglePower();
             header.Controls.Add(btnGear);
+            header.Controls.Add(btnStation);
+            btnStation.Height = 34;
+            btnStation.Font = new Font("Segoe UI Semibold", 9.5f);
+            btnStation.Click += (s, e) => ShowStationMenu();
+            UpdateStationButton();
             btnGear.Font = new Font("Segoe UI Symbol", 12f);
             btnGear.Size = new Size(36, 34);
-            powerTip.SetToolTip(btnGear, L.T("Verbindung: Gerät, Port, WLAN"));
+            powerTip.SetToolTip(btnGear, L.T("Geräte und Verbindungen verwalten"));
             header.Controls.Add(display);
             header.Controls.Add(meter);
             header.Controls.Add(meterBars);
@@ -494,7 +506,7 @@ namespace Ft991aBackup
             tabKw.Click += (s, e) => ShowPage(5);
             tabBeacon.Click += (s, e) => ShowPage(6);
             btnConn.Click += (s, e) => ShowConnectionDialog();
-            btnGear.Click += (s, e) => ShowConnectionDialog();
+            btnGear.Click += (s, e) => ManageStations();
             btnLang.Click += (s, e) => ShowLanguageMenu();
             btnHelp.Click += (s, e) => HelpDialog.ShowAt(this, HelpDialog.ChapterForTab[currentPage]);
             btnInfo.Click += (s, e) =>
@@ -580,7 +592,7 @@ namespace Ft991aBackup
             {
                 if (busy) { MessageBox.Show(this, L.T("Bitte warten, bis der laufende Vorgang beendet ist (oder Abbrechen).")); e.Cancel = true; return; }
                 if (!ConfirmDiscard()) e.Cancel = true;
-                else { SaveSettings(); dxPage.Shutdown(); if (live != null) live.Stop(); }
+                else { if (!switchingRig) SaveSettings(); dxPage.Shutdown(); if (live != null) live.Stop(); }
             };
             deviceTimer.Tick += (s, e) =>
             {
@@ -795,8 +807,9 @@ namespace Ft991aBackup
             PlaceTitle();
             btnGear.Location = new Point(header.Width - btnGear.Width - 16, (header.Height - btnGear.Height) / 2);
             lblConn.Location = new Point(btnGear.Left - lblConn.Width - 8, (header.Height - lblConn.Height) / 2);
-            btnPower.Location = new Point(lblConn.Left - btnPower.Width - 14, (header.Height - btnPower.Height) / 2);
-            int displayRight = btnPower.Visible ? btnPower.Left : lblConn.Left;
+            btnStation.Location = new Point(lblConn.Left - btnStation.Width - 8, (header.Height - btnStation.Height) / 2);
+            btnPower.Location = new Point(btnStation.Left - btnPower.Width - 14, (header.Height - btnPower.Height) / 2);
+            int displayRight = btnPower.Visible ? btnPower.Left : btnStation.Left;
             display.Location = new Point(displayRight - display.Width - 20, (header.Height - display.Height) / 2);
             // S-Meter zwischen Titel und Display, nur wenn genug Platz ist
             meter.Location = new Point(Math.Max(lblSubtitle.Right, lblBy.Right) + 20, (header.Height - meter.Height) / 2);
@@ -1928,6 +1941,7 @@ namespace Ft991aBackup
         {
             var s = IcomNetSettings.Load();
             if (s.IsComplete) { netHost = s.Host; return true; }
+            if (Stations.Loaded) { ManageStations(); return false; }
             return EditNetwork();
         }
 
@@ -2005,6 +2019,8 @@ namespace Ft991aBackup
                 }
             }
             catch { }
+            var st = Stations.Loaded ? Stations.Active : null;
+            if (st != null) { port = st.Port.Length > 0 ? st.Port : null; if (st.Baud.Length > 0) baud = st.Baud; stop = st.Stop; }
             savedPort = port;
             RefreshPorts(true, port);
             cbBaud.SelectedIndex = Math.Max(0, cbBaud.Items.IndexOf(baud));
@@ -2012,21 +2028,141 @@ namespace Ft991aBackup
             Theme.ApplyScrollbars(gridMem, Theme.Current.IsDark);
             Theme.ApplyScrollbars(gridMenu, Theme.Current.IsDark);
             Theme.ApplyScrollbars(txtLog, Theme.Current.IsDark);
+            stationSync = true;
         }
 
         private void SaveSettings()
         {
+            var p = cbPort.SelectedItem as PortItem;
+            WriteSettings(p != null ? p.Name : "", (string)cbBaud.SelectedItem ?? "4800", (string)cbStop.SelectedItem ?? "1", RigProfiles.SettingsLines());
+            SyncActiveStation();
+        }
+
+        private void WriteSettings(string port, string baud, string stop, string[] rigLines)
+        {
             try
             {
-                var p = cbPort.SelectedItem as PortItem;
                 Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile));
                 File.WriteAllLines(SettingsFile, new[]
                 {
-                    p != null ? p.Name : "", (string)cbBaud.SelectedItem ?? "4800", (string)cbStop.SelectedItem ?? "1",
+                    port, baud, stop,
                     themeName, displayColor.ToString(), string.Join(",", livePage.Favorites), meter.MeterStyle.ToString(), waterfall.UserOff ? "1" : "0", scope.Mode.ToString(), scope.TimeBase.ToString()
-                }.Concat(RigProfiles.SettingsLines())); // angehängt: Gerät, CI-V-Adresse (ältere Versionen lesen nur die ersten Zeilen)
+                }.Concat(rigLines)); // angehängt: Gerät, CI-V-Adresse (ältere Versionen lesen nur die ersten Zeilen)
             }
             catch { }
+        }
+
+        // ================================================================ Gespeicherte Geräte
+
+        /// <summary>Port, Baud, Stoppbits und CI-V-Adresse der Oberfläche ins aktive Gerät übernehmen (z. B. nach automatischer Baudrate).</summary>
+        private void SyncActiveStation()
+        {
+            var st = Stations.Loaded && stationSync ? Stations.Active : null;
+            if (st == null || st.Rig != RigProfiles.Current) return;
+            var p = cbPort.SelectedItem as PortItem;
+            if (p != null) st.Port = p.Name;
+            if (p == null || !p.IsNetwork) { st.Baud = (string)cbBaud.SelectedItem ?? st.Baud; st.Stop = (string)cbStop.SelectedItem ?? st.Stop; }
+            var icom = RigProfiles.Current as IcomProfile;
+            st.Civ = icom != null && icom.Address != icom.DefaultAddress ? icom.Address.ToString("X2") : "";
+            try { Stations.Save(); } catch { }
+            UpdateStationButton();
+        }
+
+        private void UpdateStationButton()
+        {
+            var st = Stations.Loaded ? Stations.Active : null;
+            btnStation.Visible = st != null;
+            if (st == null) return;
+            btnStation.Text = st.Title + "  ▾";
+            btnStation.Width = TextRenderer.MeasureText(btnStation.Text, btnStation.Font).Width + 24;
+            powerTip.SetToolTip(btnStation, st.Rig.Name + "  ·  " + st.ConnectionText + "\n" + L.T("Klick: anderes Gerät wählen"));
+            if (header.IsHandleCreated) PlaceHeader();
+        }
+
+        private void ShowStationMenu()
+        {
+            var t = Theme.Current;
+            stationMenu.Items.Clear();
+            stationMenu.BackColor = t.Surface; stationMenu.ForeColor = t.Text;
+            foreach (var s in Stations.All)
+            {
+                var st = s;
+                var it = new ToolStripMenuItem(st.Title + "    " + st.Rig.Name + " · " + st.ConnectionText) { Checked = st.Id == Stations.ActiveId, ForeColor = t.Text };
+                it.Click += (o, e) => SwitchStation(st);
+                stationMenu.Items.Add(it);
+            }
+            stationMenu.Items.Add(new ToolStripSeparator());
+            var manage = new ToolStripMenuItem(L.T("Geräte verwalten …")) { ForeColor = t.Text };
+            manage.Click += (o, e) => ManageStations();
+            stationMenu.Items.Add(manage);
+            stationMenu.Show(btnStation, new Point(0, btnStation.Height));
+        }
+
+        private void ManageStations()
+        {
+            if (!Stations.Loaded) { ShowConnectionDialog(); return; }
+            using (var d = new StationDialog(Stations.ActiveId, chkSim.Checked))
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                if (chkSim.Checked != d.Simulation) chkSim.Checked = d.Simulation;
+                var active = Stations.Active;
+                if (d.ConnectTo != null) SwitchStation(d.ConnectTo, true);
+                else if (active != null && active.Rig == RigProfiles.Current)
+                {
+                    // aktives Gerät geändert: Werte übernehmen, Verbindung bleibt bis zum nächsten Verbinden
+                    try { active.Net.Save(); } catch { }
+                    Stations.ApplyRig(active);
+                    savedPort = active.Port;
+                    RefreshPorts(false, active.Port.Length > 0 ? active.Port : null);
+                    UpdatePortFields();
+                    UpdateStationButton();
+                }
+                else UpdateStationButton();
+                Log(L.T("Geräte gespeichert."));
+            }
+        }
+
+        /// <summary>
+        /// Auf ein gespeichertes Gerät wechseln, auch im laufenden Betrieb: Live-Betrieb beenden, Verbindung des neuen Geräts
+        /// übernehmen und verbinden. Anderes Modell: Das Programm startet neu (Reiter und Funktionen hängen vom Modell ab)
+        /// und verbindet danach sofort.
+        /// </summary>
+        private void SwitchStation(Station st, bool force = false)
+        {
+            if (st == null) return;
+            if (busy) { Log(L.T("Bitte warten, bis der laufende Vorgang beendet ist (oder Abbrechen).")); return; }
+            if (!force && st.Id == Stations.ActiveId && live != null && live.Running) return;
+            if (live != null && live.Running) StopLive();
+            Stations.ActiveId = st.Id;
+            try { Stations.Save(); st.Net.Save(); }
+            catch (Exception ex) { Log(L.T("Geräte konnten nicht gespeichert werden: ") + ex.Message); return; }
+            if (st.Rig != RigProfiles.Current)
+            {
+                var icom = st.Rig as IcomProfile;
+                int adr = RigProfiles.ParseAddress(st.Civ);
+                WriteSettings(st.Port, st.Baud.Length > 0 ? st.Baud : st.Rig.Bauds.Last(), st.Stop,
+                    new[] { st.Rig.Id, icom != null && adr > 0 && adr != icom.DefaultAddress ? ((byte)adr).ToString("X2") : "" });
+                Log(L.F("Wechsel zu {0} ({1}) – das Programm startet neu und verbindet sich danach.", st.Title, st.Rig.Name));
+                switchingRig = true;
+                Application.Restart();
+                switchingRig = false; // Schließen abgebrochen (z. B. ungespeicherte Änderungen behalten)
+                return;
+            }
+            Stations.ApplyRig(st);
+            civSim = null;
+            savedPort = st.Port;
+            RefreshPorts(false, st.Port.Length > 0 ? st.Port : null);
+            if (st.Baud.Length > 0 && cbBaud.Items.Contains(st.Baud)) cbBaud.SelectedItem = st.Baud;
+            cbStop.SelectedItem = st.Stop == "2" ? "2" : "1";
+            UpdatePortFields();
+            SaveSettings();
+            SetConn(null, null);
+            UpdateStationButton();
+            Log(L.F("Gerät: {0} ({1}, {2}).", st.Title, st.Rig.Name, st.ConnectionText));
+            var p = cbPort.SelectedItem as PortItem;
+            if (chkSim.Checked) StartLive();
+            else if (p != null && (!p.IsNetwork || st.Net.IsComplete)) RunRadio("Verbindungsprüfung", r => { }, StartLive, true);
+            else Log(L.T("Verbindung nicht vollständig eingerichtet – bitte unter ⚙ ergänzen."));
         }
 
         /// <summary>Gerät gewählt: wird gespeichert und gilt nach einem Neustart (Live-Reiter und Funktionen hängen vom Gerät ab).</summary>

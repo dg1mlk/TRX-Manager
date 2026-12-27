@@ -2,9 +2,14 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … aufsteigend.
 
-## [0.0.13] – unveröffentlicht
+## [0.0.14] – unveröffentlicht
+
+### Neu
+- Gespeicherte Geräte: Jedes Funkgerät bekommt einen eigenen Eintrag mit Modell, CI-V-Adresse und Verbindung (USB-Port oder WLAN mit eigener IP-Adresse, Benutzer und Kennwort). Dasselbe Modell kann mehrfach angelegt werden (z. B. IC-705 Shack und IC-705 Portabel). Die bisherige Einstellung wird beim ersten Start automatisch das erste Gerät.
+- Geräte wechseln im laufenden Betrieb: Knopf mit dem Gerätenamen oben rechts neben der Verbindungsanzeige. Bei gleichem Modell wird sofort neu verbunden; bei anderem Modell startet das Programm neu und verbindet sich danach.
 
 ### Geändert
+- Verbindungseinstellungen neu gestaltet (⚙ „Geräte und Verbindungen“): Liste der Geräte links, rechts nur die Felder, die zur gewählten Verbindung passen (USB: COM-Port mit „Suchen“ und Rückmeldung, Baud, Stoppbits; WLAN: IP-Adresse, Benutzer, Kennwort, UDP-Ports), dazu Hinweise, was am Gerät einzustellen ist.
 - dBm-Anzeige am S-Meter ohne Korrektur für Vorverstärker und Abschwächer (alle Geräte): Die bisher angenommenen Werte waren nicht belegt, eine Messung am IC-7110 passte nicht dazu. Die Zahl gilt jetzt für die gerade eingeschaltete Stellung; das Kürzel AMP1/AMP2/ATT/PRE über der Anzeige bleibt als Hinweis.
 - S-Meter in der Ansicht mit waagerechter Skala: ohne den blaugrauen Hintergrund, die Skala steht direkt auf dem Kopfbereich.
 - Icom: ATT und P.AMP sind wieder zwei Knöpfe, die sich gegenseitig ausschalten. Bei einem starken Signal genügt ein Klick auf ATT, egal wo der Vorverstärker steht; P.AMP schaltet OFF → P.AMP1 → P.AMP2 (auf 144/430 MHz beim IC-705/IC-7110 nur P.AMP1). Ersetzt den gemeinsamen Knopf OFF → ATT → P.AMP1 → P.AMP2 aus 0.0.11.

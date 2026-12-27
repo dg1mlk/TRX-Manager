@@ -70,7 +70,11 @@ namespace Ft991aBackup
 
         private static void LoadRigSelection()
         {
-            try { if (File.Exists(MainForm.SettingsFile)) RigProfiles.Load(File.ReadAllLines(MainForm.SettingsFile)); }
+            string[] lines = null;
+            try { if (File.Exists(MainForm.SettingsFile)) { lines = File.ReadAllLines(MainForm.SettingsFile); RigProfiles.Load(lines); } }
+            catch { }
+            // gespeicherte Geräte: fehlt geraete.txt, entsteht das erste Gerät aus den bisherigen Einstellungen
+            try { Stations.Load(lines); Stations.ApplyActiveAtStartup(); Stations.Save(); }
             catch { }
         }
 
