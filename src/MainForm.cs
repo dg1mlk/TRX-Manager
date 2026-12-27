@@ -175,7 +175,7 @@ namespace Ft991aBackup
             {
                 bandScope = new BandScopePanel(() => live);
                 bandScope.TuneRequested += hz => rig.Tune(hz, null, L.T("Band-Scope"));
-                livePage.AddTuning(bandScope); // über „Frequenz und Betriebsart“
+                livePage.AddScope(bandScope); // oben über die ganze Breite
                 bandScope.SetConnected(false);
             }
             rig.FrequencyPreview += hz => { display.PreviewHz = hz; display.Invalidate(); };
@@ -1565,7 +1565,7 @@ namespace Ft991aBackup
                 return t;
             }, Log);
             live.StatusChanged += st => { if (!IsDisposed) BeginInvoke(new Action(() => { ShowRadioStatus(st); livePage.ShowStatus(st); rig.OnStatus(st); tuning.ShowStatus(st); filter.ShowStatus(st); if (bandScope != null && st.Valid) bandScope.MarkerHz = st.FrequencyHz; meter.SetValues(true, st.SMeter, st.PoRaw, st.SwrRaw, st.AlcRaw, st.FrequencyHz); meterBars.SetValues(true, st.PoRaw, st.SwrRaw, st.AlcRaw); })); };
-            live.ValueChanged += (k, v) => { if (!IsDisposed) BeginInvoke(new Action(() => { livePage.ShowValue(k, v); LiveFuncStrip.Publish(k, v); meter.SetGain(k, v); })); };
+            live.ValueChanged += (k, v) => { if (!IsDisposed) BeginInvoke(new Action(() => { livePage.ShowValue(k, v); LiveFuncStrip.Publish(k, v); meter.SetGain(k, v); if (bandScope != null) bandScope.ShowValue(k, v); })); };
             live.StateChanged += (ok, text) => { if (!IsDisposed) BeginInvoke(new Action(() =>
             {
                 livePage.SetLive(ok, ok ? null : (text == "pausiert" ? null : L.T("Live-Betrieb: ") + L.T(text)));

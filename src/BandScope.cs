@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -15,17 +16,26 @@ namespace Ft991aBackup
     /// </summary>
     public sealed class BandScopePanel : Panel
     {
-        private readonly FlowLayoutPanel bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, WrapContents = false };
+        private readonly FlowLayoutPanel bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true };
         private readonly ScopeView view = new ScopeView { Dock = DockStyle.Fill };
         private readonly Label title = new Label { Text = L.T("Band-Scope"), AutoSize = true, Font = new Font("Segoe UI Semibold", 9.5f), Margin = new Padding(4, 8, 12, 0) };
         private readonly ModernButton btnOn = new ModernButton(L.T("Scope")) { Width = 74, Height = 28, Margin = new Padding(0, 2, 12, 0) };
         private readonly ModernButton btnMode = new ModernButton("CENT") { Width = 64, Height = 28, Margin = new Padding(0, 2, 12, 0) };
         private readonly ModernButton[] spanButtons = new ModernButton[IcomScope.Spans.Length];
         private readonly Label info = new Label { AutoSize = true, Margin = new Padding(8, 8, 0, 0) };
+        // Darstellung wie am Gerät: Referenzpegel, Geschwindigkeit, VBW, HOLD (werden vom Gerät gelesen)
+        private readonly Label refLabel = new Label { AutoSize = true, Margin = new Padding(12, 8, 4, 0), Text = "REF –" };
+        private readonly ModernButton btnRefDown = new ModernButton("−") { Width = 30, Height = 28, Margin = new Padding(0, 2, 2, 0) };
+        private readonly ModernButton btnRefUp = new ModernButton("+") { Width = 30, Height = 28, Margin = new Padding(0, 2, 10, 0) };
+        private readonly ModernButton btnSpeed = new ModernButton("MID") { Width = 58, Height = 28, Margin = new Padding(0, 2, 4, 0) };
+        private readonly ModernButton btnVbw = new ModernButton("VBW") { Width = 74, Height = 28, Margin = new Padding(0, 2, 4, 0) };
+        private readonly ModernButton btnHold = new ModernButton("HOLD") { Width = 62, Height = 28, Margin = new Padding(0, 2, 12, 0) };
+        /// <summary>WLAN-Ton am PC hören (nur bei Port WLAN).</summary>
+        private readonly ModernButton btnPcAudio = new ModernButton("") { Width = 112, Height = 28, Margin = new Padding(0, 2, 4, 0) };
+        private int refHalfDb = int.MinValue, speed = -1, vbw = -1, hold = -1;
+        private readonly ConcurrentQueue<ScopeLine> lines = new ConcurrentQueue<ScopeLine>();
         private readonly Func<LiveController> live;
-        private readonly Timer repaint = new Timer { Interval = 60 };
-        private volatile ScopeLine latest;
-        private ScopeLine shown;
+        private readonly Timer repaint = new Timer { Interval = 30 };
         private int span = 25000;
         private bool fixedMode;
 
@@ -51,7 +61,21 @@ namespace Ft991aBackup
                 spanButtons[i] = b;
                 bar.Controls.Add(b);
             }
+            bar.Controls.AddRange(new Control[] { refLabel, btnRefDown, btnRefUp, btnSpeed, btnVbw, btnHold, btnPcAudio });
             bar.Controls.Add(info);
+            btnRefDown.Click += (o, e) => SetFunc("SREF", (refHalfDb == int.MinValue ? 0 : Math.Max(-40, refHalfDb - 1)).ToString("+0;-0;+0"));
+            btnRefUp.Click += (o, e) => SetFunc("SREF", (refHalfDb == int.MinValue ? 0 : Math.Min(40, refHalfDb + 1)).ToString("+0;-0;+0"));
+            btnSpeed.Click += (o, e) => SetFunc("SSPD", ((Math.Max(0, speed) + 1) % 3).ToString());
+            btnVbw.Click += (o, e) => SetFunc("SVBW", vbw == 1 ? "0" : "1");
+            btnHold.Click += (o, e) => SetFunc("SHLD", hold == 1 ? "0" : "1");
+            btnPcAudio.Click += (o, e) => { if (WlanAudioPlayer.Running) WlanAudioPlayer.Stop(); else WlanAudioPlayer.Start(); UpdateButtons(); };
+            var tip = new ToolTip();
+            tip.SetToolTip(btnRefDown, L.T("Referenzpegel des Band-Scopes"));
+            tip.SetToolTip(btnRefUp, L.T("Referenzpegel des Band-Scopes"));
+            tip.SetToolTip(btnSpeed, L.T("Geschwindigkeit des Band-Scopes"));
+            tip.SetToolTip(btnVbw, L.T("Videobandbreite des Band-Scopes"));
+            tip.SetToolTip(btnHold, L.T("Band-Scope anhalten"));
+            tip.SetToolTip(btnPcAudio, L.T("Empfangston über WLAN auf den Lautsprechern des PCs ausgeben"));
             Controls.Add(view);
             Controls.Add(bar);
             btnOn.Click += (o, e) => { UserOn = !UserOn; SendOnOff(); UpdateButtons(); };
@@ -72,19 +96,46 @@ namespace Ft991aBackup
 
         private static string SpanText(int hz) { return hz >= 1000 ? (hz / 1000.0).ToString("0.#", CultureInfo.CurrentCulture) + "k" : hz.ToString(); }
 
-        /// <summary>Aus dem CAT-Thread: nur merken, gezeichnet wird im Takt des Timers.</summary>
-        private void OnLine(ScopeLine l) { latest = l; }
+        /// <summary>Aus dem Empfangs-Thread: Zeile merken, gezeichnet wird im Takt des Timers – jede Zeile, damit der Wasserfall gleichmäßig läuft.</summary>
+        private void OnLine(ScopeLine l)
+        {
+            lines.Enqueue(l);
+            while (lines.Count > 40) { ScopeLine x; lines.TryDequeue(out x); } // Anzeige kam nicht nach: Rückstau verwerfen
+        }
 
         private void Pull()
         {
-            var l = latest;
-            if (l == null || l == shown) return;
-            shown = l;
-            if (l.Mode == 0 || l.Mode == 2) { fixedMode = false; if (l.SpanHz > 0) span = (int)l.SpanHz; } else fixedMode = true;
-            view.AddLine(l);
-            info.Text = l.OutOfRange ? L.T("außerhalb des Scope-Bereichs")
-                : Mhz(l.LowHz) + " – " + Mhz(l.HighHz) + " MHz";
+            ScopeLine l, last = null;
+            int n = 0;
+            while (n < 8 && lines.TryDequeue(out l)) { view.AddLine(l); last = l; n++; }
+            if (last == null) return;
+            view.Commit();
+            bool fx = !(last.Mode == 0 || last.Mode == 2);
+            int sp = !fx && last.SpanHz > 0 ? (int)last.SpanHz : span;
+            string text = last.OutOfRange ? L.T("außerhalb des Scope-Bereichs") : Mhz(last.LowHz) + " – " + Mhz(last.HighHz) + " MHz";
+            if (fx != fixedMode || sp != span) { fixedMode = fx; span = sp; UpdateButtons(); }
+            if (info.Text != text) info.Text = text;
+        }
+
+        /// <summary>Wert einer Scope-Einstellung vom Gerät (über den LiveController gelesen oder gesetzt).</summary>
+        public void ShowValue(string key, string value)
+        {
+            int v;
+            if (value == null || !int.TryParse(value.TrimStart('+'), System.Globalization.NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out v)) return;
+            if (key == "SREF") refHalfDb = v;
+            else if (key == "SSPD") speed = v;
+            else if (key == "SVBW") vbw = v;
+            else if (key == "SHLD") hold = v;
+            else return;
             UpdateButtons();
+        }
+
+        private void SetFunc(string key, string value)
+        {
+            var c = live();
+            var f = LiveFuncs.ByKey(key);
+            if (c == null || !c.Running || f == null) return;
+            c.Set(f, value); // meldet den neuen Wert über ValueChanged zurück
         }
 
         private static string Mhz(long hz) { return (hz / 1e6).ToString("0.000", CultureInfo.CurrentCulture); }
@@ -116,7 +167,8 @@ namespace Ft991aBackup
         /// <summary>Verbindung weg: Anzeige leeren.</summary>
         public void SetConnected(bool on)
         {
-            if (!on) { view.Clear(); info.Text = ""; latest = null; shown = null; }
+            if (!on) { view.Clear(); info.Text = ""; ScopeLine x; while (lines.TryDequeue(out x)) { } if (WlanAudioPlayer.Running) WlanAudioPlayer.Stop(); }
+            UpdateButtons();
             view.Message = on ? (UserOn ? L.T("warte auf Scope-Daten …") : L.T("Band-Scope aus"))
                               : L.T("„Live starten“ – dann zeigt das Gerät hier sein Band-Scope.");
             view.Invalidate();
@@ -124,6 +176,14 @@ namespace Ft991aBackup
 
         private void UpdateButtons()
         {
+            refLabel.Text = "REF " + (refHalfDb == int.MinValue ? "–" : (refHalfDb > 0 ? "+" : "") + (refHalfDb / 2.0).ToString("0.0", CultureInfo.CurrentCulture) + " dB");
+            btnSpeed.Text = speed == 0 ? "FAST" : speed == 2 ? "SLOW" : "MID";
+            btnVbw.Text = vbw == 1 ? "VBW W" : "VBW N";
+            btnHold.Kind = hold == 1 ? ButtonKind.Primary : ButtonKind.Normal;
+            btnPcAudio.Visible = IcomNetAudio.Selected;
+            btnPcAudio.Text = L.T("Ton am PC");
+            btnPcAudio.Kind = WlanAudioPlayer.Running ? ButtonKind.Primary : ButtonKind.Normal;
+            foreach (var b in new[] { btnSpeed, btnVbw, btnHold, btnPcAudio }) b.Invalidate();
             btnOn.Kind = UserOn ? ButtonKind.Primary : ButtonKind.Normal;
             btnMode.Text = fixedMode ? "FIX" : "CENT";
             for (int i = 0; i < spanButtons.Length; i++)
@@ -147,7 +207,7 @@ namespace Ft991aBackup
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { IcomScope.LineReceived -= OnLine; repaint.Dispose(); }
+            if (disposing) { IcomScope.LineReceived -= OnLine; repaint.Dispose(); WlanAudioPlayer.Stop(); }
             base.Dispose(disposing);
         }
 
@@ -185,7 +245,7 @@ namespace Ft991aBackup
             public void AddLine(ScopeLine l)
             {
                 line = l;
-                if (l.Data == null || l.Data.Length < 2) { Invalidate(); return; }
+                if (l.Data == null || l.Data.Length < 2) return;
                 // Neuer Bereich (Span/Frequenz gewechselt): Wasserfall läuft trotzdem weiter, wie am Gerät
                 lowHz = l.LowHz; highHz = l.HighHz;
                 int w = Math.Max(1, Width - 2), h = Math.Max(1, Height - SpecH - LabelH - 2);
@@ -198,7 +258,15 @@ namespace Ft991aBackup
                 }
                 Array.Copy(pixels, 0, pixels, w, w * (h - 1));
                 for (int x = 0; x < w; x++) pixels[x] = ColorOf(Level(l.Data, x, w) / 160.0 * 1.15 - 0.05);
-                Blit();
+                dirty = true;
+            }
+
+            private bool dirty;
+
+            /// <summary>Nach einer oder mehreren neuen Zeilen einmal umkopieren und neu zeichnen.</summary>
+            public void Commit()
+            {
+                if (dirty) { Blit(); dirty = false; }
                 Invalidate();
             }
 

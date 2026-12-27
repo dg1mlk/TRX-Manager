@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
@@ -405,6 +406,7 @@ namespace Ft991aBackup
         private bool authOk, streamOk;
         private string failText;
         private readonly Queue<byte> input = new Queue<byte>();
+        private readonly CivParser scopeParser = new CivParser();
         private readonly Queue<ushort> seenOrder = new Queue<ushort>();
         private readonly HashSet<ushort> seen = new HashSet<ushort>();
         private Timer reauth;
@@ -608,7 +610,13 @@ namespace Ft991aBackup
                 if (!seen.Add(seq)) return; // doppelt (die Gegenseite sendet manches zweimal)
                 seenOrder.Enqueue(seq);
                 while (seenOrder.Count > 256) seen.Remove(seenOrder.Dequeue());
-                for (int i = 21; i < r.Length; i++) input.Enqueue(r[i]);
+                // Scope-Daten (27 00) sofort weiterreichen statt bis zur nächsten Abfrage im Puffer liegen zu lassen –
+                // so läuft der Wasserfall gleichmäßig; alles andere geht wie bisher an die CI-V-Brücke
+                foreach (var f in scopeParser.Feed(r.Skip(21).ToArray(), r.Length - 21))
+                {
+                    if (f.Payload.Length >= 2 && f.Payload[0] == 0x27 && f.Payload[1] == 0x00) { IcomScope.Feed(f.Payload.Skip(2).ToArray()); continue; }
+                    foreach (var b in f.ToBytes()) input.Enqueue(b);
+                }
                 Monitor.PulseAll(input);
             }
         }
@@ -685,6 +693,13 @@ namespace Ft991aBackup
         private static readonly object gate = new object();
         private static IcomNetCivPort active;
         private static event Action<short[]> samples;
+
+        /// <summary>Empfangsblöcke abonnieren (z. B. Wiedergabe am PC); Aufruf aus dem Netz-Thread.</summary>
+        public static event Action<short[]> Samples
+        {
+            add { lock (gate) samples += value; }
+            remove { lock (gate) samples -= value; }
+        }
 
         /// <summary>„Port: WLAN“ gewählt – dann wird der WLAN-Ton bevorzugt.</summary>
         public static volatile bool Selected;

@@ -375,6 +375,17 @@ namespace Ft991aBackup
             };
         }
 
+        /// <summary>Scope-Einstellung 27 &lt;sub&gt; 00 &lt;Wert 0 … max&gt; (Main-Scope).</summary>
+        private static CivFunc ScopeByte(string prefix, byte sub, int max)
+        {
+            return new CivFunc
+            {
+                Prefix = prefix,
+                Read = b => { var d = b.Query(0x27, sub, 0x00); return d == null ? null : d.Length >= 1 && d[0] <= max ? prefix + d[0] + ";" : "?;"; },
+                Write = (b, s) => { int v; return int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out v) && v >= 0 && v <= max && b.Set(0x27, sub, 0x00, (byte)v); }
+            };
+        }
+
         private static readonly CivFunc[] FuncMap =
         {
             Level("AG0", 0x01),   // AF-Pegel 14 01
@@ -386,6 +397,30 @@ namespace Ft991aBackup
             ByteFunc("NR0", new byte[] { 0x16, 0x40 }, "0", 0x00, "1", 0x01),               // NR
             ByteFunc("BC0", new byte[] { 0x16, 0x41 }, "0", 0x00, "1", 0x01),               // Auto-Notch
             ByteFunc("BP00", new byte[] { 0x16, 0x48 }, "000", 0x00, "001", 0x01),          // manueller Notch
+            new CivFunc
+            {
+                // Scope-Referenzpegel 27 19 00 <10dB 1dB> <0,1dB 0> <Vorzeichen>; Zwischensprache in halben dB (−40 … +40)
+                Prefix = "ZF",
+                Read = b =>
+                {
+                    var d = b.Query(0x27, 0x19, 0x00);
+                    if (d == null) return null;
+                    int whole = d.Length >= 3 ? Bcd.FromBcd(d, 0, 1) : -1;
+                    if (whole < 0 || (d[1] >> 4) > 9) return "?;";
+                    int half = (whole * 10 + (d[1] >> 4)) / 5;
+                    return "ZF" + (d[2] == 0x01 && half != 0 ? "-" : "+") + half.ToString("000", CultureInfo.InvariantCulture) + ";";
+                },
+                Write = (b, s) =>
+                {
+                    int half;
+                    if (!int.TryParse(s, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out half) || half < -40 || half > 40) return false;
+                    int tenths = Math.Abs(half) * 5;
+                    return b.Set(0x27, 0x19, 0x00, Bcd.ToBcd(tenths / 10, 1)[0], (byte)((tenths % 10) << 4), half < 0 ? (byte)0x01 : (byte)0x00);
+                }
+            },
+            ScopeByte("ZV", 0x1A, 2),   // Scope-Geschwindigkeit FAST/MID/SLOW
+            ScopeByte("ZW", 0x1D, 1),   // Scope-VBW schmal/breit
+            ScopeByte("ZH", 0x17, 1),   // Scope HOLD
             new CivFunc
             {
                 // ATT/AMP in einem Knopf: 0 = beides aus, 1 = ATT (11), 2 = P.AMP1, 3 = P.AMP2 (16 02).

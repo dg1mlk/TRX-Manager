@@ -226,7 +226,23 @@ namespace Ft991aBackup
                         values[key] = p.Skip(head).ToArray();
                         return Done(p);
                     }
-                case 0x27: return len >= 3 && (p[1] == 0x10 || p[1] == 0x11 || p[1] == 0x14 || p[1] == 0x15) ? Done(p) : Ng; // Scope-Einstellungen
+                case 0x27: // Scope-Einstellungen: setzen und (17/19/1A/1D) zurücklesen
+                    {
+                        if (len < 3) return Ng;
+                        string key = "27 " + p[1].ToString("X2");
+                        if (len == 3 && (p[1] == 0x17 || p[1] == 0x19 || p[1] == 0x1A || p[1] == 0x1D))
+                        {
+                            byte[] cur;
+                            if (!values.TryGetValue(key, out cur)) cur = p[1] == 0x19 ? new byte[] { 0x00, 0x00, 0x00 } : p[1] == 0x1A ? new byte[] { 0x01 } : new byte[] { 0x00 };
+                            return Join(p, cur);
+                        }
+                        if (p[1] == 0x10 || p[1] == 0x11 || p[1] == 0x14 || p[1] == 0x15 || p[1] == 0x17 || p[1] == 0x19 || p[1] == 0x1A || p[1] == 0x1D)
+                        {
+                            if (len > 3) values[key] = p.Skip(3).ToArray();
+                            return Done(p);
+                        }
+                        return Ng;
+                    }
                 default: return Ng;
             }
         }

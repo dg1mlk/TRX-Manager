@@ -161,6 +161,8 @@ namespace Ft991aBackup
                     if (sub == 0x10 || sub == 0x11) return len <= 3 ? null : "unbekannt"; // Scope / Datenausgabe an/aus
                     if (sub == 0x14) return len <= 4 ? null : "unbekannt";       // Center/Fixed
                     if (sub == 0x15) return len == 3 || len == 8 ? null : "unbekannt"; // Span (00 + 5 Byte BCD)
+                    if (sub == 0x17 || sub == 0x1A || sub == 0x1D) return len == 3 || len == 4 ? null : "unbekannt"; // HOLD, Geschwindigkeit, VBW
+                    if (sub == 0x19) return len == 3 || len == 6 ? null : "unbekannt"; // Referenzpegel
                     return "unbekannt";
                 default: return "unbekannt";
             }

@@ -466,6 +466,15 @@ namespace Ft991aBackup
                     new[] { new[] { "0", "OFF" }, new[] { "1", "ATT" }, new[] { "2", "P.AMP1" }, new[] { "3", "P.AMP2" } }, "0"),
                 Level(fm, "SQL", "SQL", "Rauschsperre", "SQ0", 255, 3, Pct, 0),
                 new LiveFunc { Group = fm, Key = "MOX", Label = "MOX", Hint = L.T("Senden – im Programm gesperrt"), Kind = LiveKind.Fixed },
+                // Band-Scope-Einstellungen des Geräts (27 19 / 1A / 1D / 17): Bedienung im Band-Scope, nicht in den Spalten
+                new LiveFunc { Group = fm, Key = "SREF", Label = "REF", Hint = L.T("Referenzpegel des Band-Scopes"), ReadCmd = "ZF", Prefix = "ZF", Kind = LiveKind.Level,
+                    Min = -40, Max = 40, Digits = 3, Signed = true, Format = v => (v > 0 ? "+" : "") + (v / 2.0).ToString("0.0", CultureInfo.CurrentCulture) + " dB", SimDefault = "+000", Hidden = true },
+                new LiveFunc { Group = fm, Key = "SSPD", Label = "SPEED", Hint = L.T("Geschwindigkeit des Band-Scopes"), ReadCmd = "ZV", Prefix = "ZV", Kind = LiveKind.Choice,
+                    Options = new[] { new[] { "0", "FAST" }, new[] { "1", "MID" }, new[] { "2", "SLOW" } }, SimDefault = "1", Hidden = true },
+                new LiveFunc { Group = fm, Key = "SVBW", Label = "VBW", Hint = L.T("Videobandbreite des Band-Scopes"), ReadCmd = "ZW", Prefix = "ZW", Kind = LiveKind.Choice,
+                    Options = new[] { new[] { "0", "NAR" }, new[] { "1", "WIDE" } }, SimDefault = "0", Hidden = true },
+                new LiveFunc { Group = fm, Key = "SHLD", Label = "HOLD", Hint = L.T("Band-Scope anhalten"), ReadCmd = "ZH", Prefix = "ZH", Kind = LiveKind.Choice,
+                    Options = OnOff("0", "1"), SimDefault = "0", Hidden = true },
             };
         }
     }

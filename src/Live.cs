@@ -32,6 +32,8 @@ namespace Ft991aBackup
         public Func<string, string> Normalize;
         /// <summary>Wert, den die Simulation anfangs liefert.</summary>
         public string SimDefault;
+        /// <summary>Nicht in den Spalten des Live-Reiters zeigen (eigene Bedienung, z. B. im Band-Scope).</summary>
+        public bool Hidden;
 
         public string Display(string value)
         {

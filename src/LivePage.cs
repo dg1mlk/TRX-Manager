@@ -204,7 +204,7 @@ namespace Ft991aBackup
             for (int i = 0; i < 4; i++) groups.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
             var placed = new HashSet<string>(InFilterBlock);
             foreach (var colDef in ColumnLayout) foreach (var k in colDef.Skip(1)) placed.Add(k);
-            var rest = LiveFuncs.All.Where(x => !placed.Contains(x.Key)).Select(x => x.Key).ToArray(); // neue Funktionen landen in der letzten Spalte
+            var rest = LiveFuncs.All.Where(x => !placed.Contains(x.Key) && !x.Hidden).Select(x => x.Key).ToArray(); // neue Funktionen landen in der letzten Spalte
             for (int col = 0; col < ColumnLayout.Length; col++)
             {
                 var def = ColumnLayout[col];
@@ -579,6 +579,15 @@ namespace Ft991aBackup
             string q = txtSearch.Text.Trim().ToLowerInvariant();
             foreach (var r in rows)
                 r.Panel.Visible = q.Length == 0 || r.Func.Label.ToLowerInvariant().Contains(q) || (r.Func.Hint ?? "").ToLowerInvariant().Contains(q);
+        }
+
+        /// <summary>Band-Scope über die ganze Breite unter der oberen Leiste (scrollt nicht mit den Funktionen).</summary>
+        public void AddScope(Control scope)
+        {
+            scope.Dock = DockStyle.Top;
+            Controls.Add(scope);
+            // Andocken in umgekehrter Reihenfolge: direkt nach der oberen Leiste, vor Speicherliste und Funktionen
+            Controls.SetChildIndex(scope, Controls.GetChildIndex(top));
         }
 
         /// <summary>Block „Frequenz und Betriebsart“ oben rechts über den Favoriten einsetzen.</summary>
