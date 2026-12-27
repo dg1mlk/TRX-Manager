@@ -458,7 +458,7 @@ namespace Ft991aBackup
                     {
                         IcomNetAudio.Capture(cts.Token, x => rate = x, pcm =>
                         {
-                            got += pcm.Length; same &= pcm.All(v => v == IcomNetSimServer.AudioValue);
+                            got += pcm.Length; same &= pcm.All(v => v == IcomNetSimServer.AudioValue / 2); // −6 dB
                             if (got >= 480) cts.Cancel();
                         });
                     }

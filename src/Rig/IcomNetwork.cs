@@ -582,7 +582,8 @@ namespace Ft991aBackup
                 while (audioSeenOrder.Count > 512) audioSeen.Remove(audioSeenOrder.Dequeue());
             }
             var pcm = new short[(r.Length - 24) / 2];
-            for (int i = 0; i < pcm.Length; i++) pcm[i] = (short)(r[24 + 2 * i] | r[25 + 2 * i] << 8);
+            // −6 dB: der IC-7110 liefert den WLAN-Ton mit fester, sehr hoher Lautstärke (kein Pegelregler am Gerät)
+            for (int i = 0; i < pcm.Length; i++) pcm[i] = (short)((short)(r[24 + 2 * i] | r[25 + 2 * i] << 8) / 2);
             IcomNetAudio.Publish(pcm);
         }
 
