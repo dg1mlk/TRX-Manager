@@ -257,9 +257,11 @@ namespace Ft991aBackup
 
         private void PaintEdge(Graphics g)
         {
-            Color ink = Color.FromArgb(223, 231, 242), red = Color.FromArgb(255, 123, 114);
-            g.Clear(Color.FromArgb(16, 41, 74));
-            using (var b = new SolidBrush(Color.FromArgb(11, 29, 54))) { g.FillRectangle(b, 0, 0, 200, 9); g.FillRectangle(b, 0, 71, 200, 9); }
+            // ohne eigene Fläche: Hintergrund des Kopfbereichs (früher blaugrau), Schrift hell bzw. dunkel je nach Hintergrund
+            Color bg = Parent != null ? Parent.BackColor : Color.Black;
+            bool darkBg = bg.GetBrightness() < 0.5f;
+            Color ink = darkBg ? Color.FromArgb(223, 231, 242) : Color.FromArgb(40, 44, 52), red = darkBg ? Color.FromArgb(255, 123, 114) : Color.FromArgb(200, 50, 40);
+            g.Clear(bg);
             const float L0 = 18, R0 = 182;
             Func<double, float> px = p => L0 + (R0 - L0) * (float)p;
             using (var p = new Pen(ink, 1.5f)) g.DrawLine(p, px(0), 44, px(0.6), 44);
