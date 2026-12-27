@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -12,8 +12,8 @@ namespace Ft991aBackup
     public sealed class PowerButton : Control
     {
         private bool on, hover, down;
-        private readonly Font symbol = new Font("Segoe UI Symbol", 11f);
-        private readonly Font label = new Font("Segoe UI Semibold", 10f);
+        private readonly Font symbol = new Font("Segoe UI Symbol", 10f);
+        private readonly Font label = new Font("Segoe UI Semibold", 9f);
 
         public PowerButton()
         {

@@ -840,7 +840,7 @@ namespace Ft991aBackup
                 connLeft = lblConn.Left;
             }
             // ▶/⏸ Live und ⏻ klein übereinander links neben dem Geräteknopf (spart Breite für Wasserfall und Oszi)
-            int colW = 84, btnH = 28, gap = 4;
+            int colW = 66, btnH = 26, gap = 4;
             btnLive.Size = new Size(colW, btnH);
             btnPower.Size = new Size(colW, btnH);
             int colX = connLeft - colW - 14;
