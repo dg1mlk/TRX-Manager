@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Ft991aBackup
 {
@@ -170,21 +171,37 @@ namespace Ft991aBackup
 
     /// <summary>
     /// Hält im Live-Betrieb die CAT-Verbindung offen: liest regelmäßig Zustand und Funktionen und führt Befehle aus der Warteschlange aus.
+    /// Jeder Lauf ist eine eigene Sitzung mit eigenem Abbruchsignal, eigener Warteschlange und eigenem Abschluss; eine neue Sitzung
+    /// startet erst, wenn die vorige wirklich beendet ist und ihre Verbindung freigegeben hat.
     /// </summary>
     public sealed class LiveController
     {
-        private readonly Func<ICatTransport> open;
+        /// <summary>Ein Live-Lauf. Befehle, Reglerwerte und Ein-/Ausschaltwünsche gehören zur Sitzung und gehen mit ihr verloren.</summary>
+        private sealed class Session
+        {
+            public readonly int Id;
+            public volatile bool Stop;
+            public readonly CancellationTokenSource Cancel = new CancellationTokenSource();
+            public readonly ConcurrentQueue<string> Commands = new ConcurrentQueue<string>();
+            /// <summary>Neueste Reglerwerte beim Ziehen (je Funktion nur der letzte) – gehen vor der Warteschlange raus.</summary>
+            public readonly Dictionary<string, string> LiveLatest = new Dictionary<string, string>();
+            public readonly Dictionary<string, DateTime> HoldUntil = new Dictionary<string, DateTime>();
+            /// <summary>Weckt die Leseschleife, sobald etwas zu senden ist (statt bis zu 120 ms zu warten).</summary>
+            public readonly AutoResetEvent Wake = new AutoResetEvent(false);
+            /// <summary>Wird gesetzt, wenn der Thread beendet und die Verbindung freigegeben ist.</summary>
+            public readonly TaskCompletionSource<bool> Done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            public volatile bool PowerOnRequested, PowerOffRequested;
+            public volatile bool LiveOk;
+            public Thread Thread;
+            public Session(int id) { Id = id; }
+            public bool Ended { get { return Done.Task.IsCompleted; } }
+        }
+
+        private readonly Func<CancellationToken, ICatTransport> open;
         private readonly Action<string> log;
-        private readonly ConcurrentQueue<string> commands = new ConcurrentQueue<string>();
-        private readonly Dictionary<string, DateTime> holdUntil = new Dictionary<string, DateTime>();
-        /// <summary>Neueste Reglerwerte beim Ziehen (je Funktion nur der letzte) – gehen vor der Warteschlange raus.</summary>
-        private readonly Dictionary<string, string> liveLatest = new Dictionary<string, string>();
-        /// <summary>Weckt die Leseschleife, sobald etwas zu senden ist (statt bis zu 120 ms zu warten).</summary>
-        private readonly AutoResetEvent wake = new AutoResetEvent(false);
-        private Thread thread;
-        private volatile bool stop;
-        /// <summary>Verbindung der laufenden Sitzung – Stop() schließt sie, damit blockierende Lese-/Schreibvorgänge abbrechen.</summary>
-        private volatile Ft991a current;
+        private readonly object gate = new object();
+        private volatile Session session;
+        private int sessionIds;
         private int next;
 
         public event Action<RadioStatus> StatusChanged;
@@ -195,18 +212,21 @@ namespace Ft991aBackup
 
         /// <summary>Letzter bekannter Zustand: true = Gerät antwortet, false = aus oder stumm, null = noch unbekannt.</summary>
         public bool? RadioOn { get; private set; }
-        private volatile bool powerOnRequested, powerOffRequested;
+
+        /// <summary>Kennung der aktuellen (oder zuletzt gelaufenen) Sitzung; 0 = noch keine.</summary>
+        public int SessionId { get { var s = session; return s == null ? 0 : s.Id; } }
 
         /// <summary>Gerät einschalten (Weckzeichen und Einschaltbefehl des Geräts). Geht nur, solange der Live-Betrieb den Port hält.</summary>
-        public void RequestPowerOn() { if (!Running) return; powerOnRequested = true; wake.Set(); }
+        public void RequestPowerOn() { var s = Active; if (s == null) return; s.PowerOnRequested = true; s.Wake.Set(); }
 
         /// <summary>Gerät ausschalten.</summary>
-        public void RequestPowerOff() { if (!Running) return; powerOffRequested = true; wake.Set(); }
+        public void RequestPowerOff() { var s = Active; if (s == null) return; s.PowerOffRequested = true; s.Wake.Set(); }
 
-        private void SetPower(bool on)
+        private void SetPower(Session s, bool on)
         {
             if (RadioOn == on) return;
             RadioOn = on;
+            if (s != session) return;
             var h = PowerChanged; if (h != null) h(on);
         }
 
@@ -218,9 +238,16 @@ namespace Ft991aBackup
             catch (System.IO.IOException) { return false; }
         }
 
-        public bool Running { get { return thread != null && thread.IsAlive; } }
+        /// <summary>Laufende, nicht zum Beenden aufgeforderte Sitzung (sonst null).</summary>
+        private Session Active { get { var s = session; return s != null && !s.Ended && !s.Stop ? s : null; } }
 
-        public LiveController(Func<ICatTransport> opener, Action<string> logger)
+        /// <summary>Eine Sitzung läuft oder beendet sich noch (dann ist die Verbindung noch nicht frei).</summary>
+        public bool Running { get { var s = session; return s != null && !s.Ended; } }
+
+        public LiveController(Func<ICatTransport> opener, Action<string> logger) : this(ct => opener(), logger) { }
+
+        /// <param name="opener">baut die Verbindung auf; das Abbruchsignal wird bei <see cref="StopAsync"/> ausgelöst</param>
+        public LiveController(Func<CancellationToken, ICatTransport> opener, Action<string> logger)
         {
             open = opener;
             log = logger;
@@ -228,34 +255,39 @@ namespace Ft991aBackup
 
         public void Start()
         {
-            if (Running) return; // läuft noch oder beendet sich noch (Stop mit Zeitüberschreitung): kein zweiter Thread
-            stop = false;
-            ClearQueue(); // Befehle aus einer früheren Sitzung nicht nachträglich senden
-            thread = new Thread(Loop) { IsBackground = true, Name = "CAT-Live" };
-            thread.Start();
+            lock (gate)
+            {
+                if (Running) return; // läuft noch oder beendet sich noch: kein zweiter Thread
+                var s = new Session(++sessionIds);
+                s.Thread = new Thread(() => Loop(s)) { IsBackground = true, Name = "CAT-Live" };
+                session = s;
+                s.Thread.Start();
+            }
         }
 
         /// <summary>
-        /// Beendet den Live-Betrieb und gibt den COM-Port frei. Wartet, bis der Thread wirklich beendet ist; hängt er in einem
-        /// Lese- oder Schreibvorgang, wird die Verbindung geschlossen. true = beendet, Port frei. false = der Thread beendet sich
-        /// noch (z. B. WLAN-Anmeldung läuft) – dann gilt der Live-Betrieb weiter als laufend (<see cref="Running"/>), und der Port
-        /// darf noch nicht anderweitig geöffnet werden.
+        /// Live-Betrieb beenden. Der Task endet erst, wenn der Thread beendet und die Verbindung freigegeben ist (Ergebnis true).
+        /// Es wird kein Port von einem anderen Thread aus geschlossen; ein hängender Verbindungsaufbau wird über das
+        /// Abbruchsignal beendet, Lesevorgänge enden mit ihrer Zeitbegrenzung.
+        /// </summary>
+        public Task<bool> StopAsync()
+        {
+            var s = session;
+            if (s == null) return Task.FromResult(true);
+            s.Stop = true;
+            try { s.Cancel.Cancel(); } catch (ObjectDisposedException) { }
+            s.Wake.Set();
+            return s.Done.Task;
+        }
+
+        /// <summary>
+        /// Wie <see cref="StopAsync"/>, wartet aber höchstens <paramref name="timeoutMs"/>. true = beendet, Verbindung frei.
+        /// false = der Thread beendet sich noch – dann gilt der Live-Betrieb weiter als laufend (<see cref="Running"/>), und der
+        /// Port darf noch nicht anderweitig geöffnet werden. Kein Start einer neuen Sitzung, bevor die alte beendet ist.
         /// </summary>
         public bool Stop(int timeoutMs = 8000)
         {
-            stop = true;
-            wake.Set();
-            var t = thread;
-            if (t == null) return true;
-            if (t.IsAlive && !t.Join(Math.Min(1000, timeoutMs)))
-            {
-                var c = current;
-                if (c != null) try { c.Dispose(); } catch { } // bricht blockierendes Lesen ab
-                t.Join(Math.Max(0, timeoutMs - 1000));
-            }
-            if (t.IsAlive) return false;
-            thread = null;
-            return true;
+            return StopAsync().Wait(timeoutMs);
         }
 
         /// <summary>
@@ -264,16 +296,21 @@ namespace Ft991aBackup
         /// </summary>
         public void SetLive(LiveFunc f, string value)
         {
-            if (!Running) return;
-            lock (holdUntil) holdUntil[f.Key] = DateTime.Now.AddMilliseconds(1500);
-            lock (liveLatest) liveLatest[f.Key] = f.SetCommand(value);
-            wake.Set();
+            var s = Active;
+            if (s == null) return;
+            lock (s.HoldUntil) s.HoldUntil[f.Key] = DateTime.Now.AddMilliseconds(1500);
+            lock (s.LiveLatest) s.LiveLatest[f.Key] = f.SetCommand(value);
+            s.Wake.Set();
         }
 
         public void Set(LiveFunc f, string value)
         {
-            lock (liveLatest) liveLatest.Remove(f.Key);
-            lock (holdUntil) holdUntil[f.Key] = DateTime.Now.AddMilliseconds(1500);
+            var s = Active;
+            if (s != null)
+            {
+                lock (s.LiveLatest) s.LiveLatest.Remove(f.Key);
+                lock (s.HoldUntil) s.HoldUntil[f.Key] = DateTime.Now.AddMilliseconds(1500);
+            }
             Enqueue(f.SetCommand(value), f.Label + " → " + f.Display(value));
             var h = ValueChanged; if (h != null) h(f.Key, value);
             if (f.Excludes != null && value.Trim('0').Length > 0)
@@ -281,7 +318,7 @@ namespace Ft991aBackup
                 {
                     var o = LiveFuncs.ByKey(k);
                     if (o == null || o.Options == null) continue;
-                    lock (holdUntil) holdUntil[k] = DateTime.Now.AddMilliseconds(1500); // nicht vom alten Wert der Abfrage überschreiben lassen
+                    if (s != null) lock (s.HoldUntil) s.HoldUntil[k] = DateTime.Now.AddMilliseconds(1500); // nicht vom alten Wert der Abfrage überschreiben lassen
                     if (h != null) h(k, o.Options[0][0]);
                 }
         }
@@ -295,23 +332,24 @@ namespace Ft991aBackup
 
         public void Enqueue(string command, string text)
         {
-            if (!Running) return; // nichts für eine spätere Sitzung aufheben
-            commands.Enqueue(command + "\u0001" + text);
-            wake.Set();
+            var s = Active;
+            if (s == null) return; // nichts für eine spätere Sitzung aufheben
+            s.Commands.Enqueue(command + "\u0001" + text);
+            s.Wake.Set();
         }
 
         /// <summary>Ergebnis einer Abstimmung nach dem Rücklesen: (gesendet, Abweichungen, ok). Aus dem CAT-Thread.</summary>
         public event Action<string, string, bool> Verified;
 
-        private void ClearQueue()
+        private static void ClearQueue(Session s)
         {
-            lock (liveLatest) liveLatest.Clear();
+            lock (s.LiveLatest) s.LiveLatest.Clear();
             string dummy;
-            while (commands.TryDequeue(out dummy)) { }
+            while (s.Commands.TryDequeue(out dummy)) { }
         }
 
         /// <summary>Nach FA/MD0 die Werte vom Gerät zurücklesen und vergleichen.</summary>
-        private void Verify(Ft991a radio, string[] sent)
+        private void Verify(Session s, Ft991a radio, string[] sent)
         {
             string fa = sent.LastOrDefault(x => x.StartsWith("FA") && x.Length == 11);
             string md = sent.LastOrDefault(x => x.StartsWith("MD0") && x.Length == 4);
@@ -331,6 +369,7 @@ namespace Ft991aBackup
             string want = string.Join(";", new[] { fa, md }.Where(x => x != null)) + ";";
             if (wrong.Count == 0) log("✓ " + L.T("Gerät bestätigt") + "   (" + want + ")");
             else log("⚠ " + L.T("Gerät meldet andere Werte") + ": " + string.Join(", ", wrong));
+            if (s != session) return;
             var h = Verified; if (h != null) h(want, string.Join(", ", wrong), wrong.Count == 0);
         }
 
@@ -343,20 +382,20 @@ namespace Ft991aBackup
         }
 
         /// <summary>Reglerwerte beim Ziehen und Befehle aus der Warteschlange senden.</summary>
-        private void Drain(Ft991a radio)
+        private void Drain(Session s, Ft991a radio)
         {
             List<string> live = null;
-            lock (liveLatest) { if (liveLatest.Count > 0) { live = liveLatest.Values.ToList(); liveLatest.Clear(); } }
+            lock (s.LiveLatest) { if (s.LiveLatest.Count > 0) { live = s.LiveLatest.Values.ToList(); s.LiveLatest.Clear(); } }
             if (live != null) foreach (var cmd in live) radio.SendCommand(cmd);
             string item;
-            while (commands.TryDequeue(out item))
+            while (s.Commands.TryDequeue(out item))
             {
                 var parts = item.Split('\u0001');
                 var sent = parts[0].Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
                 foreach (var cmd in sent) radio.SendCommand(cmd + ";");
                 if (parts[1].StartsWith(Quiet, StringComparison.Ordinal)) continue;
                 log("→ " + parts[1] + "   (" + parts[0] + ")");
-                Verify(radio, sent);
+                Verify(s, radio, sent);
             }
         }
 
@@ -370,50 +409,50 @@ namespace Ft991aBackup
         /// Gerät aus und COM-Port verschwunden (manche Icom-/Kenwood-Geräte nehmen ihn beim Aus-/Einschalten mit): Port freigeben und
         /// neu öffnen, sobald er wieder da ist. null = noch nicht da.
         /// </summary>
-        private Ft991a Reopen(Ft991a old)
+        private Ft991a Reopen(Session s, Ft991a old)
         {
             if (old != null) try { old.Dispose(); } catch { }
-            wake.WaitOne(1500);
-            if (stop) return null;
-            try { var r = new Ft991a(open(), s => { }); current = r; if (stop) { r.Dispose(); return null; } return r; }
+            s.Wake.WaitOne(1500);
+            if (s.Stop) return null;
+            try { var r = new Ft991a(open(s.Cancel.Token), x => { }); if (s.Stop) { r.Dispose(); return null; } return r; }
+            catch (OperationCanceledException) when (s.Stop) { return null; }
             catch (Exception ex) { if (!IsPortGone(ex)) throw; return null; }
         }
 
-        private void Loop()
+        private void Loop(Session s)
         {
             Ft991a radio = null;
             try
             {
-                radio = new Ft991a(open(), s => { });
-                current = radio;
-                if (stop) return; // während des Verbindens beendet (finally räumt auf)
+                radio = new Ft991a(open(s.Cancel.Token), x => { });
+                if (s.Stop) return; // während des Verbindens beendet (finally räumt auf)
                 RadioOn = null;
                 bool connected = TryConnect(radio), offSent = false;
                 int misses = 0;
-                if (connected) { SetPower(true); Raise(true, "Live"); log(L.T("Live-Betrieb gestartet – Werte werden laufend vom Gerät gelesen.")); }
+                if (connected) { SetPower(s, true); Raise(s, true, "Live"); log(L.T("Live-Betrieb gestartet – Werte werden laufend vom Gerät gelesen.")); }
                 else
                 {
-                    SetPower(false); Raise(false, "Gerät aus");
+                    SetPower(s, false); Raise(s, false, "Gerät aus");
                     log(L.T("Das Gerät antwortet nicht – vermutlich ausgeschaltet. Mit ⏻ oben rechts lässt es sich einschalten."));
                 }
                 var pcFunc = LiveFuncs.ByKey("PWR");
                 int lastPower = -1;
-                while (!stop)
+                while (!s.Stop)
                 {
                     try
                     {
-                    if (radio == null && (radio = Reopen(null)) == null) continue;
-                    if (powerOffRequested)
+                    if (radio == null && (radio = Reopen(s, null)) == null) continue;
+                    if (s.PowerOffRequested)
                     {
-                        powerOffRequested = false;
+                        s.PowerOffRequested = false;
                         offSent = true; connected = false;
                         radio.PowerOff();
                         log("→ " + L.T("Gerät ausschalten") + "   (" + RigProfiles.Current.PowerCommandText(false) + ")");
-                        SetPower(false); Raise(false, "Gerät aus");
+                        SetPower(s, false); Raise(s, false, "Gerät aus");
                     }
-                    if (powerOnRequested)
+                    if (s.PowerOnRequested)
                     {
-                        powerOnRequested = false;
+                        s.PowerOnRequested = false;
                         log("→ " + L.T("Gerät einschalten") + "   (" + RigProfiles.Current.PowerCommandText(true) + ")");
                         radio.PowerOn();
                         offSent = false;
@@ -421,26 +460,26 @@ namespace Ft991aBackup
                     if (!connected)
                     {
                         // ausgeschaltet oder stumm: Befehle verwerfen, ab und zu nachsehen, ob es wieder antwortet
-                        ClearQueue();
+                        ClearQueue(s);
                         connected = TryConnect(radio);
-                        if (!connected) { wake.WaitOne(1500); continue; }
+                        if (!connected) { s.Wake.WaitOne(1500); continue; }
                         misses = 0; offSent = false;
-                        SetPower(true); Raise(true, "Live");
+                        SetPower(s, true); Raise(s, true, "Live");
                         log(L.T("Gerät antwortet wieder – Live-Betrieb läuft."));
                     }
-                    Drain(radio);
+                    Drain(s, radio);
 
                     var st = radio.ReadIf();
                     if (!st.Valid)
                     {
                         // nach drei Fehlversuchen gilt das Gerät als aus (auch am Gerät selbst ausgeschaltet)
-                        if (++misses >= 3) { connected = false; SetPower(false); }
-                        Raise(false, offSent || misses >= 3 ? "Gerät aus" : "keine Antwort");
+                        if (++misses >= 3) { connected = false; SetPower(s, false); }
+                        Raise(s, false, offSent || misses >= 3 ? "Gerät aus" : "keine Antwort");
                         Thread.Sleep(500); continue;
                     }
                     misses = 0;
-                    if (!liveOk) Raise(true, "Live"); // nach kurzer Funkstille wieder grün
-                    Drain(radio); // Regler beim Ziehen nicht auf die Statusabfrage warten lassen
+                    if (!s.LiveOk) Raise(s, true, "Live"); // nach kurzer Funkstille wieder grün
+                    Drain(s, radio); // Regler beim Ziehen nicht auf die Statusabfrage warten lassen
                     string sm = radio.QueryFast("SM0;", "SM0");
                     int smv;
                     if (sm != null && sm.Length >= 7 && int.TryParse(sm.Substring(3, 3), out smv)) st.SMeter = smv;
@@ -448,25 +487,25 @@ namespace Ft991aBackup
                     st.PoRaw = ReadMeter(radio, "RM5");
                     if (st.PoRaw > 8) { st.SwrRaw = ReadMeter(radio, "RM6"); st.AlcRaw = ReadMeter(radio, "RM4"); }
                     st.PowerW = lastPower;
-                    var sh = StatusChanged; if (sh != null) sh(st);
+                    if (s == session) { var sh = StatusChanged; if (sh != null) sh(st); }
 
                     // pro Durchlauf drei Funktionen lesen (rundum)
                     var readable = LiveFuncs.All.Where(f => f.Kind != LiveKind.Fixed).ToList();
-                    for (int i = 0; i < 3 && !stop && commands.IsEmpty; i++)
+                    for (int i = 0; i < 3 && !s.Stop && s.Commands.IsEmpty; i++)
                     {
-                        Drain(radio);
+                        Drain(s, radio);
                         var f = readable[next++ % readable.Count];
                         bool hold;
-                        lock (holdUntil) { DateTime until; hold = holdUntil.TryGetValue(f.Key, out until) && until > DateTime.Now; }
+                        lock (s.HoldUntil) { DateTime until; hold = s.HoldUntil.TryGetValue(f.Key, out until) && until > DateTime.Now; }
                         if (hold) continue;
                         string a = radio.QueryFast(f.ReadCmd + ";", f.Prefix);
                         string v = a == null ? null : a == "?;" ? "?" : a.Substring(f.Prefix.Length).TrimEnd(';');
                         if (v == null) continue;
                         if (f.Normalize != null) v = f.Normalize(v);
                         if (f == pcFunc) { int p; if (int.TryParse(v, out p)) lastPower = p; }
-                        var vh = ValueChanged; if (vh != null) vh(f.Key, v);
+                        if (s == session) { var vh = ValueChanged; if (vh != null) vh(f.Key, v); }
                     }
-                    wake.WaitOne(120); // früher weiter, sobald etwas zu senden ist
+                    s.Wake.WaitOne(120); // früher weiter, sobald etwas zu senden ist
                     }
                     catch (Exception ex)
                     {
@@ -474,34 +513,34 @@ namespace Ft991aBackup
                         if (connected || !RigProfiles.Current.PortMayVanish || !IsPortGone(ex)) throw;
                         if (radio != null) try { radio.Dispose(); } catch { }
                         radio = null;
-                        SetPower(false); Raise(false, "Gerät aus");
+                        SetPower(s, false); Raise(s, false, "Gerät aus");
                     }
                 }
             }
+            catch (OperationCanceledException) when (s.Stop) { } // Verbindungsaufbau wegen Stop abgebrochen
             catch (UnauthorizedAccessException)
             {
                 log(L.T("Live-Betrieb: COM-Port ist belegt – läuft ein anderes CAT-Programm (WSJT-X, Log)?"));
-                Raise(false, "Port belegt");
+                Raise(s, false, "Port belegt");
             }
             catch (Exception ex)
             {
                 log(L.T("Live-Betrieb beendet: ") + ex.Message);
-                Raise(false, "getrennt");
+                Raise(s, false, "getrennt");
             }
             finally
             {
-                current = null;
                 if (radio != null) try { radio.Dispose(); } catch { }
-                if (stop) Raise(false, "pausiert");
-                // Warteschlange erst leeren, wenn sicher keine neue Sitzung läuft (Start() leert sie selbst)
+                ClearQueue(s); // Befehle dieser Sitzung verfallen mit ihr
+                if (s.Stop) Raise(s, false, "pausiert");
+                s.Done.TrySetResult(true);
             }
         }
 
-        private volatile bool liveOk;
-
-        private void Raise(bool ok, string text)
+        private void Raise(Session s, bool ok, string text)
         {
-            liveOk = ok;
+            s.LiveOk = ok;
+            if (s != session) return;
             var h = StateChanged; if (h != null) h(ok, text);
         }
     }

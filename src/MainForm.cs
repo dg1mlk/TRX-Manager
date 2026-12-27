@@ -326,7 +326,7 @@ namespace Ft991aBackup
             btnLive.Font = new Font("Segoe UI Semibold", 9f);
             btnLive.Text = L.T("▶  Live"); btnLive.Kind = ButtonKind.Primary;
             btnLive.Width = TextRenderer.MeasureText(btnLive.Text, btnLive.Font).Width + 28;
-            btnLive.Click += (s, e) => { if (live != null && live.Running) StopLive(); else StartLive(); };
+            btnLive.Click += async (s, e) => { if (liveStopping) return; if (live != null && live.Running) await StopLiveAsync(); else StartLive(); };
             btnStation.Height = 34;
             btnStation.Font = new Font("Segoe UI Semibold", 9.5f);
             btnStation.Click += (s, e) => ShowStationMenu();
@@ -1620,7 +1620,7 @@ namespace Ft991aBackup
 
         private void StartLive()
         {
-            if (busy || (live != null && live.Running)) return;
+            if (busy || liveStopping || (live != null && live.Running)) return;
             var pi = cbPort.SelectedItem as PortItem;
             bool simulate = chkSim.Checked;
             if (!simulate && pi != null && pi.IsNetwork && !NetworkReady()) return;
@@ -1631,9 +1631,9 @@ namespace Ft991aBackup
                 return;
             }
             var opts = ConnectionSnapshot();
-            live = new LiveController(() =>
+            live = new LiveController(ct =>
             {
-                var c = connections.Open(opts, true);
+                var c = connections.Open(opts, true, ct);
                 if (opts.Simulate) return c.Transport;
                 int used = c.UsedBaud;
                 if (used != opts.Baud) Ui(() => { cbBaud.SelectedIndex = cbBaud.Items.IndexOf(used.ToString()); SaveSettings(); });
@@ -1691,14 +1691,30 @@ namespace Ft991aBackup
             if (simulate && ok) SetConn(true, L.T("Simulation live"));
         }
 
+        /// <summary>Höchstens so lange auf das Ende des Live-Betriebs warten (das Fenster bleibt dabei bedienbar).</summary>
+        private const int LiveStopWaitMs = 8000;
+
+        /// <summary>Auf das Ende der Live-Sitzung warten, ohne das Fenster zu blockieren. true = beendet, Verbindung frei.</summary>
+        private async Task<bool> WaitLiveStoppedAsync()
+        {
+            var lc = live;
+            if (lc == null) return true;
+            var t = lc.StopAsync();
+            if (t.IsCompleted) return true;
+            Cursor = Cursors.WaitCursor;
+            liveStopping = true;
+            try { return await Task.WhenAny(t, Task.Delay(LiveStopWaitMs)) == t; }
+            finally { liveStopping = false; Cursor = Cursors.Default; }
+        }
+
+        /// <summary>Es wird gerade auf das Ende des Live-Betriebs gewartet: keine weiteren Geräteaktionen starten.</summary>
+        private bool liveStopping;
+
         /// <summary>Live-Betrieb beenden. false = der Live-Thread beendet sich noch; der Port ist dann noch nicht frei.</summary>
-        private bool StopLive()
+        private async Task<bool> StopLiveAsync()
         {
             if (live == null) return true;
-            Cursor = Cursors.WaitCursor;
-            bool done;
-            try { done = live.Stop(); }
-            finally { Cursor = Cursors.Default; }
+            bool done = await WaitLiveStoppedAsync();
             if (!done)
             {
                 Log(L.T("Der Live-Betrieb beendet sich noch (Verbindung antwortet nicht) – bitte einen Moment warten und dann erneut versuchen."));
@@ -1779,13 +1795,13 @@ namespace Ft991aBackup
                 live.RequestPowerOff();
         }
 
-        private void RunRadio(string title, Action<Ft991a> work, Action onSuccessUi = null, bool quiet = false)
+        private async void RunRadio(string title, Action<Ft991a> work, Action onSuccessUi = null, bool quiet = false)
         {
-            if (busy) return;
+            if (busy || liveStopping) return;
             if (live != null && live.Running)
             {
                 // Port für den Vorgang freigeben, danach Live-Betrieb fortsetzen – nur wenn er wirklich frei ist
-                if (!live.Stop())
+                if (!await WaitLiveStoppedAsync())
                 {
                     Log(L.T("Der Live-Betrieb beendet sich noch (Verbindung antwortet nicht) – bitte einen Moment warten und dann erneut versuchen."));
                     return;
@@ -2225,13 +2241,13 @@ namespace Ft991aBackup
         /// übernehmen und verbinden. Anderes Modell: Das Programm startet neu (Reiter und Funktionen hängen vom Modell ab)
         /// und verbindet danach sofort.
         /// </summary>
-        private void SwitchStation(Station st, bool force = false)
+        private async void SwitchStation(Station st, bool force = false)
         {
             if (st == null) return;
-            if (busy) { Log(L.T("Bitte warten, bis der laufende Vorgang beendet ist (oder Abbrechen).")); return; }
+            if (busy || liveStopping) { Log(L.T("Bitte warten, bis der laufende Vorgang beendet ist (oder Abbrechen).")); return; }
             if (!force && st.Id == Stations.ActiveId && live != null && live.Running) return;
             if (st.Rig != RigProfiles.Current && !ConfirmDiscard()) return; // Neustart: ungespeicherte Änderungen vorher sichern
-            if (live != null && live.Running && !StopLive()) return;
+            if (live != null && live.Running && !await StopLiveAsync()) return;
             Stations.ActiveId = st.Id;
             try { Stations.Save(); st.Net.Save(); }
             catch (Exception ex) { Log(L.T("Geräte konnten nicht gespeichert werden: ") + ex.Message); return; }

@@ -37,6 +37,7 @@ namespace Ft991aBackup
                 Settings();
                 Factory();
                 Dispatcher();
+                LiveSessions();
             }
             catch (Exception ex) { ok = false; o.WriteLine("  Robustheit FEHLER: " + ex); }
             finally
@@ -44,7 +45,7 @@ namespace Ft991aBackup
                 SerialProbe.Open = keepOpen;
                 RigProfiles.Current = keepCurrent; RigProfiles.Selected = keepSelected;
             }
-            o.WriteLine("Robustheit: Standby-Transport, Live-Stop, Vorab-Sicherung, Dateiprüfung, sicheres Speichern, Einstellungen, Verbindungsaufbau, UI-Rückmeldungen " + (ok ? "OK" : "FEHLER"));
+            o.WriteLine("Robustheit: Standby-Transport, Live-Stop, Vorab-Sicherung, Dateiprüfung, sicheres Speichern, Einstellungen, Verbindungsaufbau, UI-Rückmeldungen, Live-Sitzungen " + (ok ? "OK" : "FEHLER"));
             return ok;
         }
 
@@ -111,6 +112,65 @@ namespace Ft991aBackup
             var o = new ConnectionOptions(RigProfiles.Ic705, PortItem.NetworkName, 19200, StopBits.One, false, net);
             net.Host = "198.51.100.1";
             Check(o.Host == "192.0.2.1", "Verbindungsaufbau: Einstellungen kein Schnappschuss");
+        }
+
+        /// <summary>Simulation mit Mitschrift der gesendeten Befehle; zählt, wie oft der Transport freigegeben wird.</summary>
+        private sealed class RecordingTransport : ICatTransport
+        {
+            private readonly SimulatedRadio inner = new SimulatedRadio();
+            public readonly System.Collections.Concurrent.ConcurrentQueue<string> Sent = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            public int Disposes;
+            public Action OnDispose;
+            public void Send(string command) { Sent.Enqueue(command); inner.Send(command); }
+            public string ReadAnswer(int timeoutMs) { return inner.ReadAnswer(timeoutMs); }
+            public void DiscardInput() { inner.DiscardInput(); }
+            public bool IsSimulation { get { return true; } }
+            public void Dispose() { Interlocked.Increment(ref Disposes); if (OnDispose != null) OnDispose(); }
+        }
+
+        /// <summary>R4: eigene Sitzung je Lauf – hängender Aufbau wird abgebrochen, Neustart sofort, höchstens eine aktive Sitzung,
+        /// keine Befehle der alten Sitzung in der neuen, Transport genau einmal freigegeben.</summary>
+        private static void LiveSessions()
+        {
+            RigProfiles.Current = RigProfiles.Ft991a;
+            // hängender Verbindungsaufbau: Stop bricht ihn über das Abbruchsignal ab, ohne Fehlermeldung
+            var lc = new LiveController(ct => { ct.WaitHandle.WaitOne(10000); ct.ThrowIfCancellationRequested(); return new SimulatedRadio(); }, s => { });
+            string lastState = null; int errors = 0;
+            lc.StateChanged += (ok, t) => { lastState = t; if (t == "getrennt") errors++; };
+            lc.Start(); Thread.Sleep(100);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            Check(lc.StopAsync().Wait(3000) && sw.ElapsedMilliseconds < 2000 && !lc.Running, "Live-Sitzung: hängender Verbindungsaufbau nicht abgebrochen");
+            Check(lastState == "pausiert" && errors == 0, "Live-Sitzung: Abbruch des Verbindungsaufbaus als Fehler gemeldet");
+
+            // alte Sitzung mit Befehl in der Warteschlange, dann sofortiger Neustart
+            int active = 0, maxActive = 0, opens = 0;
+            RecordingTransport rec = null;
+            var lc2 = new LiveController(ct =>
+            {
+                if (Interlocked.Increment(ref opens) == 1) { ct.WaitHandle.WaitOne(10000); ct.ThrowIfCancellationRequested(); }
+                int a = Interlocked.Increment(ref active); if (a > maxActive) maxActive = a;
+                rec = new RecordingTransport { OnDispose = () => Interlocked.Decrement(ref active) };
+                return rec;
+            }, s => { });
+            int lives = 0;
+            lc2.StateChanged += (ok, t) => { if (ok && t == "Live") Interlocked.Increment(ref lives); };
+            lc2.Start(); Thread.Sleep(100);
+            int first = lc2.SessionId;
+            lc2.Enqueue("MC099;", "alt");
+            Check(lc2.StopAsync().Wait(3000), "Live-Sitzung: erste Sitzung nicht beendet");
+            lc2.Start();
+            Check(lc2.SessionId == first + 1, "Live-Sitzung: keine neue Sitzung");
+            for (int i = 0; i < 300 && lives == 0; i++) Thread.Sleep(10);
+            lc2.Start(); // läuft schon: kein zweiter Thread
+            lc2.Enqueue("MC010;", "neu");
+            for (int i = 0; i < 300 && (rec == null || !rec.Sent.Contains("MC010;")); i++) Thread.Sleep(10);
+            Check(rec != null && rec.Sent.Contains("MC010;"), "Live-Sitzung: Befehl der neuen Sitzung nicht gesendet");
+            Check(rec != null && !rec.Sent.Contains("MC099;"), "Live-Sitzung: Befehl der alten Sitzung in der neuen gesendet");
+            Check(lc2.Stop(5000) && !lc2.Running, "Live-Sitzung: zweite Sitzung nicht beendet");
+            Check(opens == 2 && maxActive == 1, "Live-Sitzung: mehr als eine Sitzung gleichzeitig (" + maxActive + ")");
+            Check(rec != null && rec.Disposes == 1, "Live-Sitzung: Transport nicht genau einmal freigegeben (" + (rec == null ? -1 : rec.Disposes) + ")");
+            lc2.Enqueue("MC011;", "nach Stop");
+            Check(!rec.Sent.Contains("MC011;"), "Live-Sitzung: Befehl nach Stop angenommen");
         }
 
         private static void Pump(int ms, Func<bool> until = null)
