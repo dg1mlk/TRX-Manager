@@ -823,13 +823,27 @@ namespace Ft991aBackup
             // darunter: Gerät, Verbindungsanzeige, ⚙ (mittig im Rest des Kopfbereichs)
             int rowTop = 28, rowMid = rowTop + (header.Height - rowTop) / 2;
             btnGear.Location = new Point(header.Width - btnGear.Width - 16, rowMid - btnGear.Height / 2);
-            lblConn.Location = new Point(btnGear.Left - lblConn.Width - 8, Math.Max(rowTop, rowMid - lblConn.Height / 2));
-            btnStation.Location = new Point(lblConn.Left - btnStation.Width - 8, rowMid - btnStation.Height / 2);
+            int connRight = btnGear.Left - 8;
+            int connLeft;
+            if (btnStation.Visible)
+            {
+                // Geräteauswahl als erste Zeile der Verbindungsanzeige, darunter einzeilig „● live · WLAN …“
+                btnStation.Height = 26;
+                int colWidth = Math.Max(btnStation.Width, lblConn.Width);
+                connLeft = connRight - colWidth;
+                btnStation.Location = new Point(connLeft - 6, rowTop);
+                lblConn.Location = new Point(connLeft, btnStation.Bottom + 2);
+            }
+            else
+            {
+                lblConn.Location = new Point(connRight - lblConn.Width, Math.Max(rowTop, rowMid - lblConn.Height / 2));
+                connLeft = lblConn.Left;
+            }
             // ▶/⏸ Live und ⏻ klein übereinander links neben dem Geräteknopf (spart Breite für Wasserfall und Oszi)
             int colW = 84, btnH = 28, gap = 4;
             btnLive.Size = new Size(colW, btnH);
             btnPower.Size = new Size(colW, btnH);
-            int colX = btnStation.Left - colW - 12;
+            int colX = connLeft - colW - 14;
             if (btnPower.Visible)
             {
                 int top = (header.Height - 2 * btnH - gap) / 2;
@@ -894,7 +908,7 @@ namespace Ft991aBackup
                 // Der Geräteknopf daneben nennt das Gerät schon: „IC-705 live“ → „live“
                 string rigPrefix = RigProfiles.Current.Name + " ";
                 if (btnStation.Visible) parts = parts.Select(p => p.StartsWith(rigPrefix, StringComparison.Ordinal) ? p.Substring(rigPrefix.Length) : p);
-                lblConn.Text = "●  " + string.Join("\n     ", parts);
+                lblConn.Text = "●  " + string.Join(btnStation.Visible ? "  ·  " : "\n     ", parts); // mit Geräteknopf darüber einzeilig
                 lblConn.ForeColor = ok.Value ? t.Success : t.Danger;
             }
             PlaceHeader();

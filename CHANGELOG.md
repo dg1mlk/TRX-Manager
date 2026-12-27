@@ -7,7 +7,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ### Geändert
 - Sprache, Info und Hilfe stehen jetzt klein oben rechts im Kopfbereich, über Gerät und Verbindungsanzeige.
 - „▶ Live“ und ⏻ sind kleiner und stehen übereinander links neben dem Geräteknopf. So bleibt im Kopfbereich wieder Platz für Wasserfall und Oszi (fehlten in 0.0.14 bei schmaleren Fenstern).
-- Verbindungsanzeige ohne doppelten Gerätenamen: „● live · WLAN …“, der Geräteknopf daneben nennt das Gerät.
+- Geräteauswahl („IC-705 ▾“) als erste Zeile der Verbindungsanzeige, darunter einzeilig „● live · WLAN …“ – der Gerätename steht nur noch einmal da und es bleibt mehr Platz.
 
 ## [0.0.14] – 2026-12-27
 
