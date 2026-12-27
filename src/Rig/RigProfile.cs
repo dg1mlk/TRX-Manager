@@ -461,9 +461,10 @@ namespace Ft991aBackup
                     Min = 0, Max = 49, Digits = 2, Format = FilterWidth.Text, Clamp = FilterWidth.Clamp, SimDefault = "34" },
                 new LiveFunc { Group = rx, Key = "SHIFT", Label = "IF SHIFT", Hint = L.T("Filter verschieben (PBT)"), ReadCmd = "IS0", Prefix = "IS0", Kind = LiveKind.Level,
                     Min = -1200, Max = 1200, Digits = 4, Step = 25, Signed = true, Format = v => (v > 0 ? "+" : "") + v + " Hz", SimDefault = "+0000" },
-                // Ein Knopf für Abschwächer und Vorverstärker (schließen sich am Gerät ohnehin aus): OFF → ATT → P.AMP1 → P.AMP2
-                Choice(rx, "RFIN", "ATT / AMP", "Abschwächer und Vorverstärker", "ZR",
-                    new[] { new[] { "0", "OFF" }, new[] { "1", "ATT" }, new[] { "2", "P.AMP1" }, new[] { "3", "P.AMP2" } }, "0"),
+                // Abschwächer und Vorverstärker als zwei Knöpfe, die sich gegenseitig ausschalten (wie am Gerät):
+                // bei starkem Signal genügt ein Klick auf ATT, egal wo der Vorverstärker steht.
+                Choice(rx, "ATT", "ATT", "Abschwächer", "RA0", new[] { new[] { "0", "OFF" }, new[] { "1", "ON" } }, "0").Exclusive("AMP"),
+                Choice(rx, "AMP", "P.AMP", "Vorverstärker", "PA0", new[] { new[] { "0", "OFF" }, new[] { "1", "P.AMP1" }, new[] { "2", "P.AMP2" } }, "0").Exclusive("ATT"),
                 Level(fm, "SQL", "SQL", "Rauschsperre", "SQ0", 255, 3, Pct, 0),
                 new LiveFunc { Group = fm, Key = "MOX", Label = "MOX", Hint = L.T("Senden – im Programm gesperrt"), Kind = LiveKind.Fixed },
                 // Band-Scope-Einstellungen des Geräts (27 19 / 1A / 1D / 17): Bedienung im Band-Scope, nicht in den Spalten

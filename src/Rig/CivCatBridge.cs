@@ -453,6 +453,7 @@ namespace Ft991aBackup
                     if (s != "0" && s != "1" && s != "2") return false;
                     byte v = (byte)(s[0] - '0');
                     if (v == 2 && b.profile.HasMemoryGroups && b.CurrentHz(true) >= 100000000) v = 0;
+                    if (v != 0 && !b.Set(0x11, 0x00)) return false; // Vorverstärker an: Abschwächer aus
                     return b.Set(0x16, 0x02, v);
                 }
             },
@@ -461,7 +462,7 @@ namespace Ft991aBackup
             {
                 Prefix = "RA0",
                 Read = b => { var d = b.Query(0x11); return d == null ? null : d.Length < 1 ? "?;" : d[0] == 0x00 ? "RA00;" : "RA01;"; },
-                Write = (b, s) => s == "0" ? b.Set(0x11, 0x00) : s == "1" && b.Set(0x11, b.profile.AttenuatorOn(b.CurrentHz(true)))
+                Write = (b, s) => s == "0" ? b.Set(0x11, 0x00) : s == "1" && b.Set(0x16, 0x02, 0x00) && b.Set(0x11, b.profile.AttenuatorOn(b.CurrentHz(true))) // Abschwächer an: Vorverstärker aus
             },
             new CivFunc // Sendeleistung 14 0A (0000–0255 = 0–100 % der Höchstleistung) → Watt
             {

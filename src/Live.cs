@@ -34,6 +34,9 @@ namespace Ft991aBackup
         public string SimDefault;
         /// <summary>Nicht in den Spalten des Live-Reiters zeigen (eigene Bedienung, z. B. im Band-Scope).</summary>
         public bool Hidden;
+        /// <summary>Funktionen, die das Gerät beim Einschalten dieser Funktion abschaltet (z. B. ATT ↔ P.AMP).</summary>
+        public string[] Excludes;
+        public LiveFunc Exclusive(params string[] keys) { Excludes = keys; return this; }
 
         public string Display(string value)
         {
@@ -257,6 +260,14 @@ namespace Ft991aBackup
             lock (holdUntil) holdUntil[f.Key] = DateTime.Now.AddMilliseconds(1500);
             Enqueue(f.SetCommand(value), f.Label + " → " + f.Display(value));
             var h = ValueChanged; if (h != null) h(f.Key, value);
+            if (f.Excludes != null && value.Trim('0').Length > 0)
+                foreach (var k in f.Excludes)
+                {
+                    var o = LiveFuncs.ByKey(k);
+                    if (o == null || o.Options == null) continue;
+                    lock (holdUntil) holdUntil[k] = DateTime.Now.AddMilliseconds(1500); // nicht vom alten Wert der Abfrage überschreiben lassen
+                    if (h != null) h(k, o.Options[0][0]);
+                }
         }
 
         /// <summary>

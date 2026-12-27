@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ## [0.0.13] – unveröffentlicht
 
 ### Geändert
+- Icom: ATT und P.AMP sind wieder zwei Knöpfe, die sich gegenseitig ausschalten. Bei einem starken Signal genügt ein Klick auf ATT, egal wo der Vorverstärker steht; P.AMP schaltet OFF → P.AMP1 → P.AMP2 (auf 144/430 MHz beim IC-705/IC-7110 nur P.AMP1). Ersetzt den gemeinsamen Knopf OFF → ATT → P.AMP1 → P.AMP2 aus 0.0.11.
 - „Ton am PC“ (WLAN-Empfangston auf den Lautsprechern des PCs) ist jetzt ein Symbolknopf (Laptop mit Lautsprecher) oben in der Empfängerleiste zwischen Stumm und ATT / AMP – aus jedem Reiter erreichbar, nur bei WLAN sichtbar, blau = an. In der Band-Scope-Leiste entfällt er.
 
 ## [0.0.12] – 2026-12-27
