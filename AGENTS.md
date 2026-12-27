@@ -43,10 +43,11 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
 
 ## Git
 
-- Das Repo heißt **dg1mlk/TRX-Manager** (bis 0.0.10 dg1mlk/FT991A-Manager). Für Tags und GitHub-Releases muss es unter
-  diesem Namen in der Sitzung eingebunden sein – sonst werden Tag-Push und Release abgelehnt, obwohl Commits durchgehen.
+- Das Repo heißt **dg1mlk/TRX-Manager** (bis 0.0.10 dg1mlk/FT991A-Manager).
 - Zu jeder veröffentlichten Version gehört ein Tag `vX.Y.Z` auf dem Commit des Releases; der Workflow `release.yml` baut
   daraus das GitHub-Release mit Setup, ZIP und SHA256SUMS.txt.
+- Tags pushen aus der Cloud-Sitzung wird abgelehnt (Commits gehen durch). Tags werden vom PC des Projektinhabers gepusht:
+  `bin\tags-pushen.cmd` auf Version und Commit anpassen, DG1MLK startet sie per Doppelklick (Ergebnis in `bin\tags.txt`).
 - **Committen und Pushen macht nur Claude**, Pushen nur nach Freigabe durch DG1MLK.
 - Codex meldet nach einer Prüfung in Chat.txt: geprüfter Commit, Befunde, Testergebnis.
 - Nie committen: `Chat.txt`, `handoff\`, persönliche Daten (Gerätesicherungen `*.json`, `MList_*.csv`), private Pfade oder E-Mail-Adressen.
