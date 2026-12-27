@@ -301,7 +301,8 @@ namespace Ft991aBackup
             header.Controls.Add(btnGear);
             header.Controls.Add(btnStation);
             header.Controls.Add(btnLive);
-            btnLive.Height = 34;
+            btnLive.Height = 28;
+            btnLive.Font = new Font("Segoe UI Semibold", 9f);
             btnLive.Text = L.T("▶  Live"); btnLive.Kind = ButtonKind.Primary;
             btnLive.Width = TextRenderer.MeasureText(btnLive.Text, btnLive.Font).Width + 28;
             btnLive.Click += (s, e) => { if (live != null && live.Running) StopLive(); else StartLive(); };
@@ -824,10 +825,19 @@ namespace Ft991aBackup
             btnGear.Location = new Point(header.Width - btnGear.Width - 16, rowMid - btnGear.Height / 2);
             lblConn.Location = new Point(btnGear.Left - lblConn.Width - 8, Math.Max(rowTop, rowMid - lblConn.Height / 2));
             btnStation.Location = new Point(lblConn.Left - btnStation.Width - 8, rowMid - btnStation.Height / 2);
-            btnPower.Location = new Point(btnStation.Left - btnPower.Width - 14, (header.Height - btnPower.Height) / 2);
-            int liveRight = btnPower.Visible ? btnPower.Left : btnStation.Left;
-            btnLive.Location = new Point(liveRight - btnLive.Width - 8, (header.Height - btnLive.Height) / 2);
-            int displayRight = btnLive.Left;
+            // ▶/⏸ Live und ⏻ klein übereinander links neben dem Geräteknopf (spart Breite für Wasserfall und Oszi)
+            int colW = 84, btnH = 28, gap = 4;
+            btnLive.Size = new Size(colW, btnH);
+            btnPower.Size = new Size(colW, btnH);
+            int colX = btnStation.Left - colW - 12;
+            if (btnPower.Visible)
+            {
+                int top = (header.Height - 2 * btnH - gap) / 2;
+                btnLive.Location = new Point(colX, top);
+                btnPower.Location = new Point(colX, top + btnH + gap);
+            }
+            else btnLive.Location = new Point(colX, (header.Height - btnH) / 2);
+            int displayRight = colX;
             display.Location = new Point(displayRight - display.Width - 20, (header.Height - display.Height) / 2);
             // S-Meter zwischen Titel und Display, nur wenn genug Platz ist
             meter.Location = new Point(Math.Max(lblSubtitle.Right, lblBy.Right) + 20, (header.Height - meter.Height) / 2);
@@ -1673,7 +1683,6 @@ namespace Ft991aBackup
             bool running = live != null && live.Running;
             btnLive.Text = running ? L.T("⏸  Live") : L.T("▶  Live");
             btnLive.Kind = running ? ButtonKind.Normal : ButtonKind.Primary;
-            btnLive.Width = TextRenderer.MeasureText(btnLive.Text, btnLive.Font).Width + 28;
             powerTip.SetToolTip(btnLive, running ? L.T("Live-Betrieb pausieren – der COM-Port wird frei (z. B. für WSJT-X)") : L.T("Live-Betrieb starten – Werte laufend vom Gerät lesen"));
             btnLive.Invalidate();
             bool on = running && live.RadioOn != false;
