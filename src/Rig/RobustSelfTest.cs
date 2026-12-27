@@ -34,6 +34,7 @@ namespace Ft991aBackup
                 BackupValidation();
                 SafeWrite();
                 Settings();
+                Factory();
             }
             catch (Exception ex) { ok = false; o.WriteLine("  Robustheit FEHLER: " + ex); }
             finally
@@ -41,8 +42,73 @@ namespace Ft991aBackup
                 SerialProbe.Open = keepOpen;
                 RigProfiles.Current = keepCurrent; RigProfiles.Selected = keepSelected;
             }
-            o.WriteLine("Robustheit: Standby-Transport, Live-Stop, Vorab-Sicherung, Dateiprüfung, sicheres Speichern, Einstellungen " + (ok ? "OK" : "FEHLER"));
+            o.WriteLine("Robustheit: Standby-Transport, Live-Stop, Vorab-Sicherung, Dateiprüfung, sicheres Speichern, Einstellungen, Verbindungsaufbau " + (ok ? "OK" : "FEHLER"));
             return ok;
+        }
+
+        /// <summary>Transport, der auf „ID;“ nur bei einer bestimmten Baudrate antwortet.</summary>
+        private sealed class AnswerAtTransport : ICatTransport
+        {
+            public int Baud, AnswerBaud; public bool Disposed; private bool asked;
+            public void Send(string command) { asked = command == "ID;"; }
+            public string ReadAnswer(int timeoutMs) { return asked && Baud == AnswerBaud ? "ID0670;" : null; }
+            public void DiscardInput() { }
+            public bool IsSimulation { get { return true; } }
+            public void Dispose() { Disposed = true; }
+        }
+
+        /// <summary>R2: Verbindungsaufbau ohne MainForm – Baudratenfolge, Fehler, USB/WLAN-Auswahl, Simulation bleibt erhalten, Abbruch.</summary>
+        private static void Factory()
+        {
+            var rig = RigProfiles.Ft991a;
+            var made = new System.Collections.Generic.List<AnswerAtTransport>();
+            SerialProbe.Open = (r, p, b, s) => { var t = new AnswerAtTransport { Baud = b, AnswerBaud = 9600 }; made.Add(t); return t; };
+            ICatTransport simInstance = null; int simCalls = 0;
+            var logs = new System.Collections.Generic.List<string>();
+            int netCalls = 0;
+            var f = new RadioConnectionFactory(r => { simCalls++; return simInstance ?? (simInstance = new SimulatedRadio()); }, logs.Add,
+                (icom, s) => { netCalls++; return new AnswerAtTransport { Baud = 1, AnswerBaud = 1 }; });
+
+            // Reihenfolge: gewünschte Baudrate zuerst, dann die übrigen; Antwort auf der zweiten
+            var c = f.Open(new ConnectionOptions(rig, "COM9", 4800, StopBits.One, false, null), false);
+            Check(c.UsedBaud == 9600 && c.Answered && made.Count == 2 && made[0].Baud == 4800 && made[0].Disposed && !made[1].Disposed,
+                "Verbindungsaufbau: Baudratenfolge oder Freigabe falsch");
+            Check(logs.Count == 1, "Verbindungsaufbau: Hinweis bei fehlender Antwort fehlt");
+            // keine Antwort: ohne Standby Fehler, mit Standby Transport des Profils
+            made.Clear();
+            SerialProbe.Open = (r, p, b, s) => { var t = new AnswerAtTransport { Baud = b, AnswerBaud = -1 }; made.Add(t); return t; };
+            bool silent = false;
+            try { f.Open(new ConnectionOptions(rig, "COM9", 4800, StopBits.One, false, null), false); } catch (RadioSilentException) { silent = true; }
+            Check(silent && made.All(t => t.Disposed), "Verbindungsaufbau: stummes Gerät nicht gemeldet oder Port offen");
+            var sb = f.Open(new ConnectionOptions(rig, "COM9", 4800, StopBits.One, false, null), true);
+            Check(!sb.Answered && sb.UsedBaud == 4800, "Verbindungsaufbau: Standby-Verbindung falsch");
+            // Fehler beim Öffnen wird weitergegeben
+            SerialProbe.Open = (r, p, b, s) => { throw new UnauthorizedAccessException(); };
+            bool busy = false;
+            try { f.Open(new ConnectionOptions(rig, "COM9", 4800, StopBits.One, false, null), false); } catch (UnauthorizedAccessException) { busy = true; }
+            Check(busy, "Verbindungsaufbau: belegter Port nicht gemeldet");
+            // WLAN nur bei Icom mit WLAN; USB-Profil ohne WLAN abgelehnt
+            var net = new IcomNetSettings { Host = "192.0.2.1", User = "u", Password = "p" };
+            var w = f.Open(new ConnectionOptions(RigProfiles.Ic705, PortItem.NetworkName, 19200, StopBits.One, false, net), false);
+            Check(netCalls == 1 && w.Answered && w.Options.Host == "192.0.2.1", "Verbindungsaufbau: WLAN nicht gewählt");
+            bool noNet = false;
+            try { f.Open(new ConnectionOptions(rig, PortItem.NetworkName, 4800, StopBits.One, false, net), false); } catch (IOException) { noNet = true; }
+            Check(noNet && netCalls == 1, "Verbindungsaufbau: WLAN bei Gerät ohne WLAN nicht abgelehnt");
+            // Simulation: dieselbe Instanz über mehrere Verbindungen
+            var s1 = f.Open(new ConnectionOptions(rig, null, 4800, StopBits.One, true, null), false).Transport;
+            var s2 = f.Open(new ConnectionOptions(rig, null, 4800, StopBits.One, true, null), true).Transport;
+            Check(s1 == s2 && simCalls == 2, "Verbindungsaufbau: Simulation nicht erhalten");
+            // Abbruch vor dem Öffnen: nichts bleibt offen
+            made.Clear();
+            SerialProbe.Open = (r, p, b, s) => { var t = new AnswerAtTransport { Baud = b, AnswerBaud = -1 }; made.Add(t); return t; };
+            var cts = new CancellationTokenSource(); cts.Cancel();
+            bool canceled = false;
+            try { f.Open(new ConnectionOptions(rig, "COM9", 4800, StopBits.One, false, null), true, cts.Token); } catch (OperationCanceledException) { canceled = true; }
+            Check(canceled && made.Count == 0, "Verbindungsaufbau: Abbruch nicht beachtet");
+            // Einstellungen sind ein Schnappschuss: spätere Änderung der WLAN-Daten wirkt nicht
+            var o = new ConnectionOptions(RigProfiles.Ic705, PortItem.NetworkName, 19200, StopBits.One, false, net);
+            net.Host = "198.51.100.1";
+            Check(o.Host == "192.0.2.1", "Verbindungsaufbau: Einstellungen kein Schnappschuss");
         }
 
         /// <summary>Transport, der nie antwortet (oder beim Senden einen Fehler wirft) und mitzählt, ob er geschlossen wurde.</summary>

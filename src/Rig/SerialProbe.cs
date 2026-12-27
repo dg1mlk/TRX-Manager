@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO.Ports;
+using System.Threading;
 
 namespace Ft991aBackup
 {
@@ -21,10 +22,21 @@ namespace Ft991aBackup
         public static ICatTransport OpenWithAutoBaud(RigProfile rig, string port, int baud, IEnumerable<int> others, StopBits stop,
             bool keepOpenIfSilent, Action<int> noAnswerAt, out int used)
         {
+            bool answered;
+            return OpenWithAutoBaud(rig, port, baud, others, stop, keepOpenIfSilent, noAnswerAt, out used, CancellationToken.None, out answered);
+        }
+
+        /// <summary>Wie oben; <paramref name="cancel"/> wird vor jeder Baudrate geprüft (OperationCanceledException).
+        /// <paramref name="answered"/> = false bei Standby-Transport.</summary>
+        public static ICatTransport OpenWithAutoBaud(RigProfile rig, string port, int baud, IEnumerable<int> others, StopBits stop,
+            bool keepOpenIfSilent, Action<int> noAnswerAt, out int used, CancellationToken cancel, out bool answered)
+        {
+            answered = false;
             var order = new List<int> { baud };
             foreach (int b in others) if (b != baud) order.Add(b);
             foreach (int b in order)
             {
+                cancel.ThrowIfCancellationRequested();
                 ICatTransport t = Open(rig, port, b, stop);
                 bool handedOver = false;
                 try
@@ -32,7 +44,7 @@ namespace Ft991aBackup
                     t.DiscardInput();
                     t.Send("ID;");
                     string a = t.ReadAnswer(700);
-                    if (a != null && a.StartsWith("ID")) { used = b; handedOver = true; return t; }
+                    if (a != null && a.StartsWith("ID")) { used = b; handedOver = true; answered = true; return t; }
                 }
                 finally
                 {
@@ -41,6 +53,7 @@ namespace Ft991aBackup
                 if (noAnswerAt != null) noAnswerAt(b);
             }
             used = baud;
+            cancel.ThrowIfCancellationRequested();
             return keepOpenIfSilent ? Open(rig, port, baud, stop) : null;
         }
     }

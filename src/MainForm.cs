@@ -148,12 +148,26 @@ namespace Ft991aBackup
         /// <summary>Simuliertes Icom-/Kenwood-Gerät, bleibt wie sim über mehrere Live-Sitzungen erhalten.</summary>
         private ICatTransport civSim;
 
-        /// <summary>Übertragungsweg der Simulation für das aktive Gerät (FT-991A: wie bisher SimulatedRadio).</summary>
-        private ICatTransport SimTransport()
+        /// <summary>Übertragungsweg der Simulation für das Gerät (FT-991A: wie bisher SimulatedRadio). Bleibt über Sitzungen erhalten.</summary>
+        private ICatTransport SimTransport(RigProfile rp)
         {
-            if (RigProfiles.Current.Protocol == RigProtocol.YaesuCat) { if (sim == null) sim = new SimulatedRadio(); return sim; }
-            if (civSim == null) civSim = RigProfiles.Current.CreateSimulation();
+            if (rp.Protocol == RigProtocol.YaesuCat) { if (sim == null) sim = new SimulatedRadio(); return sim; }
+            if (civSim == null) civSim = rp.CreateSimulation();
             return civSim;
+        }
+
+        /// <summary>Verbindungsaufbau (USB, WLAN, Simulation) ohne Fenster – siehe <see cref="RadioConnectionFactory"/>.</summary>
+        private readonly RadioConnectionFactory connections;
+
+        /// <summary>Verbindungseinstellungen der Oberfläche als Schnappschuss (im UI-Thread aufrufen).</summary>
+        private ConnectionOptions ConnectionSnapshot()
+        {
+            var pi = cbPort.SelectedItem as PortItem;
+            int baud;
+            if (!int.TryParse((string)cbBaud.SelectedItem, out baud)) baud = 4800;
+            var stop = (string)cbStop.SelectedItem == "2" ? StopBits.Two : StopBits.One;
+            bool net = pi != null && pi.IsNetwork;
+            return new ConnectionOptions(RigProfiles.Current, pi == null ? null : pi.Name, baud, stop, chkSim.Checked, net ? IcomNetSettings.Load() : null);
         }
         private MemoryFields copied;
 
@@ -174,6 +188,7 @@ namespace Ft991aBackup
             ReadSettingsTheme();
             Theme.Current = Theme.ByName(themeName, displayColor);
 
+            connections = new RadioConnectionFactory(SimTransport, Log);
             rig = new RigControl(() => live);
             LiveFuncStrip.Controller = () => live;
             tuning = new TuningPanel(rig);
@@ -1546,25 +1561,6 @@ namespace Ft991aBackup
             }
         }
 
-        /// <summary>Baudraten des aktiven Geräts (FT-991A: 4800, 9600, 19200, 38400).</summary>
-        private static int[] Bauds { get { return RigProfiles.Current.Bauds.Select(int.Parse).ToArray(); } }
-
-        /// <summary>Öffnet den Port; antwortet das Gerät nicht, werden die anderen Baudraten probiert.</summary>
-        /// <summary>Gerät antwortet auf keiner Baudrate – meist ausgeschaltet.</summary>
-        private sealed class RadioSilentException : IOException { public RadioSilentException(string m) : base(m) { } }
-
-        /// <param name="keepOpenIfSilent">Live-Betrieb: Antwortet das Gerät nicht (ausgeschaltet), den Port trotzdem mit der
-        /// gewählten Baudrate öffnen, damit es sich über ⏻ einschalten lässt.</param>
-        private ICatTransport OpenWithAutoBaud(string port, int baud, StopBits stop, out int used, bool keepOpenIfSilent = false)
-        {
-            if (port == PortItem.NetworkName) { used = baud; return OpenNetwork(keepOpenIfSilent); }
-            // Transport immer über das Geräteprofil (auch im Standby: Icom ohne RTS/DTR, Kenwood-Brücke) – siehe SerialProbe
-            var t = SerialProbe.OpenWithAutoBaud(RigProfiles.Current, port, baud, Bauds, stop, keepOpenIfSilent,
-                b => { if (b == baud) Log(L.T("Keine Antwort mit ") + b + L.T(" Baud – probiere andere Baudraten …")); }, out used);
-            if (t != null) return t;
-            throw new RadioSilentException(L.F("Das Funkgerät antwortet auf {0} mit keiner Baudrate. Ist es eingeschaltet und per USB verbunden?", port));
-        }
-
         // ================================================================ Update
 
         private readonly System.Windows.Forms.Timer updateTimer = new System.Windows.Forms.Timer { Interval = 15 * 60 * 1000 };
@@ -1628,18 +1624,16 @@ namespace Ft991aBackup
                     : L.F("Live-Betrieb: kein COM-Port gefunden – ist das {0} per USB angeschlossen und eingeschaltet?", RigProfiles.Current.Name));
                 return;
             }
-            string port = pi == null ? null : pi.Name;
-            int baud = int.Parse((string)cbBaud.SelectedItem ?? "4800");
-            var stop = (string)cbStop.SelectedItem == "2" ? StopBits.Two : StopBits.One;
+            var opts = ConnectionSnapshot();
             live = new LiveController(() =>
             {
-                if (simulate) return SimTransport();
-                int used;
-                var t = OpenWithAutoBaud(port, baud, stop, out used, true);
-                if (used != baud) BeginInvoke(new Action(() => { cbBaud.SelectedIndex = cbBaud.Items.IndexOf(used.ToString()); SaveSettings(); }));
-                liveConnText = RigProfiles.Current.LiveText + (port == PortItem.NetworkName ? L.T("WLAN") + " " + netHost : port + "  ·  " + used + L.T(" Bd"));
+                var c = connections.Open(opts, true);
+                if (opts.Simulate) return c.Transport;
+                int used = c.UsedBaud;
+                if (used != opts.Baud) BeginInvoke(new Action(() => { cbBaud.SelectedIndex = cbBaud.Items.IndexOf(used.ToString()); SaveSettings(); }));
+                liveConnText = opts.Rig.LiveText + (opts.IsNetwork ? L.T("WLAN") + " " + opts.Host : opts.Port + "  ·  " + used + L.T(" Bd"));
                 BeginInvoke(new Action(() => SetConn(true, liveConnText)));
-                return t;
+                return c.Transport;
             }, Log);
             live.StatusChanged += st => { if (!IsDisposed) BeginInvoke(new Action(() => { ShowRadioStatus(st); livePage.ShowStatus(st); rig.OnStatus(st); tuning.ShowStatus(st); filter.ShowStatus(st); if (bandScope != null && st.Valid) bandScope.MarkerHz = st.FrequencyHz; meter.SetValues(true, st.SMeter, st.PoRaw, st.SwrRaw, st.AlcRaw, st.FrequencyHz); meterBars.SetValues(true, st.PoRaw, st.SwrRaw, st.AlcRaw); })); };
             live.ValueChanged += (k, v) => { if (!IsDisposed) BeginInvoke(new Action(() => { livePage.ShowValue(k, v); LiveFuncStrip.Publish(k, v); meter.SetGain(k, v); if (bandScope != null) bandScope.ShowValue(k, v); })); };
@@ -1781,21 +1775,21 @@ namespace Ft991aBackup
             if (!simulate && pi.IsStandard &&
                 MessageBox.Show(this, L.F("{0} ist der „Standard COM Port“ (PTT/Tastung) – CAT läuft über den „Enhanced COM Port“.\nTrotzdem verwenden?", port),
                     L.T("Falscher Port?"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-            int baud = int.Parse((string)cbBaud.SelectedItem);
-            var stop = (string)cbStop.SelectedItem == "2" ? StopBits.Two : StopBits.One;
+            var opts = ConnectionSnapshot();
+            int baud = opts.Baud;
 
             SetBusy(true);
-            bool net = port == PortItem.NetworkName;
-            if (!quiet) Log("── " + L.T(title) + (simulate ? L.T(" (Simulation)") : net ? L.T(" über ") + L.T("WLAN") + " " + netHost : L.T(" über ") + port + ", " + baud + L.T(" Baud")) + " ──");
+            bool net = opts.IsNetwork;
+            string host = opts.Host;
+            if (!quiet) Log("── " + L.T(title) + (simulate ? L.T(" (Simulation)") : net ? L.T(" über ") + L.T("WLAN") + " " + host : L.T(" über ") + port + ", " + baud + L.T(" Baud")) + " ──");
             Task.Factory.StartNew(() =>
             {
                 bool ok = false, silent = false;
                 try
                 {
-                    ICatTransport t;
-                    int used = baud;
-                    if (simulate) t = SimTransport();
-                    else t = OpenWithAutoBaud(port, baud, stop, out used);
+                    var c = connections.Open(opts, false);
+                    ICatTransport t = c.Transport;
+                    int used = c.UsedBaud;
                     if (used != baud)
                     {
                         Log(L.F("Baudrate automatisch erkannt: {0} (entspricht Menü 031 CAT RATE).", used));
@@ -1806,9 +1800,9 @@ namespace Ft991aBackup
                         current = radio;
                         radio.Connect();
                         string id = radio.RadioId;
-                        var rp = RigProfiles.Current;
+                        var rp = opts.Rig;
                         BeginInvoke(new Action(() => SetConn(rp.IsExpectedId(id), rp.ConnectedText(id) +
-                            (simulate ? L.T(" (Simulation)") : net ? "  ·  " + L.T("WLAN") + " " + netHost : "  ·  " + port + "  ·  " + used + " Bd"))));
+                            (simulate ? L.T(" (Simulation)") : net ? "  ·  " + L.T("WLAN") + " " + host : "  ·  " + port + "  ·  " + used + " Bd"))));
                         work(radio);
                         try { var st = radio.ReadStatus(); BeginInvoke(new Action(() => ShowRadioStatus(st))); } catch { }
                     }
@@ -2044,23 +2038,6 @@ namespace Ft991aBackup
             SaveSettings();
             Log(L.F("WLAN eingerichtet: {0} – Verbindung über „Port: WLAN“.", netHost));
             return true;
-        }
-
-        /// <summary>CI-V über WLAN öffnen und mit 19 00 prüfen, ob das Gerät antwortet.</summary>
-        private ICatTransport OpenNetwork(bool keepOpenIfSilent)
-        {
-            var icom = RigProfiles.Current as IcomProfile;
-            if (icom == null || !icom.SupportsNetwork) throw new IOException(L.F("{0}: keine WLAN-Fernsteuerung – bitte USB verwenden.", RigProfiles.Current.Name));
-            var s = IcomNetSettings.Load();
-            netHost = s.Host;
-            var t = icom.OpenNetwork(s);
-            t.DiscardInput();
-            t.Send("ID;");
-            string a = t.ReadAnswer(1500);
-            if (a != null && a.StartsWith("ID")) return t;
-            if (keepOpenIfSilent) return t; // Standby: über ⏻ einschalten
-            t.Dispose();
-            throw new RadioSilentException(L.F("Das {0} ist über WLAN angemeldet, antwortet aber nicht auf CI-V. Ist es eingeschaltet?", icom.Name));
         }
 
         // ================================================================ Einstellungen merken
