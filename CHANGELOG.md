@@ -2,6 +2,22 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … aufsteigend.
 
+## [0.0.16] – 2026-12-28
+
+### Geändert
+- Lesen, Schreiben und Verbindungsprüfung bei laufendem Live-Betrieb laufen jetzt über die bestehende Verbindung: Live wird nicht mehr gestoppt und neu gestartet, sondern läuft danach einfach weiter (auch wenn der Vorgang fehlschlägt). Während des Vorgangs ruhen die laufenden Abfragen, Bedienungen in den Reitern werden nicht angenommen.
+- Live-Betrieb beenden, Gerät wechseln und Programm schließen warten auf die Freigabe der Verbindung, ohne das Fenster einzufrieren. Gibt die Verbindung nicht rechtzeitig frei, bleibt das Fenster offen (Hinweis im Protokoll).
+
+### Behoben
+- „Abbrechen“ wirkt jetzt auch, solange die Verbindung noch aufgebaut wird; der Vorgang startet danach nicht mehr.
+- Nach dem Beenden des Live-Betriebs werden keine weiteren wartenden Befehle oder Reglerwerte mehr gesendet (eine begonnene Befehlsgruppe wird noch vollständig ausgeführt).
+- Verspätete Anzeigen eines beendeten oder abgelösten Live-Betriebs überschreiben die aktuelle Anzeige nicht mehr.
+- Eine geänderte CI-V-Adresse oder geänderte WLAN-Daten wirken erst bei der nächsten Verbindung, nicht mitten in einer bestehenden.
+- Nach einem Lesevorgang ohne Live-Betrieb startete der anschließende Live-Betrieb in seltenen Fällen nicht.
+
+### Intern
+- Programmaufbau überarbeitet (Refactoring-Plan R0–R7, Oberfläche unverändert): Einstellungen, Verbindungsaufbau, Sicherung, Dateizugriff und gespeicherte Geräte sind vom Hauptfenster getrennt; jeder Live-Lauf ist eine eigene Sitzung. Deutlich mehr automatische Selbsttests.
+
 ## [0.0.15] – 2026-12-27
 
 ### Geändert
