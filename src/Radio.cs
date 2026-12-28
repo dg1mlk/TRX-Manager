@@ -315,7 +315,9 @@ namespace Ft991aBackup
         {
             io = transport;
             log = logger ?? (s => { });
-            this.profile = profile ?? (transport is CivCatBridge ? RigProfiles.Current : RigProfiles.Ft991a);
+            // ohne Angabe: bei CI-V das (eingefrorene) Profil der Brücke, sonst FT-991A
+            var cb = transport as CivCatBridge;
+            this.profile = profile ?? (cb != null ? (RigProfile)cb.Profile : RigProfiles.Ft991a);
         }
 
         // ---------------------------------------------------------------- Grundfunktionen

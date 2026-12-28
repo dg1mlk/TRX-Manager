@@ -264,14 +264,29 @@ namespace Ft991aBackup
         /// <summary>Eine Sitzung läuft oder beendet sich noch (dann ist die Verbindung noch nicht frei).</summary>
         public bool Running { get { var s = session; return s != null && !s.Ended; } }
 
-        public LiveController(Func<ICatTransport> opener, Action<string> logger) : this(ct => opener(), logger) { }
+        public LiveController(Func<ICatTransport> opener, Action<string> logger, RigProfile rig = null) : this(ct => opener(), logger, rig) { }
 
         /// <param name="opener">baut die Verbindung auf; das Abbruchsignal wird bei <see cref="StopAsync"/> ausgelöst</param>
-        public LiveController(Func<CancellationToken, ICatTransport> opener, Action<string> logger)
+        /// <param name="logger">Protokoll</param>
+        /// <param name="rig">Geräteprofil der Verbindung (Funktionen, Ein-/Ausschalten, Portverhalten); fest für alle Sitzungen dieses
+        /// Controllers. Standard: das beim Erzeugen aktive Profil (eingefroren).</param>
+        public LiveController(Func<CancellationToken, ICatTransport> opener, Action<string> logger, RigProfile rig = null)
         {
             open = opener;
             log = logger;
+            this.rig = rig ?? RigProfiles.Current.Freeze();
         }
+
+        private readonly RigProfile rig;
+
+        /// <summary>Geräteprofil, mit dem dieser Controller arbeitet.</summary>
+        public RigProfile Rig { get { return rig; } }
+
+        /// <summary>Profil für die Meldungen der CAT-Sitzung: bei Icom das der Verbindung; sonst wie bisher der Standard von Ft991a
+        /// (Protokolltexte unverändert).</summary>
+        private RigProfile MessageProfile { get { return rig is IcomProfile ? rig : null; } }
+
+        private LiveFunc FuncByKey(string key) { return rig.LiveFuncs.FirstOrDefault(f => f.Key == key); }
 
         public void Start()
         {
@@ -353,7 +368,7 @@ namespace Ft991aBackup
             {
                 x.ThrowIfCanceled();
                 using (var both = CancellationTokenSource.CreateLinkedTokenSource(s.Cancel.Token, x.OpenCancel.Token))
-                using (var radio = new Ft991a(open(both.Token), x.Log))
+                using (var radio = new Ft991a(open(both.Token), x.Log, MessageProfile))
                 {
                     Attach(x, radio);
                     x.ThrowIfCanceled(); // während des Verbindungsaufbaus abgebrochen
@@ -384,7 +399,7 @@ namespace Ft991aBackup
                 if (!connected) throw new RadioSilentException(L.T("Das Gerät antwortet nicht – vermutlich ausgeschaltet. Mit ⏻ oben rechts lässt es sich einschalten."));
                 Drain(s, radio); // laufende Befehlsgruppe abschließen
                 x.ThrowIfCanceled();
-                var op = new Ft991a(radio.Transport, x.Log) { OwnsTransport = false };
+                var op = new Ft991a(radio.Transport, x.Log, MessageProfile) { OwnsTransport = false };
                 Attach(x, op);
                 try { op.Connect(); x.ThrowIfCanceled(); x.Work(op); }
                 finally { x.Radio = null; try { op.Dispose(); } catch { } }
@@ -451,7 +466,7 @@ namespace Ft991aBackup
             if (f.Excludes != null && value.Trim('0').Length > 0)
                 foreach (var k in f.Excludes)
                 {
-                    var o = LiveFuncs.ByKey(k);
+                    var o = FuncByKey(k);
                     if (o == null || o.Options == null) continue;
                     if (s != null) lock (s.HoldUntil) s.HoldUntil[k] = DateTime.Now.AddMilliseconds(1500); // nicht vom alten Wert der Abfrage überschreiben lassen
                     if (h != null) h(k, o.Options[0][0]);
@@ -553,7 +568,7 @@ namespace Ft991aBackup
             if (old != null) try { old.Dispose(); } catch { }
             s.Wake.WaitOne(1500);
             if (s.Stop) return null;
-            try { var r = new Ft991a(open(s.Cancel.Token), x => { }); if (s.Stop) { r.Dispose(); return null; } return r; }
+            try { var r = new Ft991a(open(s.Cancel.Token), x => { }, MessageProfile); if (s.Stop) { r.Dispose(); return null; } return r; }
             catch (OperationCanceledException) when (s.Stop) { return null; }
             catch (Exception ex) { if (!IsPortGone(ex)) throw; return null; }
         }
@@ -563,7 +578,7 @@ namespace Ft991aBackup
             Ft991a radio = null;
             try
             {
-                radio = new Ft991a(open(s.Cancel.Token), x => { });
+                radio = new Ft991a(open(s.Cancel.Token), x => { }, MessageProfile);
                 if (s.Stop) return; // während des Verbindens beendet (finally räumt auf)
                 RadioOn = null;
                 bool connected = TryConnect(radio), offSent = false;
@@ -574,7 +589,7 @@ namespace Ft991aBackup
                     SetPower(s, false); Raise(s, false, "Gerät aus");
                     log(L.T("Das Gerät antwortet nicht – vermutlich ausgeschaltet. Mit ⏻ oben rechts lässt es sich einschalten."));
                 }
-                var pcFunc = LiveFuncs.ByKey("PWR");
+                var pcFunc = FuncByKey("PWR");
                 int lastPower = -1;
                 while (!s.Stop)
                 {
@@ -590,13 +605,13 @@ namespace Ft991aBackup
                         s.PowerOffRequested = false;
                         offSent = true; connected = false;
                         radio.PowerOff();
-                        log("→ " + L.T("Gerät ausschalten") + "   (" + RigProfiles.Current.PowerCommandText(false) + ")");
+                        log("→ " + L.T("Gerät ausschalten") + "   (" + rig.PowerCommandText(false) + ")");
                         SetPower(s, false); Raise(s, false, "Gerät aus");
                     }
                     if (s.PowerOnRequested)
                     {
                         s.PowerOnRequested = false;
-                        log("→ " + L.T("Gerät einschalten") + "   (" + RigProfiles.Current.PowerCommandText(true) + ")");
+                        log("→ " + L.T("Gerät einschalten") + "   (" + rig.PowerCommandText(true) + ")");
                         radio.PowerOn();
                         offSent = false;
                     }
@@ -633,7 +648,7 @@ namespace Ft991aBackup
                     if (s == session) { var sh = StatusChanged; if (sh != null) sh(st); }
 
                     // pro Durchlauf drei Funktionen lesen (rundum)
-                    var readable = LiveFuncs.All.Where(f => f.Kind != LiveKind.Fixed).ToList();
+                    var readable = rig.LiveFuncs.Where(f => f.Kind != LiveKind.Fixed).ToList();
                     for (int i = 0; i < 3 && !s.Stop && s.Commands.IsEmpty; i++)
                     {
                         Drain(s, radio);
@@ -653,7 +668,7 @@ namespace Ft991aBackup
                     catch (Exception ex)
                     {
                         // nur wenn das Gerät gerade aus ist oder startet; sonst endet der Live-Betrieb wie bisher (Kabel gezogen)
-                        if (connected || !RigProfiles.Current.PortMayVanish || !IsPortGone(ex)) throw;
+                        if (connected || !rig.PortMayVanish || !IsPortGone(ex)) throw;
                         if (radio != null) try { radio.Dispose(); } catch { }
                         radio = null;
                         SetPower(s, false); Raise(s, false, "Gerät aus");

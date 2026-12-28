@@ -1603,7 +1603,7 @@ namespace Ft991aBackup
                 string text = opts.Rig.LiveText + (opts.IsNetwork ? L.T("WLAN") + " " + opts.Host : opts.Port + "  ·  " + used + L.T(" Bd"));
                 Ui(() => { if (IsCurrentLive(lc)) { liveConnText = text; SetConn(true, text); } });
                 return c.Transport;
-            }, Log);
+            }, Log, opts.Rig);
             live = lc;
             if (liveSubscription != null) liveSubscription.Dispose(); // Handler der abgelösten Sitzung lösen
             liveSubscription = BindLive(live, simulate);
@@ -1805,7 +1805,7 @@ namespace Ft991aBackup
             string host = opts.Host;
             if (!quiet) Log("── " + L.T(title) + (simulate ? L.T(" (Simulation)") : net ? L.T(" über ") + L.T("WLAN") + " " + host : L.T(" über ") + port + ", " + baud + L.T(" Baud")) + " ──");
             int used = baud;
-            var lc = inLive ? live : new LiveController(ct => { var c = connections.Open(opts, false, ct); used = c.UsedBaud; return c.Transport; }, Log);
+            var lc = inLive ? live : new LiveController(ct => { var c = connections.Open(opts, false, ct); used = c.UsedBaud; return c.Transport; }, Log, opts.Rig);
             opController = lc;
             Action<Ft991a> step = radio =>
             {

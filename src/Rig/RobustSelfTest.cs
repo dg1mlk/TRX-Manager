@@ -45,6 +45,7 @@ namespace Ft991aBackup
                 StopBetweenGroups();
                 CloseWaitsAsync();
                 FilesAndStations();
+                SessionProfile();
             }
             catch (Exception ex) { ok = false; o.WriteLine("  Robustheit FEHLER: " + ex); }
             finally
@@ -52,7 +53,7 @@ namespace Ft991aBackup
                 SerialProbe.Open = keepOpen;
                 RigProfiles.Current = keepCurrent; RigProfiles.Selected = keepSelected;
             }
-            o.WriteLine("Robustheit: Standby-Transport, Live-Stop, Vorab-Sicherung, Dateiprüfung, sicheres Speichern, Einstellungen, Verbindungsaufbau, UI-Rückmeldungen, Live-Sitzungen, exklusive Sicherung, Dateien und Geräte " + (ok ? "OK" : "FEHLER"));
+            o.WriteLine("Robustheit: Standby-Transport, Live-Stop, Vorab-Sicherung, Dateiprüfung, sicheres Speichern, Einstellungen, Verbindungsaufbau, UI-Rückmeldungen, Live-Sitzungen, exklusive Sicherung, Dateien und Geräte, Sitzungsprofil " + (ok ? "OK" : "FEHLER"));
             return ok;
         }
 
@@ -512,6 +513,31 @@ namespace Ft991aBackup
                 }
                 finally { RigProfiles.Ic7300.Address = keep; }
             }
+        }
+
+        /// <summary>R7: Der Controller arbeitet mit dem Profil der Verbindung – Wechsel des globalen Profils oder der CI-V-Adresse wirkt nicht.</summary>
+        private static void SessionProfile()
+        {
+            var ic = RigProfiles.Ic7300; byte keep = ic.Address;
+            try
+            {
+                RigProfiles.Current = ic;
+                var opts = new ConnectionOptions(ic, null, 19200, StopBits.One, true, null);
+                var sim = opts.Rig.CreateSimulation();
+                var lc = new LiveController(() => sim, s => { }, opts.Rig);
+                RigProfiles.Current = RigProfiles.Ft991a; ic.Address = 0x98; // nachträglich anderes Gerät bzw. andere Adresse
+                Check(lc.Rig is IcomProfile && ((IcomProfile)lc.Rig).Address == keep && lc.Rig.Id == ic.Id, "Sitzungsprofil: Controller folgt dem globalen Profil");
+                var keys = new System.Collections.Concurrent.ConcurrentBag<string>(); int lives = 0;
+                lc.ValueChanged += (k, v) => keys.Add(k);
+                lc.StateChanged += (ok, t) => { if (ok && t == "Live") Interlocked.Increment(ref lives); };
+                lc.Start();
+                for (int i = 0; i < 300 && (lives == 0 || keys.Count < 6); i++) Thread.Sleep(10);
+                var icomKeys = new System.Collections.Generic.HashSet<string>(opts.Rig.LiveFuncs.Select(f => f.Key));
+                Check(lives > 0 && keys.Count > 0 && keys.All(icomKeys.Contains), "Sitzungsprofil: Live liest Funktionen eines anderen Profils");
+                lc.Stop(5000);
+                Check(new Ft991a(new CivCatBridge(new RecordingCivPort(), (IcomProfile)opts.Rig) { TimeoutMs = 1 }, s => { }) != null, "Sitzungsprofil: Ft991a ohne Profil");
+            }
+            finally { ic.Address = keep; }
         }
 
         private static void Pump(int ms, Func<bool> until = null)
