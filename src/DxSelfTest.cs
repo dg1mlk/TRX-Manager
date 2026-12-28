@@ -114,12 +114,14 @@ namespace Ft991aBackup
                 int logBefore; lock (liveLog) logBefore = liveLog.Count;
                 int agBefore; lock (sim.WrittenCommands) agBefore = sim.WrittenCommands.Count;
                 var sw = System.Diagnostics.Stopwatch.StartNew();
-                foreach (var v in new[] { 50, 60, 70, 80 }) live.SetLive(af, v.ToString());
-                Func<bool> afArrived = () => { lock (sim.WrittenCommands) return sim.WrittenCommands.LastOrDefault(x => x.StartsWith("AG0")) == "AG0080;"; };
+                // 40 Zwischenwerte schnell hintereinander (wie beim Ziehen); nur Setzbefehle AG0nnn; zählen, nicht die Abfragen „AG0;“
+                for (int v = 41; v <= 80; v++) live.SetLive(af, v.ToString());
+                Func<bool> afArrived = () => { lock (sim.WrittenCommands) return sim.WrittenCommands.Skip(agBefore).LastOrDefault(x => x.StartsWith("AG0") && x.Length > 4) == "AG0080;"; };
                 while (sw.ElapsedMilliseconds < 2000 && !afArrived()) Thread.Sleep(10);
                 Check(afArrived() && sw.ElapsedMilliseconds < 700, "Regler wirkt beim Ziehen sofort (" + sw.ElapsedMilliseconds + " ms)");
-                // nur Setzbefehle zählen (AG0nnn;), nicht die Abfragen „AG0;“ des Pollings – auf langsamen Rechnern sind das mehr
-                lock (sim.WrittenCommands) Check(sim.WrittenCommands.Skip(agBefore).Count(x => x.StartsWith("AG0") && x.Length > 4) <= 3, "Zwischenwerte zusammengefasst");
+                // zusammengefasst heißt: deutlich weniger Setzbefehle als Zwischenwerte (genaue Zahl hängt von der Rechnerlast ab)
+                int agSets; lock (sim.WrittenCommands) agSets = sim.WrittenCommands.Skip(agBefore).Count(x => x.StartsWith("AG0") && x.Length > 4);
+                Check(agSets <= 10, "Zwischenwerte zusammengefasst (" + agSets + " von 40 gesendet)");
                 lock (liveLog) Check(!liveLog.Skip(logBefore).Any(x => x.Contains("AF GAIN")), "kein Protokolleintrag beim Ziehen");
                 live.Set(af, "90");
                 until = DateTime.Now.AddSeconds(2);
