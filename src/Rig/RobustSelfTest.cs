@@ -44,6 +44,7 @@ namespace Ft991aBackup
                 CancelBeforeWork();
                 StopBetweenGroups();
                 StopBetweenSliderValues();
+                SliderCoalescing();
                 CloseWaitsAsync();
                 FilesAndStations();
                 SessionProfile();
@@ -397,6 +398,24 @@ namespace Ft991aBackup
             for (int i = 0; i < 300 && lives == 0; i++) Thread.Sleep(10);
             Thread.Sleep(300);
             Check(tr != old && !tr.Sent.Contains("FA007074000;"), "Stop zwischen Gruppen: alte Befehle in neuer Sitzung");
+            lc.Stop(5000);
+        }
+
+        /// <summary>Reglerwerte beim Ziehen: solange das Gerät beschäftigt ist, wird je Funktion nur der neueste Wert gesendet.</summary>
+        private static void SliderCoalescing()
+        {
+            RigProfiles.Current = RigProfiles.Ft991a;
+            var openGate = new ManualResetEventSlim(false);
+            RecordingTransport tr = null;
+            var lc = new LiveController(() => { openGate.Wait(5000); return tr = new RecordingTransport(); }, s => { });
+            lc.Start();
+            Thread.Sleep(100);
+            var af = RigProfiles.Ft991a.LiveFuncs.First(f => f.Key == "AF");
+            for (int v = 41; v <= 80; v++) lc.SetLive(af, v.ToString()); // 40 Zwischenwerte, Verbindung steht noch nicht
+            openGate.Set();
+            for (int i = 0; i < 300 && (tr == null || !tr.Sent.Contains("AG0080;")); i++) Thread.Sleep(10);
+            int sets = tr == null ? -1 : tr.Sent.Count(x => x.StartsWith("AG0") && x.Length > 4);
+            Check(sets == 1 && tr.Sent.Contains("AG0080;"), "Reglerwerte nicht zusammengefasst (" + sets + " Setzbefehle statt 1)");
             lc.Stop(5000);
         }
 
