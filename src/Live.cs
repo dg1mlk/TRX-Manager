@@ -540,7 +540,12 @@ namespace Ft991aBackup
             if (s.Stop) return;
             List<string> live = null;
             lock (s.LiveLatest) { if (s.LiveLatest.Count > 0) { live = s.LiveLatest.Values.ToList(); s.LiveLatest.Clear(); } }
-            if (live != null) foreach (var cmd in live) radio.SendCommand(cmd);
+            if (live != null)
+                foreach (var cmd in live)
+                {
+                    if (s.Stop) break; // jeder Reglerwert ist eine eigene Operation: nach Stop keinen weiteren beginnen (Rest verfällt)
+                    radio.SendCommand(cmd);
+                }
             string item;
             while (!s.Stop && s.Commands.TryDequeue(out item))
             {

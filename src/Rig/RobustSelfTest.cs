@@ -43,6 +43,7 @@ namespace Ft991aBackup
                 ExclusiveBackup();
                 CancelBeforeWork();
                 StopBetweenGroups();
+                StopBetweenSliderValues();
                 CloseWaitsAsync();
                 FilesAndStations();
                 SessionProfile();
@@ -397,6 +398,32 @@ namespace Ft991aBackup
             Thread.Sleep(300);
             Check(tr != old && !tr.Sent.Contains("FA007074000;"), "Stop zwischen Gruppen: alte Befehle in neuer Sitzung");
             lc.Stop(5000);
+        }
+
+        /// <summary>
+        /// Korrektur R4 (Nachprüfung): zusammengefasste Reglerwerte – der erste begonnene darf fertig werden, weitere nach Stop nicht mehr.
+        /// </summary>
+        private static void StopBetweenSliderValues()
+        {
+            RigProfiles.Current = RigProfiles.Ft991a;
+            var openGate = new ManualResetEventSlim(false);
+            HoldingTransport tr = null;
+            var lc = new LiveController(() => { openGate.Wait(5000); return tr = new HoldingTransport { HoldPrefix = "PC051" }; }, s => { });
+            lc.Start();
+            Thread.Sleep(100);
+            var pwr = RigProfiles.Ft991a.LiveFuncs.First(f => f.Key == "PWR");
+            var micg = RigProfiles.Ft991a.LiveFuncs.First(f => f.Key == "MICG");
+            lc.SetLive(pwr, "51");  // beide Werte liegen gesammelt vor, bevor die Verbindung steht
+            lc.SetLive(micg, "31");
+            openGate.Set();
+            for (int i = 0; i < 300 && tr == null; i++) Thread.Sleep(10);
+            Check(tr != null && tr.Holding.Wait(3000), "Stop bei Reglerwerten: erster Reglerwert nicht begonnen");
+            var stop = lc.StopAsync();
+            tr.Release.Set();
+            Check(stop.Wait(5000) && !lc.Running, "Stop bei Reglerwerten: Stop nicht beendet");
+            Check(tr.Sent.Contains("PC051;"), "Stop bei Reglerwerten: begonnener Wert nicht gesendet");
+            Check(!tr.Sent.Contains("MG031;"), "Stop bei Reglerwerten: weiterer Reglerwert nach Stop gesendet");
+            Check(tr.Disposes == 1, "Stop bei Reglerwerten: Verbindung nicht genau einmal freigegeben");
         }
 
         /// <summary>
