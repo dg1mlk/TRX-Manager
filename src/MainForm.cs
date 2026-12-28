@@ -614,11 +614,20 @@ namespace Ft991aBackup
                 var files = e.Data.GetData(DataFormats.FileDrop) as string[];
                 if (files != null && files.Length > 0 && ConfirmDiscard()) OpenFile(files[0]);
             };
+            // Schließen: erst nach Freigabe der Verbindung (asynchron gewartet, Fenster bleibt bedienbar; Zeitüberschreitung → bleibt offen)
+            closeGuard = new AsyncCloseGuard(this, () => live != null && live.Running, WaitLiveStoppedAsync,
+                () => Log(L.T("Der Live-Betrieb beendet sich noch (Verbindung antwortet nicht) – bitte einen Moment warten und dann erneut versuchen.")));
             FormClosing += (s, e) =>
             {
-                if (busy) { MessageBox.Show(this, L.T("Bitte warten, bis der laufende Vorgang beendet ist (oder Abbrechen).")); e.Cancel = true; return; }
-                if (!switchingRig && !ConfirmDiscard()) e.Cancel = true; // beim Gerätewechsel wurde schon gefragt
-                else { if (!switchingRig) SaveSettings(); dxPage.Shutdown(); if (live != null) live.Stop(); }
+                if (!closeGuard.Confirmed && !closeGuard.Waiting)
+                {
+                    if (busy) { MessageBox.Show(this, L.T("Bitte warten, bis der laufende Vorgang beendet ist (oder Abbrechen).")); e.Cancel = true; return; }
+                    if (!switchingRig && !ConfirmDiscard()) { e.Cancel = true; return; } // beim Gerätewechsel wurde schon gefragt
+                    if (!switchingRig) SaveSettings();
+                    if (liveSubscription != null && live != null && live.Running) liveSubscription.EndUpdates();
+                }
+                if (!closeGuard.Handle(e)) return;
+                dxPage.Shutdown();
             };
             deviceTimer.Tick += (s, e) =>
             {
@@ -657,7 +666,7 @@ namespace Ft991aBackup
             menu.Show(btnLang, new Point(0, btnLang.Height));
         }
 
-        private void ChangeLanguage(string code)
+        private async void ChangeLanguage(string code)
         {
             if (code == L.Code) return;
             L.Save(code);
@@ -668,8 +677,8 @@ namespace Ft991aBackup
             if (busy || !ConfirmDiscard()) return;
             dirty = false;
             SaveSettings();
-            dxPage.Shutdown();
-            if (live != null) live.Stop();
+            // neue Instanz erst starten, wenn die Verbindung frei ist (sonst ist der COM-Port noch belegt)
+            if (live != null && live.Running && !await StopLiveAsync()) return;
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = false }); } catch { }
             Close();
         }
@@ -1558,7 +1567,7 @@ namespace Ft991aBackup
                     Ui(() =>
                     {
                         SetBusy(false);
-                        if (quit) { Log(L.T("Setup gestartet – das Programm wird beendet und danach neu gestartet.")); dirty = false; if (live != null) live.Stop(); Close(); }
+                        if (quit) { Log(L.T("Setup gestartet – das Programm wird beendet und danach neu gestartet.")); dirty = false; Close(); } // Schließen wartet auf die Freigabe der Verbindung
                     });
                 }
                 catch (Exception ex)
@@ -1670,6 +1679,8 @@ namespace Ft991aBackup
 
         /// <summary>Es wird gerade auf das Ende des Live-Betriebs gewartet: keine weiteren Geräteaktionen starten.</summary>
         private bool liveStopping;
+
+        private AsyncCloseGuard closeGuard;
 
         /// <summary>Live-Betrieb beenden. false = der Live-Thread beendet sich noch; der Port ist dann noch nicht frei.</summary>
         private async Task<bool> StopLiveAsync()

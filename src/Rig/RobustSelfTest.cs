@@ -43,6 +43,7 @@ namespace Ft991aBackup
                 ExclusiveBackup();
                 CancelBeforeWork();
                 StopBetweenGroups();
+                CloseWaitsAsync();
                 FilesAndStations();
             }
             catch (Exception ex) { ok = false; o.WriteLine("  Robustheit FEHLER: " + ex); }
@@ -395,6 +396,60 @@ namespace Ft991aBackup
             Thread.Sleep(300);
             Check(tr != old && !tr.Sent.Contains("FA007074000;"), "Stop zwischen Gruppen: alte Befehle in neuer Sitzung");
             lc.Stop(5000);
+        }
+
+        /// <summary>
+        /// Korrektur R4: Fenster schließen wartet asynchron auf die Freigabe (UI bleibt bedienbar), schließt danach genau einmal ohne
+        /// erneute Rückfrage; bei Zeitüberschreitung bleibt es offen.
+        /// </summary>
+        private static void CloseWaitsAsync()
+        {
+            RigProfiles.Current = RigProfiles.Ft991a;
+            foreach (bool timeout in new[] { false, true })
+            {
+                var release = new ManualResetEventSlim(false);
+                var lc = new LiveController(() => { release.Wait(10000); return new SimulatedRadio(); }, s => { }); // hängt, ohne Abbruch zu beachten
+                var f = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(-3000, -3000), Size = new System.Drawing.Size(100, 100) };
+                int asked = 0, finals = 0, timeouts = 0;
+                AsyncCloseGuard guard = null;
+                guard = new AsyncCloseGuard(f, () => lc.Running,
+                    async () => { var t = lc.StopAsync(); return await System.Threading.Tasks.Task.WhenAny(t, System.Threading.Tasks.Task.Delay(timeout ? 400 : 5000)) == t; },
+                    () => timeouts++);
+                f.FormClosing += (s, e) =>
+                {
+                    if (!guard.Confirmed && !guard.Waiting) asked++; // hier stünde die Verwerfen-Rückfrage
+                    if (!guard.Handle(e)) return;
+                    finals++;
+                };
+                f.Show();
+                lc.Start();
+                Thread.Sleep(100);
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                f.Close();
+                long blocked = sw.ElapsedMilliseconds;
+                Check(blocked < 300 && !f.IsDisposed && finals == 0, "Schließen: blockiert oder schließt vor der Freigabe (" + blocked + " ms)");
+                f.Close(); // zweiter Versuch während des Wartens: keine zweite Rückfrage, kein Schließen
+                if (!timeout)
+                {
+                    Pump(200);
+                    Check(!f.IsDisposed && finals == 0, "Schließen: Fenster vor der Freigabe geschlossen");
+                    release.Set();
+                    Pump(5000, () => f.IsDisposed);
+                    Check(f.IsDisposed && finals == 1 && asked == 1 && timeouts == 0, "Schließen: nach Freigabe nicht genau einmal geschlossen (" + finals + "/" + asked + ")");
+                }
+                else
+                {
+                    Pump(1500, () => timeouts > 0);
+                    Check(!f.IsDisposed && finals == 0 && timeouts == 1, "Schließen: bei Zeitüberschreitung nicht offen geblieben");
+                    release.Set();
+                    lc.Stop(5000);
+                    f.Close();
+                    Pump(500, () => f.IsDisposed);
+                    Check(f.IsDisposed && finals == 1, "Schließen: nach späterer Freigabe nicht schließbar");
+                }
+                if (!f.IsDisposed) f.Dispose();
+                release.Set(); lc.Stop(5000);
+            }
         }
 
         /// <summary>R6: Sicherungsdateien aller Profile lesbar und unverändert wieder speicherbar, alte Dateien, Vorab-Sicherung, Geräteabgleich.</summary>

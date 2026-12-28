@@ -70,3 +70,52 @@ namespace Ft991aBackup
         }
     }
 }
+
+namespace Ft991aBackup
+{
+    /// <summary>
+    /// Fenster erst schließen, wenn die Verbindung freigegeben ist – ohne den UI-Thread zu blockieren. Beim ersten Schließversuch
+    /// wird das Schließen abgebrochen und asynchron gewartet; danach schließt das Fenster genau einmal (ohne erneute Rückfragen).
+    /// Bei Zeitüberschreitung bleibt es offen (<c>onTimeout</c> meldet das).
+    /// </summary>
+    public sealed class AsyncCloseGuard
+    {
+        private readonly System.Windows.Forms.Form form;
+        private readonly System.Func<bool> mustWait;
+        private readonly System.Func<System.Threading.Tasks.Task<bool>> wait;
+        private readonly System.Action onTimeout;
+        private bool waiting;
+
+        public AsyncCloseGuard(System.Windows.Forms.Form form, System.Func<bool> mustWait,
+            System.Func<System.Threading.Tasks.Task<bool>> wait, System.Action onTimeout)
+        {
+            this.form = form; this.mustWait = mustWait; this.wait = wait; this.onTimeout = onTimeout;
+        }
+
+        /// <summary>Freigabe bestätigt: der nächste Schließvorgang ist der endgültige (Rückfragen wurden schon gestellt).</summary>
+        public bool Confirmed { get; private set; }
+
+        /// <summary>Es wird gerade auf die Freigabe gewartet.</summary>
+        public bool Waiting { get { return waiting; } }
+
+        /// <summary>Im FormClosing aufrufen (nach den eigenen Rückfragen). true = jetzt endgültig schließen.</summary>
+        public bool Handle(System.Windows.Forms.FormClosingEventArgs e)
+        {
+            if (Confirmed) return true;
+            if (!waiting && !mustWait()) return true;
+            e.Cancel = true;
+            if (!waiting) { waiting = true; _ = WaitThenClose(); }
+            return false;
+        }
+
+        private async System.Threading.Tasks.Task WaitThenClose()
+        {
+            bool done;
+            try { done = await wait(); }
+            finally { waiting = false; }
+            if (!done) { onTimeout(); return; }
+            Confirmed = true;
+            if (!form.IsDisposed) form.Close();
+        }
+    }
+}
