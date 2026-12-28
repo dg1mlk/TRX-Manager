@@ -516,14 +516,18 @@ namespace Ft991aBackup
             return a != null && a.Length >= cmd.Length + 3 && int.TryParse(a.Substring(cmd.Length, 3), out v) ? v : -1;
         }
 
-        /// <summary>Reglerwerte beim Ziehen und Befehle aus der Warteschlange senden.</summary>
+        /// <summary>
+        /// Reglerwerte beim Ziehen und Befehle aus der Warteschlange senden. Nach Stop beginnt keine weitere Gruppe mehr;
+        /// eine bereits begonnene Gruppe (z. B. MA;FA…;MD0…;) wird vollständig gesendet, damit das Gerät nicht halb umgeschaltet bleibt.
+        /// </summary>
         private void Drain(Session s, Ft991a radio)
         {
+            if (s.Stop) return;
             List<string> live = null;
             lock (s.LiveLatest) { if (s.LiveLatest.Count > 0) { live = s.LiveLatest.Values.ToList(); s.LiveLatest.Clear(); } }
             if (live != null) foreach (var cmd in live) radio.SendCommand(cmd);
             string item;
-            while (s.Commands.TryDequeue(out item))
+            while (!s.Stop && s.Commands.TryDequeue(out item))
             {
                 var parts = item.Split('\u0001');
                 var sent = parts[0].Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);

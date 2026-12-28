@@ -42,6 +42,7 @@ namespace Ft991aBackup
                 LiveSessions();
                 ExclusiveBackup();
                 CancelBeforeWork();
+                StopBetweenGroups();
                 FilesAndStations();
             }
             catch (Exception ex) { ok = false; o.WriteLine("  Robustheit FEHLER: " + ex); }
@@ -345,6 +346,55 @@ namespace Ft991aBackup
             Check(lc3.RunExclusiveAsync(r => { }, s => { }).Wait(5000), "Abbruch in Live: nächster Vorgang läuft nicht");
             lc3.Stop(5000);
             release.Set();
+        }
+
+        /// <summary>Transport, der beim ersten gesendeten Befehl mit Präfix <see cref="HoldPrefix"/> anhält, bis er freigegeben wird.</summary>
+        private sealed class HoldingTransport : ICatTransport
+        {
+            private readonly SimulatedRadio inner = new SimulatedRadio();
+            public readonly System.Collections.Concurrent.ConcurrentQueue<string> Sent = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            public string HoldPrefix; public readonly ManualResetEventSlim Holding = new ManualResetEventSlim(false), Release = new ManualResetEventSlim(false);
+            public int Disposes;
+            public void Send(string command)
+            {
+                Sent.Enqueue(command);
+                if (HoldPrefix != null && command.StartsWith(HoldPrefix)) { HoldPrefix = null; Holding.Set(); Release.Wait(10000); }
+                inner.Send(command);
+            }
+            public string ReadAnswer(int timeoutMs) { return inner.ReadAnswer(timeoutMs); }
+            public void DiscardInput() { inner.DiscardInput(); }
+            public bool IsSimulation { get { return true; } }
+            public void Dispose() { Interlocked.Increment(ref Disposes); }
+        }
+
+        /// <summary>
+        /// Korrektur R4: Stop während einer Befehlsgruppe – die begonnene Gruppe wird fertig, die nächste wartende nicht mehr gesendet;
+        /// Verbindung genau einmal freigegeben, Neustart ohne alte Befehle.
+        /// </summary>
+        private static void StopBetweenGroups()
+        {
+            RigProfiles.Current = RigProfiles.Ft991a;
+            HoldingTransport tr = null;
+            var lc = new LiveController(() => tr = new HoldingTransport(), s => { });
+            int lives = 0; lc.StateChanged += (ok, s) => { if (ok && s == "Live") Interlocked.Increment(ref lives); };
+            lc.Start();
+            for (int i = 0; i < 300 && lives == 0; i++) Thread.Sleep(10);
+            tr.HoldPrefix = "FA014074000";
+            lc.Enqueue("MA;FA014074000;MD0C;", LiveController.Quiet + "Gruppe 1");
+            Check(tr.Holding.Wait(3000), "Stop zwischen Gruppen: erste Gruppe nicht begonnen");
+            lc.Enqueue("FA007074000;MD01;", LiveController.Quiet + "Gruppe 2");
+            var stop = lc.StopAsync();
+            tr.Release.Set();
+            Check(stop.Wait(5000) && !lc.Running, "Stop zwischen Gruppen: Stop nicht beendet");
+            Check(tr.Sent.Contains("MD0C;"), "Stop zwischen Gruppen: begonnene Gruppe nicht vollständig gesendet");
+            Check(!tr.Sent.Contains("FA007074000;") && !tr.Sent.Contains("MD01;"), "Stop zwischen Gruppen: wartende Gruppe nach Stop gesendet");
+            Check(tr.Disposes == 1, "Stop zwischen Gruppen: Verbindung nicht genau einmal freigegeben (" + tr.Disposes + ")");
+            var old = tr; lives = 0;
+            lc.Start();
+            for (int i = 0; i < 300 && lives == 0; i++) Thread.Sleep(10);
+            Thread.Sleep(300);
+            Check(tr != old && !tr.Sent.Contains("FA007074000;"), "Stop zwischen Gruppen: alte Befehle in neuer Sitzung");
+            lc.Stop(5000);
         }
 
         /// <summary>R6: Sicherungsdateien aller Profile lesbar und unverändert wieder speicherbar, alte Dateien, Vorab-Sicherung, Geräteabgleich.</summary>
