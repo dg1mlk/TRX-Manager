@@ -1892,6 +1892,7 @@ namespace Ft991aBackup
             kwPage.Demo();
             beaconPage.Demo();
             digitalPage.Demo();
+            var contact = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_DIGITAL"); if (contact == "FT8" || contact == "PSK31") digitalPage.DemoContact(contact);
             receiverBar.Demo();
             tuning.Demo(145600000, "FM");
             filter.Demo();

@@ -155,7 +155,7 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
 
 **Betriebsart und Frequenz:**
 - Oben die Knöpfe **Automatik, CW, RTTY, Wetterfax, SSTV, WSPR, FT8, FT4, PSK31**. In derselben Zeile stehen die Bandauswahl und der Haken **„Decoder mitschalten“**. Die Zeile bleibt immer sichtbar; in einem schmalen Fenster bricht sie um.
-- Darunter links die Tabelle mit üblichen Frequenzen für die gewählte Betriebsart, wahlweise für ein Band, rechts Spektrum und Wasserfall. Die Ergebnisse stehen darunter auf voller Breite. In einem niedrigen Fenster wird die Tabelle kleiner und rollt in sich.
+- Darunter links die Tabelle mit üblichen Frequenzen für die gewählte Betriebsart, wahlweise für ein Band, rechts Spektrum und Wasserfall. Die Ergebnisse stehen darunter: links alle Meldungen, rechts der eigene Funkverkehr (nur CW, RTTY, PSK31, FT8 und FT4, sonst volle Breite). Die Trennlinie lässt sich mit der Maus verschieben. In einem niedrigen Fenster wird die Tabelle kleiner und rollt in sich.
 - **„Einstellen“** setzt Frequenz und Betriebsart am Gerät. Mit „Decoder mitschalten“ wechselt auch der Decoder.
 
 **Vorbereitung:**
@@ -179,7 +179,12 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
 - **Tonausgabe:** das Wiedergabegerät des Funkgeräts, meist „USB Audio CODEC“, oder „Icom WLAN Audio“. Windows darf dieses Gerät nicht als Standardgerät benutzen, sonst gehen Systemtöne auf Sendung. Für WLAN muss das Rufzeichen schon beim Verbinden eingetragen sein.
 - **Pegel:** Mit kleiner Leistung (am besten an einer Kunstantenne) **„Pegelton 10 s“** senden und den Pegel zwischen den Versuchen so einstellen, dass die ALC gerade nicht ausschlägt.
 - **Sendetext:** In CW, RTTY und PSK31 freier Text, in FT8/FT4 eine übliche Meldung oder höchstens 13 Zeichen. Das leere Feld zeigt ein Beispiel, **„Vorlage“** setzt einen CQ-Ruf ein. Bei **WSPR** ist der Text festgelegt (Rufzeichen, Locator, Leistung in dBm); das Programm setzt ihn selbst ein, die Leistung bitte prüfen (23 = 0,2 W, 37 = 5 W). Der Locator kommt aus „Mein Locator“ im Reiter KW-Hörplan oder Baken. Selbst Geschriebenes bleibt stehen.
-- **FT8/FT4:** Ein Klick auf eine empfangene Meldung bereitet die übliche Antwort vor (Locator, Rapport, R-Rapport, RR73, 73) und wählt den Gegentakt. Gesendet wird im nächsten passenden Takt.
+- **Rufe beantworten (FT8/FT4):** CQ-Rufe sind grün, Meldungen an das eigene Rufzeichen rot hinterlegt. Ein **Klick auf eine Meldung** wählt die Gegenstation, setzt die passende Antwort in das Sendefeld und stellt den Gegentakt ein. Bei einem CQ oder einer Meldung an andere übernimmt er auch die Tonfrequenz der Station; bei einem Ruf an das eigene Rufzeichen bleibt die eigene Sendefrequenz. Gesendet wird erst mit **„Senden“**, dann im nächsten passenden Takt.
+  - Antwortet die Gegenstation, steht die nächste Meldung schon im Sendefeld (Anruf mit Locator, Rapport, R+Rapport, RR73, 73). Jede einzelne geht erst nach „Senden“ hinaus. Selbst geschriebener Text wird nur durch einen Klick ersetzt.
+  - Eine Meldung ist erst am Ende ihres Taktes gelesen. Die Antwort geht deshalb nicht im direkt folgenden, sondern im übernächsten Takt hinaus, bei FT8 also rund 30 Sekunden nach dem Ruf.
+  - Rechts unter **„Eigener Funkverkehr“** stehen Gegenstation, Entfernung und Richtung, die Meldungen als Knöpfe zum Selbstwählen und alle Meldungen von und an die Gegenstation.
+- **Rufe beantworten (CW, RTTY, PSK31):** Ein Klick auf ein Rufzeichen im empfangenen Text (der Mauszeiger wird zur Hand) setzt einen Anruf in das Sendefeld. Rechts lassen sich Anruf, Rapport, 73 oder CQ wählen. Der Rapport 599 ist nur ein Vorschlag, bitte anpassen.
+- **WSPR** ist Bakenbetrieb, dort gibt es keine Antworten.
 - **Live-Anzeige** unter den Sendeelementen: beim Empfang die Restzeit des laufenden Zyklus (WSPR, FT8, FT4), nach „Senden“ in Orange die Zeit bis zum Sendebeginn, beim Senden in Rot die Restzeit der Sendung. CW, RTTY, PSK31 und der Pegelton haben keinen Zyklus.
 - **WSPR:** beginnt mit der nächsten geraden Minute und dauert 111 Sekunden.
 - **CW:** wird als Ton im Datenmodus gesendet, nicht über die Taste. Steht das Gerät in CW, liegt der Ton genau auf der angezeigten Frequenz.

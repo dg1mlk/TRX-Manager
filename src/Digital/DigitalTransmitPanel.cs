@@ -144,15 +144,35 @@ internal sealed class DigitalTransmitPanel : Panel
         if (!transmitter.Active) ShowIdle();
     }
 
-    /// <summary>FT8/FT4: Antwort auf eine angeklickte Meldung vorbereiten (gesendet wird erst mit „Senden“).</summary>
-    internal void PrepareReply(FtxSpot spot)
+    /// <summary>Kann eine Antwort vorbereitet werden? Sonst den Grund anzeigen.</summary>
+    internal bool CheckReady()
     {
-        if (transmitter.Active || spot.Mode != selection.Mode) return;
-        if (TxSignal.Reply(spot.Message, TxGuard.Callsign, ShortwaveInfo.MyLocator, spot.Snr) is not { } reply) return;
-        text.Text = lastTemplate = reply;
-        slot.SelectedIndex = TxSignal.SlotIndex(spot.Time, TxSignal.PeriodOf(spot.Mode)) % 2 == 0 ? 2 : 1; // Gegentakt
-        ShowStatus(L.F("Antwort vorbereitet: {0}", reply));
+        if (!TxGuard.TxEnabled) { ShowIdle(); return false; }
+        if (!transmitter.Active) return true;
+        ShowStatus(L.T("Es läuft noch eine Sendung: erst mit Stopp (Esc) abbrechen oder das Ende abwarten, dann die Antwort wählen."), true);
+        return false;
     }
+
+    /// <summary>Fertige Meldung in das Sendefeld (gesendet wird erst mit „Senden“). replace: auch selbst Geschriebenes ersetzen.</summary>
+    internal void Prepare(string message, bool replace)
+    {
+        if (!replace && text.TextLength > 0 && text.Text != lastTemplate) return;
+        text.Text = lastTemplate = message;
+        if (!transmitter.Active) ShowStatus(L.F("Vorbereitet: {0} – „Senden“ schickt es ab.", message));
+    }
+
+    /// <summary>FT8/FT4: im Takt nach der Gegenstation senden.</summary>
+    internal void SetOppositeSlot(FtxSpot spot) => slot.SelectedIndex = TxSignal.SlotIndex(spot.Time, TxSignal.PeriodOf(spot.Mode)) % 2 == 0 ? 2 : 1;
+
+    /// <summary>FT8/FT4: auf der Frequenz der Gegenstation senden; das ganze Signal bleibt im Sendebereich.</summary>
+    internal void SetFtxTone(double hz) => SetTone(Math.Min(hz, selection.Mode == "FT4" ? 2800 : 2840));
+
+    /// <summary>Hinweis in der Statuszeile.</summary>
+    internal void Say(string value) => ShowStatus(value);
+
+    /// <summary>Für den Selbsttest: Sendetext, Ton und Taktauswahl.</summary>
+    internal (string Text, int Tone, int Slot) Prepared => (text.Text, (int)tone.Value, slot.SelectedIndex);
+    internal void TestType(string value) => text.Text = value;
 
     /// <summary>Esc bricht Senden und Warten ab. true = es gab etwas abzubrechen.</summary>
     internal bool StopTransmission()

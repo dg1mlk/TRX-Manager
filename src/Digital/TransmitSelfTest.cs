@@ -131,11 +131,16 @@ internal static class TransmitSelfTest
 
     private static void Texts()
     {
-        string? R(string m, int snr = -7) => TxSignal.Reply(m, Call, "jo31ab", snr);
+        string? R(string m, int snr = -7)
+        {
+            var f = new QsoFlow();
+            f.Reset("FT8");
+            return f.Click(new FtxSpot("FT8", DateTimeOffset.UnixEpoch, snr, 0, 1500, m), Call) ? f.Text(f.Step, Call, "jo31ab") : null;
+        }
         Check(R("CQ K1ABC FN42") == "K1ABC W9XYZ JO31" && R("CQ DX K1ABC FN42") == "K1ABC W9XYZ JO31" && R("CQ W9XYZ JO31") == null, "Antwort auf CQ");
         Check(R("W9XYZ K1ABC FN42") == "K1ABC W9XYZ -07" && R("W9XYZ K1ABC -12", 3) == "K1ABC W9XYZ R+03" && R("W9XYZ K1ABC R-12") == "K1ABC W9XYZ RR73"
-            && R("W9XYZ K1ABC RR73") == "K1ABC W9XYZ 73" && R("W9XYZ K1ABC RRR") == "K1ABC W9XYZ 73" && R("W9XYZ K1ABC 73") == null, "Antworten im QSO");
-        Check(R("G4ABC K1ABC FN42") == null && R("▲ CQ W9XYZ JO31") == null && R("TNX BOB 73 GL") == null && R("W9XYZ K1ABC RABC") == null, "keine Antwort auf fremde Meldungen");
+            && R("W9XYZ K1ABC RR73") == "K1ABC W9XYZ 73" && R("W9XYZ K1ABC RRR") == "K1ABC W9XYZ 73" && R("W9XYZ K1ABC 73") == "K1ABC W9XYZ 73", "Antworten im QSO");
+        Check(R("G4ABC K1ABC R-12") == "K1ABC W9XYZ JO31" && R("G4ABC W9XYZ R-12") == null && R("▲ CQ W9XYZ JO31") == null && R("TNX BOB 73 GL") == null && R("CQ DX") == null, "Meldung an andere: anrufen; freier Text und eigene: nichts");
         foreach (var m in new[] { "CQ K1ABC FN42", "W9XYZ K1ABC FN42", "W9XYZ K1ABC -12", "W9XYZ K1ABC R-12", "W9XYZ K1ABC RR73" })
             Check(Ftx.Pack(R(m)!) is { } bits && Ftx.Unpack(bits, new FtxCallHash()) == R(m), "Antwort lässt sich senden: " + R(m));
         Check(TxSignal.Template("FT8", Call, "JO31AB", 0) == "CQ W9XYZ JO31" && TxSignal.Template("WSPR", Call, "JO31", 5) == "W9XYZ JO31 37"
