@@ -32,7 +32,7 @@ internal sealed class DigitalTransmitPanel : Panel
     private readonly Label levelText = Caption("");
     private readonly ModernButton calibrate = new(L.T("Einmessen")) { Margin = new Padding(0, 4, 12, 0) };
     private readonly ModernCombo output = new() { Width = 170, AccessibleName = L.T("Tonausgabe") };
-    private readonly Label status = new() { TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Padding = new Padding(3, 0, 0, 0) };
+    private readonly StatusLine status = new() { Padding = new Padding(3, 0, 0, 0) };
     /// <summary>Icom: Modulationseingang, wie ihn das Gerät meldet. Feste Breite, damit die Anordnung nicht springt.</summary>
     private readonly Label input = new() { AutoSize = false, Size = new Size(170, 24), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Margin = new Padding(8, 7, 0, 0) };
     private readonly ModernButton switchInput = new("DATA MOD") { AutoSize = false, Size = new Size(170, 30), Margin = new Padding(8, 5, 0, 0), Visible = false };
@@ -55,7 +55,7 @@ internal sealed class DigitalTransmitPanel : Panel
     private long askedAt;
     private DecoderSelection selection = new("AUTO");
     private string savedOutput = "", lastTemplate = "";
-    private bool loading, warning, closed, unconfirmed, idleShown;
+    private bool loading, closed, unconfirmed, idleShown;
 
     /// <summary>Ein Durchgang wird gesendet (Oberflächen-Thread).</summary>
     internal event Action<TxSignal>? Transmitted;
@@ -107,7 +107,7 @@ internal sealed class DigitalTransmitPanel : Panel
         transmitter.StatusChanged += value => OnUi(() => ShowStatus(value));
         transmitter.Started += signal => OnUi(() =>
         {
-            ShowStatus(L.F("Sendet: {0}", (signal.Mode == "TUNE" ? L.T("Pegelton") : signal.Mode + "  " + signal.Text).Replace('\n', ' ')), true);
+            ShowStatus(L.F("Sendet: {0}", (signal.Mode == "TUNE" ? L.T("Pegelton") : signal.Mode + "  " + signal.Text).Replace('\n', ' ')), sending: true);
             Keyed?.Invoke();
             if (signal.Mode != "TUNE") Transmitted?.Invoke(signal);
         });
@@ -526,12 +526,12 @@ internal sealed class DigitalTransmitPanel : Panel
         idleShown = true;
     }
 
-    private void ShowStatus(string value, bool warn = false)
+    private void ShowStatus(string value, bool warn = false, bool sending = false)
     {
         idleShown = false;
-        warning = warn;
-        status.Text = value;
-        status.ForeColor = warn ? Theme.Current.Warn : Theme.Current.Muted;
+        if (warn) status.ShowWarning(value);
+        else if (sending) status.ShowActive(value);
+        else status.ShowNote(value);
     }
 
     private void SetTone(double hz) => tone.Value = Math.Clamp((decimal)Math.Round(hz), tone.Minimum, tone.Maximum);
@@ -595,7 +595,7 @@ internal sealed class DigitalTransmitPanel : Panel
         ShowInput();
         output.BackColor = slot.BackColor = t.Surface2;
         output.ForeColor = slot.ForeColor = t.Text;
-        status.ForeColor = warning ? t.Warn : t.Muted;
+        status.ApplyTheme();
     }
 
     protected override void Dispose(bool disposing)
