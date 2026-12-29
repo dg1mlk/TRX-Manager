@@ -19,6 +19,8 @@ internal sealed class AutoModeDetector
     private readonly Queue<double> _transitions = new();
     private readonly List<short> _cwAudio = [];
     private readonly SstvDecoder _sstvProbe;
+    private double _lastCwProbe = -1;
+    private bool _cwProbeSucceeded;
     private double _elapsed, _continuous, _lastStatus;
     private bool _tonePresent;
     private DecodeMode? _lastMode;
@@ -88,7 +90,7 @@ internal sealed class AutoModeDetector
 
     public void Process(short[] samples, float[] spectrum, double maximumFrequency, float rms)
     {
-        if (!_defaults.CwAutoTune) _sstvProbe.Process(samples);
+        _sstvProbe.Process(samples);
         _cwAudio.AddRange(samples);
         var maximumCwSamples = _sampleRate * 10;
         if (_cwAudio.Count > maximumCwSamples)
@@ -156,21 +158,24 @@ internal sealed class AutoModeDetector
         }
         if (_elapsed < 2) return;
 
-        if (_cwFrequencyHint is double selectedFrequency &&
+        // Die CW-Prüfung wertet jedes Mal bis zu 10 s Ton aus: viermal je Sekunde genügt, dazwischen gilt das
+        // letzte Ergebnis (sonst lastet sie allein fast einen Prozessorkern aus).
+        var cwDue = _elapsed - _lastCwProbe >= .25;
+        if (cwDue) _lastCwProbe = _elapsed;
+        if (!cwDue && _cwProbeSucceeded) return;
+        _cwProbeSucceeded = false;
+
+        if (cwDue && _cwFrequencyHint is double selectedFrequency &&
             TryDetectCw(selectedFrequency, out var selectedCwFrequency, out var selectedCwWpm, out var selectedCwQuality))
         {
             var selectedConfidence = Math.Clamp((int)Math.Round(76 + selectedCwQuality * 20), 76, 97);
             Emit(new AutoDetectionResult(DecodeMode.CW, selectedConfidence,
                 L.F("CW ausgewählt · Filter {0:0} Hz / 50 Hz · Tempo {1} WPM", selectedCwFrequency, selectedCwWpm),
                 selectedCwFrequency, 0, "Auto (VIS)", selectedCwWpm));
+            _cwProbeSucceeded = true;
             return;
         }
         var peaks = FindHistogramPeaks(maximumFrequency);
-        if (_defaults.CwAutoTune)
-        {
-            if (!_cwFrequencyHint.HasValue && _elapsed >= 4 && peaks.Count > 0) TryEmitCw(peaks[0].Frequency);
-            return;
-        }
         // RTTY keeps one of its two tones continuously keyed. Requiring a stable
         // continuous signal prevents CW spectral side-lobes from looking like a
         // standard 170 Hz Mark/Space pair.
@@ -268,7 +273,11 @@ internal sealed class AutoModeDetector
 
         // Give a weaker alternating FSK tone time to accumulate before a
         // single keyed RTTY tone can be mistaken for Morse code.
-        if (!_cwFrequencyHint.HasValue && _elapsed >= 4 && peaks.Count > 0 && TryEmitCw(peaks[0].Frequency)) return;
+        if (cwDue && !_cwFrequencyHint.HasValue && _elapsed >= 4 && peaks.Count > 0 && TryEmitCw(peaks[0].Frequency))
+        {
+            _cwProbeSucceeded = true;
+            return;
+        }
 
         if (_continuous >= 10 && peaks.Count >= 3)
         {

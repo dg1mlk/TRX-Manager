@@ -1,4 +1,4 @@
-// Übernommen aus Shortwave Decoder (DG1MLK), angepasst für TRX-Manager
+﻿// Übernommen aus Shortwave Decoder (DG1MLK), angepasst für TRX-Manager
 #nullable enable
 using System;
 using System.Collections.Generic;
@@ -15,8 +15,8 @@ internal static class RttyPolarityDetector
         for (var index = 0; index < counts.Length; index++)
         {
             var decoder = new RttyDecoder(sampleRate, highTone, shift, baud, index == 1);
-            decoder.CodeDecoded += _ => counts[index]++;
             decoder.Process(audio);
+            counts[index] = decoder.SteadyFrames;
         }
 
         bool? reverse = null;

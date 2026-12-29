@@ -43,9 +43,26 @@ internal static class FtxEncoder
     internal static float[] Audio(FtxProtocol protocol, byte[] tones, int sampleRate, double baseHz, double amplitude = 1.0)
     {
         var sps = (int)Math.Round(sampleRate * protocol.SymbolPeriod);
+        var phases = Phases(protocol, tones, sps, sampleRate, baseHz);
+        var wave = phases.Length;
+        var signal = new float[wave];
+        for (var k = 0; k < wave; k++) signal[k] = (float)(amplitude * Math.Sin(phases[k]));
+        // FT8: 1/8 Symbol, FT4: ganzes Rampensymbol
+        var ramp = protocol.IsFt4 ? sps : sps / 8;
+        for (var i = 0; i < ramp; i++)
+        {
+            var env = (float)((1 - Math.Cos(Math.PI * i / ramp)) / 2);
+            signal[i] *= env;
+            signal[wave - 1 - i] *= env;
+        }
+        return signal;
+    }
+
+    /// <summary>Phasenverlauf (rad) des GFSK-Signals mit sps Abtastwerten je Symbol.</summary>
+    internal static double[] Phases(FtxProtocol protocol, byte[] tones, int sps, double sampleRate, double baseHz)
+    {
         var count = tones.Length;
-        var wave = count * sps;
-        var dphi = new double[wave + 2 * sps];
+        var dphi = new double[(count + 2) * sps];
         var peak = 2 * Math.PI / sps;
         Array.Fill(dphi, 2 * Math.PI * baseHz / sampleRate);
         var pulse = Pulse(sps, protocol.Bt);
@@ -57,22 +74,14 @@ internal static class FtxEncoder
             dphi[j] += peak * pulse[j + sps] * tones[0];
             dphi[j + count * sps] += peak * pulse[j] * tones[count - 1];
         }
-        var signal = new float[wave];
+        var phases = new double[count * sps];
         double phi = 0;
-        for (var k = 0; k < wave; k++)
+        for (var k = 0; k < phases.Length; k++)
         {
-            signal[k] = (float)(amplitude * Math.Sin(phi));
+            phases[k] = phi;
             phi = (phi + dphi[k + sps]) % (2 * Math.PI);
         }
-        // FT8: 1/8 Symbol, FT4: ganzes Rampensymbol
-        var ramp = protocol.IsFt4 ? sps : sps / 8;
-        for (var i = 0; i < ramp; i++)
-        {
-            var env = (float)((1 - Math.Cos(Math.PI * i / ramp)) / 2);
-            signal[i] *= env;
-            signal[wave - 1 - i] *= env;
-        }
-        return signal;
+        return phases;
     }
 
     private static double[] Pulse(int sps, double bt)
@@ -105,13 +114,13 @@ internal static class FtxEncoder
 internal sealed class FtxDecoder
 {
     private const int TimeOsr = 2, FreqOsr = 2;
-    private const int MaxCandidates = 140, LdpcIterations = 25;
-    private const float MinScore = 10;
+    private const int MaxCandidates = 250, LdpcIterations = 30;
+    private const float MinScore = 6;
 
     private readonly FtxProtocol _p;
     private readonly int _nfft, _slotSamples, _blocks, _minBin, _numBins, _blockStride;
     private readonly double[] _window;
-    private readonly (double Cos, double Sin)[] _twiddles;
+    private readonly Transform _transform, _slotTransform, _basebandTransform;
     private readonly int _inputRate;
     private readonly FtxCallHash _calls = new();
     private readonly Biquad _lp1, _lp2;
@@ -146,8 +155,11 @@ internal sealed class FtxDecoder
         _slot = new float[_slotSamples];
         _minPosition = _slotSamples;
         _window = Enumerable.Range(0, _nfft).Select(i => 2.0 / _nfft * Math.Pow(Math.Sin(Math.PI * i / _nfft), 2)).ToArray();
-        _twiddles = Enumerable.Range(0, _nfft / 2)
-            .Select(i => (Math.Cos(-2 * Math.PI * i / _nfft), Math.Sin(-2 * Math.PI * i / _nfft))).ToArray();
+        _transform = new Transform(_nfft);
+        var slotSize = 1;
+        while (slotSize < _slotSamples) slotSize *= 2;
+        _slotTransform = new Transform(slotSize);
+        _basebandTransform = new Transform(slotSize / (protocol.SymbolSamples / BasebandSymbol));
         // Butterworth 4. Ordnung bei 3,4 kHz vor dem Umsetzen auf die interne Rate
         _lp1 = new Biquad(inputRate, 3400, .541196100146197);
         _lp2 = new Biquad(inputRate, 3400, 1.306562964876377);
@@ -244,31 +256,38 @@ internal sealed class FtxDecoder
 
     // ------------------------------------------------------------------ Auswertung eines Takts
 
+    private const int Passes = 3;
+    private static readonly int Workers = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
+
+    /// <summary>
+    /// Bis zu drei Durchgänge: Gelesene Signale werden vom Audio abgezogen, damit schwächere darunter sichtbar werden.
+    /// </summary>
     internal List<FtxSpot> DecodeSlot(float[] audio, DateTimeOffset time)
     {
-        var mag = Waterfall(audio);
-        var noise = NoiseLevel(mag);
-        var candidates = FindCandidates(mag);
+        audio = (float[])audio.Clone();
         var found = new List<FtxSpot>();
         var seen = new HashSet<string>();
-        var llr = new float[Ftx.N];
-        var plain = new byte[Ftx.N];
-        foreach (var c in candidates)
+        for (var pass = 0; pass < Passes; pass++)
         {
-            Likelihood(mag, c, llr);
-            Normalize(llr);
-            if (Ftx.DecodeLdpc(llr, LdpcIterations, plain) > 0) continue;
-            if (Ftx.CheckCrc(plain) is not { } payload) continue;
-            if (_p.IsFt4) Ftx.Ft4Scramble(payload);
-            var key = Convert.ToHexString(payload);
-            if (!seen.Add(key)) continue;
-            if (Ftx.Unpack(payload, _calls) is not { } text || text.Length == 0) continue;
-            var freq = (_minBin + c.FreqOffset + c.FreqSub / (double)FreqOsr) * _p.ToneSpacing;
-            var start = (c.TimeOffset + c.TimeSub / (double)TimeOsr) * _p.SymbolPeriod;
-            var dt = Math.Round(start - 0.5 - _p.SymbolPeriod, 1); // Fenstermitte liegt ein Symbol nach Blockbeginn
-            if (dt == 0) dt = 0; // kein "-0.0"
-            var snr = Snr(mag, c, _p.TonesFor(payload), noise);
-            found.Add(new FtxSpot(_p.Name, time, snr, dt, Math.Round(freq), text));
+            var mag = Waterfall(audio);
+            var noise = NoiseLevel(mag);
+            var candidates = FindCandidates(mag);
+            var spectrum = SlotSpectrum(audio);
+            var results = candidates.AsParallel().AsOrdered().WithDegreeOfParallelism(Workers)
+                .Select(c => DecodeCandidate(spectrum, c)).ToList();
+            var fresh = false;
+            for (var i = 0; i < results.Count; i++)
+            {
+                if (results[i] is not { } result || !seen.Add(Convert.ToHexString(result.Payload))) continue;
+                if (Ftx.Unpack(result.Payload, _calls) is not { } text || text.Length == 0) continue;
+                var tones = _p.TonesFor(result.Payload);
+                var dt = Math.Round(result.Start - 0.5, 1);
+                if (dt == 0) dt = 0; // kein "-0.0"
+                found.Add(new FtxSpot(_p.Name, time, Snr(mag, candidates[i], tones, noise), dt, Math.Round(result.Hz), text));
+                Subtract(audio, tones, result.Hz, result.Start);
+                fresh = true;
+            }
+            if (!fresh) break;
         }
         found.Sort((a, b) => a.AudioHz.CompareTo(b.AudioHz));
         foreach (var spot in found)
@@ -278,6 +297,235 @@ internal sealed class FtxDecoder
         }
         Status(time, found);
         return found;
+    }
+
+    /// <summary>Gelesene Meldung: Frequenz von Ton 0 (Hz) und Signalbeginn ab Taktanfang (s).</summary>
+    private sealed record Result(byte[] Payload, double Hz, double Start);
+
+    private const int BasebandSymbol = 32;                // Abtastwerte je Symbol nach dem Herausfiltern
+
+    /// <summary>Spektrum des ganzen Takts; daraus wird jeder Kandidat schmalbandig herausgeschnitten.</summary>
+    private (double[] Re, double[] Im) SlotSpectrum(float[] audio)
+    {
+        var size = _slotTransform.Size;
+        var re = new double[size];
+        var im = new double[size];
+        for (var i = 0; i < audio.Length; i++) re[i] = audio[i];
+        _slotTransform.Run(re, im);
+        return (re, im);
+    }
+
+    private Result? DecodeCandidate((double[] Re, double[] Im) spectrum, Candidate c)
+    {
+        // Schmalband: Ton 0 liegt bei 0 Hz, 32 Werte je Symbol
+        var size = _slotTransform.Size;
+        var n = _basebandTransform.Size;
+        var hz = (_minBin + c.FreqOffset + c.FreqSub / (double)FreqOsr) * _p.ToneSpacing;
+        var center = (int)Math.Round(hz * size / _p.Rate);
+        hz = center * _p.Rate / size;
+        var re = new double[n];
+        var im = new double[n];
+        var perTone = _p.ToneSpacing * size / _p.Rate;
+        int low = -(int)(1.6 * perTone), high = (int)((_p.Tones + .6) * perTone), edge = (int)(.5 * perTone);
+        for (var k = low; k <= high; k++)
+        {
+            var bin = center + k;
+            if (bin <= 0 || bin >= size / 2) continue;
+            var fade = Math.Min(1, Math.Min(k - low, high - k) / (double)edge);
+            fade = .5 - .5 * Math.Cos(Math.PI * fade);
+            var target = (k + n) % n;
+            // Rücktransformation über die konjugierte Hintransformation
+            re[target] = spectrum.Re[bin] * fade;
+            im[target] = -spectrum.Im[bin] * fade;
+        }
+        _basebandTransform.Run(re, im);
+        for (var i = 0; i < n; i++) im[i] = -im[i];
+
+        // Zeit und Frequenz genau bestimmen: Costas-Folgen je Gruppe phasenrichtig aufsummiert
+        var start = (int)Math.Round((c.TimeOffset + c.TimeSub / (double)TimeOsr - 1) * BasebandSymbol);
+        double bestPower = -1, bestShift = 0;
+        var bestStart = start;
+        void Search(int range, int step, double shiftRange, double shiftStep)
+        {
+            var (s0, f0) = (bestStart, bestShift);
+            for (var f = -shiftRange; f <= shiftRange + 1e-9; f += shiftStep)
+                for (var s = -range; s <= range; s += step)
+                {
+                    var power = SyncPower(re, im, s0 + s, f0 + f);
+                    if (power <= bestPower) continue;
+                    (bestPower, bestStart, bestShift) = (power, s0 + s, f0 + f);
+                }
+        }
+        Search(12, 3, .375, .075);                        // Frequenz in Tonabständen
+        Search(2, 1, .05, .025);
+
+        // Komplexe Tonwerte aller Symbole
+        var tones = _p.Tones;
+        var cr = new double[_p.TotalSymbols, 8];
+        var ci = new double[_p.TotalSymbols, 8];
+        for (var symbol = 0; symbol < _p.TotalSymbols; symbol++)
+            for (var tone = 0; tone < tones; tone++)
+                (cr[symbol, tone], ci[symbol, tone]) = Correlate(re, im, bestStart, symbol, tone + bestShift);
+        // Mindestens 7 der 21 bzw. 16 Sync-Symbole müssen als stärkster Ton stehen (Zufall: im Mittel 3 bis 4)
+        int groups = _p.IsFt4 ? 4 : 3, length = _p.IsFt4 ? 4 : 7, hits = 0;
+        for (var g = 0; g < groups; g++)
+            for (var k = 0; k < length; k++)
+            {
+                var (symbol, expected) = SyncSymbol(g, k);
+                double top = -1;
+                var at = 0;
+                for (var t = 0; t < tones; t++)
+                {
+                    var p = cr[symbol, t] * cr[symbol, t] + ci[symbol, t] * ci[symbol, t];
+                    if (p > top) { top = p; at = t; }
+                }
+                if (at == expected) hits++;
+            }
+        if (hits < 7) return null;
+
+        var plain = new byte[Ftx.N];
+        var combined = new float[Ftx.N];
+        var llr = new float[Ftx.N];
+        byte[]? payload = null;
+        // Je mehr Symbole phasenrichtig zusammengefasst werden, desto empfindlicher, aber desto störanfälliger gegen Drift
+        foreach (var span in _p.IsFt4 ? new[] { 1, 2, 4 } : new[] { 1, 2, 3 })
+        {
+            GroupLikelihood(cr, ci, span, llr);
+            Normalize(llr);
+            for (var i = 0; i < llr.Length; i++) combined[i] += llr[i];
+            if (Ftx.DecodeLdpc((float[])llr.Clone(), LdpcIterations, plain) == 0 && (payload = Ftx.CheckCrc(plain)) is not null) break;
+        }
+        if (payload is null)
+        {
+            Normalize(combined);
+            if (Ftx.DecodeLdpc((float[])combined.Clone(), LdpcIterations, plain) == 0) payload = Ftx.CheckCrc(plain);
+            if (payload is null && hits >= OsdMinimumHits)
+            {
+                Ftx.DecodeOsd(combined, plain, out var distance);
+                if (distance <= OsdMaximumDistance) payload = Ftx.CheckCrc(plain);
+            }
+        }
+        if (payload is null || payload.All(b => b == 0)) return null;
+        if (_p.IsFt4) Ftx.Ft4Scramble(payload);
+        return new Result(payload, hz + bestShift * _p.ToneSpacing, bestStart * _p.SymbolPeriod / BasebandSymbol);
+    }
+
+    // Schwellen der Nachdekodierung: Rauschen allein ergab damit im Prüfstand in 400 Takten keine Meldung
+    private const double OsdMaximumDistance = .11;
+    private const int OsdMinimumHits = 9;
+
+    private (int Symbol, int Tone) SyncSymbol(int group, int k) => _p.IsFt4
+        ? (1 + 33 * group + k, Ftx.Costas4[group, k])
+        : (36 * group + k, Ftx.Costas[k]);
+
+    private double SyncPower(double[] re, double[] im, int start, double shift)
+    {
+        double power = 0;
+        int groups = _p.IsFt4 ? 4 : 3, length = _p.IsFt4 ? 4 : 7;
+        for (var g = 0; g < groups; g++)
+        {
+            double sr = 0, si = 0;
+            for (var k = 0; k < length; k++)
+            {
+                var (symbol, tone) = SyncSymbol(g, k);
+                var (r, i) = Correlate(re, im, start, symbol, tone + shift);
+                sr += r;
+                si += i;
+            }
+            power += Math.Sqrt(sr * sr + si * si);
+        }
+        return power;
+    }
+
+    /// <summary>Korrelation eines Symbols mit einem Ton (in Tonabständen); Phase bezogen auf den Signalbeginn.</summary>
+    private static (double Re, double Im) Correlate(double[] re, double[] im, int start, int symbol, double tone)
+    {
+        var step = -2 * Math.PI * tone / BasebandSymbol;
+        var phase = step * symbol * BasebandSymbol;
+        double wr = Math.Cos(phase), wi = Math.Sin(phase), cos = Math.Cos(step), sin = Math.Sin(step), sr = 0, si = 0;
+        var offset = start + symbol * BasebandSymbol;
+        for (var i = 0; i < BasebandSymbol; i++)
+        {
+            var p = offset + i;
+            if (p >= 0 && p < re.Length)
+            {
+                sr += re[p] * wr - im[p] * wi;
+                si += re[p] * wi + im[p] * wr;
+            }
+            var next = wr * cos - wi * sin;
+            wi = wr * sin + wi * cos;
+            wr = next;
+        }
+        return (sr, si);
+    }
+
+    /// <summary>Weiche Bits aus Gruppen von span aufeinanderfolgenden Symbolen (Töne phasenrichtig addiert).</summary>
+    private void GroupLikelihood(double[,] cr, double[,] ci, int span, float[] llr)
+    {
+        var bitsPerSymbol = _p.IsFt4 ? 2 : 3;
+        var gray = _p.IsFt4 ? Ftx.Gray4 : Ftx.Gray;
+        const int block = 29;
+        var blocks = _p.IsFt4 ? 3 : 2;
+        var one = new double[bitsPerSymbol * span];
+        var zero = new double[bitsPerSymbol * span];
+        for (var b = 0; b < blocks; b++)
+        {
+            var firstSymbol = _p.IsFt4 ? 5 + 33 * b : 7 + 36 * b;
+            for (var k = 0; k < block; k += span)
+            {
+                // Am Blockende rückt die Gruppe zurück, die schon bestimmten Bits bleiben
+                var begin = Math.Min(k, block - span);
+                var bits = bitsPerSymbol * span;
+                Array.Fill(one, -1);
+                Array.Fill(zero, -1);
+                for (var value = 0; value < 1 << bits; value++)
+                {
+                    double r = 0, i = 0;
+                    for (var s = 0; s < span; s++)
+                    {
+                        var tone = gray[value >> (bitsPerSymbol * (span - 1 - s)) & ((1 << bitsPerSymbol) - 1)];
+                        r += cr[firstSymbol + begin + s, tone];
+                        i += ci[firstSymbol + begin + s, tone];
+                    }
+                    var amplitude = Math.Sqrt(r * r + i * i);
+                    for (var bit = 0; bit < bits; bit++)
+                    {
+                        if ((value >> (bits - 1 - bit) & 1) != 0) { if (amplitude > one[bit]) one[bit] = amplitude; }
+                        else if (amplitude > zero[bit]) zero[bit] = amplitude;
+                    }
+                }
+                for (var bit = (k - begin) * bitsPerSymbol; bit < bits; bit++)
+                    llr[(b * block + begin) * bitsPerSymbol + bit] = (float)(one[bit] - zero[bit]);
+            }
+        }
+    }
+
+    /// <summary>Gelesenes Signal nachbilden und abziehen; Betrag und Phase folgen dem Empfang (Mittel über rund 0,3 s).</summary>
+    private void Subtract(float[] audio, byte[] tones, double hz, double startSeconds)
+    {
+        var phases = FtxEncoder.Phases(_p, tones, _p.SymbolSamples, _p.Rate, hz);
+        var start = (int)Math.Round(startSeconds * _p.Rate);
+        var length = phases.Length;
+        var productRe = new double[length + 1];
+        var productIm = new double[length + 1];
+        for (var i = 0; i < length; i++)
+        {
+            var p = start + i;
+            var x = p >= 0 && p < audio.Length ? audio[p] : 0;
+            productRe[i + 1] = productRe[i] + x * Math.Cos(phases[i]);
+            productIm[i + 1] = productIm[i] - x * Math.Sin(phases[i]);
+        }
+        var half = (int)(_p.Rate * (_p.IsFt4 ? .1 : .16));
+        for (var i = 0; i < length; i++)
+        {
+            var p = start + i;
+            if (p < 0 || p >= audio.Length) continue;
+            int from = Math.Max(0, i - half), to = Math.Min(length, i + half);
+            // reelles Audio: halbe Amplitude im Produkt, daher Faktor 2
+            var a = 2 * (productRe[to] - productRe[from]) / (to - from);
+            var b = 2 * (productIm[to] - productIm[from]) / (to - from);
+            audio[p] -= (float)(a * Math.Cos(phases[i]) - b * Math.Sin(phases[i]));
+        }
     }
 
     private void Status(DateTimeOffset time, List<FtxSpot> found)
@@ -315,7 +563,7 @@ internal sealed class FtxDecoder
                     re[i] = p >= 0 && p < audio.Length ? audio[p] * _window[i] : 0;
                     im[i] = 0;
                 }
-                Fft(re, im);
+                _transform.Run(re, im);
                 for (var fsub = 0; fsub < FreqOsr; fsub++)
                     for (var bin = _minBin; bin < _minBin + _numBins; bin++)
                     {
@@ -331,7 +579,7 @@ internal sealed class FtxDecoder
         var list = new List<Candidate>();
         for (var tsub = 0; tsub < TimeOsr; tsub++)
             for (var fsub = 0; fsub < FreqOsr; fsub++)
-                for (var toff = -10; toff < 20; toff++)
+                for (var toff = -(int)(1.6 / _p.SymbolPeriod); toff < (int)((_p.IsFt4 ? 2.3 : 3.2) / _p.SymbolPeriod); toff++)
                     for (var foff = 0; foff + _p.Tones - 1 < _numBins; foff++)
                     {
                         var c = new Candidate(0, toff, tsub, foff, fsub);
@@ -367,41 +615,6 @@ internal sealed class FtxDecoder
             }
         return count > 0 ? 2 * score / count : 0;
     }
-
-    private void Likelihood(float[] mag, Candidate c, float[] llr)
-    {
-        var baseIndex = BaseIndex(c);
-        Span<float> s = stackalloc float[8];
-        if (_p.IsFt4)
-        {
-            for (var k = 0; k < 87; k++)
-            {
-                var sym = k + (k < 29 ? 5 : k < 58 ? 9 : 13);
-                var bit = 2 * k;
-                var block = c.TimeOffset + sym;
-                if (block < 0 || block >= _blocks) { llr[bit] = llr[bit + 1] = 0; continue; }
-                var p = baseIndex + sym * _blockStride;
-                for (var j = 0; j < 4; j++) s[j] = mag[p + Ftx.Gray4[j]];
-                llr[bit] = Math.Max(s[2], s[3]) - Math.Max(s[0], s[1]);
-                llr[bit + 1] = Math.Max(s[1], s[3]) - Math.Max(s[0], s[2]);
-            }
-            return;
-        }
-        for (var k = 0; k < 58; k++)
-        {
-            var sym = k + (k < 29 ? 7 : 14);
-            var bit = 3 * k;
-            var block = c.TimeOffset + sym;
-            if (block < 0 || block >= _blocks) { llr[bit] = llr[bit + 1] = llr[bit + 2] = 0; continue; }
-            var p = baseIndex + sym * _blockStride;
-            for (var j = 0; j < 8; j++) s[j] = mag[p + Ftx.Gray[j]];
-            llr[bit] = Max4(s[4], s[5], s[6], s[7]) - Max4(s[0], s[1], s[2], s[3]);
-            llr[bit + 1] = Max4(s[2], s[3], s[6], s[7]) - Max4(s[0], s[1], s[4], s[5]);
-            llr[bit + 2] = Max4(s[1], s[3], s[5], s[7]) - Max4(s[0], s[2], s[4], s[6]);
-        }
-    }
-
-    private static float Max4(float a, float b, float c, float d) => Math.Max(Math.Max(a, b), Math.Max(c, d));
 
     private static void Normalize(float[] llr)
     {
@@ -461,32 +674,46 @@ internal sealed class FtxDecoder
         return (int)Math.Round(Math.Clamp(snr, -30, 30));
     }
 
-    private void Fft(double[] re, double[] im)
+    /// <summary>FFT fester Größe (Zweierpotenz); Run überschreibt die Eingabe.</summary>
+    private sealed class Transform
     {
-        var n = re.Length;
-        for (int i = 1, j = 0; i < n; i++)
+        internal readonly int Size;
+        private readonly double[] _cos, _sin;
+
+        internal Transform(int size)
         {
-            var bit = n >> 1;
-            for (; (j & bit) != 0; bit >>= 1) j ^= bit;
-            j ^= bit;
-            if (i < j) { (re[i], re[j]) = (re[j], re[i]); (im[i], im[j]) = (im[j], im[i]); }
+            Size = size;
+            _cos = Enumerable.Range(0, size / 2).Select(i => Math.Cos(-2 * Math.PI * i / size)).ToArray();
+            _sin = Enumerable.Range(0, size / 2).Select(i => Math.Sin(-2 * Math.PI * i / size)).ToArray();
         }
-        for (var len = 2; len <= n; len <<= 1)
+
+        internal void Run(double[] re, double[] im)
         {
-            var stride = n / len;
-            for (var i = 0; i < n; i += len)
-                for (var k = 0; k < len / 2; k++)
-                {
-                    var (wc, ws) = _twiddles[k * stride];
-                    var a = i + k;
-                    var b = a + len / 2;
-                    var tr = re[b] * wc - im[b] * ws;
-                    var ti = re[b] * ws + im[b] * wc;
-                    re[b] = re[a] - tr;
-                    im[b] = im[a] - ti;
-                    re[a] += tr;
-                    im[a] += ti;
-                }
+            var n = Size;
+            for (int i = 1, j = 0; i < n; i++)
+            {
+                var bit = n >> 1;
+                for (; (j & bit) != 0; bit >>= 1) j ^= bit;
+                j ^= bit;
+                if (i < j) { (re[i], re[j]) = (re[j], re[i]); (im[i], im[j]) = (im[j], im[i]); }
+            }
+            for (var len = 2; len <= n; len <<= 1)
+            {
+                var stride = n / len;
+                for (var i = 0; i < n; i += len)
+                    for (var k = 0; k < len / 2; k++)
+                    {
+                        double wc = _cos[k * stride], ws = _sin[k * stride];
+                        var a = i + k;
+                        var b = a + len / 2;
+                        var tr = re[b] * wc - im[b] * ws;
+                        var ti = re[b] * ws + im[b] * wc;
+                        re[b] = re[a] - tr;
+                        im[b] = im[a] - ti;
+                        re[a] += tr;
+                        im[a] += ti;
+                    }
+            }
         }
     }
 
