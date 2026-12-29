@@ -13,6 +13,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Neuer Reiter „Logbuch“: Fertige Kontakte aus dem Reiter Digital werden von selbst eingetragen, FT8 und FT4 nach dem Austausch beider Rapporte mit RR73 oder 73, CW, RTTY und PSK31 nach dem eigenen 73. Andere Kontakte lassen sich von Hand eintragen. Bisher nur mit nachgestellten Meldungen geprüft.
   - Ausgabe als ADIF-Datei, alle Kontakte oder nur die neuen, z. B. zum Einlesen auf der Webseite von QRZ.com. ADIF-Dateien anderer Programme lassen sich übernehmen.
   - Mehrere Fenster schreiben in dasselbe Logbuch.
+  - Warnung beim Anklicken eines CQ-Rufs, wenn mit der Station in den letzten sieben Tagen auf demselben Band schon ein Kontakt im Logbuch steht. Antworten geht trotzdem.
 - Zwei Geräte gleichzeitig: Der Knopf mit dem kleinen Fenster rechts neben dem Gerätenamen öffnet ein weiteres gespeichertes Gerät in einem eigenen Fenster, z. B. IC-7110 und IC-705 nebeneinander. Bisher nur mit simulierten Geräten geprüft.
   - Ein Funkgerät gehört immer nur einem Fenster. Wer es ein zweites Mal öffnen will, bekommt das schon offene Fenster nach vorn oder kann ein anderes Gerät wählen.
   - Das weitere Fenster merkt sich Verbindung, Bandspeicher, Ansichten und Sendepegel je Gerät für sich. Geräteliste, Rufzeichen und Sprache gelten für alle Fenster.

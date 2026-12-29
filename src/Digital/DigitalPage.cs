@@ -58,6 +58,8 @@ internal sealed class DigitalPage : Panel
     private readonly QsoPanel qso;
     /// <summary>Meldet vollständige Kontakte für das Logbuch.</summary>
     internal readonly Logbook.ContactTracker Contacts = new();
+    /// <summary>Letzter Kontakt mit einem Rufzeichen auf einem Band in den vergangenen Tagen (aus dem Logbuch), sonst null.</summary>
+    internal Func<string, string, Logbook.QsoRecord?> WorkedBefore = (_, _) => null;
     private readonly QsoRunner runner;
     private long receiveHz;
     private readonly System.Windows.Forms.Timer runnerTimer = new() { Interval = 1000 };
@@ -602,6 +604,14 @@ internal sealed class DigitalPage : Panel
         if (!QsoFlow.IsFor(spot.Message, TxGuard.Callsign)) transmit.SetFtxTone(spot.AudioHz);
         transmit.SetOppositeSlot(spot);
         PrepareStep(true);
+        WarnWorkedBefore();
+    }
+
+    /// <summary>Vor einem Anruf warnen, wenn die Station vor Kurzem schon auf diesem Band im Logbuch steht. Nur ein Hinweis, „Senden“ bleibt möglich.</summary>
+    private void WarnWorkedBefore()
+    {
+        if (flow.Step != QsoStep.Call || transmit.Active || Logbook.Adif.BandOf(rig.CurrentFrequencyHz) is not { Length: > 0 } band || WorkedBefore(flow.Partner, band) is not { Start: { } at } earlier) return;
+        transmit.Warn(L.F("Schon gearbeitet: {0} am {1} UTC auf {2} in {3}. „Senden“ ruft trotzdem an.", earlier.Call, at.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture), band, earlier.Mode));
     }
 
     /// <summary>CW, RTTY, PSK31: Klick auf ein Rufzeichen im Text.</summary>
@@ -613,7 +623,9 @@ internal sealed class DigitalPage : Panel
         string line = content[from..(to < 0 ? content.Length : to)];
         if (line.Contains(" WSPR ", StringComparison.Ordinal) && line.Contains(" dBm", StringComparison.Ordinal)) { transmit.Say(BeaconHint); return; }
         if (selection.Mode is not ("CW" or "RTTY" or "PSK31")) { transmit.Say(L.T("Zum Antworten oben die Betriebsart der Station wählen (CW, RTTY oder PSK31).")); return; }
-        if (transmit.CheckReady() && flow.ClickText(content, index, TxGuard.Callsign)) PrepareStep(true);
+        if (!transmit.CheckReady() || !flow.ClickText(content, index, TxGuard.Callsign)) return;
+        PrepareStep(true);
+        WarnWorkedBefore();
     }
 
     /// <summary>Text des aktuellen Schritts in das Sendefeld. replace: auch selbst Geschriebenes ersetzen (nach einem Klick).</summary>

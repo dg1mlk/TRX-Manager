@@ -245,6 +245,8 @@ internal sealed class DigitalTransmitPanel : Panel
 
     /// <summary>Hinweis in der Statuszeile.</summary>
     internal void Say(string value) => ShowStatus(value);
+    /// <summary>Warnung in der Statuszeile; gesendet werden kann trotzdem.</summary>
+    internal void Warn(string value) => ShowStatus(value, true);
 
     /// <summary>Für den Selbsttest: Sendetext, Ton und Taktauswahl.</summary>
     internal (string Text, int Tone, int Slot) Prepared => (text.Text, (int)tone.Value, slot.SelectedIndex);
