@@ -65,6 +65,7 @@ internal static class TransmitSelfTest
             Timed(); // misst Echtzeit: nicht neben den rechenintensiven Prüfungen (auf GitHub nur wenige Kerne)
             SilenceWhileSending(); // rechnet lange auf allen Kernen und würde die Zeitprüfungen stören
             SpectrumTempo();
+            Pairs();
             if (OperatingSystem.IsWindows()) { Layout(); Warnings(); SendStop(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
@@ -354,6 +355,24 @@ internal static class TransmitSelfTest
         }
     }
 
+    /// <summary>Gemeinsames Feld für Ton vom und zum Gerät: nur sichere Paare, nie die PC-Lautsprecher.</summary>
+    private static void Pairs()
+    {
+        AudioInputDevice[] In(params string[] names) => names.Select((n, i) => new AudioInputDevice((uint)i, n)).ToArray();
+        AudioOutputDevice[] Out(params string[] names) => names.Select((n, i) => new AudioOutputDevice((uint)i, n)).ToArray();
+        string Names(AudioPair[] all) => string.Join(" | ", all.Select(p => $"{p.Name}:{p.Input.Id}>{p.Output.Id}"));
+        var pcIn = In("Mikrofon (Realtek Audio)", "Mikrofon (USB Audio CODEC )");
+        var pcOut = Out("Lautsprecher (Realtek Audio)", "Lautsprecher (USB Audio CODEC )");
+        var one = AudioPair.Find(pcIn, pcOut, false);
+        Check(Names(one) == "USB Audio CODEC:1>1", "Tonpaar: ein Funkgerät: " + Names(one));
+        Check(AudioPair.Find(In("Mikrofon (Realtek Audio)"), Out("Lautsprecher (Realtek Audio)"), false).Length == 0, "Tonpaar: PC-Lautsprecher als Funkgerät");
+        Check(Names(AudioPair.Find(In("Mikrofon (2- USB Audio CODEC )", "Mikrofon (USB Audio CODEC )"), Out("Lautsprecher (USB Audio CODEC )", "Lautsprecher (2- USB Audio CODEC"), false)) == "2- USB Audio CODEC:0>1 | USB Audio CODEC:1>0", "Tonpaar: zwei Funkgeräte");
+        Check(AudioPair.Find(In("Mikrofon (2- USB Audio CODEC )", "Mikrofon (3- USB Audio CODEC )"), Out("Lautsprecher (4- USB Audio CODEC )"), false).Length == 0, "Tonpaar: uneindeutig zugeordnet");
+        Check(AudioPair.Find(pcIn, pcOut, true) is [{ Input.Id: IcomNetAudio.DeviceId, Output.Id: IcomNetAudio.DeviceId }], "Tonpaar: WLAN");
+        Check(!AudioPair.Separate(false, one, pcIn[1], pcOut[1]) && AudioPair.Separate(true, one, pcIn[1], pcOut[1]), "Tonpaar: getrennt nur auf Wunsch");
+        Check(AudioPair.Separate(false, one, pcIn[1], pcOut[0]) && AudioPair.Separate(false, one, pcIn[1], null) && !AudioPair.Separate(false, one, null, null), "Tonpaar: verschiedene Geräte als gemeinsam gezeigt");
+    }
+
     /// <summary>Tempo des Spektrums: Zeit im Bild je Stufe, ruhigere Kurve bei Rauschen, Ton bleibt gleich hoch und erscheint zügig.</summary>
     private static void SpectrumTempo()
     {
@@ -408,19 +427,24 @@ internal static class TransmitSelfTest
                 bar.SendButton.Set(false, TxSignal.CanSend(mode));
                 int height = bar.Arrange(width);
                 var parts = new List<(string Name, System.Drawing.Rectangle Bounds)>();
-                foreach (System.Windows.Forms.Control part in bar.Controls)
+                void Collect(System.Windows.Forms.Control owner, System.Drawing.Point at)
                 {
-                    if (part.Controls.Count == 0) { if (part.Width > 1) parts.Add((part.GetType().Name, part.Bounds)); continue; }
-                    part.PerformLayout();
-                    foreach (System.Windows.Forms.Control c in part.Controls)
+                    owner.PerformLayout();
+                    foreach (System.Windows.Forms.Control c in owner.Controls)
                     {
-                        if (!c.Visible) continue;
+                        if (!c.Visible || c.Width <= 1) continue;
                         var bounds = c.Bounds;
-                        Check(bounds.Right <= part.Width && bounds.Bottom <= part.Height, $"Bedienzeile {width} px, {mode}: „{c.Text}“ abgeschnitten");
-                        bounds.Offset(part.Location);
-                        parts.Add((c.Text.Length > 0 ? c.Text : c.GetType().Name, bounds));
+                        if (owner != bar) Check(bounds.Right <= owner.Width && bounds.Bottom <= owner.Height, $"Bedienzeile {width} px, {mode}: „{c.Text}“ abgeschnitten");
+                        bounds.Offset(at);
+                        if (c is System.Windows.Forms.FlowLayoutPanel) Collect(c, bounds.Location);
+                        else parts.Add((c.AccessibleName ?? (c.Text.Length > 0 ? c.Text : c.GetType().Name), bounds));
                     }
                 }
+                Collect(bar, System.Drawing.Point.Empty);
+                Check(width != 1460 || mode is not ("FT8" or "WSPR") || bar.Compact, $"Bedienzeile {width} px, {mode}: nicht einzeilig");
+                if (width < 1140) Check(!bar.Compact, $"Bedienzeile {width} px, {mode}: einzeilig");
+                var measure = parts.Find(p => p.Name == L.T("Einmessen")).Bounds;
+                Check(parts.Find(p => p.Name == L.T("Pegel")).Bounds.Top / 42 == measure.Top / 42, $"Bedienzeile {width} px, {mode}: „Pegel“ und „Einmessen“ getrennt");
                 if (mode == "FT8") Check(parts.FindIndex(p => p.Name == L.T("Takt")) is >= 0 and var label && parts[label].Bounds.Right <= parts[label + 1].Bounds.Left, "Bedienzeile: „Takt“ steht nicht vor der Auswahl");
                 foreach (var p in parts) Check(p.Bounds.Left >= 0 && p.Bounds.Right <= width && p.Bounds.Bottom <= height, $"Bedienzeile {width} px, {mode}: „{p.Name}“ außerhalb");
                 for (int i = 0; i < parts.Count; i++)

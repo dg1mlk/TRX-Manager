@@ -21,7 +21,12 @@ internal sealed class DigitalPage : Panel
     private readonly DigitalModeBar modeBar;
     private readonly DigitalSpectrum spectrum = new();
     private readonly ModernCombo devices = new() { Width = 210, AccessibleName = L.T("Audioeingang") };
-    private readonly ModernButton refresh = new(L.T("Aktualisieren"));
+    /// <summary>Ein Feld für Ton vom und zum Gerät; devices und die Tonausgabe erscheinen nur bei getrennter Wahl.</summary>
+    private readonly ModernCombo pair = new() { Width = 210, AccessibleName = L.T("Ton vom und zum Gerät"), Tag = "pair", Margin = new Padding(0, 4, 6, 0) };
+    private readonly ToolTip deviceTips = new();
+    private AudioPair[] pairs = [];
+    private bool wantSeparate = AudioPair.LoadSeparate(), separate;
+    private readonly ModernButton refresh = new("⟳") { Width = 34, AccessibleName = L.T("Aktualisieren") };
     private readonly ModernButton reset = new(L.T("Erkennung neu starten"));
     private readonly ModernButton saveImage = new(L.T("Bild speichern …")) { Enabled = false };
     private readonly DigitalTransmitPanel transmit;
@@ -125,8 +130,10 @@ internal sealed class DigitalPage : Panel
         rig.FilterChanged += OnFilter;
         Dock = DockStyle.Fill;
         Visible = false;
-        devices.Margin = new Padding(3, 5, 6, 3);
-        transmit = new DigitalTransmitPanel(rig, devices, refresh, reset, saveImage);
+        devices.Margin = new Padding(0, 4, 6, 0);
+        deviceTips.SetToolTip(devices, L.T("Audioeingang"));
+        deviceTips.SetToolTip(refresh, L.T("Audioeingang") + ": " + L.T("Aktualisieren"));
+        transmit = new DigitalTransmitPanel(rig, pair, devices, refresh, reset, saveImage);
         runner = new QsoRunner(flow);
         qso = new QsoPanel(flow, runner) { View = FtxLook.LoadView() };
         tiles = new CqTiles(() => flow.Partner) { Dock = DockStyle.Left, Visible = false };
@@ -347,16 +354,22 @@ internal sealed class DigitalPage : Panel
         spectrum.EnableTuning(selection.CanSelectAudio);
         UpdateResultTabs();
         spectrum.FrequencySelected += SelectAudioFrequency;
+        devices.Visible = false;
+        transmit.OutputChanged += ShowPair;
+        pair.HandleCreated += (_, _) => Theme.ApplyScrollbars(pair, Theme.Current.IsDark);
+        pair.SelectedIndexChanged += (_, _) =>
+        {
+            if (filling) return;
+            if (pair.SelectedItem is AudioPair both) ChoosePair(both);
+            else if (pair.SelectedItem is string) { AudioPair.SaveSeparate(wantSeparate = true); ShowPair(); }
+        };
         refresh.Click += (_, _) => { retryAt = 0; Watch(); };
         devices.HandleCreated += (_, _) => Theme.ApplyScrollbars(devices, Theme.Current.IsDark);
         devices.SelectedIndexChanged += (_, _) =>
         {
-            if (filling || devices.SelectedItem is not AudioInputDevice device) return;
-            chosen = device.Name;
-            SaveInput(device.Name);
-            retryAt = 0;
-            capture?.Stop.Cancel(); // neuer Eingang: Empfang gleich dort fortsetzen
-            Watch();
+            if (filling) return;
+            if (devices.SelectedItem is PairEntry entry) ChoosePair(entry.Pair);
+            else if (devices.SelectedItem is AudioInputDevice device) ChooseInput(device);
         };
         watch.Tick += (_, _) => Watch();
         reset.Click += (_, _) => ResetRecognition();
@@ -384,12 +397,64 @@ internal sealed class DigitalPage : Panel
     /// <summary>Empfang selbst starten und am Laufen halten; aus nur im Selbsttest und bei der Bildvorschau.</summary>
     internal bool Automatic = true;
 
-    /// <summary>Jede Sekunde: Eingänge abgleichen, Empfang starten, nach einem Abriss neu versuchen.</summary>
+    private void ChooseInput(AudioInputDevice device)
+    {
+        chosen = device.Name;
+        SaveInput(device.Name);
+        retryAt = 0;
+        if (capture?.Device.Name != device.Name) capture?.Stop.Cancel(); // neuer Eingang: Empfang gleich dort fortsetzen
+        Watch();
+        ShowPair();
+    }
+
+    /// <summary>In der getrennten Auswahl: zurück zu einem gemeinsamen Gerät.</summary>
+    private sealed record PairEntry(AudioPair Pair) { public override string ToString() => L.F("Gemeinsam: {0}", Pair.Name); }
+
+    private void ChoosePair(AudioPair both)
+    {
+        // erst die Ausgabe: Geht das nicht (Sendung läuft), bleibt alles beim Alten
+        if (transmit.ChooseOutput(both.Output))
+        {
+            AudioPair.SaveSeparate(wantSeparate = false);
+            ChooseInput(both.Input);
+        }
+        ShowPair();
+    }
+
+    /// <summary>Auswahlfelder nach dem richten, was wirklich eingestellt ist; das gemeinsame Feld behauptet nie ein anderes Gerät.</summary>
+    private void ShowPair()
+    {
+        if (pair.DroppedDown || filling) return;
+        var inputs = devices.Items.OfType<AudioInputDevice>().ToArray();
+        var input = devices.SelectedItem as AudioInputDevice ?? Array.Find(inputs, d => d.Name == chosen);
+        var output = transmit.Output;
+        pairs = AudioPair.Find(inputs, transmit.Outputs, IcomNetAudio.Selected);
+        bool split = AudioPair.Separate(wantSeparate, pairs, input, output) && (inputs.Length > 0 || transmit.Outputs.Length > 0);
+        var current = split ? null : AudioPair.Current(pairs, input, output);
+        filling = true;
+        object[] items = [.. pairs, L.T("Getrennt wählen …")];
+        if (!pair.Items.Cast<object>().SequenceEqual(items)) { pair.Items.Clear(); pair.Items.AddRange(items); }
+        if (!Equals(pair.SelectedItem, current)) pair.SelectedItem = current;
+        object[] list = [.. inputs, .. pairs.Select(p => new PairEntry(p))];
+        if (!devices.Items.Cast<object>().SequenceEqual(list)) { devices.Items.Clear(); devices.Items.AddRange(list); devices.SelectedItem = input; }
+        else if (!Equals(devices.SelectedItem, input)) devices.SelectedItem = input;
+        filling = false;
+        deviceTips.SetToolTip(pair, current is null ? L.T("Ton vom und zum Gerät")
+            : L.F("Empfang: {0}", current.Input.Name) + "\n" + L.F("Senden: {0}", current.Output.Name));
+        if (split == separate) return;
+        separate = split;
+        pair.Visible = !split;
+        devices.Visible = split;
+        transmit.ShowSeparate(split);
+        fitLayout?.Invoke();
+    }
+
+    /// <summary>Jede Sekunde: Ein- und Ausgänge abgleichen, Empfang starten, nach einem Abriss neu versuchen.</summary>
     private void Watch()
     {
         if (!Automatic || !watch.Enabled) return;
         if (network != IcomNetAudio.Selected) { network = IcomNetAudio.Selected; chosen = ""; retryAt = 0; } // anderer Weg zum Gerät
-        if (!devices.DroppedDown) RefreshDevices();
+        if (!devices.DroppedDown && !pair.DroppedDown) { transmit.WatchOutputs(); RefreshDevices(); }
         var wanted = devices.SelectedItem as AudioInputDevice;
         if (capture is { } running)
         {
@@ -442,14 +507,15 @@ internal sealed class DigitalPage : Panel
     {
         var entries = DigitalAudioInput.ListDevices();
         var wanted = PreferredInput(entries, chosen, savedInput, IcomNetAudio.Selected);
-        if (!devices.Items.Cast<object>().SequenceEqual(entries) || !Equals(devices.SelectedItem, wanted))
+        if (!devices.Items.OfType<AudioInputDevice>().SequenceEqual(entries) || !Equals(devices.SelectedItem, wanted))
         {
             filling = true;
             devices.Items.Clear();
-            devices.Items.AddRange(entries);
+            devices.Items.AddRange(entries.Cast<object>().ToArray());
             devices.SelectedItem = wanted;
             filling = false;
         }
+        ShowPair();
         if (capture is not null || wanted is not null) return;
         status.Text = entries.Length == 0 ? L.T("Windows meldet keine Audioeingänge.")
             : RigProfiles.Brand(L.T("Audioeingang auswählen. Der FT-991A heißt in Windows meist „USB Audio CODEC“."));
@@ -1443,8 +1509,8 @@ internal sealed class DigitalPage : Panel
         Theme.ApplyScrollbars(wsprList, theme.IsDark);
         wsprHead.Invalidate(); wsprList.Invalidate(); resultWspr.Invalidate();
         text.ForeColor = theme.Text;
-        devices.BackColor = theme.Surface2;
-        devices.ForeColor = theme.Text;
+        devices.BackColor = pair.BackColor = theme.Surface2;
+        devices.ForeColor = pair.ForeColor = theme.Text;
         Theme.ApplyScrollbars(devices, theme.IsDark);
         Theme.ApplyScrollbars(text, theme.IsDark);
         modeBar.ApplyTheme();
