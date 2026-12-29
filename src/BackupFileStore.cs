@@ -53,7 +53,11 @@ namespace Ft991aBackup
         public static BackupData ReadFile(string path) { return BackupData.FromJson(File.ReadAllText(path, Encoding.UTF8)); }
 
         /// <summary>Sicherung geschützt speichern (Zwischendatei im selben Ordner, dann ersetzen; UTF-8 ohne BOM).</summary>
-        public static void WriteFile(BackupData data, string path) { SafeFile.WriteAllText(path, data.ToJson(), new UTF8Encoding(false)); }
+        public static void WriteFile(BackupData data, string path)
+        {
+            data.RequireFullyRead(); // abgebrochenes Lesen nie als Sicherung ablegen
+            SafeFile.WriteAllText(path, data.ToJson(), new UTF8Encoding(false));
+        }
 
         /// <summary>Kanalliste als CSV (UTF-8 mit BOM für Excel).</summary>
         public static void WriteCsvFile(BackupData data, string path) { SafeFile.WriteAllText(path, data.MemoriesCsv(), new UTF8Encoding(true)); }

@@ -99,14 +99,20 @@ namespace Ft991aBackup
 
         // ------------------------------------------------------------ Sicherung
 
+        public BackupFeed Feed { get; set; }
+
         public BackupData Backup(bool menus, bool memories, Action<int, int> progress)
         {
             var data = new BackupData { RadioId = profile.Id };
             data.Created = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
             int total = (menus ? MenuLast + 1 : 0) + (memories ? LastChannel + 1 : 0), done = 0;
+            var feed = Feed ?? new BackupFeed();
+            feed.Start(data.RadioId, data.Created);
 
             if (menus)
             {
+                data.MenuGaps = new Dictionary<string, MenuGap>();
+                feed.StepMenus(0, MenuLast + 1);
                 log(L.T("Lese Menü-Einstellungen ..."));
                 for (int i = 0; i <= MenuLast; i++)
                 {
@@ -114,7 +120,14 @@ namespace Ft991aBackup
                     string cmd = MenuCmd(i);
                     string a = bridge.RawQuery(cmd, cmd);
                     if (a == null && !bridge.LastRefused) data.NoAnswer++;
-                    if (a != null && a.Length > cmd.Length + 1) data.Menus[i.ToString("000")] = a.Substring(cmd.Length, a.Length - cmd.Length - 1);
+                    string key = i.ToString("000");
+                    if (a != null && a.Length > cmd.Length + 1) { data.Menus[key] = a.Substring(cmd.Length, a.Length - cmd.Length - 1); feed.Menu(key, data.Menus[key]); }
+                    else
+                    {
+                        var gap = a != null ? MenuGap.Empty : bridge.LastRefused ? MenuGap.Refused : MenuGap.NoAnswer;
+                        data.MenuGaps[key] = gap; feed.Gap(key, gap);
+                    }
+                    feed.StepMenus(i + 1, MenuLast + 1);
                     progress(++done, total);
                 }
                 log(data.Menus.Count + L.T(" Menüpunkte gelesen."));
@@ -123,6 +136,7 @@ namespace Ft991aBackup
             if (memories)
             {
                 log(L.T("Lese Speicherkanäle ..."));
+                feed.StepMemories(0, LastChannel + 1);
                 for (int ch = 0; ch <= LastChannel; ch++)
                 {
                     CheckCancel();
@@ -131,7 +145,8 @@ namespace Ft991aBackup
                     string r0 = Record(q0);
                     string r1 = RecordHz(r0) > 0 ? Record(bridge.RawQuery(ReadCmd(ch, true), "MR")) : null;
                     var m = Decode(ch, r0, r1);
-                    if (m != null) { data.Memories.Add(m); log(L.T("  Lese Kanal ") + m.Label + ": " + m.Frequency + " MHz " + m.Mode + (m.Name.Length > 0 ? " \"" + m.Name + "\"" : "")); }
+                    if (m != null) { data.Memories.Add(m); feed.Memory(m); log(L.T("  Lese Kanal ") + m.Label + ": " + m.Frequency + " MHz " + m.Mode + (m.Name.Length > 0 ? " \"" + m.Name + "\"" : "")); }
+                    feed.StepMemories(ch + 1, LastChannel + 1);
                     progress(++done, total);
                 }
                 log(data.Memories.Count + L.T(" belegte Speicherkanäle gelesen."));

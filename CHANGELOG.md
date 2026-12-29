@@ -5,6 +5,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ## [Unveröffentlicht]
 
 ### Geändert
+- Aus Gerät lesen: Gelesene Menü-Einstellungen und Kanäle erscheinen sofort in der Tabelle, bei allen Geräten. Die Zähler in den Reitern laufen mit, und neben dem Suchfeld steht, wie weit das Lesen ist.
+  - Nach einem Abbruch bleibt das Gelesene sichtbar, ist aber als unvollständig gekennzeichnet und lässt sich weder speichern noch ins Gerät zurückschreiben.
+  - Icom und Kenwood: Menüpunkte der Handbuchliste, die das Gerät ablehnt oder nicht beantwortet, stehen mit dem Grund grau in der Tabelle; ihre Anzahl steht neben dem Suchfeld.
+  - IC-7110 und IC-705: Sind alle 500 Speicherplätze gefunden, endet das Lesen der Kanäle früher.
 - Öffnen-Dialog: Es erscheinen nur noch Sicherungen des gewählten Geräts (z. B. `IC-7110…`), auch beim Zurückschreiben ins Gerät. Mit „Alle Sicherungen“ im Dialog bleiben umbenannte und ältere Dateien erreichbar.
 
 ## [0.0.17] – 2026-12-29

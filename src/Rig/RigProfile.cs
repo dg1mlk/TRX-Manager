@@ -105,6 +105,8 @@ namespace Ft991aBackup
     /// <summary>Platzhalter für die Sicherung je Gerät (Menüs/Einstellungen und Speicherkanäle).</summary>
     public interface IRigBackup
     {
+        /// <summary>Empfänger für jeden gelesenen Eintrag (Anzeige während des Lesens); null = keiner.</summary>
+        BackupFeed Feed { get; set; }
         BackupData Backup(bool menus, bool memories, Action<int, int> progress);
         RestoreResult RestoreMenus(BackupData data, ISet<string> skip, Action<int, int> progress);
         RestoreResult RestoreMemories(BackupData data, Action<int, int> progress);
