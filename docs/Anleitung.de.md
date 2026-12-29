@@ -159,8 +159,8 @@ Beides wird sofort gespeichert. Das Programm belegt nichts vor.
 
 **Meldungen:**
 - Neueste stehen oben.
-- Filter nach Band, Betriebsart (CW, SSB, FT8, FT4, RTTY, PSK, Digital, FM) und Rufzeichen; „nur letzte 30 min“ blendet ältere aus.
-- Rechts die **Cluster-Konsole** für eigene Befehle, z. B. `sh/dx 50`.
+- Filter nach Band, Betriebsart (CW, SSB, FT8, FT4, RTTY, PSK, Digital, FM) und Rufzeichen; „nur letzte 30 min“ blendet ältere aus. Blenden die Filter alles aus, steht das über der Liste, mit **„Filter zurücksetzen“**.
+- Rechts die **Cluster-Konsole** für eigene Befehle, z. B. `sh/dx/50` für die letzten 50 Meldungen.
 
 **Empfänger:** ATT, IPO/AMP, DNR und DNR-Stufe stehen in der Empfängerleiste oben im Fenster.
 

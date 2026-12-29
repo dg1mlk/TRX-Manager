@@ -41,7 +41,6 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Digital, WSPR: Die Leistung steht in beiden Listen in Watt mit dBm in Klammern, z. B. „5 W (37 dBm)“.
 - Digital, WSPR: Die Liste der selbst empfangenen Stationen zeigt jetzt auch deren Drift. Sie wird wie bei WSJT-X als Änderung in Hz über die ganze Sendung angegeben.
 - Vom Digital-Teil ist bisher nur das Einmessen am IC-7110 ausprobiert, der Rest nur mit simulierten Geräten.
-
 - Digital: Das Programm stellt die Filterbandbreite am Gerät passend zur Betriebsart ein, einmal beim Wechsel der Betriebsart und bei „Einstellen“: FT8/FT4 3000 Hz, WSPR, PSK31, RTTY, Wetterfax und SSTV 2400 Hz, CW 500 Hz. Ein verschobener Durchlass kommt dabei in die Mitte. Danach lässt sich der Filter von Hand ändern.
   - Wer den Haken „Filter automatisch“ entfernt, bekommt die vorherige Bandbreite zurück. Sie bleibt auch über einen Neustart gemerkt.
   - Der IC-R8500 hat dafür keinen Befehl, dort steht nur ein Hinweis. Bisher nur mit simulierten Geräten geprüft.
@@ -75,6 +74,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
   - ▲/▼ gehen bei Icom und Kenwood durch die angezeigte Liste statt auf die nächste, oft leere Kanalnummer.
   - Bandauswahl: „2 m“ zeigt nur noch 144 bis 148 MHz und „70 cm“ 420 bis 450 MHz. Alles andere steht unter „Alle“. Ist ein Band leer, sagt das der Hinweis unter der Liste.
 - Hilfe: F1 und „Hilfe“ öffnen wieder das Kapitel zum gerade sichtbaren Reiter; seit dem neuen Kapitel zum IC-R8500 war es das jeweils vorige.
+- DX-Cluster: Nach dem Verbinden kommen jetzt die letzten 30 Meldungen aller Bänder. Beim CC Cluster (z. B. dxc.ve7cc.net) kamen bisher nur Meldungen vom 30-m-Band.
+- DX-Cluster: Blenden die Filter alle Meldungen aus, steht das jetzt über der Liste, mit „Filter zurücksetzen“.
 
 ### Entfernt
 - Live-Reiter: Favoriten-Kacheln samt Rechtsklick-Menü. Alle Funktionen stehen im Kopf, in der Leiste oben oder in den Karten. Gespeicherte Favoriten werden übergangen.

@@ -422,6 +422,8 @@ Tonhöhe¦Pitch¦Tonalité¦Tono¦Tono
 Rufzeichen¦Callsign¦Indicatif¦Indicativo¦Nominativo
 Rufzeichen suchen¦Find callsign¦Chercher un indicatif¦Buscar indicativo¦Cerca nominativo
 nur letzte 30 min¦last 30 min only¦30 dernières min seulement¦solo últimos 30 min¦solo ultimi 30 min
+Filter zurücksetzen¦Reset filters¦Réinitialiser les filtres¦Restablecer filtros¦Reimposta filtri
+Durch die Filter ausgeblendete Meldungen: {0}¦Spots hidden by the filters: {0}¦Spots masqués par les filtres : {0}¦Spots ocultos por los filtros: {0}¦Spot nascosti dai filtri: {0}
 Alle Bänder¦All bands¦Toutes bandes¦Todas las bandas¦Tutte le bande
 Alle Modi¦All modes¦Tous modes¦Todos los modos¦Tutti i modi
 Frequenz¦Frequency¦Fréquence¦Frecuencia¦Frequenza

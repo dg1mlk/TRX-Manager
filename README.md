@@ -27,7 +27,7 @@ Während des Funkbetriebs lassen sich Speicher und Funktionen direkt vom PC aus 
 ## DX-Cluster
 
 * **Cluster** als `host:port` eintragen (z. B. `dxc.ve7cc.net:23`) und das **eigene Rufzeichen** – damit meldet sich das Programm an. Es ist nichts vorbelegt.
-* Meldungen erscheinen laufend, neueste oben; Filter nach Band, Betriebsart (CW, SSB, FT8, FT4, RTTY, PSK, Digital, FM) und Rufzeichen. Rechts die Cluster-Konsole für eigene Befehle (z. B. `sh/dx 50`).
+* Meldungen erscheinen laufend, neueste oben; Filter nach Band, Betriebsart (CW, SSB, FT8, FT4, RTTY, PSK, Digital, FM) und Rufzeichen. Rechts die Cluster-Konsole für eigene Befehle (z. B. `sh/dx/50`).
 * **Klick auf eine Meldung** stellt den FT-991A ein (Live-Betrieb muss laufen): Frequenz (`FA`) und Betriebsart (`MD`). FT8/FT4 auf die übliche Dial-Frequenz in DATA-USB, PSK 1 kHz tiefer, RTTY in RTTY-LSB, CW in CW-U, SSB unter 10 MHz LSB, sonst USB. Steht das Gerät im Speicherbetrieb, wird vorher in den VFO gewechselt (`MA`) – es wird kein Speicherkanal überschrieben.
 
 ## Digital
