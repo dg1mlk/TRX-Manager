@@ -66,6 +66,7 @@ internal static class TransmitSelfTest
             SilenceWhileSending(); // rechnet lange auf allen Kernen und würde die Zeitprüfungen stören
             SpectrumTempo();
             Pairs();
+            SliderSteps();
             if (OperatingSystem.IsWindows()) { Layout(); Warnings(); SendStop(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
@@ -1075,10 +1076,8 @@ internal static class TransmitSelfTest
             var strips = bar.Controls.OfType<LiveFuncStrip>().ToArray();
             LiveFuncStrip rx = strips[0], tx = strips[1];
             Check(rx.ControlsOf("AGC").Single() is ModernButton { Text: "AGC AUTO", Kind: ButtonKind.Normal }, "Leiste: AGC mit Wert, nicht blau");
-            Check(tx.Controls.OfType<ModernButton>().All(b => b is StepButton) && tx.Controls.OfType<MiniSlider>().Count() == 2, "Leiste: RF PWR, Mic Gain");
-            var power = tx.ControlsOf("PWR").Where(c => c is StepButton or MiniSlider).OrderBy(c => c.Left).ToArray();
-            Check(power is [StepButton { Text: "−" }, MiniSlider, StepButton { Text: "+" }] && power[0].Right <= power[1].Left && power[1].Right <= power[2].Left, $"Leiste {width}: − Regler +");
-            Check(tx.Width is > 150 and < 400 && tx.Right == bar.ClientSize.Width - bar.Padding.Right && rx.Right <= tx.Left, $"Leiste {width}: rechts {tx.Left}–{tx.Right}, links bis {rx.Right}");
+            Check(!tx.Controls.OfType<ModernButton>().Any() && tx.Controls.OfType<MiniSlider>().Count() == 2, "Leiste: RF PWR, Mic Gain");
+            Check(tx.Width is > 150 and < 440 && tx.Right == bar.ClientSize.Width - bar.Padding.Right && rx.Right <= tx.Left, $"Leiste {width}: rechts {tx.Left}–{tx.Right}, links bis {rx.Right}");
             Check(tx.Controls.Cast<System.Windows.Forms.Control>().Where(c => c is not System.Windows.Forms.Label { Text: var s } || s != L.T("Empfänger")).All(c => c.Right <= tx.Width && c.Bottom <= bar.Height)
                 && rx.Controls.OfType<ModernButton>().All(c => c.Bottom <= rx.Height), $"Leiste {width}: etwas abgeschnitten");
         }
@@ -1139,20 +1138,65 @@ internal static class TransmitSelfTest
                         bar.SetFrequency(hz);
                         Check(power.Max == (int)rig.MaxPowerWattsAt(hz), $"RF PWR {rig.Name} {hz}: bis {power.Max} W");
                     }
-                    // − und +: jeder Schritt ist genau 1 W, an den Grenzen ist Schluss
-                    var steps = bar.Controls.OfType<LiveFuncStrip>().SelectMany(s => s.ControlsOf("PWR")).OfType<StepButton>().ToArray();
-                    Check(steps.Length == 2 && steps.All(b => !b.TabStop), $"RF PWR {rig.Name}: Tasten − und +");
+                    // − und +: jeder Schritt ist genau 1 W, an den Grenzen ist Schluss; ohne Wert vom Gerät passiert nichts
                     power.Enabled = true;
                     var seen = new List<int>();
                     power.Changing += seen.Add;
                     power.Value = 7;
-                    power.Nudge(1); power.Nudge(1); power.Nudge(-1);
-                    power.Value = power.Max; power.Nudge(1);
-                    power.Value = power.Min; power.Nudge(-1);
+                    Check(!power.Known, $"RF PWR {rig.Name}: Wert gilt ohne Gerät als bekannt");
+                    power.StepKey(1);
+                    power.Known = true;
+                    power.StepKey(1); power.StepKey(1); power.StepKey(-1);
+                    power.Value = power.Max - 1; power.StepKey(1); power.StepKey(1);
+                    power.Value = power.Min + 1; power.StepKey(-1); power.StepKey(-1);
                     Check(seen.SequenceEqual(new[] { 8, 9, 8, power.Max, power.Min }), $"RF PWR {rig.Name}: Schritte {string.Join(" ", seen)}");
+                    Check(power.KeyAt(2) == -1 && power.KeyAt(power.Width / 2) == 0 && power.KeyAt(power.Width - 3) == 1, $"RF PWR {rig.Name}: Tasten − und +");
                 }
         }
         finally { RigProfiles.Current = keep; IcomNetAudio.Selected = keepAudio; }
+    }
+
+    /// <summary>Tasten − und + an den Reglern: Jeder Klick ändert die Anzeige um einen Schritt, bei Prozent um genau 1 %, bis zu beiden Enden.</summary>
+    private static void SliderSteps()
+    {
+        var keep = RigProfiles.Current;
+        char keepMode = FilterWidth.Mode;
+        bool? keepNarrow = FilterWidth.Narrow;
+        try
+        {
+            foreach (var rig in RigProfiles.All)
+            {
+                RigProfiles.Current = rig;
+                foreach (var f in rig.LiveFuncs.Where(x => x.Kind == LiveKind.Level && x.Key != "WIDTH"))
+                    foreach (int direction in new[] { 1, -1 })
+                    {
+                        int v = direction > 0 ? f.Min : f.Max, end = direction > 0 ? f.Max : f.Min, count = 0;
+                        string Shown(int x) => f.Display(x.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                        while (v != end && count++ < 300)
+                        {
+                            int next = f.Next(v, direction);
+                            Check(Math.Sign(next - v) == direction && next >= f.Min && next <= f.Max && Shown(next) != Shown(v), $"{rig.Name} {f.Key}: {Shown(v)} → {Shown(next)}");
+                            if (Shown(v).EndsWith(" %"))
+                                Check(int.Parse(Shown(next)[..^2]) == int.Parse(Shown(v)[..^2]) + direction, $"{rig.Name} {f.Key}: mehr als 1 % von {Shown(v)} auf {Shown(next)}");
+                            if (next == v) break;
+                            v = next;
+                        }
+                        Check(v == end && f.Next(v, direction) == v, $"{rig.Name} {f.Key}: Ende nicht erreicht ({v})");
+                    }
+                // Bandbreite: nur Stufen, die das Gerät in der Betriebsart kennt, jede genau einmal
+                FilterWidth.Narrow = false;
+                foreach (char mode in "123")
+                {
+                    FilterWidth.Mode = mode;
+                    var steps = FilterWidth.Steps(mode, false);
+                    if (steps.Length == 0) { Check(FilterWidth.Next(3, 1) == 3, $"{rig.Name}: feste Bandbreite verstellt"); continue; }
+                    var up = new List<int> { steps[0] };
+                    while (up.Count < 100 && FilterWidth.Next(up[^1], 1) is var n && n != up[^1]) up.Add(n);
+                    Check(up.SequenceEqual(steps) && FilterWidth.Next(steps[0], -1) == steps[0] && FilterWidth.Next(steps[1], -1) == steps[0], $"{rig.Name}: Bandbreite Betriebsart {mode}");
+                }
+            }
+        }
+        finally { RigProfiles.Current = keep; FilterWidth.Mode = keepMode; FilterWidth.Narrow = keepNarrow; }
     }
 
     /// <summary>Leiste oben: ab 1480 Punkten alles in einer Zeile; sonst bricht sie nur zwischen Gruppen um (Knopf NB nie ohne seinen Regler).</summary>

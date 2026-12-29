@@ -219,18 +219,7 @@ namespace Ft991aBackup
             if (down && Enabled && bg.A > 0) bg = Blend(bg, Color.Black, 0.15f);
 
             var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-            if (bg.A > 0 && t.RadioStyle && Kind != ButtonKind.Tab)
-            {
-                // Taste wie am Gerät: leichter Verlauf, dunkler Rand, heller Lichtrand oben
-                using (var path = Theme.RoundRect(r, 4))
-                {
-                    using (var b = new LinearGradientBrush(new RectangleF(0, 0, Width, Height),
-                               Theme.Mix(bg, Color.White, 0.10f), Theme.Mix(bg, Color.Black, 0.25f), 90f))
-                        g.FillPath(b, path);
-                    using (var p = new Pen(Theme.Mix(bg, Color.Black, 0.45f))) g.DrawPath(p, path);
-                }
-                using (var p = new Pen(Color.FromArgb(45, 255, 255, 255))) g.DrawLine(p, 4, 1.5f, Width - 5, 1.5f);
-            }
+            if (bg.A > 0 && Kind != ButtonKind.Tab) PaintFace(g, t, ClientRectangle, bg, 6);
             else if (bg.A > 0)
                 using (var path = Theme.RoundRect(r, 6))
                 using (var b = new SolidBrush(bg)) g.FillPath(b, path);
@@ -245,6 +234,26 @@ namespace Ft991aBackup
             if (Focused && ShowFocusCues && Kind != ButtonKind.Tab)
                 using (var p = new Pen(t.Accent, 1.5f))
                 using (var path = Theme.RoundRect(new RectangleF(1.5f, 1.5f, Width - 3.5f, Height - 3.5f), 5)) g.DrawPath(p, path);
+        }
+
+        /// <summary>Fläche einer Taste malen (auch für die Tasten − und + der Regler). radius gilt für die flachen Designs.</summary>
+        internal static void PaintFace(Graphics g, Theme t, Rectangle area, Color face, int radius)
+        {
+            var r = new RectangleF(area.X + 0.5f, area.Y + 0.5f, area.Width - 1.5f, area.Height - 1.5f);
+            if (!t.RadioStyle)
+            {
+                using (var path = Theme.RoundRect(r, radius))
+                using (var b = new SolidBrush(face)) g.FillPath(b, path);
+                return;
+            }
+            // Taste wie am Gerät: leichter Verlauf, dunkler Rand, heller Lichtrand oben
+            using (var path = Theme.RoundRect(r, 4))
+            {
+                using (var b = new LinearGradientBrush((RectangleF)area, Theme.Mix(face, Color.White, 0.10f), Theme.Mix(face, Color.Black, 0.25f), 90f))
+                    g.FillPath(b, path);
+                using (var p = new Pen(Theme.Mix(face, Color.Black, 0.45f))) g.DrawPath(p, path);
+            }
+            using (var p = new Pen(Color.FromArgb(45, 255, 255, 255))) g.DrawLine(p, area.X + 4, area.Y + 1.5f, area.Right - 5, area.Y + 1.5f);
         }
 
         private static Color Blend(Color a, Color b, float amount)

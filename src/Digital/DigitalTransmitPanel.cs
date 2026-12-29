@@ -61,7 +61,7 @@ internal sealed class DigitalTransmitPanel : Panel
     private readonly Label speedLabel = Caption(L.T("WPM"));
     private readonly Label slotLabel = Caption(L.T("Takt"));
     private readonly ModernCombo slot = new() { Width = 96 };
-    private readonly MiniSlider level = new() { Min = 1, Max = 100, Width = 90, Margin = new Padding(0, 9, 4, 0) };
+    private readonly MiniSlider level = new() { Min = 1, Max = 100, KeyWidth = 18, Width = 112, Margin = new Padding(0, 9, 4, 0) };
     private readonly Label levelText = Caption("");
     private readonly ModernButton calibrate = new(L.T("Einmessen")) { Margin = new Padding(0, 0, 12, 0) };
     private readonly ModernCombo output = new() { Width = 170, AccessibleName = L.T("Tonausgabe") };
@@ -165,6 +165,7 @@ internal sealed class DigitalTransmitPanel : Panel
 
         var tip = new ToolTip();
         tip.SetToolTip(template, L.T("CQ-Ruf bzw. WSPR-Text mit eigenem Rufzeichen und Locator einsetzen."));
+        tip.SetToolTip(level, L.T("Pegel") + "\n" + MiniSlider.KeyHint);
         tip.SetToolTip(tune, L.T("Dauerton zum Einstellen: Pegel so wählen, dass die ALC gerade nicht ausschlägt. Das Gerät sendet dabei!"));
         tip.SetToolTip(calibrate, L.T("Sendet höchstens 10 s einen langsam lauter werdenden Ton und stellt den Pegel so ein, dass die ALC noch nicht eingreift. Das Gerät sendet dabei! Am Gerät wird nichts verstellt."));
         tip.SetToolTip(output, L.T("Tonausgabe") + ": " + L.T("Wiedergabegerät des Funkgeräts, meist „USB Audio CODEC“ – nicht die PC-Lautsprecher."));
