@@ -254,7 +254,7 @@ namespace Ft991aBackup
         /// <summary>Stehen im Filter-Block statt als eigene Zeile.</summary>
         private static readonly string[] InFilterBlock = { "WIDTH", "SHIFT" };
         private readonly ContextMenuStrip choiceMenu = new ContextMenuStrip();
-        private readonly ToolTip tip = new ToolTip();
+        private readonly ToolTip tip = new ModernTip();
 
         public LiveController Controller;
         public event Action<string> Info;

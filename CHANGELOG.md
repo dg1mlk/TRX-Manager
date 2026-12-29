@@ -4,6 +4,28 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+## [0.20] – 2026-12-30
+
+### Hinweis
+- Die Neuerungen dieser Version sind bisher nur mit simulierten Geräten geprüft, nicht am Funkgerät.
+
+### Geändert
+- Reiter Digital: Die beiden Bedienzeilen sind aufgeräumt. Die Betriebsarten stehen als eine zusammenhängende Umschaltleiste links, Band, Haken und „Darstellung“ rechts. Alle Felder sind gleich hoch und haben runde Ecken, „Ton“ und Tempo haben eigene Tasten − und +, „Einmessen“ und „Pegelton 10 s“ gehören sichtbar zusammen, „Vorlage“ sitzt im Textfeld und „Senden“ ganz rechts.
+- Die Hinweise beim Darüberfahren haben im ganzen Programm die Farben des gewählten Designs statt Weiß, lange Texte brechen um.
+- Reiter Digital: Die Fläche mit Betriebsart und Bedienzeile reicht jetzt links und rechts bis an den Fensterrand wie Kopf und Reiterzeile, in allen vier Darstellungen. Die Zeile „Protokoll“ darunter hat dieselbe Farbe.
+- FT8/FT4: Der Hinweis an den CQ-Kacheln ist kürzer und erscheint erst, wenn die Maus eineinhalb Sekunden auf einer Kachel steht. Bisher verdeckte er sofort die Reihe darunter.
+
+### Behoben
+- Reiter Digital: Nach dem Verkleinern des Fensters blieb rechts manchmal ein Rollbalken stehen, obwohl alles hineinpasste.
+
+## [0.19.1] – 2026-12-29
+
+### Hinweis
+- Startet 0.19 nicht mehr, kann sich das Programm nicht selbst aktualisieren. Dann das Setup von dg1mlk.de laden und darüber installieren. Einstellungen, Logbuch und Sicherungen bleiben erhalten.
+
+### Behoben
+- Das Programm startet wieder, nachdem im Reiter Digital die „Darstellung“ umgestellt wurde. In 0.19 stürzte es danach bei jedem Start ab. Die gewählte Darstellung bleibt erhalten.
+
 ## [0.19] – 2026-12-29
 
 ### Hinweis

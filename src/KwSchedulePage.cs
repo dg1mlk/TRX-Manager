@@ -45,7 +45,7 @@ namespace Ft991aBackup
         private readonly Label detailText = new Label { Dock = DockStyle.Fill, AutoEllipsis = true };
         private readonly FlowLayoutPanel locatorBox = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 190, WrapContents = false, FlowDirection = FlowDirection.RightToLeft };
         private readonly TextBox locator = new TextBox { Width = 76, BorderStyle = BorderStyle.FixedSingle, CharacterCasing = CharacterCasing.Upper, MaxLength = 6 };
-        private readonly ToolTip rowTip = new ToolTip { InitialDelay = 600, AutoPopDelay = 15000 };
+        private readonly ToolTip rowTip = new ModernTip { InitialDelay = 600, AutoPopDelay = 15000 };
         private int tipIndex = -1;
         private readonly Timer minuteTimer = new Timer { Interval = 30000 };
         private readonly FlowLayoutPanel stateRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 36, WrapContents = false };

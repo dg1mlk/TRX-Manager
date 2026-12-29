@@ -31,7 +31,7 @@ namespace Ft991aBackup
         private int[] pixels;
         private double floorDb = -90;
         private readonly Font f11 = new Font("Segoe UI", 11f, GraphicsUnit.Pixel);
-        private readonly ToolTip tip = new ToolTip();
+        private readonly ToolTip tip = new ModernTip();
 
         /// <summary>Vom Nutzer per Klick abgeschaltet (wird gespeichert).</summary>
         public bool UserOff;

@@ -48,7 +48,7 @@ internal sealed class QsoPanel : Panel
         Dock = DockStyle.Fill;
         Padding = new Padding(10, 0, 0, 0);
         list.AccessibleName = L.T("Eigener Funkverkehr");
-        var tip = new ToolTip();
+        var tip = new ModernTip();
         foreach (var step in QsoFlow.StepsFor("FT8"))
         {
             var button = new ModernButton(StepName(step), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };

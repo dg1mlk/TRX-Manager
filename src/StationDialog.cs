@@ -162,7 +162,7 @@ namespace Ft991aBackup
             lst.BackColor = t.Surface2; lst.ForeColor = t.Text;
             foreach (var rb in new[] { rbUsb, rbNet, rbTcp }) rb.ForeColor = t.Text;
             chkSimulation.ForeColor = t.Text;
-            var tip = new ToolTip();
+            var tip = new ModernTip();
             tip.SetToolTip(btnScan, L.T("COM-Ports neu suchen (z. B. nach dem Einstecken des USB-Kabels)"));
             tip.SetToolTip(txtCiv, L.T("Nur ändern, wenn am Gerät eine andere CI-V-Adresse eingestellt ist"));
 

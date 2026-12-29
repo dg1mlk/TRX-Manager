@@ -104,7 +104,8 @@ internal static class Relief
         _ => L.T("Kopfzeilen")
     };
 
-    private static readonly string[] Keys = ["kopfzeilen", "erhaben", "versenkt", "flach"];
+    /// <summary>Bewusst kein Feld: Style lädt beim ersten Zugriff, ein weiter unten stehendes Feld wäre dann noch null (Absturz beim Start in 0.19).</summary>
+    private static string[] Keys => ["kopfzeilen", "erhaben", "versenkt", "flach"];
     private static string StyleFile => AppPaths.WindowFile("digital-darstellung.txt");
 
     internal static ReliefStyle Parse(string? key) => Array.IndexOf(Keys, key?.Trim()) is > 0 and var i ? (ReliefStyle)i : ReliefStyle.Header;

@@ -63,7 +63,7 @@ namespace Ft991aBackup
         private readonly List<ModernButton> modeButtons = new List<ModernButton>();
         private readonly List<ModernButton> bandButtons = new List<ModernButton>();
         private readonly Dictionary<string, Tuple<long, string>> stack = new Dictionary<string, Tuple<long, string>>();
-        private readonly ToolTip tip = new ToolTip();
+        private readonly ToolTip tip = new ModernTip();
         private string currentMode = "", currentBand = "";
         private long shownHz = -1;
 

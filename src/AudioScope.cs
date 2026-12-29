@@ -33,7 +33,7 @@ namespace Ft991aBackup
         private bool active;
         private readonly Timer refresh = new Timer { Interval = 50 };
         private readonly Font f11 = new Font("Segoe UI", 11f, GraphicsUnit.Pixel);
-        private readonly ToolTip tip = new ToolTip();
+        private readonly ToolTip tip = new ModernTip();
         private int mode;
 
         /// <summary>Ansicht 0 = Oszilloskop, 1 = NF-Kurve, 2 = NF-Pegel (wird gespeichert).</summary>

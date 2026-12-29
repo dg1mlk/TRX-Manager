@@ -194,7 +194,7 @@ internal static class QsoSelfTest
         int Keyed() => sim.WrittenCommands.FindAll(c => c == "TX1;").Count;
         try
         {
-            var page = new DigitalPage(rig) { Automatic = false, Visible = true };
+            var page = new DigitalPage(rig) { Automatic = false, Visible = true, Dock = System.Windows.Forms.DockStyle.None, Size = new System.Drawing.Size(1200, 760) }; // feste Größe: Auf einem kleinen Bildschirm bliebe sonst nur Platz für eine Kachel
             form.Controls.Add(page);
             form.Show();
             live.StatusChanged += st => { try { form.BeginInvoke(() => rig.OnStatus(st)); } catch (InvalidOperationException) { } };
@@ -300,6 +300,7 @@ internal static class QsoSelfTest
         foreach (var style in Enum.GetValues<ReliefStyle>()) { page.SetRelief(style); WideView(page); }
         Frames(page);
         page.SetRelief(look);
+        SavedLook();
     }
 
     /// <summary>FT8/FT4 im großen Fenster: Meldungen rechts über die ganze Höhe, Spektrum und Funkverkehr in der Mitte; hin und zurück.</summary>
@@ -308,7 +309,7 @@ internal static class QsoSelfTest
         page.Table.Mode = "FT8";
         page.TestSelect("FT8");
         page.SetFtxView(FtxView.Contact);
-        (page.Width, page.Height) = (1514, 440);
+        (page.Width, page.Height) = (1514 + 2 * DigitalPage.Side, 440);
         page.PerformLayout();
         Check(!page.FtxWide, "niedriges Fenster: Meldungen bleiben unten");
         System.Drawing.Rectangle At(System.Windows.Forms.Control c)
@@ -319,7 +320,7 @@ internal static class QsoSelfTest
         }
         foreach (var (width, height) in new[] { (1514, 760), (1900, 900), (1340, 760) })
         {
-            (page.Width, page.Height) = (width, height);
+            (page.Width, page.Height) = (width + 2 * DigitalPage.Side, height);
             page.PerformLayout();
             foreach (var view in new[] { FtxView.Contact, FtxView.Tiles, FtxView.Contact })
             {
@@ -330,6 +331,7 @@ internal static class QsoSelfTest
                 string where = $"FT8 groß {width}×{height}, {view}, {Relief.Style}: Liste {list}, Funkverkehr {own}, Spektrum {spectrum}, Tabelle {table}, Karte {card}";
                 Check(page.FtxWide && qso.BubblesShown == (view == FtxView.Contact) && page.Tiles.Visible == (view == FtxView.Tiles), where);
                 Check(bar.Bottom <= table.Top && table.Right <= spectrum.Left && spectrum.Right <= list.Left && spectrum.Bottom <= own.Top && Math.Abs(own.X - spectrum.X) <= 3, where + ", Anordnung");
+                Check(bar.Left == 0 && bar.Right == page.Width && At(page.TopRow) is { Left: 0 } first && first.Right == page.Width && table.Left == DigitalPage.Side, where + $", Bedienzeile {bar} nicht bis zum Fensterrand");
                 // ganze Spalte, nicht nur die Liste: über ihr kann die Uhrzeitwarnung stehen
                 var column = At(page.Results);
                 Check(column.Top <= spectrum.Top && column.Bottom >= own.Bottom && list.Bottom == column.Bottom - Relief.Edge - Relief.Shadow && list.Top < own.Top && list.Width >= 460 && list.Right <= page.Width && list.Bottom <= page.Height, where + ", Liste");
@@ -340,7 +342,7 @@ internal static class QsoSelfTest
         // FT4 sieht genauso aus wie FT8
         foreach (var (width, height) in new[] { (1514, 760), (1300, 760), (1000, 620) })
         {
-            (page.Width, page.Height) = (width, height);
+            (page.Width, page.Height) = (width + 2 * DigitalPage.Side, height);
             foreach (var view in new[] { FtxView.Contact, FtxView.Tiles })
             {
                 string Layout(string mode)
@@ -355,7 +357,7 @@ internal static class QsoSelfTest
                 Check(ft8 == ft4, $"FT4 anders angeordnet als FT8, {width}×{height}, {view}: {ft4} statt {ft8}");
             }
         }
-        (page.Width, page.Height) = (1514, 760);
+        (page.Width, page.Height) = (1514 + 2 * DigitalPage.Side, 760);
         page.Table.Mode = "FT8";
         // andere Betriebsarten und das kleine Fenster bekommen ihre Anordnung zurück
         page.TestSelect("PSK31");
@@ -364,7 +366,7 @@ internal static class QsoSelfTest
         page.TestSelect("FT8");
         page.SetFtxView(FtxView.Tiles);
         Check(page.FtxWide && page.Tiles.Visible, "zurück in FT8: großes Fenster");
-        page.Width = 1000;
+        page.Width = 1000 + 2 * DigitalPage.Side;
         page.PerformLayout();
         Check(!page.FtxWide && page.Tiles.Parent == page.Messages.Parent && page.Contact.Parent == page.Results.Panel2 && !page.Results.Panel2Collapsed, "schmaler gezogen: Anordnung wie bisher");
     }
@@ -372,7 +374,7 @@ internal static class QsoSelfTest
     /// <summary>Darstellungen der Bereiche: Rahmen und Schatten überdecken keinen Nachbarn, und es geht kaum Platz verloren.</summary>
     private static void Frames(DigitalPage page)
     {
-        (page.Width, page.Height) = (1514, 640);
+        (page.Width, page.Height) = (1514 + 2 * DigitalPage.Side, 660);
         page.Table.Mode = "FT8";
         page.TestSelect("FT8");
         page.SetFtxView(FtxView.Tiles);
@@ -393,6 +395,52 @@ internal static class QsoSelfTest
             Check(rows >= flatRows - 1 && shown == flatTiles, where + $", {rows} statt {flatRows} Zeilen, {shown} statt {flatTiles} Kacheln");
             Check(Relief.Parse(style switch { ReliefStyle.Flat => "flach", ReliefStyle.Raised => "erhaben", ReliefStyle.Sunken => "versenkt", _ => "kopfzeilen" }) == style && Relief.Parse("unbekannt") == ReliefStyle.Header, "Darstellung gespeichert: " + style);
         }
+    }
+
+    /// <summary>
+    /// Gespeicherte Darstellung nach einem Neustart: 0.19 stürzte beim Programmstart ab, sobald die Datei vorhanden war (Reihenfolge der
+    /// statischen Felder). Das zeigt sich nur beim ersten Zugriff, deshalb jedes Mal eine frisch geladene Kopie des Programms.
+    /// </summary>
+    private static void SavedLook()
+    {
+        string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "trx-darstellung-" + Guid.NewGuid().ToString("N"));
+        string file = System.IO.Path.Combine(folder, "digital-darstellung.txt");
+        System.IO.Directory.CreateDirectory(folder);
+        try
+        {
+            Restart("ohne Datei", ReliefStyle.Header);
+            foreach (var style in Enum.GetValues<ReliefStyle>())
+            {
+                var relief = Fresh(folder);
+                relief.GetMethod("Save", Hidden)!.Invoke(null, [Enum.ToObject(relief.GetProperty("Style", Hidden)!.PropertyType, (int)style)]);
+                Check(System.IO.File.Exists(file), "Darstellung gespeichert: " + style);
+                Restart(style.ToString(), style);
+            }
+            foreach (var content in new[] { "unbekannt", "", "\r\n", "versenkt\r\nerhaben" })
+            {
+                System.IO.File.WriteAllText(file, content);
+                Restart("Inhalt „" + content.ReplaceLineEndings("|") + "“", ReliefStyle.Header);
+            }
+        }
+        finally { System.IO.Directory.Delete(folder, true); }
+
+        void Restart(string what, ReliefStyle expected)
+        {
+            string found;
+            try { found = Fresh(folder).GetProperty("Style", Hidden)!.GetValue(null)!.ToString()!; }
+            catch (System.Reflection.TargetInvocationException ex) { found = ex.GetBaseException().Message; }
+            Check(found == expected.ToString(), "Darstellung nach Neustart, " + what + ": " + found);
+        }
+    }
+
+    private const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+
+    /// <summary>Relief in einer frisch geladenen Kopie des Programms, deren Datenordner folder ist.</summary>
+    private static Type Fresh(string folder)
+    {
+        var copy = new System.Runtime.Loader.AssemblyLoadContext("Neustart").LoadFromAssemblyPath(typeof(Relief).Assembly.Location);
+        copy.GetType(typeof(AppPaths).FullName!)!.GetField("data", Hidden)!.SetValue(null, folder);
+        return copy.GetType(typeof(Relief).FullName!)!;
     }
 
     /// <summary>Ansichten „Kontakt“ und „CQ-Kacheln“: Umschalten, Klick auf einen Schritt, schmales Fenster, andere Betriebsarten.</summary>
@@ -418,7 +466,7 @@ internal static class QsoSelfTest
         qso.Card.TestClick(QsoStep.Report);
         Check(page.TransmitBar.Prepared.Text == "G4ABC W9XYZ +02", "Klick auf einen Schritt der Kette");
         int width = page.Width;
-        page.Width = 640;
+        page.Width = 640 + 2 * DigitalPage.Side;
         page.PerformLayout();
         Check(!page.Tiles.Visible && page.Results.Panel1.Width > 0, "CQ-Kacheln im schmalen Fenster: nur die Liste");
         page.Width = width;

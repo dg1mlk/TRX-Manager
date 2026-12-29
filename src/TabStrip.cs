@@ -48,6 +48,9 @@ namespace Ft991aBackup
         int SecondBar { get; }
     }
 
+    /// <summary>Eingelassenes Feld auf der Zeile; was darin liegt, hat dessen Farbe hinter sich statt des Verlaufs.</summary>
+    public interface IBarField { }
+
     /// <summary>Hintergrund der Reiterzeile für Bedienelemente, die auch tiefer verschachtelt darauf liegen.</summary>
     public static class BarSurface
     {
@@ -76,12 +79,13 @@ namespace Ft991aBackup
         public static void PaintBehind(Graphics g, Control c)
         {
             int top, size;
-            if (Find(c, out top, out size) != null) TabStrip.PaintBar(g, c.Width, top, size);
+            if (c.Parent is IBarField) g.Clear(Field);
+            else if (Find(c, out top, out size) != null) TabStrip.PaintBar(g, c.Width, top, size);
             else g.Clear(c.Parent != null ? c.Parent.BackColor : Theme.Current.Bg);
         }
 
         /// <summary>Mittlere Farbe hinter c, zum Abdunkeln gesperrter Tasten.</summary>
-        public static Color Behind(Control c) { return On(c) ? Theme.Current.TabBar : c.Parent != null ? c.Parent.BackColor : Theme.Current.Bg; }
+        public static Color Behind(Control c) { return c.Parent is IBarField ? Field : On(c) ? Theme.Current.TabBar : c.Parent != null ? c.Parent.BackColor : Theme.Current.Bg; }
 
         /// <summary>Taste auf der Zeile: etwas kräftiger als sonst, damit sie sich abhebt.</summary>
         public static Color Face(bool hover)
@@ -102,6 +106,10 @@ namespace Ft991aBackup
     /// <summary>Weicher Schatten unter der Reiterzeile.</summary>
     public sealed class TabShadow : Control
     {
+        private Color? back;
+        /// <summary>Fläche, auf die der Schatten fällt; sonst der Fensterhintergrund.</summary>
+        public Color Back { set { back = value; Invalidate(); } }
+
         public TabShadow()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
@@ -113,7 +121,7 @@ namespace Ft991aBackup
         {
             var t = Theme.Current;
             for (int y = 0; y < Height; y++)
-                using (var p = new Pen(Theme.Mix(t.Bg, Color.Black, (t.IsDark ? 0.4f : 0.11f) * (Height - y) / (Height + 1))))
+                using (var p = new Pen(Theme.Mix(back ?? t.Bg, Color.Black, (t.IsDark ? 0.4f : 0.11f) * (Height - y) / (Height + 1))))
                     e.Graphics.DrawLine(p, 0, y, Width, y);
         }
     }

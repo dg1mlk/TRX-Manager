@@ -45,7 +45,7 @@ internal sealed class LogbookPage : Panel
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(0, 0, 0, 4) };
         foreach (var b in new[] { add, edit, remove, exportNew, exportAll, import }) b.Margin = new Padding(0, 1, 8, 4);
         top.Controls.AddRange([search, add, edit, remove, exportNew, exportAll, import]);
-        var tip = new ToolTip();
+        var tip = new ModernTip();
         tip.SetToolTip(exportNew, L.T("Nur Kontakte, die noch nicht oder nach einer Änderung noch nicht wieder ausgegeben wurden."));
         tip.SetToolTip(import, L.T("Kontakte aus einem anderen Logprogramm übernehmen. Schon vorhandene werden übersprungen."));
 

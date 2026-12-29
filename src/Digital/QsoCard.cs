@@ -20,7 +20,7 @@ internal sealed class QsoCard : Control
     private readonly QsoFlow flow;
     private readonly QsoRunner runner;
     private readonly QsoStep[] steps = QsoFlow.StepsFor("FT8");
-    private readonly ToolTip tip = new();
+    private readonly ToolTip tip = new ModernTip();
     private bool ladder = true;
     private int hover = -1, cursor;
 

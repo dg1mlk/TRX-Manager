@@ -20,10 +20,10 @@ internal sealed class DigitalPage : Panel
     private readonly RigControl rig;
     private readonly DigitalModeBar modeBar;
     private readonly DigitalSpectrum spectrum = new();
-    private readonly ModernCombo devices = new() { Width = 210, AccessibleName = L.T("Audioeingang") };
+    private readonly ModernCombo devices = new() { Width = 210, ItemHeight = DigitalTransmitPanel.FieldItemHeight, AccessibleName = L.T("Audioeingang") };
     /// <summary>Ein Feld für Ton vom und zum Gerät; devices und die Tonausgabe erscheinen nur bei getrennter Wahl.</summary>
-    private readonly ModernCombo pair = new() { Width = 210, AccessibleName = L.T("Ton vom und zum Gerät"), Tag = "pair", Margin = new Padding(0, 4, 6, 0) };
-    private readonly ToolTip deviceTips = new();
+    private readonly ModernCombo pair = new() { Width = 210, ItemHeight = DigitalTransmitPanel.FieldItemHeight, SpeakerIcon = true, AccessibleName = L.T("Ton vom und zum Gerät"), Tag = "pair", Margin = new Padding(0, 0, 6, 0) };
+    private readonly ToolTip deviceTips = new ModernTip();
     private AudioPair[] pairs = [];
     private bool wantSeparate = AudioPair.LoadSeparate(), separate;
     /// <summary>Die Eingänge wurden schon gelesen; vorher ist nicht zu entscheiden, ob Ein- und Ausgang zusammengehören.</summary>
@@ -146,8 +146,9 @@ internal sealed class DigitalPage : Panel
         };
         rig.FilterChanged += OnFilter;
         Dock = DockStyle.Fill;
+        Padding = new Padding(0, 0, 0, 10);
         Visible = false;
-        devices.Margin = new Padding(0, 4, 6, 0);
+        devices.Margin = new Padding(0, 0, 6, 0);
         deviceTips.SetToolTip(devices, L.T("Audioeingang"));
         deviceTips.SetToolTip(refresh, L.T("Audioeingang") + ": " + L.T("Aktualisieren"));
         transmit = new DigitalTransmitPanel(rig, pair, devices, refresh, reset, saveImage);
@@ -159,7 +160,7 @@ internal sealed class DigitalPage : Panel
         viewSwitch.Controls.AddRange([viewContact, viewTiles]);
         viewContact.Click += (_, _) => ChooseFtxView(FtxView.Contact);
         viewTiles.Click += (_, _) => ChooseFtxView(FtxView.Tiles);
-        var viewTips = new ToolTip();
+        var viewTips = new ModernTip();
         viewTips.SetToolTip(viewContact, L.T("Liste der Meldungen, daneben der laufende Kontakt mit allen Schritten und dem Verlauf."));
         viewTips.SetToolTip(viewTiles, L.T("Stationen, die gerade CQ rufen, als Kacheln neben der Liste. In einem schmalen Fenster bleibt nur die Liste."));
         void ChooseFtxView(FtxView view)
@@ -198,7 +199,7 @@ internal sealed class DigitalPage : Panel
         image.DoubleClick += (_, _) => OpenImageWindow();
         turnLeft.Click += (_, _) => TurnImage(-1);
         turnRight.Click += (_, _) => TurnImage(1);
-        var imageTips = new ToolTip();
+        var imageTips = new ModernTip();
         imageTips.SetToolTip(openImage, L.T("Bild in einem eigenen Fenster zeigen, auch während des Empfangs (oder Doppelklick auf das Bild)."));
         imageTips.SetToolTip(turnLeft, L.T("Links drehen"));
         imageTips.SetToolTip(turnRight, L.T("Rechts drehen"));
@@ -209,7 +210,7 @@ internal sealed class DigitalPage : Panel
         ftxList.HandleCreated += (_, _) => Theme.ApplyScrollbars(ftxList, Theme.Current.IsDark);
         resultWspr.Click += (_, _) => ShowView(2);
         wsprView.Controls.AddRange([wsprList, wsprHead]);
-        new ToolTip { AutoPopDelay = 20000 }.SetToolTip(wsprHead, L.T("Drift: Frequenzänderung in Hz vom Anfang bis zum Ende der Sendung (knapp 2 Minuten), + steigend, - fallend.\nBerechnet beim Decodieren. Auch der eigene Empfänger kann driften."));
+        new ModernTip { AutoPopDelay = 20000 }.SetToolTip(wsprHead, L.T("Drift: Frequenzänderung in Hz vom Anfang bis zum Ende der Sendung (knapp 2 Minuten), + steigend, - fallend.\nBerechnet beim Decodieren. Auch der eigene Empfänger kann driften."));
         wsprHead.Paint += (_, e) => DrawWsprHead(e.Graphics);
         wsprList.DrawItem += DrawWsprSpot;
         wsprList.HandleCreated += (_, _) => Theme.ApplyScrollbars(wsprList, Theme.Current.IsDark);
@@ -226,14 +227,14 @@ internal sealed class DigitalPage : Panel
         underTable.Paint += (_, e) => Relief.Paint(e.Graphics, underTable.DisplayRectangle);
         underTable.SizeChanged += (_, _) => underTable.Invalidate();
         clockBar.Controls.AddRange([clockText, clockFix]);
-        new ToolTip().SetToolTip(clockFix, L.T("Stellt die Programmzeit nach einem Zeitserver (PTB bzw. pool.ntp.org). Die Windows-Uhr bleibt unverändert."));
+        new ModernTip().SetToolTip(clockFix, L.T("Stellt die Programmzeit nach einem Zeitserver (PTB bzw. pool.ntp.org). Die Windows-Uhr bleibt unverändert."));
         clockFix.Click += async (_, _) => await FixClock();
         clockHide.Tick += (_, _) => { clockHide.Stop(); clockBar.Visible = false; };
         UpdateResultTabs();
 
         // Oben: Frequenztabelle, bei WSPR im breiten Fenster die Ergebnisse, ganz rechts das Spektrum mit Wasserfall.
         // FT8/FT4 im großen Fenster: Tabelle, Spektrum, Meldungen
-        var top = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty };
+        var top = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = new Padding(Side, 0, Side, 0) };
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, modeBar.ContentWidth));
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -299,7 +300,7 @@ internal sealed class DigitalPage : Panel
         top.Controls.Add(right, 2, 0);
 
         // Unten: Ergebnisse, bei WSPR auch der Platz für die Rapporte
-        var below = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        var below = new Panel { Dock = DockStyle.Fill, Margin = new Padding(Side, 0, Side, 0) };
         below.Controls.AddRange([split, WsprBelow]);
         var layout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -317,7 +318,7 @@ internal sealed class DigitalPage : Panel
             if (viewport.Width <= 0) return;
             bool wspr = selection.Mode == "WSPR", reports = wspr && WsprBelow.Controls.Count > 0;
             // mit Platz für den Rollbalken gerechnet, sonst könnte die Anordnung hin und her springen
-            int room = viewport.Width - SystemInformation.VerticalScrollBarWidth;
+            int room = viewport.Width - SystemInformation.VerticalScrollBarWidth - 2 * Side;
             bool three = wspr && room >= modeBar.ContentWidth + MinWsprWidth + MinSpectrumWidth + 2 * ColumnGap;
             bool stacked = reports && !three && room < 2 * MinWsprWidth;
             layout.SuspendLayout();
@@ -375,11 +376,17 @@ internal sealed class DigitalPage : Panel
             WsprBelow.Visible = reports;
             WsprBelow.Dock = three ? DockStyle.Fill : stacked ? DockStyle.Bottom : DockStyle.Right;
             if (stacked) WsprBelow.Height = (int)(height - bars - layout.RowStyles[0].Height) / 2;
-            else if (!three) WsprBelow.Width = viewport.ClientSize.Width / 2;
+            else if (!three) WsprBelow.Width = (viewport.ClientSize.Width - 2 * Side) / 2;
             top.ResumeLayout(true);
             FitColumns();
             layout.ResumeLayout(true);
+            layout.Invalidate(true); // Verschobene Behälter behalten sonst Reste der alten Anordnung in ihren Rändern
             if (QsoFlow.IsFtx(selection.Mode)) ArrangeFtx();
+            // Beim Verkleinern des Fensters blieb sonst ein Rollbalken stehen, obwohl alles passt
+            if (!viewport.VerticalScroll.Visible || height > viewport.Height) return;
+            viewport.AutoScroll = false;
+            viewport.AutoScroll = true;
+            if (!viewport.VerticalScroll.Visible) FitLayout();
         }
         fitRelief();
         fitLayout = FitLayout;
@@ -964,6 +971,8 @@ internal sealed class DigitalPage : Panel
     internal SplitContainer Results => split;
 
     // Höhen: Tabelle mit drei bis zehn Zeilen, Ergebnisse (Betriebsart, Status, Unterreiter und einige Zeilen)
+    /// <summary>Abstand des Inhalts vom Fensterrand; die Bedienzeile reicht bis an den Rand.</summary>
+    internal const int Side = 20;
     private const int MinSpectrumWidth = 340, ColumnGap = 10;
     /// <summary>FT8/FT4 in drei Spalten: Liste mit Entfernung und Richtung, größte Breite der Mitte, Leiter mit Rand.</summary>
     private const int MinFtxList = 480, MaxFtxMiddle = 620, MinUnderTable = QsoCard.LadderMinHeight + 14;
@@ -1393,7 +1402,10 @@ internal sealed class DigitalPage : Panel
         fitLayout?.Invoke();
         ResumeLayout(true);
         Invalidate(true);
+        LookChanged?.Invoke();
     }
+    /// <summary>Darstellung umgeschaltet, die Fläche zwischen den Bereichen kann jetzt anders aussehen.</summary>
+    internal event Action? LookChanged;
 
     internal void SetFtxView(FtxView view)
     {

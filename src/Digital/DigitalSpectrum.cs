@@ -16,7 +16,7 @@ internal sealed class DigitalSpectrum : Control
     /// <summary>Ende der Anzeige: Alle Decoder und Sendearten arbeiten darunter. Die Erkennung rechnet getrennt davon.</summary>
     internal const int MaxHz = 3000;
     private const int Ticks = MaxHz / 1000;
-    private readonly ToolTip tuningTip = new();
+    private readonly ToolTip tuningTip = new ModernTip();
     private readonly Bitmap waterfall = new(Bins, History, PixelFormat.Format32bppArgb);
     private readonly int[] colors = new int[Bins];
     private readonly PointF[] trace = new PointF[Bins];

@@ -112,7 +112,7 @@ namespace Ft991aBackup
         private readonly Label shiftText = new Label { AutoSize = false, Height = 18, TextAlign = ContentAlignment.MiddleRight, Font = new Font("Segoe UI Semibold", 9f) };
         private readonly MiniSlider shift = new MiniSlider { Min = -1200, Max = 1200, Step = 20 };
         private readonly Label shiftZero = new Label { Text = "0", AutoSize = false, Width = 22, Height = 22, TextAlign = ContentAlignment.MiddleCenter, Cursor = Cursors.Hand, Font = new Font("Segoe UI Semibold", 9f) };
-        private readonly ToolTip tip = new ToolTip();
+        private readonly ToolTip tip = new ModernTip();
 
         private string widthValue, narValue, shiftValue;
         private bool connected;
