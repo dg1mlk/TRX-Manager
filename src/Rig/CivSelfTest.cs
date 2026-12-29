@@ -334,6 +334,9 @@ namespace Ft991aBackup
                 Check(r.QueryFast("RM5;", "RM5") == "RM5000;" && r.QueryFast("RM6;", "RM6") == "RM6000;", "Po/SWR 15 11/15 12");
 
                 // Live-Funktionen: lesen, setzen, zurücklesen
+                r.SendCommand("VX1;");
+                Check(r.QueryFast("VX;", "VX") == "VX0;" && !sim.Written.Contains("16 46 01"), "VOX ohne Rufzeichen gesperrt");
+                TxGuard.SetCallsign("N0CALL"); // VOX lässt sich nur mit Rufzeichen einschalten
                 foreach (var f in RigProfiles.Ic7300.LiveFuncs.Where(x => x.Kind != LiveKind.Fixed))
                 {
                     string a = r.QueryFast(f.ReadCmd + ";", f.Prefix);
@@ -344,6 +347,8 @@ namespace Ft991aBackup
                     string exp = f.Kind == LiveKind.Level ? int.Parse(want).ToString(new string('0', f.Digits)) : want;
                     Check(a != null && a != "?;" && gotv != null && f.Display(gotv) == f.Display(exp), "Live-Funktion " + f.Key + ": " + a + " -> " + b);
                 }
+                TxGuard.SetCallsign("");
+                Check(sim.Written.Contains("14 0B 01 27") && sim.Written.Contains("16 46 01"), "Mic Gain 14 0B, VOX 16 46");
                 r.SendCommand("ZR1;"); // ATT/AMP-Knopf auf ATT: P.AMP aus, ATT 20 dB
                 Check(r.QueryFast("ZR;", "ZR") == "ZR1;" && sim.Written.Contains("16 02 02"), "ATT/AMP-Knopf: ATT und P.AMP2");
                 Check(sim.Written.Contains("11 20") && sim.Written.Contains("14 01 01 27") && sim.Written.Contains("1A 03 24") && sim.Written.Contains("06 01 03")

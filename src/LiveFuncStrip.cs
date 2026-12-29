@@ -47,6 +47,21 @@ namespace Ft991aBackup
         }
 
         private readonly List<Item> items = new List<Item>();
+        private readonly ContextMenuStrip choiceMenu = new ContextMenuStrip { Renderer = new ToolStripProfessionalRenderer(new ThemedColorTable()) };
+
+        /// <summary>Breitester möglicher Text eines Knopfs (alle Stufen).</summary>
+        public int WidestTextWidth(ModernButton button)
+        {
+            var it = items.FirstOrDefault(x => x.Button == button);
+            var texts = it == null ? new[] { button.Text } : it.Func.Options.Select(o => ButtonText(it.Func, o[0])).Concat(new[] { it.Func.Label });
+            return texts.Max(s => TextRenderer.MeasureText(s, button.Font).Width);
+        }
+
+        /// <summary>Bedienelemente einer Funktion (Knopf bzw. Beschriftung, Regler und Wert).</summary>
+        public IEnumerable<Control> ControlsOf(string key)
+        {
+            return items.Where(x => x.Func.Key == key).SelectMany(x => new Control[] { x.Button, x.Caption, x.Slider, x.ValueLabel }).Where(x => x != null);
+        }
 
         /// <summary>Breite des längsten möglichen Werts einer Wertanzeige (alle Stufen des Reglers), damit die Leiste beim Ändern nicht springt.</summary>
         public int WidestValueWidth(Label valueLabel)
@@ -93,14 +108,14 @@ namespace Ft991aBackup
                 else
                 {
                     it.Button = new ModernButton(f.Label) { Margin = new Padding(0, 3, 8, 0), AutoSize = false, Width = f.Kind == LiveKind.Choice && f.Options.Length > 2 ? 150 : 110 };
-                    it.Button.Click += (s, e) => Cycle(it);
+                    it.Button.Click += (s, e) => { if (IsNamedChoice(f) && f.Options.Length > 2) ShowChoices(it); else Cycle(it); };
                     Controls.Add(it.Button);
                 }
                 items.Add(it);
                 Show(it, null);
             }
             Strips.Add(this);
-            Disposed += (s, e) => Strips.Remove(this);
+            Disposed += (s, e) => { Strips.Remove(this); choiceMenu.Dispose(); };
             SetEnabled(Controller() != null && Controller().Running);
         }
 
@@ -110,6 +125,32 @@ namespace Ft991aBackup
             var opts = it.Func.Options;
             int i = Array.FindIndex(opts, o => o[0] == it.Value);
             Send(it, opts[(i + 1) % opts.Length][0]);
+        }
+
+        /// <summary>AGC: kein Ein/Aus und keine Reihenfolge zum Durchschalten, daher Name mit Wert und Auswahlliste.</summary>
+        private static bool IsNamedChoice(LiveFunc f) { return f.Key == "AGC"; }
+
+        private void ShowChoices(Item it)
+        {
+            choiceMenu.Items.Clear();
+            foreach (var o in it.Func.Options)
+            {
+                string v = o[0];
+                choiceMenu.Items.Add(new ToolStripMenuItem(o[1], null, (s, e) => Send(it, v)) { Checked = v == it.Value, ForeColor = Theme.Current.Text });
+            }
+            choiceMenu.BackColor = Theme.Current.Surface;
+            choiceMenu.Show(it.Button, new Point(0, it.Button.Height));
+        }
+
+        /// <summary>
+        /// Ein/Aus: nur der Name, der Zustand steckt in der Farbe (blau = ein). Mehrstufig (IPO/AMP1/AMP2): nur die aktive Stufe,
+        /// aus: der Name (Icom „P.AMP“ statt „OFF“). AGC: Name und Wert.
+        /// </summary>
+        private static string ButtonText(LiveFunc f, string value)
+        {
+            string shown = value == null ? "–" : f.Display(value);
+            if (IsNamedChoice(f)) return f.Label + " " + shown;
+            return f.Options.Length > 2 && value != null && shown != "OFF" ? shown : f.Label;
         }
 
         private void Send(Item it, string value)
@@ -137,12 +178,10 @@ namespace Ft991aBackup
             var t = Theme.Current;
             if (it.Button != null)
             {
-                string shown = value == null ? "–" : it.Func.Display(value);
-                bool active = value != null && (it.Func.IsOn(value) || (it.Func.Options.Length > 2 && value != it.Func.Options[0][0]));
-                // Ein/Aus: nur der Name, der Zustand steckt in der Farbe (blau = ein)
-                // mehrstufige Auswahl (IPO/AMP1/AMP2): nur die aktive Stufe
-                it.Button.Text = it.Func.Options.Length > 2 && value != null && shown != "OFF" ? shown : it.Func.Label; // Icom P.AMP aus: „P.AMP“ statt „OFF“
-                bool on = active;
+                bool on = value != null && !IsNamedChoice(it.Func) && (it.Func.IsOn(value) || (it.Func.Options.Length > 2 && value != it.Func.Options[0][0]));
+                int width = it.Button.Width;
+                it.Button.Text = ButtonText(it.Func, value);
+                it.Button.Width = width; // feste Breite: Die Leiste springt nicht, wenn der Wert wechselt
                 it.Button.Kind = on ? ButtonKind.Primary : ButtonKind.Normal;
                 it.Button.Invalidate();
             }

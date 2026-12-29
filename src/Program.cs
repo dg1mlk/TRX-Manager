@@ -141,6 +141,8 @@ namespace Ft991aBackup
             using (var lr = new Ft991a(new SimulatedRadio(), s => { }))
             {
                 lr.Connect();
+                string keepCall = TxGuard.Callsign;
+                TxGuard.SetCallsign("N0CALL"); // VOX lässt sich nur mit Rufzeichen einschalten
                 foreach (var f in LiveFuncs.All.Where(x => x.Kind != LiveKind.Fixed))
                 {
                     string a = lr.QueryFast(f.ReadCmd + ";", f.Prefix);
@@ -152,6 +154,7 @@ namespace Ft991aBackup
                     if (!good) Console.WriteLine("Live FEHLER " + f.Key + ": " + a + " -> " + b);
                     ok &= good;
                 }
+                TxGuard.SetCallsign(keepCall);
                 lr.SendCommand("MC002;");
                 var st = lr.ReadIf();
                 ok &= st.Valid && st.Channel == "002" && st.FrequencyHz == 439100000;

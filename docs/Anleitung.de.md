@@ -10,7 +10,7 @@ Was das Programm kann:
 - **KW-Hörplan:** deutschsprachige Kurzwellensendungen anzeigen und per Klick einstellen.
 - **Speicherkanäle und Menü-Einstellungen:** aus dem Gerät lesen, bearbeiten, als Datei sichern und zurückschreiben.
 
-Das Programm sendet nur auf ausdrückliche Anforderung im Reiter **Digital** und nur mit eingetragenem Rufzeichen; MOX ist gesperrt. Mehr dazu im Kapitel „Sicherheit“.
+Das Programm sendet nur auf ausdrückliche Anforderung (Reiter **Digital** oder Knopf **TX** oben rechts) und nur mit eingetragenem Rufzeichen. Mehr dazu im Kapitel „Sicherheit“.
 
 Die Reiter oben wählen den Bereich. Rechts in der Reiterzeile stehen „Verbindung“, Sprache (🌐), „Hilfe“ und „Info“. Unten läuft das Protokoll mit allen Meldungen.
 
@@ -70,12 +70,16 @@ Das S-Meter ist nur ein Anhaltswert: Das Handbuch nennt keine Zuordnung zu S-Stu
 
 ## Kopfbereich
 Oben im Fenster zeigt das Programm laufend den Zustand des Geräts:
-- **Frequenzanzeige:** VFO, MEM oder MT (Memory Tune), Kanal, Frequenz und Betriebsart.
+- **Frequenzanzeige:** VFO, MEM oder MT (Memory Tune), Kanal, Frequenz und Betriebsart. Darunter leuchtet links ein rotes **TX**, solange das Gerät sendet, egal ob mit dem Knopf TX, der PTT-Taste am Mikrofon, VOX oder digital. Das Programm fragt den Zustand laufend ab, die Anzeige folgt deshalb mit kurzer Verzögerung. Ohne Verbindung und während Lesen oder Schreiben einer Sicherung ist der Zustand unbekannt, dann bleibt sie aus.
 - **S-Meter:** vier Ansichten (klassisch beleuchtet, dunkel mit Zahlenwert, Doppelskala S/PO, Kantenzeiger) und „Balken“. Ein **Doppelklick** schaltet weiter, die Wahl bleibt gespeichert. Beim Senden zeigt es Ausgangsleistung und SWR.
 - **PO, SWR und ALC** als Balken.
 - **NF-Spektrum mit Wasserfall** (0–3 kHz aus dem USB-Audio). Ein Klick schaltet es ein oder aus.
 - **Audio-Scope** rechts daneben: Oszilloskop, NF-Kurve, NF-Pegel mit Spitzenwert oder Equalizer (LED-Balken). In AM und FM reichen Spektrum, Kurve und Equalizer bis 5 kHz, sonst bis 3 kHz. Ein **Doppelklick** schaltet weiter, die Wahl bleibt gespeichert. Im Oszilloskop stellt das **Mausrad** die Zeitbasis ein (von wenigen bis über 100 ms, je nach Breite der Anzeige); die Zeitspanne steht in der Beschriftung.
-- **Empfängerleiste** darunter: AF GAIN, Rauschsperre (SQL), **Stumm** (durchgestrichener Lautsprecher), ATT, IPO/AMP, NAR, Bandbreite (BW), NOTCH, DNF, DNR und NB mit ihren Stufen – in jedem Reiter erreichbar. Schalter sind blau, wenn sie eingeschaltet sind; IPO/AMP zeigt die aktive Stufe.
+- **Empfängerleiste** darunter: AF GAIN, Rauschsperre (SQL), **Stumm** (durchgestrichener Lautsprecher), AGC, ATT, IPO/AMP, NAR, Bandbreite (BW), NOTCH, DNF, DNR und NB mit ihren Stufen – in jedem Reiter erreichbar. Schalter sind blau, wenn sie eingeschaltet sind; IPO/AMP zeigt die aktive Stufe. **AGC** zeigt den Wert (z. B. „AGC MID“), ein Klick öffnet die Auswahl.
+- **Senden** am rechten Rand der Empfängerleiste (nicht beim IC-R8500):
+  - **TX** schaltet das Gerät auf Senden, nochmal klicken oder **Esc** zurück auf Empfang. Solange gesendet wird, ist der Knopf rot. Betriebsart und Frequenz bleiben, der Ton kommt vom Mikrofon bzw. dem am Gerät eingestellten Modulationseingang. Gesendet wird nur mit eigenem Rufzeichen (Reiter DX-Cluster), nur in Amateurfunkbändern und höchstens 3 Minuten am Stück. Geprüft wird die angezeigte Frequenz; bei Split oder Relaisablage bitte selbst auf die Sendefrequenz achten.
+  - **VOX** (blau = ein): Das Gerät sendet von selbst, sobald es Ton hört, auch den eigenen Lautsprecher oder PC-Ton. Band und Sendezeit prüft das Programm dabei nicht. Einschalten geht nur mit Rufzeichen. VOX bleibt am Gerät eingeschaltet, auch wenn das Programm endet. Beim TS-590S schaltet derselbe Befehl in CW das Break-in.
+  - **MIC GAIN**: Mikrofonverstärkung, auch während des Sendens einstellbar.
 
 **Frequenz und Betriebsart direkt in der Anzeige:**
 - **Klick auf die Frequenz** öffnet ein Eingabefeld. Eingabe z. B. `7074` (kHz), `7,074` oder `145.500` (MHz), `14.230,5` (kHz) oder mit Einheit (`7074 kHz`). **Enter** stellt ein, **Esc** bricht ab.
@@ -97,13 +101,13 @@ Im ersten Reiter bedienst du das Gerät während des Funkbetriebs vom PC aus.
 - Ein Band (160 m bis 70 cm) springt – auf die dort zuletzt benutzte Frequenz und Betriebsart, beim ersten Mal auf einen üblichen Startwert (z. B. 40 m: 7,100 MHz LSB).
 - Aktuelle Betriebsart und aktuelles Band sind blau hervorgehoben.
 
-**Filter (zweite Spalte der Funktionen):**
-- **Bandbreite:** **−** und **+** stellen die nächste Stufe des Geräts ein, **„Standard“** die Grundeinstellung der Betriebsart. Beliebige Werte nimmt das FT-991A nicht an, nur seine festen Stufen. Neben den Knöpfen steht der Bereich, der gerade gilt.
+**Filter (Leiste oben und Karte „Filter“):**
+- **Bandbreite:** Regler **BW** in der Leiste oben. Das **Mausrad** stellt die nächste Stufe des Geräts ein, der Regler **ganz links** die Grundeinstellung der Betriebsart (FT-991A). Beliebige Werte nimmt das FT-991A nicht an, nur seine festen Stufen. Der Bereich, der gerade gilt, erscheint, wenn die Maus auf dem Regler steht.
 - **SSB:** schmal (NAR an) 200 – 1800 Hz, breit 1800 – 3200 Hz.
 - **CW, RTTY und DATA:** schmal 50 – 500 Hz, breit 500 – 3000 Hz.
-- **NAR** schaltet zwischen schmalen und breiten Stufen um. Am Ende einer Reihe wechselt **−** bzw. **+** von selbst ins andere Filter.
+- **NAR** (Leiste oben) schaltet zwischen schmalen und breiten Stufen um.
 - **AM und FM** haben keine einstellbare Bandbreite, nur schmal (NAR, AM-N, FM-N) oder breit.
-- **IF-Shift** verschiebt den Durchlassbereich um bis zu ±1200 Hz in 20-Hz-Schritten. **„0“** stellt ihn zurück.
+- **IF-Shift** (Karte „Filter“) verschiebt den Durchlassbereich um bis zu ±1200 Hz in 20-Hz-Schritten. **„0“** stellt ihn zurück.
 - Feiner beschneiden lässt sich der Ton mit den Menüpunkten **LCUT/HCUT** (je Betriebsart, 50-Hz-Schritte) im Reiter Menü-Einstellungen.
 
 **Speicher (links):**
@@ -112,17 +116,17 @@ Im ersten Reiter bedienst du das Gerät während des Funkbetriebs vom PC aus.
 - Über dem Kanal-Verzeichnis lässt sich nach Band filtern.
 - Die Liste stammt aus der geöffneten Sicherung oder aus „Aus Gerät lesen“ (Reiter Speicherkanäle).
 
-**Funktionen (rechts, vier Spalten):**
-- **Empfang:** AF GAIN, DNR- und NB-Stufe; AGC, IPO/AMP, ATT, DNR, DNF, NB.
-- **Filter:** Bandbreite, IF-Shift (siehe oben); NAR, NOTCH, CONT, APF.
-- **Senden:** RF PWR, MIC GAIN, MONI-Pegel; PROC, MIC-EQ, VOX, MONI.
-- **FM, CW und Anzeige:** SQL, SPEED, PITCH; Ton-Modus, Tonfrequenz, Ablage, METER, Tuner, KEYER, BK-IN.
+**Funktionen (rechts, in Karten):** Hier steht nur, was nicht schon in der Leiste oben ist. Beim FT-991A:
+- **Filter:** IF-Shift (siehe oben); CONT, APF.
+- **Senden:** RF PWR, MONI-Pegel; PROC, MIC-EQ, MONI.
+- **FM, CW und Anzeige:** SPEED, PITCH; Ton-Modus, Tonfrequenz, Ablage, METER, Tuner, KEYER, BK-IN.
+- Andere Geräte zeigen ihre eigenen Funktionen, zum Beispiel RF GAIN unter **Empfang** und FIL unter **Filter**.
 
 Bedienung:
-- Regler stehen oben in jeder Spalte, darunter die Schalter als Knöpfe. Ein blauer Knopf ist eingeschaltet. Knöpfe mit Wert (z. B. „AGC AUTO“) öffnen beim Klick eine Auswahl.
+- Regler stehen oben in jeder Spalte, darunter die Schalter als Knöpfe. Ein blauer Knopf ist eingeschaltet. Knöpfe mit Wert (z. B. „METER SWR“) öffnen beim Klick eine Auswahl.
 - Pegel per Schieberegler oder Mausrad. Der Wert ändert sich am Gerät schon beim Ziehen.
-- Das Feld **„Funktion suchen“** filtert die Liste.
-- **Rechtsklick** auf eine Funktion legt sie als große **Favoriten-Kachel** oben ab; ein weiterer Rechtsklick nimmt sie wieder heraus.
+- Das Feld **„Funktion suchen“** filtert die Liste. Steht das Gesuchte in der Leiste oben, sagt das die Beschriftung daneben.
+- **Rechtsklick** auf eine Funktion in den Karten legt sie als große **Favoriten-Kachel** oben ab; ein weiterer Rechtsklick nimmt sie wieder heraus.
 
 Der Live-Betrieb startet nach dem Programmstart von selbst, sobald die Verbindung steht. Der Knopf **„⏸ Live“** oben rechts neben ⏻ pausiert ihn und gibt den COM-Port frei, z. B. für WSJT-X; **„▶ Live“** verbindet wieder. Beim Lesen und Schreiben einer Sicherung pausiert Live automatisch.
 
@@ -291,7 +295,7 @@ Tipp: Vor größeren Änderungen am Gerät zusätzlich die SD-Karten-Sicherung d
 
 ## Sicherheit
 Das Programm ist so gebaut, dass es am Gerät nichts Unerwartetes auslöst:
-- **Senden nur auf Anforderung:** Ohne gültiges Rufzeichen kommt kein Sendebefehl zum Gerät. Mit Rufzeichen sendet das Programm nur im Reiter Digital nach einem Klick auf „Senden“ oder „Pegelton“, immer mit Zeitbegrenzung und Kontrolle, ob das Gerät wieder auf Empfang ist. MOX ist gesperrt. Der Tuner wird nur ein- und ausgeschaltet, nicht abgestimmt (das würde senden).
+- **Senden nur auf Anforderung:** Ohne gültiges Rufzeichen kommt kein Sendebefehl zum Gerät. Mit Rufzeichen sendet das Programm nur nach einem Klick auf „TX“ in der Leiste oben oder im Reiter Digital auf „Senden“ oder „Pegelton“, immer mit Zeitbegrenzung und Kontrolle, ob das Gerät wieder auf Empfang ist. Mit eingeschalteter VOX sendet das Gerät dagegen von selbst, sobald es Ton hört. Der Tuner wird nur ein- und ausgeschaltet, nicht abgestimmt (das würde senden).
 - **Beim Abstimmen** (DX-Cluster, KW-Hörplan, Digital) werden nur Frequenz und Betriebsart gesetzt. Aus dem Speicherbetrieb wechselt es vorher in den VFO, damit kein Speicherkanal überschrieben wird.
 - **Ins Gerät geschrieben** wird nur über „Ins Gerät schreiben“, mit automatischer Sicherung vorher und Kontrolllesen danach.
 - **Updates** werden vor dem Start per SHA-256 geprüft.

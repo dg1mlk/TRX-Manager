@@ -63,11 +63,25 @@ namespace Ft991aBackup
             if (hz.Count == 0) return "";
             return hz.Min() + " – " + hz.Max() + " Hz";
         }
+
+        /// <summary>Bereich, der in der aktuellen Betriebsart gilt; leer = noch nicht bekannt.</summary>
+        public static string CurrentRange
+        {
+            get
+            {
+                if (T is FixedFilters) return L.T("fest – schmal/breit über FIL");
+                if (Mode == '0') return "";
+                if (Group(Mode) == null) return L.T("AM/FM: nur NAR");
+                if (!UsesNarrow) return RangeText(Mode, false);
+                return Narrow == null ? "" : (Narrow.Value ? L.T("schmal") : L.T("breit")) + " " + RangeText(Mode, Narrow.Value);
+            }
+        }
     }
 
     /// <summary>
     /// Filter in der Spalte „Filter“ des Live-Reiters (schmal, untereinander): Bandbreite in den Stufen des Geräts
-    /// (− / Wert / +, darunter der gültige Bereich und „Standard“) und IF-Shift. NAR, NOTCH, CONT, APF stehen als Knöpfe darunter.
+    /// (− / Wert / +, darunter der gültige Bereich und „Standard“) und IF-Shift. Steht die Bandbreite schon in der Leiste oben
+    /// (<see cref="ReceiverBar.Shows"/>), bleibt hier nur IF-Shift. Weitere Filterfunktionen stehen als Knöpfe darunter.
     /// </summary>
     public sealed class FilterPanel : Panel
     {
@@ -85,10 +99,11 @@ namespace Ft991aBackup
 
         private string widthValue, narValue, shiftValue;
         private bool connected;
+        private readonly bool showWidth = !ReceiverBar.Shows("WIDTH");
 
         public FilterPanel()
         {
-            Height = 112;
+            Height = showWidth ? 112 : 40;
             Margin = new Padding(0, 0, 0, 6);
             Controls.AddRange(new Control[] { lblWidth, narrower, width, wider, range, standard, lblShift, shiftText, shift, shiftZero });
 
@@ -110,6 +125,8 @@ namespace Ft991aBackup
             shift.Committed += v => Send("SHIFT", v.ToString(CultureInfo.InvariantCulture));
             shiftZero.Click += (s, e) => { if (shiftZero.Enabled) Send("SHIFT", "0"); };
 
+            if (!showWidth) foreach (var c in new Control[] { lblWidth, narrower, width, wider, range, standard }) c.Visible = false;
+
             LiveFuncStrip.Published += (k, v) => { if (!IsDisposed) Show(k, v); };
             LiveFuncStrip.ConnectedChanged += on => { if (!IsDisposed) { connected = on; if (!on) { widthValue = narValue = shiftValue = null; } Refresh2(); } };
             connected = LiveFuncStrip.Controller() != null && LiveFuncStrip.Controller().Running;
@@ -127,10 +144,11 @@ namespace Ft991aBackup
             width.SetBounds(38, 20, w - 76, 28);
             standard.Location = new Point(w - standard.Width, 50);
             range.SetBounds(0, 50, Math.Max(40, w - standard.Width - 6), 18);
-            lblShift.SetBounds(0, 72, w - 80, 18);
-            shiftText.SetBounds(w - 80, 72, 80, 18);
-            shiftZero.SetBounds(w - 22, 90, 22, 22);
-            shift.SetBounds(0, 90, w - 28, 22);
+            int y = showWidth ? 72 : 0;
+            lblShift.SetBounds(0, y, w - 80, 18);
+            shiftText.SetBounds(w - 80, y, 80, 18);
+            shiftZero.SetBounds(w - 22, y + 18, 22, 22);
+            shift.SetBounds(0, y + 18, w - 28, 22);
         }
 
         private static string ShiftText(int v) { return (v > 0 ? "+" : "") + v + " Hz"; }
@@ -192,11 +210,8 @@ namespace Ft991aBackup
             if (!connected) width.Text = "–";
             else if (!adjustable) width.Text = FilterWidth.Mode == '0' ? "–" : (narValue == "1" ? L.T("schmal") : L.T("breit"));
             else width.Text = widthValue != null && int.TryParse(widthValue, out idx) ? FilterWidth.Text(idx) : "…";
-            if (connected && RigProfiles.Current.Filters is FixedFilters) { width.Text = "–"; range.Text = L.T("fest – schmal/breit über FIL"); }
-            else if (!connected) range.Text = "";
-            else if (!adjustable) range.Text = FilterWidth.Mode == '0' ? "" : L.T("AM/FM: nur NAR");
-            else if (!FilterWidth.UsesNarrow) range.Text = FilterWidth.RangeText(FilterWidth.Mode, false);
-            else range.Text = FilterWidth.Narrow == null ? "" : (FilterWidth.Narrow.Value ? L.T("schmal") : L.T("breit")) + " " + FilterWidth.RangeText(FilterWidth.Mode, FilterWidth.Narrow.Value);
+            if (connected && RigProfiles.Current.Filters is FixedFilters) width.Text = "–";
+            range.Text = connected ? FilterWidth.CurrentRange : "";
             tip.SetToolTip(range, range.Text);
             shift.Enabled = shiftZero.Enabled = connected && shiftValue != null;
             shiftZero.ForeColor = shiftZero.Enabled ? t.Accent : t.Muted;

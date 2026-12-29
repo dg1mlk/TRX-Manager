@@ -263,7 +263,7 @@ Ablage¦Shift¦Décalage¦Desplazamiento¦Shift
 nur FM¦FM only¦FM seulement¦solo FM¦solo FM
 Anzeige¦Meter¦Affichage¦Medidor¦Strumento
 Antennentuner¦Antenna tuner¦Coupleur d'antenne¦Acoplador de antena¦Accordatore d'antenna
-Senden – im Programm gesperrt¦Transmit – locked in this program¦Émission – verrouillée dans ce programme¦Transmisión – bloqueada en este programa¦Trasmissione – bloccata nel programma
+Senden – mit dem Knopf TX oben rechts¦Transmit – with the TX button at the top right¦Émission – avec le bouton TX en haut à droite¦Transmisión – con el botón TX arriba a la derecha¦Trasmissione – con il pulsante TX in alto a destra
 Elbug¦Electronic keyer¦Manipulateur électronique¦Manipulador electrónico¦Keyer elettronico
 Break-in¦Break-in¦Break-in¦Break-in¦Break-in
 Tempo¦Speed¦Vitesse¦Velocidad¦Velocità
@@ -927,3 +927,12 @@ RX · nächster Zyklus in {0}¦RX · next cycle in {0}¦RX · prochain cycle dan
 RX · nächster Takt (ungerade) in {0}¦RX · next slot (odd) in {0}¦RX · prochain créneau (impair) dans {0}¦RX · próximo turno (impar) en {0}¦RX · prossimo turno (dispari) tra {0}
 RX · nächster Takt (gerade) in {0}¦RX · next slot (even) in {0}¦RX · prochain créneau (pair) dans {0}¦RX · próximo turno (par) en {0}¦RX · prossimo turno (pari) tra {0}
 {0:0.0} s¦{0:0.0} s¦{0:0.0} s¦{0:0.0} s¦{0:0.0} s
+# ---------- Leiste oben: TX, VOX, Mic Gain
+Senden ein/aus, Ton vom Mikrofon am Gerät. Nur mit Rufzeichen und in Amateurfunkbändern, höchstens {0:0} Minuten. Esc beendet das Senden.¦Transmit on/off, audio from the microphone on the radio. Only with a callsign and within amateur bands, {0:0} minutes at most. Esc ends the transmission.¦Émission marche/arrêt, son du micro de la radio. Uniquement avec indicatif et dans les bandes amateurs, {0:0} minutes au maximum. Échap arrête l'émission.¦Transmisión sí/no, audio del micrófono de la radio. Solo con indicativo y en bandas de radioaficionados, {0:0} minutos como máximo. Esc termina la transmisión.¦Trasmissione on/off, audio dal microfono della radio. Solo con nominativo e nelle bande radioamatoriali, al massimo {0:0} minuti. Esc termina la trasmissione.
+VOX: Das Gerät sendet von selbst, sobald es Ton hört, auch Lautsprecher und PC-Ton. Ohne Zeitbegrenzung durch das Programm.¦VOX: the radio transmits by itself as soon as it hears audio, including the speaker and PC sound. No time limit by the program.¦VOX : la radio émet d'elle-même dès qu'elle capte un son, y compris le haut-parleur et le son du PC. Sans limite de temps par le programme.¦VOX: la radio transmite por sí sola en cuanto oye audio, también el altavoz y el sonido del PC. Sin límite de tiempo por parte del programa.¦VOX: la radio trasmette da sola appena sente audio, anche l'altoparlante e l'audio del PC. Senza limite di tempo da parte del programma.
+Das Gerät hat das Senden selbst beendet.¦The radio ended the transmission by itself.¦La radio a arrêté l'émission d'elle-même.¦La radio ha terminado la transmisión por sí sola.¦La radio ha terminato la trasmissione da sola.
+Dieses Gerät ist ein reiner Empfänger.¦This device is receive-only.¦Cet appareil est un récepteur uniquement.¦Este equipo es solo receptor.¦Questo apparecchio è solo ricevitore.
+Nicht gesendet: Betriebsart {0}.¦Not transmitted: mode {0}.¦Non émis : mode {0}.¦No transmitido: modo {0}.¦Non trasmesso: modo {0}.
+In der Leiste oben: {0}¦In the bar above: {0}¦Dans la barre du haut : {0}¦En la barra superior: {0}¦Nella barra in alto: {0}
+Mausrad: eine Stufe schmaler oder breiter¦Mouse wheel: one step narrower or wider¦Molette : un cran plus étroit ou plus large¦Rueda del ratón: un paso más estrecho o más ancho¦Rotellina: un passo più stretto o più largo
+Regler ganz links: Grundeinstellung der Betriebsart¦Slider fully left: default setting of the mode¦Curseur tout à gauche : réglage de base du mode¦Control totalmente a la izquierda: ajuste básico del modo¦Cursore tutto a sinistra: impostazione base del modo

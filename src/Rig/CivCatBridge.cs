@@ -239,7 +239,7 @@ namespace Ft991aBackup
                 if (c.Length == map.Prefix.Length) return map.Read(this);
                 return map.Write(this, c.Substring(map.Prefix.Length)) ? null : "?;";
             }
-            return "?;"; // in der Zwischensprache unbekannt bzw. bei Icom nicht vorhanden (z. B. PC, VX, CH0)
+            return "?;"; // in der Zwischensprache unbekannt bzw. bei Icom nicht vorhanden (z. B. MX, BI)
         }
 
         private long ReadFrequency()
@@ -402,6 +402,8 @@ namespace Ft991aBackup
             Level("SQ0", 0x03),   // Squelch 14 03
             Level("RL0", 0x06),   // NR-Stufe 14 06
             Level("NL0", 0x12),   // NB-Stufe 14 12 // ungeprüft am Gerät
+            Level("MG", 0x0B),    // Mikrofonverstärkung 14 0B // ungeprüft am Gerät
+            ByteFunc("VX", new byte[] { 0x16, 0x46 }, "0", 0x00, "1", 0x01),                // VOX (ein nur mit Rufzeichen, siehe TxGuard) // ungeprüft am Gerät
             ByteFunc("NB0", new byte[] { 0x16, 0x22 }, "0", 0x00, "1", 0x01),               // NB
             ByteFunc("NR0", new byte[] { 0x16, 0x40 }, "0", 0x00, "1", 0x01),               // NR
             ByteFunc("BC0", new byte[] { 0x16, 0x41 }, "0", 0x00, "1", 0x01),               // Auto-Notch
