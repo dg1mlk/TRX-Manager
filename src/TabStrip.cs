@@ -39,6 +39,58 @@ namespace Ft991aBackup
         }
     }
 
+    /// <summary>Fläche im Stil der Reiterzeile. Was darauf selbst zeichnet, malt über <see cref="BarSurface"/> denselben Hintergrund hinter sich.</summary>
+    public interface IBarSurface
+    {
+        /// <summary>Höhe der Zeile ab der Oberkante des Bedienelements.</summary>
+        int BarSize { get; }
+    }
+
+    /// <summary>Hintergrund der Reiterzeile für Bedienelemente, die auch tiefer verschachtelt darauf liegen.</summary>
+    public static class BarSurface
+    {
+        private static Control Find(Control c, out int top)
+        {
+            top = 0;
+            for (var at = c; at != null; at = at.Parent)
+            {
+                var bar = at as IBarSurface;
+                if (bar != null) return top < bar.BarSize ? at : null;
+                top += at.Top;
+            }
+            return null;
+        }
+
+        public static bool On(Control c) { int top; return Find(c, out top) != null; }
+
+        /// <summary>Hintergrund hinter c malen: Ausschnitt der Zeile, sonst die Farbe des Elternteils.</summary>
+        public static void PaintBehind(Graphics g, Control c)
+        {
+            int top;
+            var bar = Find(c, out top);
+            if (bar != null) TabStrip.PaintBar(g, c.Width, top, ((IBarSurface)bar).BarSize);
+            else g.Clear(c.Parent != null ? c.Parent.BackColor : Theme.Current.Bg);
+        }
+
+        /// <summary>Mittlere Farbe hinter c, zum Abdunkeln gesperrter Tasten.</summary>
+        public static Color Behind(Control c) { return On(c) ? Theme.Current.TabBar : c.Parent != null ? c.Parent.BackColor : Theme.Current.Bg; }
+
+        /// <summary>Taste auf der Zeile: etwas kräftiger als sonst, damit sie sich abhebt.</summary>
+        public static Color Face(bool hover)
+        {
+            var t = Theme.Current;
+            var face = t.IsDark ? t.Hover : Theme.Mix(t.Hover, Color.Black, 0.07f);
+            return hover ? Theme.Mix(face, t.Text, 0.12f) : face;
+        }
+
+        /// <summary>Eingabefeld auf der Zeile.</summary>
+        public static Color Field { get { var t = Theme.Current; return t.IsDark ? t.Bg : t.Surface; } }
+        /// <summary>Beschriftung auf der Zeile.</summary>
+        public static Color Caption { get { var t = Theme.Current; return Theme.Mix(t.Muted, t.Text, 0.4f); } }
+        /// <summary>Trennstrich und Reglerbahn auf der Zeile.</summary>
+        public static Color Line { get { var t = Theme.Current; return Theme.Mix(t.Border, t.Text, 0.13f); } }
+    }
+
     /// <summary>Weicher Schatten unter der Reiterzeile.</summary>
     public sealed class TabShadow : Control
     {

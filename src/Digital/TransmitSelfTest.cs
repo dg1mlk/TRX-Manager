@@ -446,6 +446,19 @@ internal static class TransmitSelfTest
                     }
                 }
                 Collect(bar, System.Drawing.Point.Empty);
+                // plastische Zeile: umschließt alle Bedienelemente, und was selbst zeichnet, setzt sie hinter sich nahtlos fort
+                foreach (var name in new[] { "Pegel", "Einmessen", "Senden", "Vorlage" }) Check(parts.Find(p => p.Name == L.T(name)).Bounds is var b && b.Top >= 4 && b.Bottom <= bar.BarSize - 3, $"Bedienzeile {width} px, {mode}: „{name}“ {b} nicht in der Zeile bis {bar.BarSize}");
+                if (mode is "FT8" or "RTTY")
+                {
+                    bar.Height = height;
+                    using var picture = new System.Drawing.Bitmap(width, height);
+                    bar.DrawToBitmap(picture, new System.Drawing.Rectangle(0, 0, width, height));
+                    foreach (var name in new[] { "Einmessen", "Senden", "Vorlage" })
+                    {
+                        var at = parts.Find(p => p.Name == L.T(name)).Bounds.Location;
+                        Check(picture.GetPixel(at.X, at.Y) == picture.GetPixel(2, at.Y), $"Bedienzeile {width} px, {mode}: Hintergrund von „{name}“ {picture.GetPixel(at.X, at.Y)} statt {picture.GetPixel(2, at.Y)}");
+                    }
+                }
                 Check(width != 1460 || apart || mode is not ("FT8" or "WSPR") || bar.Compact, $"Bedienzeile {width} px, {mode}: nicht einzeilig");
                 if (width < 1140) Check(!bar.Compact, $"Bedienzeile {width} px, {mode}: einzeilig");
                 var measure = parts.Find(p => p.Name == L.T("Einmessen")).Bounds;

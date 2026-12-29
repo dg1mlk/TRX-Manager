@@ -155,13 +155,13 @@ namespace Ft991aBackup
             var t = Theme.Current;
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Parent != null ? Parent.BackColor : t.Bg);
+            BarSurface.PaintBehind(g, this);
             float y = Height / 2f;
             float f = Max > Min ? (value - Min) / (float)(Max - Min) : 0;
             float left = TrackLeft + 6, right = TrackRight - 6, x = left + f * (right - left);
             PaintKey(g, t, -1);
             PaintKey(g, t, 1);
-            using (var p = new Pen(t.Surface2, 4) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(p, left, y, right, y);
+            using (var p = new Pen(BarSurface.On(this) ? BarSurface.Line : t.Surface2, 4) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(p, left, y, right, y);
             using (var p = new Pen(showsLive ? t.Danger : Enabled ? t.Accent : t.Muted, 4) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(p, left, y, x, y);
             using (var b = new SolidBrush(Enabled || showsLive ? t.Text : t.Muted)) g.FillEllipse(b, x - 6, y - 6, 12, 12);
         }
@@ -170,7 +170,8 @@ namespace Ft991aBackup
         {
             bool usable = Enabled && known;
             var r = new Rectangle(key < 0 ? 0 : Width - keyWidth, 0, keyWidth, Height);
-            Color back = Parent != null ? Parent.BackColor : t.Bg, face = usable && hover == key ? t.Hover : t.Surface2;
+            bool lit = usable && hover == key;
+            Color back = BarSurface.Behind(this), face = BarSurface.On(this) ? BarSurface.Face(lit) : lit ? t.Hover : t.Surface2;
             if (!usable) face = Theme.Mix(face, back, 0.55f);
             else if (pressed == key) face = Theme.Mix(face, Color.Black, 0.15f);
             ModernButton.PaintFace(g, t, r, face, 4);

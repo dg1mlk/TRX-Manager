@@ -204,7 +204,7 @@ namespace Ft991aBackup
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             if (OnTabBar) TabStrip.PaintBar(g, Width, Top, Parent.Height);
-            else g.Clear(Parent != null ? Parent.BackColor : t.Bg);
+            else BarSurface.PaintBehind(g, this);
 
             Color bg, fg;
             switch (Kind)
@@ -213,9 +213,9 @@ namespace Ft991aBackup
                 case ButtonKind.Warn: bg = hover ? t.WarnHover : t.Warn; fg = Color.White; break;
                 case ButtonKind.Tab: bg = hover && !Checked ? (OnTabBar ? t.Hover : t.Surface2) : Color.Transparent; fg = Checked ? t.Text : OnTabBar ? Theme.Mix(t.Muted, t.Text, 0.4f) : t.Muted; break;
                 case ButtonKind.Ghost: bg = hover ? t.Surface2 : Color.Transparent; fg = Tag is Color tagColor ? tagColor : t.Text; break; // Tag = eigene Schriftfarbe (z. B. ⏻)
-                default: bg = OnTabBar ? (hover ? Theme.Mix(t.Hover, t.Text, 0.12f) : t.Hover) : hover ? t.Hover : t.Surface2; fg = t.Text; break;
+                default: bg = OnTabBar ? (hover ? Theme.Mix(t.Hover, t.Text, 0.12f) : t.Hover) : BarSurface.On(this) ? BarSurface.Face(hover) : hover ? t.Hover : t.Surface2; fg = t.Text; break;
             }
-            if (!Enabled) { fg = t.Muted; if (Kind != ButtonKind.Tab && Kind != ButtonKind.Ghost) bg = Blend(bg, Parent != null ? Parent.BackColor : t.Bg, 0.55f); }
+            if (!Enabled) { fg = t.Muted; if (Kind != ButtonKind.Tab && Kind != ButtonKind.Ghost) bg = Blend(bg, BarSurface.Behind(this), 0.55f); }
             if (down && Enabled && bg.A > 0) bg = Blend(bg, Color.Black, 0.15f);
 
             var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
@@ -281,7 +281,7 @@ namespace Ft991aBackup
             var t = Theme.Current;
             bool edit = (e.State & DrawItemState.ComboBoxEdit) != 0;
             bool sel = (e.State & DrawItemState.Selected) != 0 && !edit;
-            using (var b = new SolidBrush(sel ? t.Selection : t.Surface2)) e.Graphics.FillRectangle(b, e.Bounds);
+            using (var b = new SolidBrush(sel ? t.Selection : BarSurface.On(this) ? BarSurface.Field : t.Surface2)) e.Graphics.FillRectangle(b, e.Bounds);
             if (e.Index >= 0)
                 TextRenderer.DrawText(e.Graphics, Convert.ToString(Items[e.Index]), Font,
                     new Rectangle(e.Bounds.X + 4, e.Bounds.Y, e.Bounds.Width - 4, e.Bounds.Height),

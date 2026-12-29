@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 namespace Ft991aBackup.Digital;
 
-internal sealed class DigitalTransmitPanel : Panel
+internal sealed class DigitalTransmitPanel : Panel, IBarSurface
 {
     private const int RowHeight = 42, StatusHeight = 24, CycleHeight = 20, GroupGap = 24, MinTextWidth = 120, MinStatusWidth = 420, WarningWidth = 860, OneLineWidth = 1400,
         CompactCombo = 136, CompactPair = 160, CompactStatusWidth = 620, CompactStatusHeight = 36;
@@ -210,8 +210,43 @@ internal sealed class DigitalTransmitPanel : Panel
     {
         if (width <= 0) return RowHeight * 2;
         SuspendLayout();
-        try { return OneRow(width) is > 0 and var height ? height : TwoRows(width); }
+        try
+        {
+            int inner = width - 2 * BarPadX;
+            int height = OneRow(inner) is > 0 and var one ? one : TwoRows(inner);
+            // Was unter der Zeile steht, nutzt wieder die ganze Breite
+            int edge = Compact ? RowHeight - 1 : settings.Bottom;
+            BarSize = (Compact ? RowHeight : settings.Bottom) + BarExtra;
+            foreach (Control c in Controls)
+                if (c.Top < edge) c.Location = new Point(c.Left + BarPadX, c.Top + BarPadY);
+                else if (c.Left == 0) c.SetBounds(0, c.Top + BarExtra + BarGap, c.Width + 2 * BarPadX, c.Height);
+                else c.Location = new Point(c.Left + 2 * BarPadX, c.Top + BarExtra + BarGap);
+            PaintParts();
+            Invalidate(true);
+            return height + BarExtra + BarGap;
+        }
         finally { ResumeLayout(true); }
+    }
+
+    /// <summary>Rand der Bedienzeile links und rechts, oben, zusätzliche Höhe und Abstand zu Takt und Meldung darunter.</summary>
+    private const int BarPadX = 10, BarPadY = 6, BarExtra = 4, BarGap = 4;
+    /// <summary>Höhe der plastisch abgesetzten Bedienzeile, auch zweizeilig (Auswahl DG1MLK 2026-12-29: wie die Reiterzeile).</summary>
+    public int BarSize { get; private set; }
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        base.OnPaintBackground(e);
+        TabStrip.PaintBar(e.Graphics, Width, 0, BarSize);
+    }
+
+    /// <summary>Hintergrund der Gruppen: auf der Zeile durchsichtig, darunter wie der Reiter.</summary>
+    private void PaintParts()
+    {
+        foreach (Control row in new Control[] { receive, buttons, settings, toneGroup, levelGroup, outputGroup, modulation, status })
+        {
+            var back = BarSurface.On(row) ? Color.Transparent : Theme.Current.Bg;
+            if (row.BackColor != back) row.BackColor = back;
+        }
     }
 
     /// <summary>Steht alles in einer Zeile?</summary>
@@ -530,7 +565,7 @@ internal sealed class DigitalTransmitPanel : Panel
         if (wrong) switchInput.Text = L.F("DATA MOD auf {0}", IsNetwork((AudioOutputDevice)output.SelectedItem!) ? dataMod!.NetworkName : "USB");
         input.Visible = !wrong;
         switchInput.Visible = wrong;
-        input.ForeColor = InputProblem is null ? Theme.Current.Muted : Theme.Current.Warn;
+        input.ForeColor = InputProblem is null ? BarSurface.Caption : Theme.Current.Warn;
     }
 
     private string NoPowerText
@@ -566,7 +601,7 @@ internal sealed class DigitalTransmitPanel : Panel
     {
         if (level.ShowsLive == on) return;
         level.ShowsLive = on;
-        levelText.ForeColor = on ? Theme.Current.Text : Theme.Current.Muted;
+        levelText.ForeColor = on ? Theme.Current.Text : BarSurface.Caption;
         if (!on) { level.Value = levels[LevelSlot]; ShowLevel(); }
     }
 
@@ -726,12 +761,13 @@ internal sealed class DigitalTransmitPanel : Panel
     {
         var t = Theme.Current;
         BackColor = t.Bg;
-        foreach (Control row in new Control[] { receive, buttons, settings, toneGroup, levelGroup, outputGroup, modulation, status }) row.BackColor = t.Bg;
-        separator.BackColor = t.Border;
-        foreach (Control group in new[] { receive, toneGroup, levelGroup, outputGroup, modulation }) foreach (Control c in group.Controls) if (c is Label) c.ForeColor = c == levelText && level.ShowsLive ? t.Text : t.Muted;
-        foreach (var c in new Control[] { text, tone, speed }) { c.BackColor = t.Surface2; c.ForeColor = t.Text; }
+        PaintParts();
+        separator.BackColor = BarSurface.Line;
+        foreach (Control group in new[] { receive, toneGroup, levelGroup, outputGroup, modulation }) foreach (Control c in group.Controls) if (c is Label) c.ForeColor = c == levelText && level.ShowsLive ? t.Text : BarSurface.Caption;
+        foreach (var combo in receiveCombos) combo.BackColor = BarSurface.Field;
+        foreach (var c in new Control[] { text, tone, speed }) { c.BackColor = BarSurface.Field; c.ForeColor = t.Text; }
         ShowInput();
-        output.BackColor = slot.BackColor = t.Surface2;
+        output.BackColor = slot.BackColor = BarSurface.Field;
         output.ForeColor = slot.ForeColor = t.Text;
         status.ApplyTheme();
     }
