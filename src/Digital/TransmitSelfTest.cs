@@ -39,8 +39,9 @@ internal static class TransmitSelfTest
             Cycle();
             Power();
             // Signale und Geräteabläufe sind unabhängig voneinander: gleichzeitig prüfen
-            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Timed), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio)];
+            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio)];
             Task.WaitAll(tests);
+            Timed(); // misst Echtzeit: nicht neben den rechenintensiven Prüfungen (auf GitHub nur wenige Kerne)
             SilenceWhileSending(); // rechnet lange auf allen Kernen und würde die Zeitprüfungen stören
             if (OperatingSystem.IsWindows()) { Layout(); Warnings(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
@@ -530,11 +531,13 @@ internal static class TransmitSelfTest
         var sim = new SimulatedRadio { SimVfo = true, SimMode = 'C', SimFrequencyHz = 14080000 };
         var live = Live(sim, RigProfiles.Ft991a);
         var sink = new FakeSink { Keyed = () => sim.Transmitting };
+        double Phase() => TimeSync.UtcNow.ToUnixTimeMilliseconds() / 1000.0 % 7.5;
+        // Rechtzeitig vor dem nächsten Takt beginnen: Kurz nach Taktanfang sendet das Programm absichtlich noch verspätet im laufenden Takt (Prüfung darunter)
+        if (Phase() is < 2 or > 6) Thread.Sleep((int)((7.5 + 2.1 - Phase()) % 7.5 * 1000));
         var r = Send(live, sink, Signal("FT4", "CQ W9XYZ", 1500));
         double phase = sink.PlayedAt.ToUnixTimeMilliseconds() / 1000.0 % 7.5;
         Check(r is { WasKeyed: true, Error: null } && sink.KeyedWhilePlaying && Math.Abs(phase - 0.5) < 0.25, $"FT4 im Takt: Beginn {phase:0.00} s nach Taktanfang, {r.Error}");
         // Knapp vor dem Sendebeginn gedrückt und die Tonausgabe braucht zu lange: gleicher Takt, der Anfang fehlt, das Ende stimmt
-        double Phase() => TimeSync.UtcNow.ToUnixTimeMilliseconds() / 1000.0 % 7.5;
         Thread.Sleep((int)((7.5 + 0.2 - Phase()) % 7.5 * 1000));
         var slow = new FakeSink { Keyed = () => sim.Transmitting };
         var ft4 = Signal("FT4", "CQ W9XYZ", 1500);
