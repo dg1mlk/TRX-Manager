@@ -14,6 +14,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ### Geändert
 - Kopf: Das Frequenzfeld ist schmaler. Rechts daneben stehen vier Tasten, oben Stumm und Ton am PC, unten TX und VOX. Sie waren bisher in der Leiste darunter. Ohne WLAN-Ton ist Stumm doppelt breit, beim IC-R8500 (reiner Empfänger) bleibt nur Stumm.
 - Leiste oben: Regler RF PWR neben MIC GAIN, in jedem Reiter erreichbar. Er reicht bis zur Höchstleistung von Gerät und Band und entfällt dafür unten in der Karte „Senden“.
+- Die Reiterzeile hebt sich mit eigenem Hintergrund und feinen Linien vom Rest ab, die Namen der Reiter sind besser lesbar.
 - S-Meter: Beim Senden erscheint unter der S-Skala eine Watt-Skala, und der Zeiger zeigt die Ausgangsleistung. Darunter stehen Leistung und SWR als Zahl. Das Skalenende richtet sich nach Gerät und Band (10, 50 oder 100 W), kleine Leistungen sind gespreizt.
 
 ### Entfernt
