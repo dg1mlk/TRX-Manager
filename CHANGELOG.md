@@ -4,6 +4,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+## [0.20] – 2026-12-30
+
+### Hinweis
+- Die Neuerungen dieser Version sind bisher nur mit simulierten Geräten geprüft, nicht am Funkgerät.
+
 ### Geändert
 - Reiter Digital: Die beiden Bedienzeilen sind aufgeräumt. Die Betriebsarten stehen als eine zusammenhängende Umschaltleiste links, Band, Haken und „Darstellung“ rechts. Alle Felder sind gleich hoch und haben runde Ecken, „Ton“ und Tempo haben eigene Tasten − und +, „Einmessen“ und „Pegelton 10 s“ gehören sichtbar zusammen, „Vorlage“ sitzt im Textfeld und „Senden“ ganz rechts.
 - Die Hinweise beim Darüberfahren haben im ganzen Programm die Farben des gewählten Designs statt Weiß, lange Texte brechen um.
