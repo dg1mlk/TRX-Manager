@@ -194,7 +194,7 @@ internal static class QsoSelfTest
         int Keyed() => sim.WrittenCommands.FindAll(c => c == "TX1;").Count;
         try
         {
-            var page = new DigitalPage(rig) { Automatic = false, Visible = true };
+            var page = new DigitalPage(rig) { Automatic = false, Visible = true, Dock = System.Windows.Forms.DockStyle.None, Size = new System.Drawing.Size(1200, 760) }; // feste Größe: Auf einem kleinen Bildschirm bliebe sonst nur Platz für eine Kachel
             form.Controls.Add(page);
             form.Show();
             live.StatusChanged += st => { try { form.BeginInvoke(() => rig.OnStatus(st)); } catch (InvalidOperationException) { } };
