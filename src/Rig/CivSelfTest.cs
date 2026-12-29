@@ -6,7 +6,7 @@ using System.Threading;
 namespace Ft991aBackup
 {
     /// <summary>Selbsttest Icom CI-V: Rahmen, BCD, Betriebsarten, Sendesperre, Übersetzung mit simuliertem IC-7300/IC-705/IC-7110.</summary>
-    public static class CivSelfTest
+    public static partial class CivSelfTest
     {
         private static TextWriter o;
         private static bool ok;
@@ -44,6 +44,7 @@ namespace Ft991aBackup
                 Timed("Sicherung", Backup);
                 Timed("WLAN", Network);
                 Timed("Scope", Scope);
+                Timed("IC-R8500", R8500SelfTest);
             }
             catch (Exception ex) { ok = false; o.WriteLine("  CI-V FEHLER: " + ex); }
             finally
@@ -51,7 +52,7 @@ namespace Ft991aBackup
                 RigProfiles.Current = keepCurrent; RigProfiles.Selected = keepSelected;
                 RigProfiles.Ic7300.Address = keep7300; RigProfiles.Ic705.Address = keep705; RigProfiles.Ic7110.Address = keep7110;
             }
-            o.WriteLine("CI-V (IC-7300/IC-705/IC-7110): Rahmen, BCD, Betriebsarten, Sendesperre, Simulation, WLAN " + (ok ? "OK" : "FEHLER"));
+            o.WriteLine("CI-V (IC-7300/IC-705/IC-7110/IC-R8500): Rahmen, BCD, Betriebsarten, Sendesperre, Simulation, WLAN, IC-R8500, seriell über TCP " + (ok ? "OK" : "FEHLER"));
             return ok;
         }
 

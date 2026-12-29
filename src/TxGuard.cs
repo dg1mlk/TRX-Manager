@@ -125,6 +125,8 @@ namespace Ft991aBackup
 
             // (2) Speicher und Menüs schreiben: nie beim Abstimmen; 1A 00 und 1A 05 nur während einer Wiederherstellung (BeginCivRestore)
             if (cmd == 0x09 || cmd == 0x0B) return "mem";                                    // VFO → Speicher, Speicher löschen: nie
+            if (cmd == 0x1A && sub == 0x00 && len == 6 && p[5] == 0xFF) return "mem";        // IC-R8500: 1A 00 bb cccc FF = Kanal löschen: nie
+            if (cmd == 0x1A && sub == 0x01 && len == 5 && r8500ReadDepth > 0) return null;    // IC-R8500: 1A 01 bb cccc = Speicher lesen (bei anderen Geräten wäre das Schreiben)
             if (cmd == 0x1A && sub == 0x00 && len == 5) return "mem";                         // IC-7300: 1A 00 cccc FF = Kanal löschen: nie
             if (cmd == 0x1A && sub == 0x00 && len > 6)                                       // Speicherinhalt setzen (lesen: 1A 00 + 2 bzw. 4 Byte Adresse)
                 return restoreDepth > 0 && !(len == 7 && p[6] == 0xFF) ? null : "mem";       // IC-705/IC-7110: 1A 00 gggg cccc FF = löschen: nie
@@ -245,6 +247,21 @@ namespace Ft991aBackup
             restoreDenied = denied;
             restoreDepth++;
             return new RestoreScope();
+        }
+
+        private static int r8500ReadDepth;
+
+        /// <summary>Während der Sicherung des IC-R8500: 1A 01 mit Bank und Kanal (nur lesen) zulassen.</summary>
+        public static IDisposable BeginR8500MemoryRead()
+        {
+            r8500ReadDepth++;
+            return new R8500ReadScope();
+        }
+
+        private sealed class R8500ReadScope : IDisposable
+        {
+            private bool done;
+            public void Dispose() { if (!done) { done = true; r8500ReadDepth--; } }
         }
 
         private sealed class RestoreScope : IDisposable

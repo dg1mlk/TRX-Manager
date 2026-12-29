@@ -1,7 +1,7 @@
 # Anleitung TRX-Manager
 
 ## Überblick
-Der TRX-Manager (bis Version 0.0.10 „FT-991A Manager“) bedient und sichert den Yaesu FT-991A über das USB-Kabel (CAT-Schnittstelle), außerdem Icom IC-7300, IC-705 und IC-7110 (USB, IC-705/IC-7110 auch über WLAN) und den Kenwood TS-590S.
+Der TRX-Manager (bis Version 0.0.10 „FT-991A Manager“) bedient und sichert den Yaesu FT-991A über das USB-Kabel (CAT-Schnittstelle), außerdem Icom IC-7300, IC-705 und IC-7110 (USB, IC-705/IC-7110 auch über WLAN), den Kenwood TS-590S und den Empfänger Icom IC-R8500 (RS-232, auch übers Netzwerk).
 
 Was das Programm kann:
 - **Live-Betrieb:** Speicherkanäle aufrufen und alle wichtigen Funktionen (Filter, DNR, ATT, Leistung, CW …) vom PC aus schalten.
@@ -43,6 +43,30 @@ Normalerweise ist nichts einzustellen:
 - **Simulation:** alles ohne Funkgerät ausprobieren.
 
 **Andere CAT-Programme** (WSJT-X, Logbuch, ADMS) können den COM-Port nicht gleichzeitig benutzen. Entweder diese vorher schließen oder im Reiter Live-Betrieb **„Live pausieren“** drücken; dann ist der Port frei.
+
+## IC-R8500 und Netzwerk (seriell über TCP)
+Der IC-R8500 hat eine RS-232C-Buchse. Es gibt zwei Wege:
+- **Am PC:** USB-RS232-Adapter an die Buchse, unter ⚙ das Gerät **IC-R8500** anlegen, Verbindung **USB** und den COM-Port des Adapters wählen.
+- **Übers Netzwerk:** Der Adapter steckt an einem Raspberry Pi beim Empfänger. Dort reicht das Programm **ser2net** die Daten ins Netzwerk weiter. Verbindung **„Netzwerk (seriell über TCP)“** wählen, Adresse des Pi und TCP-Port eintragen. Diese Verbindungsart gibt es nur für den IC-R8500.
+
+**Raspberry Pi einrichten:**
+1. `sudo apt install ser2net`
+2. Adapter einstecken; er heißt meist `/dev/ttyUSB0`. Dauerhaft gleich bleibt der Name unter `/dev/serial/by-id/`.
+3. Am Ende von `/etc/ser2net.yaml` diese eine Zeile anfügen (ser2net ab Version 4): `connection: &r8500 {accepter: "tcp,4000", connector: "serialdev,/dev/ttyUSB0,19200n81,local", options: {kickolduser: true}}`
+4. `sudo systemctl restart ser2net`
+
+- Der Zugang muss `tcp` heißen, nicht `telnet`.
+- Die Baudrate steht in dieser Datei, nicht im Programm. Am Empfänger im Set-Modus **CIV BAUD** auf AUTO oder 19200 und **CIV ADRS** auf 4A lassen.
+- Die Verbindung ist unverschlüsselt und hat kein Kennwort. Den Port nur im eigenen Netz oder über VPN benutzen, nicht ins Internet freigeben.
+- Der Empfangston wird nicht übertragen.
+
+**Was geht:** Frequenz von 0,1 bis 2000 MHz, Betriebsarten LSB, USB, CW, FM, FM-N, WFM (ab 30 MHz), AM und AM-N, S-Meter, Filter (FIL), Speicher sowie Ein- und Ausschalten. Frequenzen ab 1000 MHz mit Einheit eingeben, z. B. `1296 MHz`.
+
+**Speicher:** **BANK** wählt eine der Bänke 00 bis 19, **▲/▼** ruft darin die belegten Kanäle 00 bis 39 auf. „Aus Gerät lesen“ sichert die Kanäle aller 20 Bänke in eine Datei, „Ins Gerät schreiben“ spielt sie zurück. Die Sonderbänke (FREE, AUTO, SKIP, PROG, PRIO) und die Namen der Bänke sind nicht dabei. Die Kanäle erscheinen nicht in der Speicherliste links.
+
+**Was das Gerät nicht meldet:** Lautstärke, Rauschsperre, IF-Shift, APF, AGC, NB, Abschwächer und die gewählte Bank lassen sich nur einstellen, nicht abfragen. Das Programm zeigt „–“, bis du den Wert dort zum ersten Mal setzt, danach den zuletzt gesetzten. Drehst du am Gerät, merkt das Programm das nicht. Menüs, Bandscope und eine stufenlose Bandbreite gibt es über CI-V nicht.
+
+Das S-Meter ist nur ein Anhaltswert: Das Handbuch nennt keine Zuordnung zu S-Stufen, angenommen ist die Skala des IC-7300. Auch die Hz-Angabe beim IF-Shift ist angenommen.
 
 ## Kopfbereich
 Oben im Fenster zeigt das Programm laufend den Zustand des Geräts:

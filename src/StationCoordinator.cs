@@ -41,13 +41,14 @@ namespace Ft991aBackup
 
         /// <summary>
         /// Port, Baudrate, Stoppbits und CI-V-Adresse der Oberfläche ins aktive Gerät übernehmen (z. B. nach automatischer Baudrate).
+        /// <paramref name="noSerialSettings"/>: Verbindung übers Netzwerk, Baudrate und Stoppbits gelten nicht.
         /// false = kein passendes aktives Gerät (anderes Modell oder keins).
         /// </summary>
-        public bool Sync(Station? st, RigProfile current, string? portName, bool isNetwork, string? baud, string? stop)
+        public bool Sync(Station? st, RigProfile current, string? portName, bool noSerialSettings, string? baud, string? stop)
         {
             if (st == null || st.Rig != current) return false;
             if (portName != null) st.Port = portName;
-            if (portName == null || !isNetwork) { st.Baud = baud ?? st.Baud; st.Stop = stop ?? st.Stop; }
+            if (portName == null || !noSerialSettings) { st.Baud = baud ?? st.Baud; st.Stop = stop ?? st.Stop; }
             var icom = current as IcomProfile;
             st.Civ = icom != null && icom.Address != icom.DefaultAddress ? icom.Address.ToString("X2") : "";
             try { Stations.Save(); } catch { }

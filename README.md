@@ -1,6 +1,6 @@
 # TRX-Manager
 
-Windows-Programm (C#, .NET 10) für den Yaesu FT-991A, Icom IC-7300/IC-705/IC-7110 (IC-705/IC-7110 auch über WLAN) und Kenwood TS-590S. Bis Version 0.0.10 hieß es „FT-991A Manager“. Es kann Menü-Einstellungen und Speicherkanäle über CAT (USB) **lesen, anzeigen, bearbeiten, als Datei speichern und zurück ins Gerät schreiben**.
+Windows-Programm (C#, .NET 10) für den Yaesu FT-991A, Icom IC-7300/IC-705/IC-7110 (IC-705/IC-7110 auch über WLAN), Kenwood TS-590S und den Empfänger Icom IC-R8500 (RS-232, auch übers Netzwerk mit ser2net). Bis Version 0.0.10 hieß es „FT-991A Manager“. Es kann Menü-Einstellungen und Speicherkanäle über CAT (USB) **lesen, anzeigen, bearbeiten, als Datei speichern und zurück ins Gerät schreiben**.
 
 ## Start
 

@@ -661,7 +661,7 @@ namespace Ft991aBackup
         /// <summary>Nach FA/MD0 die Werte vom Gerät zurücklesen und vergleichen.</summary>
         private void Verify(Session s, Ft991a radio, string[] sent)
         {
-            string fa = sent.LastOrDefault(x => x.StartsWith("FA") && x.Length == 11);
+            string fa = sent.LastOrDefault(x => x.StartsWith("FA") && (x.Length == 11 || x.Length == 12)); // 12: ab 1 GHz (IC-R8500)
             string md = sent.LastOrDefault(x => x.StartsWith("MD0") && x.Length == 4);
             if (fa == null && md == null) return;
             Thread.Sleep(150); // dem Gerät Zeit zum Umschalten geben

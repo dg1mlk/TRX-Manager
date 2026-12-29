@@ -129,6 +129,7 @@ namespace Ft991aBackup
 
         public static string ModeText(char code)
         {
+            if (code == 'W') return "WFM"; // nur IC-R8500, nicht in der Liste des FT-991A
             int i = Array.IndexOf(ModeCodes, code.ToString());
             return i < 0 ? "?" + code : ModeTexts[i];
         }
@@ -394,7 +395,7 @@ namespace Ft991aBackup
         {
             var s = new RadioStatus();
             string a = QueryFast("IF;", "IF");
-            var m = a == null ? null : Regex.Match(a, @"^IF(\d{3})(\d{9})([+-]\d{4})([01])([01])(.)(.)(.)(..)(.);$");
+            var m = a == null ? null : Regex.Match(a, @"^IF(\d{3})(\d{9,10})([+-]\d{4})([01])([01])(.)(.)(.)(..)(.);$");
             if (m != null && m.Success)
             {
                 s.Channel = m.Groups[1].Value;
@@ -411,7 +412,7 @@ namespace Ft991aBackup
         {
             var s = new RadioStatus();
             string a = Query("IF;", "IF");
-            var m = a == null ? null : Regex.Match(a, @"^IF(\d{3})(\d{9})([+-]\d{4})([01])([01])(.)(.)(.)(..)(.);$");
+            var m = a == null ? null : Regex.Match(a, @"^IF(\d{3})(\d{9,10})([+-]\d{4})([01])([01])(.)(.)(.)(..)(.);$");
             if (m != null && m.Success)
             {
                 s.Channel = m.Groups[1].Value;
