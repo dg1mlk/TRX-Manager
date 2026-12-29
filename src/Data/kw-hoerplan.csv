@@ -1,4 +1,4 @@
-# EiBi b26, geladen 2026-12-13 – Quelle: www.eibispace.de – alle Sprachen
+# EiBi b26, geladen 2026-12-13 – Quelle: www.eibispace.de – alle Sprachen, Zahlensender
 2310;0000-2400;;AUS;Shortwave Australia;E;AUS;be;1;;[1026]
 2325;0000-2400;irr;AUS;Radio 567;E;AUS;kr;1;;[1026]
 2514;0000-2400;;CAN;VCF Les Escoumins QC;E,F;ENA;lv;1;;
@@ -292,6 +292,7 @@
 3740;0704-0743;;BUL;LZW Varna Radio;E;BUL;va;1;;[1221]
 3740;1333-1343;;BUL;LZW Varna Radio;E;BUL;va;1;;
 3740;1933-1943;;BUL;LZW Varna Radio;E;BUL;va;1;;
+3756;1400-0530;;RUS;The Pip (Kaplya) Rostov;-TS;;;1;;[1125]
 3900;0900-1440;;CHN;PBS Hulun Buir;M;CHN;ha;1;;[0225]
 3900;2130-0700;;CHN;PBS Hulun Buir;M;CHN;ha;1;;[0324]
 3900;0700-0730;Last7;NZL;NZART Official Broadc.;E;NZL;xx;3;;
@@ -421,6 +422,7 @@
 4505;1645-1655;SaSu;POL;E11 Polish Spy Numbers;E;;p;1;0103;3004
 4505;1645-1655;SaSu;POL;E11 Polish Spy Numbers;E;;p;1;0109;3110
 4583;0000-2400;;D;DWD 1 Pinneberg RTTY;E;Eu;pi;1;;[0825]
+4625;0000-2400;;RUS;The Buzzer;-;;;1;;[1126]
 4651;0000-2400;;IRL;Shannon Aeradio J;E;NAO;s;1;;[1025]
 4666;0000-2400;;IRL;Shannon Aeradio J;E;NAO;s;1;;
 4666;0000-2400;;J;Tokyo Radio;E;FE;;1;;[0718]

@@ -20,6 +20,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Am IC-7110 über WLAN ausprobiert: ein FT8-Kontakt mit dem automatischen Ablauf bis 73, Senden in WSPR, „Einmessen“ und der Abruf der WSPR-Rapporte. Alles andere und alle übrigen Geräte sind bisher nur mit simulierten Geräten geprüft.
 
 ### Neu
+- KW-Hörplan: Umschalter „Rundfunk / Zahlensender“. Die neue Ansicht zeigt die Zahlensender des laufenden Monats samt „The Buzzer“ und „The Pip“, dazu die nächste Sendung. Ein Klick stellt Frequenz und Betriebsart ein. Quelle ist wie bisher EiBi, „Aktualisieren“ lädt beides. In der Ansicht „Rundfunk“ stehen Zahlensender nicht mehr.
+- KW-Hörplan: Tagesangaben mit Komma (z. B. Montag und Mittwoch) werden richtig ausgewertet; bisher galt so eine Sendung an jedem Tag als „auf Sendung“.
 - Live-Betrieb: Nach dem Programmstart stehen die zuletzt gelesenen Speicherkanäle wieder in der Liste links, je Gerät getrennt und mit Datum und Uhrzeit des Lesens. Ein abgebrochenes Lesen ersetzt den früheren Stand nicht. Die Tabellen in den Reitern bleiben leer, bis du liest oder eine Sicherung öffnest.
 - FT8/FT4: Der Bereich mit Meldungen und eigenem Funkverkehr ist neu gestaltet, mit größerer Schrift und zwei Ansichten zum Umschalten; die Wahl bleibt gespeichert.
   - „Kontakt“ zeigt neben der Liste die Gegenstation, alle Schritte mit Sendetext, den laufenden Versuch und den Verlauf als Sprechblasen.

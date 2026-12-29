@@ -644,6 +644,17 @@ Neu¦New¦Nouveau¦Nuevo¦Novità
 Geändert¦Changed¦Modifié¦Cambiado¦Modificato
 Behoben¦Fixed¦Corrigé¦Corregido¦Corretto
 Entfernt¦Removed¦Supprimé¦Eliminado¦Rimosso
+# ---------- KW-Hörplan: Zahlensender
+Rundfunk¦Broadcast¦Radiodiffusion¦Radiodifusión¦Radiodiffusione
+Zahlensender¦Numbers stations¦Stations de nombres¦Emisoras de números¦Stazioni numeriche
+Modus¦Mode¦Mode¦Modo¦Modo
+Sender, kHz¦Station, kHz¦Station, kHz¦Emisora, kHz¦Emittente, kHz
+Klick auf eine Sendung = Frequenz und Betriebsart am FT-991A einstellen¦Click a broadcast = tune the FT-991A to its frequency and mode¦Clic sur une émission = régler fréquence et mode sur le FT-991A¦Clic en una emisión = ajustar frecuencia y modo en el FT-991A¦Clic su una trasmissione = imposta frequenza e modo sull'FT-991A
+Nächste: {0} UTC, {1}, {2} kHz ({3})¦Next: {0} UTC, {1}, {2} kHz ({3})¦Prochaine : {0} UTC, {1}, {2} kHz ({3})¦Próxima: {0} UTC, {1}, {2} kHz ({3})¦Prossima: {0} UTC, {1}, {2} kHz ({3})
+{0} (polnischer Zahlensender)¦{0} (Polish numbers station)¦{0} (station de nombres polonaise)¦{0} (emisora de números polaca)¦{0} (stazione numerica polacca)
+{0} (russischer Zahlensender)¦{0} (Russian numbers station)¦{0} (station de nombres russe)¦{0} (emisora de números rusa)¦{0} (stazione numerica russa)
+Töne / Summer¦tones / buzzer¦tonalités / bourdonnement¦tonos / zumbido¦toni / ronzio
+zuletzt gehört {0}¦last heard {0}¦entendue en {0}¦oída por última vez {0}¦ascoltata l'ultima volta {0}
 # ---------- KW-Hörplan: Sprachen
 Alle Sprachen¦All languages¦Toutes les langues¦Todos los idiomas¦Tutte le lingue
 Sender, Land, kHz¦Station, country, kHz¦Station, pays, kHz¦Emisora, país, kHz¦Emittente, paese, kHz

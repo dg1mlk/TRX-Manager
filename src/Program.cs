@@ -358,6 +358,29 @@ namespace Ft991aBackup
                 Console.WriteLine("KW-Hörplan DRM: " + (raw.Count - builtIn.Count) + " DRM-Sendungen ausgeblendet, " + (drmOk ? "OK" : "FEHLER"));
                 ok &= drmOk;
                 ok &= kwOk;
+                // Zahlensender: eigene Ansicht, nicht im Rundfunk; Monatsfrequenzen nur im eigenen Monat, Betriebsart, doppelte Zeilen, zuletzt gehört
+                var numRows = new[]
+                {
+                    "8102;0315-0325;Mo,We;POL;E11 Polish Spy Numbers;E;;p;1;0111;2802",
+                    "8102;0315-0325;Mo,We;POL;E11 Polish Spy Numbers;E;;p;1;0111;2802",
+                    "9000;0315-0325;Mo,We;POL;E11 Polish Spy Numbers;E;;p;1;0103;3004",
+                    "4625;0000-2400;;RUS;The Buzzer;-TS;;;91;;[1126]", "4626;0000-2400;;RUS;The Buzzer;-TS;;;98;;",
+                    "3756;1400-0530;;RUS;The Pip (Kaplya) Rostov;-TS;;;1;;[1123]",
+                    "5000;0100-0110;;RUS;M12 Russian Spy Numbers;-CW;;;1;;", "4996;0000-2400;;RUS;RWM Zeitzeichen;-TS;Eu;;1;;", "6150;0600-1600;;D;Europa24;D;Eu;dt;5;;"
+                };
+                var num = ShortwaveSchedule.ParseNumbers(numRows);
+                var e11 = num.FirstOrDefault(b => b.Khz == 8102); var e11Spring = num.FirstOrDefault(b => b.Khz == 9000);
+                var buzzer = num.FirstOrDefault(b => b.Khz == 4625); var pip = num.FirstOrDefault(b => b.Khz == 3756); var morse = num.FirstOrDefault(b => b.Khz == 5000);
+                var wed = new DateTime(2026, 12, 30, 3, 20, 0, DateTimeKind.Utc); // Mittwoch
+                bool numOk = num.Count == 5 && ShortwaveSchedule.Parse(numRows).Single().Station == "Europa24" && e11 != null && e11Spring != null && buzzer != null && pip != null && morse != null
+                    && e11.OnAir(wed) && !e11.OnAir(wed.AddDays(1)) && !e11Spring.OnAir(wed) && !e11Spring.DateMatches(wed.Date) && e11Spring.OnAir(new DateTime(2027, 3, 3, 3, 20, 0, DateTimeKind.Utc))
+                    && e11.MinutesUntilStart(wed.AddMinutes(-15)) == 10 && KwSchedulePage.DaysText("Mo,We") == L.T("Mo") + ", " + L.T("Mi") && KwSchedulePage.NextText(num, wed.AddMinutes(-15)).Contains("E11, 8102 kHz")
+                    && e11.Mode == "USB" && buzzer.Mode == "USB" && morse.Mode == "CW" && buzzer.OnAir(wed) && buzzer.Heard == "11/2026" && buzzer.HeardRecently(wed) && !pip.HeardRecently(wed) && e11.HeardRecently(wed)
+                    && KwSchedulePage.WebSdrUrl(e11).EndsWith("8102usb") && KwSchedulePage.StationText(e11) == L.F("{0} (polnischer Zahlensender)", "E11");
+                var numBuiltIn = ShortwaveSchedule.ParseNumbers(ShortwaveSchedule.BuiltIn());
+                numOk &= numBuiltIn.Count > 200 && numBuiltIn.Any(b => b.Station == "The Buzzer" && b.Khz == 4625) && !builtIn.Any(b => ShortwaveSchedule.IsNumbersStation(b.Station));
+                Console.WriteLine("Zahlensender: " + numBuiltIn.Count + " Einträge im Programm, davon " + numBuiltIn.Count(b => b.DateMatches(new DateTime(2026, 12, 29))) + " im Dezember, " + (numOk ? "OK" : "FEHLER"));
+                ok &= numOk;
             }
             {
                 // KW-Hörplan: Senderinfos aus der EiBi-Beschreibung (Standorte, Länder, Ziele), Locator, Entfernung
