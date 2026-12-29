@@ -43,7 +43,7 @@ internal sealed class WsprReportsPanel : Panel
     private readonly Label title = new() { Dock = DockStyle.Left, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI Semibold", 9.5f) };
     private readonly Label state = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly ModernButton refresh = new(L.T("Aktualisieren")) { Dock = DockStyle.Right, Margin = Padding.Empty };
-    private readonly Panel top = new() { Dock = DockStyle.Top, Height = 30, Padding = new Padding(4, 1, 0, 3) };
+    private readonly HeadPanel top = new() { Dock = DockStyle.Top, Height = 30, Padding = new Padding(4, 1, 0, 3) };
     private readonly Panel head = new() { Dock = DockStyle.Top, Height = 22 };
     private readonly Label empty = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(16) };
     private readonly ListBox list = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 22, BorderStyle = BorderStyle.None, IntegralHeight = false, Visible = false };
@@ -83,7 +83,10 @@ internal sealed class WsprReportsPanel : Panel
         VisibleChanged += async (_, _) => { if (Visible) { timer.Start(); await Tick(); } };
         ShowState();
         ApplyTheme();
+        SizeChanged += (_, _) => Invalidate();
     }
+
+    protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); Relief.Paint(e.Graphics, DisplayRectangle); }
 
     internal IReadOnlyList<WsprReport> Reports => reports;
     internal string StateText => state.Text;
@@ -249,14 +252,17 @@ internal sealed class WsprReportsPanel : Panel
     internal void ApplyTheme()
     {
         var t = Theme.Current;
-        BackColor = top.BackColor = t.Bg;
+        BackColor = Relief.Ground;
+        Padding = Relief.Around;
+        top.BackColor = Relief.Inside;
+        title.BackColor = state.BackColor = HeadPanel.On;
         title.ForeColor = t.Text;
-        list.BackColor = empty.BackColor = t.Surface;
+        list.BackColor = empty.BackColor = Relief.Field;
         list.ForeColor = t.Text;
         empty.ForeColor = problem.Length > 0 ? t.Text : t.Muted;
         state.ForeColor = problem.Length > 0 ? t.Warn : t.Muted;
         Theme.ApplyScrollbars(list, t.IsDark);
-        head.Invalidate(); list.Invalidate(); refresh.Invalidate();
+        Invalidate(true);
     }
 
     /// <summary>Für Bildschirmfotos: erfundene Rapporte, keine Abfrage.</summary>

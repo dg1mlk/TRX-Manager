@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
+using Ft991aBackup.Digital;
 
 namespace Ft991aBackup
 {
@@ -26,7 +27,7 @@ namespace Ft991aBackup
         private readonly Label badge = new Label { AutoSize = true, Location = new Point(0, 6), Padding = new Padding(8, 3, 8, 3) };
         // zweizeilig; was dann noch zu lang ist, zeigt Windows beim Darüberfahren
         private readonly Label info = new Label { AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
-        private readonly Panel infoRow = new Panel { Dock = DockStyle.Top, Height = 34 };
+        private readonly HeadPanel infoRow = new HeadPanel { Dock = DockStyle.Top, Height = 34 };
         private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 26, BorderStyle = BorderStyle.None, IntegralHeight = false, Font = TableFont };
         private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = 24 };
         private readonly Panel card = new Panel { Dock = DockStyle.Fill, Padding = new Padding(1) };
@@ -110,6 +111,9 @@ namespace Ft991aBackup
             bandGroup.Controls.Add(bandFilter);
             bandGroup.Controls.Add(switchDecoder);
             bandGroup.Controls.Add(autoFilter);
+            bandGroup.Controls.Add(look);
+            tips.SetToolTip(look, L.T("Darstellung der Bereiche im Reiter Digital. Die Wahl bleibt gespeichert."));
+            look.Click += (s, e) => OpenLookMenu();
             if (RigProfiles.Current.Filters is FixedFilters)
             {
                 // kein Befehl für die Bandbreite (IC-R8500): nur hinweisen
@@ -140,6 +144,8 @@ namespace Ft991aBackup
 
             Controls.Add(card);
             Controls.Add(infoRow);
+            Paint += (s, e) => Relief.Paint(e.Graphics, DisplayRectangle);
+            SizeChanged += (s, e) => Invalidate();
 
             header.Paint += PaintHeader;
             list.DrawItem += DrawRow;
@@ -159,6 +165,22 @@ namespace Ft991aBackup
             Refresh(false);
         }
 
+        // Darstellung der Bereiche, vom Nutzer umschaltbar (Wunsch DG1MLK 2026-12-29)
+        private readonly ModernButton look = new ModernButton(L.T("Darstellung") + " ▾", ButtonKind.Tab) { Height = 30, Margin = new Padding(12, 5, 0, 0) };
+        private readonly ContextMenuStrip lookMenu = new ContextMenuStrip { Renderer = new ToolStripProfessionalRenderer(new ThemedColorTable()) };
+        /// <summary>Andere Darstellung gewählt.</summary>
+        internal event Action<ReliefStyle> LookChosen;
+
+        private void OpenLookMenu()
+        {
+            var t = Theme.Current;
+            lookMenu.BackColor = t.Surface2;
+            while (lookMenu.Items.Count > 0) lookMenu.Items[0].Dispose();
+            foreach (var style in new[] { ReliefStyle.Header, ReliefStyle.Raised, ReliefStyle.Sunken, ReliefStyle.Flat })
+                lookMenu.Items.Add(new ToolStripMenuItem(Relief.Name(style), null, (s, e) => { var h = LookChosen; if (h != null) h(style); }) { Checked = style == Relief.Style, ForeColor = t.Text });
+            lookMenu.Show(look, 0, look.Height);
+        }
+
         private void FitTopRow()
         {
             if (topRow.Width <= 0) return;
@@ -168,6 +190,7 @@ namespace Ft991aBackup
 
         private void FitInfo()
         {
+            badge.Left = Relief.Flat ? 0 : 6;
             int x = badge.Right + 10;
             info.SetBounds(x, 0, Math.Max(0, infoRow.Width - x), infoRow.Height - 2);
         }
@@ -190,11 +213,11 @@ namespace Ft991aBackup
             var alike = mode == "FT8" || mode == "FT4" ? new[] { "FT8", "FT4" } : new[] { mode };
             int note = alike.SelectMany(m => DigitalPresets.For(m)).Select(p => p.NoteText).Append(L.T("Hinweis"))
                 .Max(text => TextRenderer.MeasureText(text, list.Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width);
-            int width = ColX[ColX.Length - 1] + note + 12 + ButtonWidth + SystemInformation.VerticalScrollBarWidth + card.Padding.Horizontal;
+            int width = ColX[ColX.Length - 1] + note + 12 + ButtonWidth + SystemInformation.VerticalScrollBarWidth + card.Padding.Horizontal + Padding.Horizontal;
             // Erklärung neben dem grünen Feld: höchstens zwei Zeilen, Umbruch nach dem ersten Satz (Wunsch DG1MLK 2026-12-29).
             // Würde die Tabelle dadurch breiter, bricht der Text wie gewohnt um.
             int line = TextRenderer.MeasureText("X", info.Font).Height;
-            int left = badge.PreferredSize.Width + 10;
+            int left = badge.PreferredSize.Width + 10 + (Relief.Flat ? 0 : 6 + Padding.Horizontal);
             foreach (string m in alike)
             {
                 string text = L.T(DigitalPresets.Info(m)), flowing = text.Replace('\n', ' ');
@@ -266,7 +289,7 @@ namespace Ft991aBackup
             bool sel = (e.State & DrawItemState.Selected) != 0;
             long rf = rig.CurrentFrequencyHz;
             bool onFreq = rf > 0 && Math.Abs(p.DialHz - rf) < 300;
-            var bg = sel ? t.Selection : onFreq ? Theme.Mix(t.Surface, t.Accent, 0.18f) : (e.Index % 2 == 0 ? t.Surface : Theme.Mix(t.Surface, t.Surface2, 0.5f));
+            var bg = sel ? t.Selection : onFreq ? Theme.Mix(Relief.Field, t.Accent, 0.18f) : (e.Index % 2 == 0 ? Relief.Field : Theme.Mix(Relief.Field, t.Surface2, 0.5f));
             using (var b = new SolidBrush(bg)) e.Graphics.FillRectangle(b, e.Bounds);
             if (p.Key == tunedKey) using (var b = new SolidBrush(t.Accent)) e.Graphics.FillRectangle(b, e.Bounds.X, e.Bounds.Y + 3, 3, e.Bounds.Height - 6);
             var r = e.Bounds;
@@ -298,24 +321,29 @@ namespace Ft991aBackup
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { tips.Dispose(); topRow.Dispose(); }
+            if (disposing) { tips.Dispose(); lookMenu.Dispose(); topRow.Dispose(); }
             base.Dispose(disposing);
         }
 
         public void ApplyTheme()
         {
             var t = Theme.Current;
-            BackColor = t.Bg;
-            foreach (var row in new Control[] { topRow, bandGroup, infoRow }) { row.BackColor = t.Bg; foreach (Control c in row.Controls) { c.BackColor = t.Bg; c.ForeColor = "muted".Equals(c.Tag) ? t.Muted : t.Text; } }
-            info.ForeColor = t.Muted;
+            BackColor = Relief.Ground;
+            // Der Abstand nach unten bleibt gleich, darin liegt der Schatten
+            Padding = new Padding(Relief.Edge, Relief.Edge, Relief.Edge, 8);
+            card.Padding = new Padding(Relief.Flat ? 1 : 0);
+            foreach (var row in new Control[] { topRow, bandGroup, infoRow }) { row.BackColor = row == infoRow ? Relief.Inside : Relief.Ground; foreach (Control c in row.Controls) { c.BackColor = row == infoRow ? HeadPanel.On : Relief.Ground; c.ForeColor = "muted".Equals(c.Tag) ? t.Muted : t.Text; } }
+            info.ForeColor = Relief.Heads ? BarSurface.Caption : t.Muted;
             ColorBadge();
             bandFilter.BackColor = t.Surface2; bandFilter.ForeColor = t.Text;
             card.BackColor = t.Border;
-            foreach (Control c in card.Controls) c.BackColor = t.Surface;
-            list.BackColor = t.Surface; list.ForeColor = t.Text;
+            foreach (Control c in card.Controls) c.BackColor = Relief.Field;
+            list.BackColor = Relief.Field; list.ForeColor = t.Text;
             Theme.ApplyScrollbars(list, t.IsDark);
+            FitInfo();
+            MeasureContent(); // der Rahmen zählt zur Breite
+            Invalidate(true);
             foreach (var c in chips) c.Invalidate();
-            header.Invalidate(); list.Invalidate();
         }
     }
 }

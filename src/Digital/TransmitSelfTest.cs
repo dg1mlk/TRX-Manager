@@ -336,7 +336,7 @@ internal static class TransmitSelfTest
                 int gap = spectrum.Parent!.Left - (three ? results.Right : table.Parent!.Left + table.Right);
                 string at = $"Frequenztabelle {width} px, {mode}: ";
                 Check((results.Parent == table.Parent!.Parent) == (three || ftxWide), at + "Ergebnisse am falschen Platz");
-                if (three) Check(results.Left >= table.Right && results.Width >= DigitalPage.MinWsprWidth - 10 && spectrum.Parent.Right == table.Parent!.Parent!.Width && spectrum.Width == spectrum.Parent.ClientSize.Width,
+                if (three) Check(results.Left >= table.Right && results.Width >= DigitalPage.MinWsprWidth - 10 && spectrum.Parent.Right == table.Parent!.Parent!.Width && spectrum.Width == spectrum.Parent.ClientSize.Width - 2 * Relief.Edge,
                     at + $"Spalten {table.Bounds}, {results.Bounds}, {spectrum.Parent.Bounds}");
                 Check(gap is >= 0 and <= 20 && spectrum.Width >= 330 && spectrum.Right <= spectrum.Parent.ClientSize.Width, at + $"Spektrum {spectrum.Bounds}, Abstand {gap}");
                 Check(mode is not ("WSPR" or "SSTV") || table.InfoText.Contains('\n'), at + $"Erklärung nicht nach dem ersten Satz umbrochen: {table.InfoText}");
@@ -669,7 +669,7 @@ internal static class TransmitSelfTest
             });
             // Windows begrenzt das Fenster auf die Bildschirmgröße: gegen die tatsächliche Breite prüfen
             int room = page.Spectrum.Parent!.ClientSize.Width, whole = page.Spectrum.Parent.Parent!.Width;
-            Check(room >= 330 && page.Spectrum.Width == Math.Min(room, Math.Max(340, (whole / 2 - 10) * 3 / 5)), $"Spektrum: Breite {page.Spectrum.Width} von {room}");
+            Check(room >= 330 && page.Spectrum.Width == Math.Min(room, Math.Max(340, (whole / 2 - 10) * 3 / 5)) - 2 * Relief.Edge, $"Spektrum: Breite {page.Spectrum.Width} von {room}");
             foreach (bool receiving in new[] { false, true })
             {
                 if (receiving) { page.Automatic = true; Check(Pump(() => Math.Abs(page.Spectrum.Peak - 800) < 40, 5000), "Spektrum: Empfang läuft nicht an"); }

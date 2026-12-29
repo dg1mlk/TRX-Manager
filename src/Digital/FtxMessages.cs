@@ -69,7 +69,7 @@ internal static class FtxLook
 
     internal static void Flag(Graphics g, Rectangle source, int x, int y) => g.DrawImage(flags.Value, new Rectangle(new Point(x, y), FlagSize), source, GraphicsUnit.Pixel);
 
-    internal static Color Tint(Color color, float share) => Theme.Mix(Theme.Current.Surface, color, share);
+    internal static Color Tint(Color color, float share) => Theme.Mix(Relief.Field, color, share);
 
     internal static void Text(Graphics g, string text, Font font, Rectangle r, Color color, TextFormatFlags align = TextFormatFlags.Left) =>
         TextRenderer.DrawText(g, text, font, r, color, Flat | align | TextFormatFlags.EndEllipsis);
@@ -81,7 +81,7 @@ internal static class FtxLook
     {
         var t = Theme.Current;
         var mark = Mark(s);
-        var back = IsMine(s) ? Tint(t.Danger, 0.35f) : IsSent(s) ? Tint(Own, 0.12f) : tintCq && IsCq(s) ? Tint(t.Success, 0.12f) : t.Surface;
+        var back = IsMine(s) ? Tint(t.Danger, 0.35f) : IsSent(s) ? Tint(Own, 0.12f) : tintCq && IsCq(s) ? Tint(t.Success, 0.12f) : Relief.Field;
         if ((e.State & DrawItemState.Selected) != 0) back = Theme.Mix(back, t.Selection, IsMine(s) ? 0.3f : 0.8f);
         using (var brush = new SolidBrush(back)) e.Graphics.FillRectangle(brush, e.Bounds);
         if (mark is { } color) using (var brush = new SolidBrush(color)) e.Graphics.FillRectangle(brush, e.Bounds.X, e.Bounds.Y, 4, e.Bounds.Height);
@@ -260,7 +260,7 @@ internal sealed class CqCallers
 internal sealed class CqTiles : Control
 {
     /// <summary>Übliche Breite einer Kachel; die wirkliche folgt aus der Breite des Bereichs.</summary>
-    private const int TileWidth = 220, MinTileWidth = 196, Gap = 6, HeadHeight = 22, MinTile = 48, MaxTile = 72, ThreeLines = 66, BackAfterMs = 30000;
+    private const int TileWidth = 220, MinTileWidth = 196, Gap = 6, MinTile = 46, MaxTile = 72, ThreeLines = 66, BackAfterMs = 30000;
     private readonly CqCallers callers = new();
     private readonly Func<string> partner;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
@@ -299,8 +299,14 @@ internal sealed class CqTiles : Control
     internal void Add(FtxSpot spot) { callers.Add(spot, TxGuard.Callsign); Renew(); }
     internal void Clear() { callers.Clear(); page = 0; browsing = []; Invalidate(); }
 
-    private int Rows => Math.Max(1, (Height - HeadHeight + Gap) / (MinTile + Gap));
-    private int TileHeight => Math.Clamp((Height - HeadHeight + Gap) / Rows - Gap, MinTile, MaxTile);
+    /// <summary>Allein in einem Bereich mit Rahmen; neben der Liste stehen die Kacheln schon in deren Rahmen.</summary>
+    private bool Framed => !Relief.Flat && Dock == DockStyle.Fill;
+    private int Inset => Framed ? 6 : 0;
+    private int HeadHeight => Framed ? 25 : 22;
+    private int Start => HeadHeight + (Framed ? 4 : 0);
+
+    private int Rows => Math.Max(1, (Height - Start - Inset + Gap) / (MinTile + Gap));
+    private int TileHeight => Math.Clamp((Height - Start - Inset + Gap) / Rows - Gap, MinTile, MaxTile);
     private int PerPage => columns * Rows;
     private int Pages => Math.Max(1, ((page > 0 ? browsing.Length : callers.Count) + PerPage - 1) / PerPage);
 
@@ -308,6 +314,8 @@ internal sealed class CqTiles : Control
     internal CqCallers.Caller? Shown(int i) => page == 0 ? (i < callers.Places.Count ? callers.Places[i] : null)
         : i < PerPage && page * PerPage + i < browsing.Length ? browsing[page * PerPage + i] : null;
     internal int Page => page;
+    /// <summary>Für den Selbsttest: Kacheln je Seite.</summary>
+    internal int Places => PerPage;
 
     internal void Renew()
     {
@@ -339,9 +347,9 @@ internal sealed class CqTiles : Control
         if (e.Delta != 0) Turn(e.Delta < 0 ? 1 : -1);
     }
 
-    private int Pitch => Math.Max(80, (Width - 2) / columns);
-    private Rectangle Tile(int i) => new(i % columns * Pitch, HeadHeight + i / columns * (TileHeight + Gap), Pitch - Gap, TileHeight);
-    private Rectangle More => new(columns * Pitch - Gap - 130, 0, 130, HeadHeight);
+    private int Pitch => Math.Max(80, (Framed ? Width - 2 * Inset + Gap : Width - 2) / columns);
+    private Rectangle Tile(int i) => new(Inset + i % columns * Pitch, Start + i / columns * (TileHeight + Gap), Pitch - Gap, TileHeight);
+    private Rectangle More => new(Inset + columns * Pitch - Gap - 130, 0, 130, HeadHeight);
 
     private int At(Point p)
     {
@@ -402,16 +410,17 @@ internal sealed class CqTiles : Control
     {
         var t = Theme.Current;
         var g = e.Graphics;
-        g.Clear(t.Bg);
+        g.Clear(Relief.Inside);
+        if (Framed) Relief.Head(g, Width, HeadHeight);
         string head = L.T("Rufen CQ");
-        FtxLook.Text(g, head, FtxLook.Bold, new Rectangle(2, 0, Width - 8, HeadHeight - 2), t.Text);
+        FtxLook.Text(g, head, FtxLook.Bold, new Rectangle(2 + Inset, 0, Width - 8, HeadHeight - 2), t.Text);
         if (Pages > 1)
         {
             string more = page > 0 ? L.F("Seite {0} von {1}", page + 1, Pages) : L.F("+{0} weitere", Math.Max(0, callers.Count - callers.Places.Count(p => p is not null)));
             FtxLook.Text(g, more + "  ›", FtxLook.Small, new Rectangle(More.X, 0, More.Width - 4, HeadHeight - 2), overMore ? t.Text : t.Accent, TextFormatFlags.Right);
         }
         if (callers.Count == 0)
-            FtxLook.Text(g, L.T("Zurzeit ruft niemand CQ."), FtxLook.Small, new Rectangle(2, HeadHeight + 4, Width - 8, 20), t.Muted);
+            FtxLook.Text(g, L.T("Zurzeit ruft niemand CQ."), FtxLook.Small, new Rectangle(2 + Inset, Start + 4, Width - 8, 20), t.Muted);
         for (int i = 0; i < PerPage; i++) if (Shown(i) is { } caller) Draw(g, caller, Tile(i), i == hover);
     }
 
@@ -420,7 +429,7 @@ internal sealed class CqTiles : Control
         var t = Theme.Current;
         bool contact = caller.Call == partner();
         var color = contact ? FtxLook.Own : caller.With.Length > 0 ? t.Muted : t.Success;
-        FtxLook.Box(g, r, hot ? t.Surface2 : t.Surface, contact ? color : t.Border);
+        FtxLook.Box(g, r, hot ? t.Surface2 : Relief.Tile, contact ? color : t.Border);
         using (var brush = new SolidBrush(color)) g.FillRectangle(brush, r.X + 1, r.Y + 5, 4, r.Height - 10);
         string snr = FtxLook.Snr(caller.Spot);
         int right = r.Right - 12, snrWidth = FtxLook.Width(g, snr, FtxLook.Bold);

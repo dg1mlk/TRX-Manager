@@ -6,6 +6,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ### Neu
 - KW-Hörplan: Umschalter „Rundfunk / Zahlensender“. Die neue Ansicht zeigt die Zahlensender des laufenden Monats samt „The Buzzer“ und „The Pip“, dazu die nächste Sendung. Ein Klick stellt Frequenz und Betriebsart ein. Quelle ist wie bisher EiBi, „Aktualisieren“ lädt beides. In der Ansicht „Rundfunk“ stehen Zahlensender nicht mehr.
+- Reiter Digital: Die Bereiche sind plastisch voneinander abgesetzt. „Darstellung“ in der oberen Zeile schaltet um zwischen Kopfzeilen im Stil der Bedienzeile (Voreinstellung), erhabenen Feldern, versenkten Feldern und der bisherigen flachen Darstellung. Die Wahl gilt sofort und bleibt gespeichert.
 
 ### Geändert
 - Reiter Digital: Die Bedienzeile mit Ton, Pegel und Senden ist etwas heller und leicht plastisch wie die Reiterzeile, die Eingabefelder heben sich davon ab.

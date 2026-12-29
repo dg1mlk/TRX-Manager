@@ -217,13 +217,19 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
             // Was unter der Zeile steht, nutzt wieder die ganze Breite
             int edge = Compact ? RowHeight - 1 : settings.Bottom;
             BarSize = (Compact ? RowHeight : settings.Bottom) + BarExtra;
+            int gap = Relief.Flat ? BarGap : Relief.Heads ? BandPad : BandPad + 5, side = Relief.Flat ? 0 : BarPadX;
             foreach (Control c in Controls)
                 if (c.Top < edge) c.Location = new Point(c.Left + BarPadX, c.Top + BarPadY);
-                else if (c.Left == 0) c.SetBounds(0, c.Top + BarExtra + BarGap, c.Width + 2 * BarPadX, c.Height);
-                else c.Location = new Point(c.Left + 2 * BarPadX, c.Top + BarExtra + BarGap);
+                else if (c.Left == 0) c.SetBounds(side, c.Top + BarExtra + gap, c.Width + 2 * (BarPadX - side), c.Height);
+                else c.Location = new Point(c.Left + 2 * BarPadX - side, c.Top + BarExtra + gap);
+            band = Rectangle.Empty;
+            if (!Relief.Flat)
+                foreach (Control c in Controls)
+                    if (c.Visible && c.Top >= BarSize) band = band.IsEmpty ? c.Bounds : Rectangle.Union(band, c.Bounds);
+            if (!band.IsEmpty) band = Rectangle.FromLTRB(0, band.Top - BandPad, width, band.Bottom + BandPad);
             PaintParts();
             Invalidate(true);
-            return height + BarExtra + BarGap;
+            return Math.Max(height + BarExtra + gap, band.IsEmpty ? 0 : band.Bottom + 6);
         }
         finally { ResumeLayout(true); }
     }
@@ -232,11 +238,20 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private const int BarPadX = 10, BarPadY = 6, BarExtra = 4, BarGap = 4;
     /// <summary>Höhe der plastisch abgesetzten Bedienzeile, auch zweizeilig (Auswahl DG1MLK 2026-12-29: wie die Reiterzeile).</summary>
     public int BarSize { get; private set; }
+    /// <summary>Takt und Meldung unter der Bedienzeile: in der Darstellung „Kopfzeilen“ eine zweite Zeile, sonst ein Feld; leer = flach.</summary>
+    private Rectangle band;
+    private const int BandPad = 2;
+    public int SecondBar => Relief.Heads ? band.Height : 0;
 
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         base.OnPaintBackground(e);
         TabStrip.PaintBar(e.Graphics, Width, 0, BarSize);
+        if (band.IsEmpty) return;
+        if (!Relief.Heads) { Relief.Paint(e.Graphics, Rectangle.Inflate(band, -Relief.Edge, 0)); return; }
+        e.Graphics.TranslateTransform(0, BarSize);
+        TabStrip.PaintBar(e.Graphics, Width, 0, band.Height);
+        e.Graphics.TranslateTransform(0, -BarSize);
     }
 
     /// <summary>Hintergrund der Gruppen: auf der Zeile durchsichtig, darunter wie der Reiter.</summary>
@@ -244,7 +259,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     {
         foreach (Control row in new Control[] { receive, buttons, settings, toneGroup, levelGroup, outputGroup, modulation, status })
         {
-            var back = BarSurface.On(row) ? Color.Transparent : Theme.Current.Bg;
+            var back = BarSurface.On(row) ? Color.Transparent : Relief.Inside;
             if (row.BackColor != back) row.BackColor = back;
         }
     }
@@ -763,7 +778,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     internal void ApplyTheme()
     {
         var t = Theme.Current;
-        BackColor = t.Bg;
+        BackColor = Relief.Ground;
         PaintParts();
         separator.BackColor = BarSurface.Line;
         foreach (Control group in new[] { receive, toneGroup, levelGroup, outputGroup, modulation }) foreach (Control c in group.Controls) if (c is Label) c.ForeColor = c == levelText && level.ShowsLive ? t.Text : BarSurface.Caption;

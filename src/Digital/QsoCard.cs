@@ -105,8 +105,16 @@ internal sealed class QsoCard : Control
     {
         var t = Theme.Current;
         var g = e.Graphics;
-        g.Clear(Parent?.BackColor ?? t.Bg);
-        FtxLook.Box(g, new Rectangle(0, 0, Width, Height), t.Surface, t.Border);
+        if (Relief.Flat)
+        {
+            g.Clear(Parent?.BackColor ?? t.Bg);
+            FtxLook.Box(g, new Rectangle(0, 0, Width, Height), t.Surface, t.Border);
+        }
+        else
+        {
+            g.Clear(Relief.Field);
+            Relief.Head(g, Width, ladder ? 50 : 34);
+        }
         DrawHead(g);
         if (ladder) DrawLadder(g); else DrawChain(g);
         if (Focused && ShowFocusCues)
@@ -121,11 +129,12 @@ internal sealed class QsoCard : Control
     private void DrawHead(Graphics g)
     {
         var t = Theme.Current;
+        var quiet = Relief.Heads ? BarSurface.Caption : t.Muted;
         int right = Width - 10;
         if (flow.Partner.Length == 0)
         {
             FtxLook.Text(g, L.T("Eigener Funkverkehr"), FtxLook.Title, new Rectangle(14, 6, Width - 22, 26), t.Text);
-            if (ladder) FtxLook.Text(g, L.T("Links einen Ruf anklicken, um zu antworten."), FtxLook.Small, new Rectangle(14, 32, Width - 22, 18), t.Muted);
+            if (ladder) FtxLook.Text(g, L.T("Links einen Ruf anklicken, um zu antworten."), FtxLook.Small, new Rectangle(14, 32, Width - 22, 18), quiet);
             return;
         }
         var font = ladder ? FtxLook.Partner : FtxLook.Title;
@@ -141,13 +150,13 @@ internal sealed class QsoCard : Control
         string where = string.Join("  ·  ", place);
         string report = flow.Done ? L.T("Kontakt beendet") : flow.Received.Length == 0 ? (flow.ReportSent ? L.F("Rapport gesendet {0}", flow.SentReport) : "")
             : flow.ReportSent ? L.F("Rapport erhalten {0}, gesendet {1}", flow.Received, flow.SentReport) : L.F("Rapport erhalten {0}", flow.Received);
-        var color = flow.Done ? t.Success : t.Muted;
+        var color = flow.Done ? t.Success : quiet;
         if (ladder)
         {
-            FtxLook.Text(g, where, FtxLook.Small, new Rectangle(x, 10, Math.Max(0, right - x), 18), t.Muted);
+            FtxLook.Text(g, where, FtxLook.Small, new Rectangle(x, 10, Math.Max(0, right - x), 18), quiet);
             FtxLook.Text(g, report, FtxLook.Small, new Rectangle(x, where.Length > 0 ? 30 : 20, Math.Max(0, right - x), 18), color);
         }
-        else FtxLook.Text(g, flow.Done || where.Length == 0 ? report : where, FtxLook.Small, new Rectangle(x, 9, Math.Max(0, right - x), 20), flow.Done ? color : t.Muted);
+        else FtxLook.Text(g, flow.Done || where.Length == 0 ? report : where, FtxLook.Small, new Rectangle(x, 9, Math.Max(0, right - x), 20), color);
     }
 
     /// <summary>Farbe des aktuellen Schritts: läuft = eigene Sendung, nur vorbereitet = Akzent.</summary>
@@ -159,11 +168,11 @@ internal sealed class QsoCard : Control
         bool sent = flow.SentSteps.Contains(step), current = Current(step);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var r = new Rectangle(cx - radius, cy - radius, 2 * radius, 2 * radius);
-        using (var brush = new SolidBrush(current ? Active : sent ? t.Success : t.Surface)) g.FillEllipse(brush, r);
+        using (var brush = new SolidBrush(current ? Active : sent ? t.Success : Relief.Field)) g.FillEllipse(brush, r);
         if (!current && !sent) { r.Inflate(-1, -1); using var pen = new Pen(Usable(step) ? t.Muted : t.Border, 2); g.DrawEllipse(pen, r); }
         else if (!current)
         {
-            using var pen = new Pen(t.Surface, 2);
+            using var pen = new Pen(Relief.Field, 2);
             g.DrawLines(pen, [new PointF(cx - radius * 0.45f, cy), new PointF(cx - radius * 0.1f, cy + radius * 0.4f), new PointF(cx + radius * 0.5f, cy - radius * 0.35f)]);
         }
     }
