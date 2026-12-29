@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 namespace Ft991aBackup.Digital;
 
-internal sealed class DigitalTransmitPanel : Panel
+internal sealed class DigitalTransmitPanel : Panel, IBarSurface
 {
     private const int RowHeight = 42, StatusHeight = 24, CycleHeight = 20, GroupGap = 24, MinTextWidth = 120, MinStatusWidth = 420, WarningWidth = 860, OneLineWidth = 1400,
         CompactCombo = 136, CompactPair = 160, CompactStatusWidth = 620, CompactStatusHeight = 36;
@@ -61,7 +61,7 @@ internal sealed class DigitalTransmitPanel : Panel
     private readonly Label speedLabel = Caption(L.T("WPM"));
     private readonly Label slotLabel = Caption(L.T("Takt"));
     private readonly ModernCombo slot = new() { Width = 96 };
-    private readonly MiniSlider level = new() { Min = 1, Max = 100, Width = 90, Margin = new Padding(0, 9, 4, 0) };
+    private readonly MiniSlider level = new() { Min = 1, Max = 100, KeyWidth = 18, Width = 112, Margin = new Padding(0, 9, 4, 0) };
     private readonly Label levelText = Caption("");
     private readonly ModernButton calibrate = new(L.T("Einmessen")) { Margin = new Padding(0, 0, 12, 0) };
     private readonly ModernCombo output = new() { Width = 170, AccessibleName = L.T("Tonausgabe") };
@@ -165,6 +165,7 @@ internal sealed class DigitalTransmitPanel : Panel
 
         var tip = new ToolTip();
         tip.SetToolTip(template, L.T("CQ-Ruf bzw. WSPR-Text mit eigenem Rufzeichen und Locator einsetzen."));
+        tip.SetToolTip(level, L.T("Pegel") + "\n" + MiniSlider.KeyHint);
         tip.SetToolTip(tune, L.T("Dauerton zum Einstellen: Pegel so wählen, dass die ALC gerade nicht ausschlägt. Das Gerät sendet dabei!"));
         tip.SetToolTip(calibrate, L.T("Sendet höchstens 10 s einen langsam lauter werdenden Ton und stellt den Pegel so ein, dass die ALC noch nicht eingreift. Das Gerät sendet dabei! Am Gerät wird nichts verstellt."));
         tip.SetToolTip(output, L.T("Tonausgabe") + ": " + L.T("Wiedergabegerät des Funkgeräts, meist „USB Audio CODEC“ – nicht die PC-Lautsprecher."));
@@ -209,8 +210,58 @@ internal sealed class DigitalTransmitPanel : Panel
     {
         if (width <= 0) return RowHeight * 2;
         SuspendLayout();
-        try { return OneRow(width) is > 0 and var height ? height : TwoRows(width); }
+        try
+        {
+            int inner = width - 2 * BarPadX;
+            int height = OneRow(inner) is > 0 and var one ? one : TwoRows(inner);
+            // Was unter der Zeile steht, nutzt wieder die ganze Breite
+            int edge = Compact ? RowHeight - 1 : settings.Bottom;
+            BarSize = (Compact ? RowHeight : settings.Bottom) + BarExtra;
+            int gap = Relief.Flat ? BarGap : Relief.Heads ? BandPad : BandPad + 5, side = Relief.Flat ? 0 : BarPadX;
+            foreach (Control c in Controls)
+                if (c.Top < edge) c.Location = new Point(c.Left + BarPadX, c.Top + BarPadY);
+                else if (c.Left == 0) c.SetBounds(side, c.Top + BarExtra + gap, c.Width + 2 * (BarPadX - side), c.Height);
+                else c.Location = new Point(c.Left + 2 * BarPadX - side, c.Top + BarExtra + gap);
+            band = Rectangle.Empty;
+            if (!Relief.Flat)
+                foreach (Control c in Controls)
+                    if (c.Visible && c.Top >= BarSize) band = band.IsEmpty ? c.Bounds : Rectangle.Union(band, c.Bounds);
+            if (!band.IsEmpty) band = Rectangle.FromLTRB(0, band.Top - BandPad, width, band.Bottom + BandPad);
+            PaintParts();
+            Invalidate(true);
+            return Math.Max(height + BarExtra + gap, band.IsEmpty ? 0 : band.Bottom + 6);
+        }
         finally { ResumeLayout(true); }
+    }
+
+    /// <summary>Rand der Bedienzeile links und rechts, oben, zusätzliche Höhe und Abstand zu Takt und Meldung darunter.</summary>
+    private const int BarPadX = 10, BarPadY = 6, BarExtra = 4, BarGap = 4;
+    /// <summary>Höhe der plastisch abgesetzten Bedienzeile, auch zweizeilig (Auswahl DG1MLK 2026-12-29: wie die Reiterzeile).</summary>
+    public int BarSize { get; private set; }
+    /// <summary>Takt und Meldung unter der Bedienzeile: in der Darstellung „Kopfzeilen“ eine zweite Zeile, sonst ein Feld; leer = flach.</summary>
+    private Rectangle band;
+    private const int BandPad = 2;
+    public int SecondBar => Relief.Heads ? band.Height : 0;
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        base.OnPaintBackground(e);
+        TabStrip.PaintBar(e.Graphics, Width, 0, BarSize);
+        if (band.IsEmpty) return;
+        if (!Relief.Heads) { Relief.Paint(e.Graphics, Rectangle.Inflate(band, -Relief.Edge, 0)); return; }
+        e.Graphics.TranslateTransform(0, BarSize);
+        TabStrip.PaintBar(e.Graphics, Width, 0, band.Height);
+        e.Graphics.TranslateTransform(0, -BarSize);
+    }
+
+    /// <summary>Hintergrund der Gruppen: auf der Zeile durchsichtig, darunter wie der Reiter.</summary>
+    private void PaintParts()
+    {
+        foreach (Control row in new Control[] { receive, buttons, settings, toneGroup, levelGroup, outputGroup, modulation, status })
+        {
+            var back = BarSurface.On(row) ? Color.Transparent : Relief.Inside;
+            if (row.BackColor != back) row.BackColor = back;
+        }
     }
 
     /// <summary>Steht alles in einer Zeile?</summary>
@@ -385,6 +436,9 @@ internal sealed class DigitalTransmitPanel : Panel
         return true;
     }
 
+    /// <summary>Vorbereitete Meldung senden wie mit „Senden“, mit allen Prüfungen. Eine laufende Sendung bleibt unberührt.</summary>
+    internal void SendPrepared() { if (!transmitter.Active) Send(); }
+
     private void Send()
     {
         var signal = TxSignal.Create(new TxRequest(selection.Mode, text.Text, (double)tone.Value, (int)speed.Value,
@@ -529,7 +583,7 @@ internal sealed class DigitalTransmitPanel : Panel
         if (wrong) switchInput.Text = L.F("DATA MOD auf {0}", IsNetwork((AudioOutputDevice)output.SelectedItem!) ? dataMod!.NetworkName : "USB");
         input.Visible = !wrong;
         switchInput.Visible = wrong;
-        input.ForeColor = InputProblem is null ? Theme.Current.Muted : Theme.Current.Warn;
+        input.ForeColor = InputProblem is null ? BarSurface.Caption : Theme.Current.Warn;
     }
 
     private string NoPowerText
@@ -565,7 +619,7 @@ internal sealed class DigitalTransmitPanel : Panel
     {
         if (level.ShowsLive == on) return;
         level.ShowsLive = on;
-        levelText.ForeColor = on ? Theme.Current.Text : Theme.Current.Muted;
+        levelText.ForeColor = on ? Theme.Current.Text : BarSurface.Caption;
         if (!on) { level.Value = levels[LevelSlot]; ShowLevel(); }
     }
 
@@ -724,13 +778,14 @@ internal sealed class DigitalTransmitPanel : Panel
     internal void ApplyTheme()
     {
         var t = Theme.Current;
-        BackColor = t.Bg;
-        foreach (Control row in new Control[] { receive, buttons, settings, toneGroup, levelGroup, outputGroup, modulation, status }) row.BackColor = t.Bg;
-        separator.BackColor = t.Border;
-        foreach (Control group in new[] { receive, toneGroup, levelGroup, outputGroup, modulation }) foreach (Control c in group.Controls) if (c is Label) c.ForeColor = c == levelText && level.ShowsLive ? t.Text : t.Muted;
-        foreach (var c in new Control[] { text, tone, speed }) { c.BackColor = t.Surface2; c.ForeColor = t.Text; }
+        BackColor = Relief.Ground;
+        PaintParts();
+        separator.BackColor = BarSurface.Line;
+        foreach (Control group in new[] { receive, toneGroup, levelGroup, outputGroup, modulation }) foreach (Control c in group.Controls) if (c is Label) c.ForeColor = c == levelText && level.ShowsLive ? t.Text : BarSurface.Caption;
+        foreach (var combo in receiveCombos) combo.BackColor = BarSurface.Field;
+        foreach (var c in new Control[] { text, tone, speed }) { c.BackColor = BarSurface.Field; c.ForeColor = t.Text; }
         ShowInput();
-        output.BackColor = slot.BackColor = t.Surface2;
+        output.BackColor = slot.BackColor = BarSurface.Field;
         output.ForeColor = slot.ForeColor = t.Text;
         status.ApplyTheme();
     }

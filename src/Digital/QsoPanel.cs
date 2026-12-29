@@ -69,6 +69,14 @@ internal sealed class QsoPanel : Panel
         list.DrawItem += Draw;
         list.HandleCreated += (_, _) => Theme.ApplyScrollbars(list, Theme.Current.IsDark);
         OnItemClick(list, spot => SpotClicked?.Invoke(spot));
+        gap.Paint += (_, e) => PaintGap(e.Graphics, gap);
+        question.Paint += (_, e) =>
+        {
+            if (Relief.Flat || !QsoFlow.IsFtx(flow.Mode)) return;
+            using var ground = new SolidBrush(Relief.Ground);
+            e.Graphics.FillRectangle(ground, 0, question.Height - Under, question.Width, Under);
+            PaintGap(e.Graphics, question);
+        };
         question.Controls.AddRange([questionText, resume, cancel]);
         resume.Click += (_, _) => ResumeClicked?.Invoke();
         cancel.Click += (_, _) => CancelClicked?.Invoke();
@@ -113,6 +121,16 @@ internal sealed class QsoPanel : Panel
         bubbles.EndUpdate();
     }
 
+    /// <summary>Was die Rahmen auf den Streifen zwischen ihnen zeichnen.</summary>
+    private void PaintGap(Graphics g, Control strip)
+    {
+        if (Relief.Flat) return;
+        g.TranslateTransform(-strip.Left, -strip.Top);
+        if (card.Parent == this) Relief.Paint(g, card.Bounds);
+        Relief.Paint(g, BubblesShown ? bubbles.Bounds : list.Bounds);
+        g.TranslateTransform(strip.Left, strip.Top);
+    }
+
     private void ShowLatest() => bubbles.TopIndex = Math.Max(0, bubbles.Items.Count - bubbles.ClientSize.Height / bubbles.ItemHeight);
 
     /// <summary>Gewählte Ansicht für FT8/FT4; andere Betriebsarten behalten Knöpfe und Liste.</summary>
@@ -124,7 +142,33 @@ internal sealed class QsoPanel : Panel
     internal Control? CardHost
     {
         get => cardHost;
-        set { cardHost = value; Padding = new Padding(value is null ? 10 : 0, 0, 0, 0); Arrange(); }
+        set { cardHost = value; Arrange(); }
+    }
+
+    /// <summary>Rand links zur Liste daneben; im großen Fenster steht der Verlauf allein, dafür mit Abstand zum Spektrum darüber.</summary>
+    private void SetPadding()
+    {
+        var around = Relief.Around;
+        Padding = Relief.Flat ? new Padding(cardHost is null ? 10 : 0, 0, 0, 0)
+            : new Padding(around.Left + (cardHost is null ? 4 : 0), cardHost is null ? around.Top : 6, around.Right, around.Bottom);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        if (Relief.Flat) return;
+        var g = e.Graphics;
+        var area = DisplayRectangle;
+        if (!QsoFlow.IsFtx(flow.Mode))
+        {
+            Relief.Paint(g, area);
+            g.TranslateTransform(area.X, area.Y);
+            Relief.Head(g, area.Width, station.Height);
+            g.TranslateTransform(-area.X, -area.Y);
+            return;
+        }
+        if (card.Parent == this) Relief.Paint(g, card.Bounds);
+        Relief.Paint(g, BubblesShown ? bubbles.Bounds : list.Bounds);
     }
 
     /// <summary>Für den Selbsttest.</summary>
@@ -135,13 +179,17 @@ internal sealed class QsoPanel : Panel
     private void Arrange()
     {
         bool ftx = QsoFlow.IsFtx(flow.Mode);
+        SetPadding();
         int width = ClientSize.Width - Padding.Horizontal;
-        question.Height = width < 560 ? 52 : 38; // schmal: Rückfrage zweizeilig, damit sie ganz zu lesen ist
+        // mit Rahmen bleibt darunter ein Streifen frei
+        question.Padding = new Padding(8, 4, 4, ftx ? 4 + Under : 4);
+        question.Height = (width < 560 ? 52 : 38) + (ftx ? Under : 0); // schmal: Rückfrage zweizeilig, damit sie ganz zu lesen ist
         int height = ClientSize.Height - (runner.Pause is null ? 0 : question.Height);
         bool apart = ftx && cardHost is not null && view == FtxView.Contact;
         BubblesShown = apart || ftx && view == FtxView.Contact && width >= LadderMinWidth + CardGap + BubblesMinWidth && height >= QsoCard.LadderMinHeight;
         SuspendLayout();
         station.Visible = steps.Visible = !ftx;
+        station.Padding = new Padding(Relief.Flat ? 0 : 5, 0, 0, 0);
         if (apart != (card.Parent != this))
         {
             if (apart) cardHost!.Controls.Add(card);
@@ -153,15 +201,18 @@ internal sealed class QsoPanel : Panel
         card.Dock = apart ? DockStyle.Fill : BubblesShown ? DockStyle.Left : DockStyle.Top;
         gap.Dock = BubblesShown ? DockStyle.Left : DockStyle.Top;
         if (apart) { }
-        else if (BubblesShown) { card.Width = Math.Max(LadderMinWidth, Math.Min(470, (width - CardGap) / 2)); gap.Width = CardGap; }
-        else { card.Height = QsoCard.ChainHeight; gap.Height = 4; }
+        else if (BubblesShown) { card.Width = Math.Max(LadderMinWidth, Math.Min(470, (width - CardGap) / 2)); gap.Width = CardGap + 2 * Relief.Edge; }
+        else { card.Height = QsoCard.ChainHeight; gap.Height = Relief.Flat ? 4 : 2 * Relief.Edge + Relief.Shadow + 2; }
         bool shown = bubbles.Visible;
         bubbles.Visible = BubblesShown;
         list.Visible = !BubblesShown;
-        list.ItemHeight = ftx ? 24 : 22;
+        list.ItemHeight = ftx ? FtxLook.ListRow : 22;
         ResumeLayout(true);
         if (BubblesShown && !shown) ShowLatest();
+        Invalidate();
     }
+
+    private static int Under => Relief.Flat ? 0 : Relief.Edge + 3;
 
     /// <summary>Gegenstation und gewählten Schritt anzeigen.</summary>
     internal void ShowFlow()
@@ -217,9 +268,9 @@ internal sealed class QsoPanel : Panel
         {
             FtxLook.Row(e, s, null, false);
             var row = e.Bounds;
-            FtxLook.Text(e.Graphics, FtxLook.Clock(s), FtxLook.Normal, new Rectangle(row.X + 14, row.Y, 66, row.Height), t.Muted);
-            FtxLook.Text(e.Graphics, own ? "TX" : FtxLook.Snr(s), FtxLook.Normal, new Rectangle(row.X + 82, row.Y, 32, row.Height), own ? FtxLook.Own : t.Text, TextFormatFlags.Right);
-            FtxLook.Message(e.Graphics, s, FtxLook.Normal, FtxLook.Bold, Rectangle.FromLTRB(row.X + 130, row.Y, DrawPower(e.Graphics, s, row), row.Bottom));
+            FtxLook.Text(e.Graphics, FtxLook.Clock(s), FtxLook.List, new Rectangle(row.X + 14, row.Y, 54, row.Height), t.Muted);
+            FtxLook.Text(e.Graphics, own ? "TX" : FtxLook.Snr(s), FtxLook.List, new Rectangle(row.X + 66, row.Y, 32, row.Height), own ? FtxLook.Own : t.Text, TextFormatFlags.Right);
+            FtxLook.Message(e.Graphics, s, FtxLook.List, FtxLook.ListBold, Rectangle.FromLTRB(row.X + 112, row.Y, DrawPower(e.Graphics, s, row), row.Bottom));
             return;
         }
         FillRow(e, s, list.BackColor);
@@ -292,19 +343,22 @@ internal sealed class QsoPanel : Panel
     internal void ApplyTheme()
     {
         var t = Theme.Current;
-        BackColor = steps.BackColor = t.Bg;
+        BackColor = Relief.Ground;
+        steps.BackColor = Relief.Inside;
+        station.BackColor = HeadPanel.On;
         station.ForeColor = t.Text;
         question.BackColor = Theme.Mix(t.Bg, t.Warn, 0.45f);
         questionText.ForeColor = t.Text;
-        list.BackColor = t.Surface;
+        list.BackColor = Relief.Field;
         list.ForeColor = t.Text;
         Theme.ApplyScrollbars(list, t.IsDark);
         list.Invalidate();
-        gap.BackColor = t.Bg;
-        bubbles.BackColor = t.Surface;
+        gap.BackColor = Relief.Ground;
+        bubbles.BackColor = Relief.Field;
         bubbles.ForeColor = t.Text;
         Theme.ApplyScrollbars(bubbles, t.IsDark);
         bubbles.Invalidate();
         card.Invalidate();
+        Arrange();
     }
 }

@@ -59,7 +59,7 @@ internal sealed class StatusLine : Label
         ApplyTheme();
     }
 
-    internal void ApplyTheme() => ForeColor = red ? WarnColor(Theme.Current, dim) : Theme.Current.Muted;
+    internal void ApplyTheme() => ForeColor = red ? WarnColor(Theme.Current, dim) : BarSurface.On(this) ? BarSurface.Caption : Theme.Current.Muted;
 
     protected override void Dispose(bool disposing)
     {

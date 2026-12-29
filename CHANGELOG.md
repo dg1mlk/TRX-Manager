@@ -1,8 +1,36 @@
 # Änderungen
 
-Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … aufsteigend.
+Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … bis 0.0.18, ab dann zweistellig: 0.19, 0.20, …
 
 ## [Unveröffentlicht]
+
+## [0.19] – 2026-12-29
+
+### Hinweis
+- Die Versionsnummer hat ab jetzt zwei Stellen: Auf 0.0.18 folgt 0.19. Es fehlt keine Version dazwischen.
+- Die Neuerungen dieser Version sind bisher nur mit simulierten Geräten geprüft, nicht am Funkgerät.
+
+### Neu
+- KW-Hörplan: Umschalter „Rundfunk / Zahlensender“. Die neue Ansicht zeigt die Zahlensender des laufenden Monats samt „The Buzzer“ und „The Pip“, dazu die nächste Sendung. Ein Klick stellt Frequenz und Betriebsart ein. Quelle ist wie bisher EiBi, „Aktualisieren“ lädt beides. In der Ansicht „Rundfunk“ stehen Zahlensender nicht mehr.
+- Reiter Digital: Die Bereiche sind plastisch voneinander abgesetzt. „Darstellung“ in der oberen Zeile schaltet um zwischen Kopfzeilen im Stil der Bedienzeile (Voreinstellung), erhabenen Feldern, versenkten Feldern und der bisherigen flachen Darstellung. Die Wahl gilt sofort und bleibt gespeichert.
+
+### Geändert
+- Reiter Digital: Die Bedienzeile mit Ton, Pegel und Senden ist etwas heller und leicht plastisch wie die Reiterzeile, die Eingabefelder heben sich davon ab.
+- Reiter Digital: Die Erklärung über der Frequenztabelle beginnt nach dem ersten Satz eine neue Zeile, soweit die Tabelle dadurch nicht breiter wird.
+- Alle Regler haben jetzt die kleinen Tasten − und +, wie bisher nur RF PWR: in der Leiste oben, in den Karten im Live-Betrieb, bei IF-Shift und beim Pegel im Reiter Digital. Ein Klick ändert die Anzeige um einen Schritt (z. B. 1 %, 1 W oder die nächste Bandbreite, die das Gerät kennt), gedrückt halten läuft weiter.
+- FT8/FT4: Die Meldungen haben dieselbe Schriftgröße wie die Frequenztabelle, die Zeilen sind niedriger und die Spalten schmaler. So sind mehr Meldungen zu sehen.
+- FT8/FT4: Die Meldungsliste zeigt das Land des Absenders. Es kommt aus dem Rufzeichen; lässt es sich nicht sicher bestimmen, bleibt das Feld leer. In schmalen Listen entfällt die Spalte.
+- FT8/FT4: Die CQ-Kacheln zeigen die Flagge des Landes vor dem Rufzeichen. Ohne sichere Zuordnung bleibt sie weg.
+- FT8/FT4: Ein Doppelklick auf eine CQ-Kachel ruft die Station sofort an, ohne „Senden“. Steht sie nach dem Logbuch schon auf diesem Band, erscheint wie bisher die Warnung, und gesendet wird erst mit „Senden“.
+- FT4: Der Bereich ist jetzt genauso angeordnet wie bei FT8. Bisher war die Frequenztabelle breiter, dadurch blieb weniger Platz für Spektrum und Meldungen.
+
+### Behoben
+- KW-Hörplan: Tagesangaben mit Komma (z. B. Montag und Mittwoch) werden richtig ausgewertet; bisher galt so eine Sendung an jedem Tag als „auf Sendung“.
+
+## [0.0.18] – 2026-12-29
+
+### Hinweis
+- Am IC-7110 über WLAN ausprobiert: ein FT8-Kontakt mit dem automatischen Ablauf bis 73, Senden in WSPR, „Einmessen“ und der Abruf der WSPR-Rapporte. Alles andere und alle übrigen Geräte sind bisher nur mit simulierten Geräten geprüft.
 
 ### Neu
 - Live-Betrieb: Nach dem Programmstart stehen die zuletzt gelesenen Speicherkanäle wieder in der Liste links, je Gerät getrennt und mit Datum und Uhrzeit des Lesens. Ein abgebrochenes Lesen ersetzt den früheren Stand nicht. Die Tabellen in den Reitern bleiben leer, bis du liest oder eine Sicherung öffnest.
@@ -37,10 +65,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Digital, WSPR: Unter den Ergebnissen steht eine Liste „Rapporte: Wer hat mich gehört?“ mit den Meldungen der letzten 24 Stunden: Rufzeichen, Locator, Entfernung, Richtung, SNR und Frequenzdrift.
   - Darüber steht die Drift des eigenen Signals, berechnet als Median aller Rapporte.
   - Zu jeder Station stehen Land und Ortszeit zum Zeitpunkt der Sendung, mit Sommerzeit. Nahe einer Zeitzonengrenze steht „ca.“ davor, Unbekanntes bleibt leer.
-  - Die Daten kommen von wspr.live. Abgefragt wird beim ersten Öffnen, einige Male nach jeder eigenen WSPR-Sendung und mit „Aktualisieren“. Übertragen wird nur das eigene Rufzeichen. Mit einer eigenen Sendung noch nicht geprüft.
+  - Die Daten kommen von wspr.live. Abgefragt wird beim ersten Öffnen, einige Male nach jeder eigenen WSPR-Sendung und mit „Aktualisieren“. Übertragen wird nur das eigene Rufzeichen.
 - Digital, WSPR: Die Leistung steht in beiden Listen in Watt mit dBm in Klammern, z. B. „5 W (37 dBm)“.
 - Digital, WSPR: Die Liste der selbst empfangenen Stationen zeigt jetzt auch deren Drift. Sie wird wie bei WSJT-X als Änderung in Hz über die ganze Sendung angegeben.
-- Vom Digital-Teil ist bisher nur das Einmessen am IC-7110 ausprobiert, der Rest nur mit simulierten Geräten.
 - Digital: Das Programm stellt die Filterbandbreite am Gerät passend zur Betriebsart ein, einmal beim Wechsel der Betriebsart und bei „Einstellen“: FT8/FT4 3000 Hz, WSPR, PSK31, RTTY, Wetterfax und SSTV 2400 Hz, CW 500 Hz. Ein verschobener Durchlass kommt dabei in die Mitte. Danach lässt sich der Filter von Hand ändern.
   - Wer den Haken „Filter automatisch“ entfernt, bekommt die vorherige Bandbreite zurück. Sie bleibt auch über einen Neustart gemerkt.
   - Der IC-R8500 hat dafür keinen Befehl, dort steht nur ein Hinweis. Bisher nur mit simulierten Geräten geprüft.
@@ -56,7 +83,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Icom: Die gemessene Sendeleistung wurde unter 50 W zu hoch angezeigt, z. B. 9,1 W bei eingestellten 7 W. Dazwischen gelten jetzt Messwerte vom IC-7300. Beim IC-7110 und IC-705 bleibt es eine Schätzung, im Reiter Digital steht deshalb „≈“ davor.
 - Digital: „Pegelton 10 s“ lag nach einer Sendung teilweise unter „Senden“, und der Hinweis über der Frequenztabelle war bei größerer Schrift abgeschnitten.
 - Digital: Warnungen in der Meldungszeile sind rot, fett und blinken langsam, z. B. bei falscher Frequenz, falschem DATA MOD oder 0 W. Hinweise und „Sendet …“ bleiben ruhig.
-- Kopf: Das Frequenzfeld ist schmaler. Rechts daneben stehen vier Tasten, oben Stumm und Ton am PC, unten TX und VOX. Sie waren bisher in der Leiste darunter. Ohne WLAN-Ton ist Stumm doppelt breit, beim IC-R8500 (reiner Empfänger) bleibt nur Stumm. „Live“ und Ein/Aus liegen im selben Raster, bündig mit dem Frequenzfeld; die Zeilen rechts daneben sind darauf ausgerichtet.
+- Kopf: Das Frequenzfeld ist schmaler. Rechts daneben stehen vier Tasten, oben Stumm und Ton am PC, unten TX und VOX. Sie waren bisher in der Leiste darunter. Ohne WLAN-Ton ist Stumm doppelt breit, beim IC-R8500 (reiner Empfänger) bleibt nur Stumm. „Live“ und Ein/Aus liegen im selben Raster, bündig mit dem Frequenzfeld; die Zeilen rechts daneben sind darauf ausgerichtet. Lange Betriebsarten wie „DATA-USB“ erscheinen dort in schmalerer Schrift.
 - Leiste oben: Regler RF PWR neben MIC GAIN, in jedem Reiter erreichbar. Er reicht bis zur Höchstleistung von Gerät und Band und entfällt dafür unten in der Karte „Senden“.
   - Kleine Tasten − und + am Regler verstellen die Leistung um 1 W je Klick, gedrückt halten läuft weiter.
 - Die Reiterzeile ist schmaler und hebt sich mit einem dezent plastischen Hintergrund vom Rest ab, die Namen der Reiter sind größer und besser lesbar.
