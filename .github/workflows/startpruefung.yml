@@ -1,0 +1,55 @@
+# Nur in diesem Zweig (nicht zusammenführen): installiert die alte und die neue Version wie ein Nutzer und prüft den Programmstart
+# mit jeder gespeicherten Darstellung.
+name: Startpruefung
+on:
+  push:
+    branches: [claude/startpruefung]
+jobs:
+  start:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Neue Version bauen
+        if: hashFiles('startpruefung-neu') != ''
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y | Out-Null
+          ./build/release.ps1
+      - name: Starten
+        shell: pwsh
+        run: |
+          $data = "$env:APPDATA\TRX-Manager"; $file = "$data\digital-darstellung.txt"
+          $script:bad = 0
+          function Install($setup) {
+            $p = Start-Process $setup '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER' -PassThru -Wait
+            $script:exe = Get-ChildItem "$env:LOCALAPPDATA\Programs","$env:ProgramFiles" -Recurse -Filter TRX-Manager.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+            Write-Host "== $setup Code $($p.ExitCode) -> $exe $((Get-Item $exe).VersionInfo.ProductVersion)"
+          }
+          function Try-Start($name, $content, $expect) {
+            New-Item -ItemType Directory -Force $data | Out-Null
+            if ($null -eq $content) { Remove-Item $file -ErrorAction SilentlyContinue } else { [IO.File]::WriteAllText($file, $content) }
+            $p = Start-Process $exe -PassThru
+            $gone = $p.WaitForExit(9000); $title = ''
+            if (-not $gone) { $p.Refresh(); $title = $p.MainWindowTitle }
+            $up = -not $gone -and $title -like 'TRX-Manager 0.*'
+            if (-not $gone) { $p.Kill(); $p.WaitForExit() }
+            $kept = if (Test-Path $file) { [IO.File]::ReadAllText($file).Trim() } else { '-' }
+            $ok = $up -eq $expect; if (-not $ok) { $script:bad++ }
+            Write-Host ("{0} {1,-22} gestartet={2} erwartet={3} Titel='{4}' Datei='{5}'" -f $(if ($ok) {'OK    '} else {'FEHLER'}), $name, $up, $expect, $title, $kept)
+          }
+          Invoke-WebRequest https://github.com/dg1mlk/TRX-Manager/releases/download/v0.19/TRX-Manager-Setup-0.19.exe -OutFile alt.exe -Headers @{ Authorization = "Bearer ${{ github.token }}" }
+          Install (Resolve-Path alt.exe).Path
+          Try-Start '0.19 ohne Datei' $null $true
+          Try-Start '0.19 versenkt' "versenkt`r`n" $false
+          $new = Get-ChildItem dist -Filter 'TRX-Manager-Setup-*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($new) {
+            Install $new.FullName
+            foreach ($s in 'versenkt','kopfzeilen','erhaben','flach') { Try-Start "neu $s" "$s`r`n" $true }
+            Try-Start 'neu ohne Datei' $null $true
+            Try-Start 'neu unbekannt' 'quatsch' $true
+            Try-Start 'neu leer' '' $true
+          }
+          if ($bad) { throw "$bad Fehler" }
