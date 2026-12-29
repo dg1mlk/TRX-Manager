@@ -37,8 +37,9 @@ internal static class TransmitSelfTest
             Texts();
             Slots();
             Cycle();
+            Power();
             // Signale und Geräteabläufe sind unabhängig voneinander: gleichzeitig prüfen
-            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Timed), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(KeyedAtRadio)];
+            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Timed), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(KeyedAtRadio)];
             Task.WaitAll(tests);
             if (OperatingSystem.IsWindows()) { Layout(); BarLayout(); NothingTwice(); TxLamp(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
@@ -461,6 +462,63 @@ internal static class TransmitSelfTest
             Check(keyed.Wait(5000) && live.Stop(5000) && !sim.Transmitting && last.Wait(1000) && last.Result.WasKeyed, "Live-Betrieb beendet: Gerät sendet weiter");
         }
         Check(live.TransmitAsync(new TxJob()).GetAwaiter().GetResult().Error != null, "nach Stop kein Senden");
+    }
+
+    /// <summary>Messwerte bei kleiner Leistung, Erkennen von „keine Leistung“, Hinweis bei unüblicher Frequenz.</summary>
+    private static void Power()
+    {
+        string sep = System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
+        Check(MeterCal.WattsText(0) == "0 W" && MeterCal.WattsText(IcomMeter.PoRaw(3, 100)) == "1" + sep + "0 W" && MeterCal.WattsText(100) == "26 W", "Leistung als Text: " + MeterCal.WattsText(IcomMeter.PoRaw(3, 100)));
+        var start = DateTimeOffset.FromUnixTimeSeconds(1_800_000_001);
+        var tx = new TxTiming(start.AddSeconds(-20), start, start.AddSeconds(110));
+        TxPowerWatch Watch(params (double Second, int Raw)[] values)
+        {
+            var w = new TxPowerWatch();
+            foreach (var (second, raw) in values) w.Feed(start.AddSeconds(second), tx, raw);
+            return w;
+        }
+        Check(Watch((0.5, 0), (1.5, 0), (2, 0), (2.5, 0), (3.1, 0)).NoPower, "0 W nicht erkannt");
+        Check(!Watch((0.5, 0), (1.5, 0), (2, 0), (2.5, 0)).NoPower, "0 W zu früh gemeldet");
+        Check(Watch((1.5, 0), (2, 0), (2.5, 3), (3.1, 0), (3.5, 0)) is { NoPower: false, Max: 3, Last: 0 }, "kleine Leistung als 0 W gemeldet");
+        Check(Watch((1.5, -1), (2, -1), (2.5, -1), (3.1, -1), (4, -1)) is { NoPower: false, Max: -1 }, "fehlende Messwerte als 0 W gemeldet");
+        Check(DigitalPresets.TxHint("WSPR", 21094600, 1500) == null && DigitalPresets.TxHint("FT8", 14074000, 200) == null && DigitalPresets.TxHint("CW", 21340000, 700) == null
+            && DigitalPresets.TxHint("WSPR", 0, 1500) == null, "Frequenz passt, trotzdem Hinweis");
+        Check(DigitalPresets.TxHint("WSPR", 21340000, 1500)?.Contains("15 m") == true && DigitalPresets.TxHint("WSPR", 21074000, 1500) != null && DigitalPresets.TxHint("FT8", 144174000, 1500) != null, "Hinweis bei unüblicher Frequenz fehlt");
+    }
+
+    /// <summary>DATA MOD (IC-7110, IC-705): lesen, bei falschem Eingang nicht tasten, umstellen nur auf Netzwerk oder USB und nur über die Brücke.</summary>
+    private static void ModInput()
+    {
+        foreach (var (rig, sim, menu, net, netName) in new[]
+        {
+            (RigProfiles.Ic7110, new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 21094600 }, 128, 5, "Wi-Fi"),
+            (RigProfiles.Ic705, new SimulatedCivRadio(0xA4, 4) { FrequencyHz = 21094600 }, 119, 3, "WLAN")
+        })
+        {
+            RadioStatus? shown = null;
+            int watts = -1;
+            var live = Live(new CivCatBridge(sim, rig), rig);
+            live.StatusChanged += st => { shown = st; if (st.Transmitting) watts = Math.Max(watts, st.PoRaw); };
+            Check(SpinWait.SpinUntil(() => shown?.DataMod is { Name: "USB", LevelPercent: 50 }, 5000), rig.Name + ": DATA MOD nicht gelesen");
+            TxResult Send(bool network)
+            {
+                TxJob? job = null;
+                job = new TxJob { Name = "Test", LowHz = 1500, HighHz = 1510, NetworkAudio = network, Prepare = _ => 1.0 };
+                return live.TransmitAsync(job).GetAwaiter().GetResult();
+            }
+            Check(Send(true) is { WasKeyed: false, Error: not null }, rig.Name + ": trotz falschem DATA MOD getastet");
+            Check(!TxGuard.AllowCiv(CivFrame.Build(rig.Address, 0xE0, 0x1A, 0x05, 0x01, Bcd.ToBcd(menu % 100, 1)[0], (byte)net)) && sim.Menus[menu][0] == 1, rig.Name + ": DATA MOD ohne Knopf geschrieben");
+            live.Enqueue("ZQ2;", "Test"); // nur Netzwerk-Eingang und USB sind vorgesehen
+            live.Enqueue(DataMod.SetCommand(rig, true), "Test");
+            Check(SpinWait.SpinUntil(() => shown?.DataMod is { Network: true }, 5000) && shown!.DataMod.Name == netName && sim.Menus[menu][0] == net, rig.Name + ": DATA MOD nicht umgestellt");
+            Check(sim.Written.ToArray().Count(w => w.StartsWith("1A 05", StringComparison.Ordinal)) == 1, rig.Name + ": andere Menüs geschrieben");
+            sim.PoMeter = 0;
+            Check(Send(true) is { WasKeyed: true } && watts == 0, rig.Name + ": 0 W nicht gemeldet");
+            sim.PoMeter = 3;
+            Check(Send(true).WasKeyed && watts is > 0 and < 20, rig.Name + ": kleine Leistung nicht gemeldet: " + watts);
+            live.Stop();
+        }
+        Check(DataMod.SetCommand(RigProfiles.Ic7300, false) == null && DataMod.SetCommand(RigProfiles.Ft991a, true) == null, "DATA MOD bei Geräten ohne belegte Nummer");
     }
 
     /// <summary>Knopf TX: nichts umstellen, Mic Gain beim Senden einstellbar, Bandgrenzen, Zeitgrenze, Ende am Gerät, reiner Empfänger.</summary>

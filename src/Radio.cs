@@ -28,6 +28,8 @@ namespace Ft991aBackup
         public int PowerW = -1;
         /// <summary>Sendeleistungs-Messwert 0–255 (RM5) und SWR-Messwert 0–255 (RM6), -1 = unbekannt. PO         public int PowerW = -1;gt; 0 heißt: Gerät sendet.</summary>
         public int PoRaw = -1, SwrRaw = -1, AlcRaw = -1;
+        /// <summary>Icom: Modulationseingang für den Datenmodus, null = unbekannt.</summary>
+        public DataMod DataMod;
         /// <summary>Das Gerät sendet, egal wodurch (Programm, PTT, VOX, Tuner).</summary>
         public bool Transmitting;
         /// <summary>Das Gerät hat das Ende des Sendens nicht bestätigt: gilt als sendend, bis es wieder etwas anderes meldet.</summary>

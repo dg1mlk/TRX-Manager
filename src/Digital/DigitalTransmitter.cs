@@ -81,7 +81,7 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
         var job = new TxJob
         {
             Name = signal.Mode == "TUNE" ? L.T("Pegelton") : signal.Mode,
-            LowHz = signal.LowHz, HighHz = signal.HighHz, UsbOnly = signal.UsbOnly, CwToneHz = signal.CwToneHz,
+            LowHz = signal.LowHz, HighHz = signal.HighHz, UsbOnly = signal.UsbOnly, NetworkAudio = device.Id == TxAudioOutput.NetworkDevice.Id, CwToneHz = signal.CwToneHz,
             Keyed = () => keyed.TrySetResult(),
             Prepare = lsb =>
             {

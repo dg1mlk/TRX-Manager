@@ -187,6 +187,9 @@ namespace Ft991aBackup
                     m.MeterStyle = s;
                     m.SetValues(true, 150, s == 2 ? 120 : 0, s == 2 ? 30 : -1, -1, 7100000);
                     m.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, m.Width, m.Height));
+                    m.SetValues(true, 0, 0, 0, 0, 7100000, true); // sendet, aber 0 W
+                    m.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, m.Width, m.Height));
+                    meterOk &= m.Transmitting;
                 }
             // NF-Wasserfall: 1000-Hz-Ton muss im richtigen FFT-Bin liegen; Balken und Wasserfall zeichnen
             {

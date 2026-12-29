@@ -135,6 +135,7 @@ namespace Ft991aBackup
             if (cmd == 0x1A && sub == 0x05 && len > 4)                                        // Menüeinstellung setzen
             {
                 int item = Bcd.FromBcd(p, 2, 2);
+                if (len == 5 && dataModWrite is { } w && w.Menu == item && w.Value == p[4]) return null; // DATA MOD: nur genau dieser Wert
                 if (restoreDepth == 0) return "mem";
                 return restoreDenied != null && restoreDenied.Contains(item) ? "mem" : null;   // USB SEND/Keying, CI-V … nie (auch nicht mit Rufzeichen)
             }
@@ -233,6 +234,19 @@ namespace Ft991aBackup
 
             // (3) Freigabeliste – nur was Live-Betrieb und Sicherung brauchen
             return KenwoodAllowed.IsMatch(c) ? null : "unbekannt";
+        }
+
+        [ThreadStatic] private static (int Menu, byte Value)? dataModWrite;
+
+        /// <summary>
+        /// Einzige Menüeinstellung, die außerhalb des Wiederherstellens geschrieben wird: DATA MOD (Icom), nur nach Klick auf den Knopf im
+        /// Reiter Digital (Entscheidung DG1MLK 2026-12-29). Freigegeben ist nur genau dieser Wert, nur während write läuft.
+        /// </summary>
+        internal static bool WithDataModWrite(int menu, byte value, Func<bool> write)
+        {
+            dataModWrite = (menu, value);
+            try { return write(); }
+            finally { dataModWrite = null; }
         }
 
         private static int restoreDepth;

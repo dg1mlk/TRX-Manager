@@ -1636,8 +1636,8 @@ namespace Ft991aBackup
         {
             ShowRadioStatus(st); livePage.ShowStatus(st); rig.OnStatus(st); tuning.ShowStatus(st); filter.ShowStatus(st);
             if (bandScope != null && st.Valid) bandScope.MarkerHz = st.FrequencyHz;
-            meter.SetValues(true, st.SMeter, st.PoRaw, st.SwrRaw, st.AlcRaw, st.FrequencyHz);
-            meterBars.SetValues(true, st.PoRaw, st.SwrRaw, st.AlcRaw);
+            meter.SetValues(true, st.SMeter, st.PoRaw, st.SwrRaw, st.AlcRaw, st.FrequencyHz, st.Transmitting);
+            meterBars.SetValues(true, st.PoRaw, st.SwrRaw, st.AlcRaw, st.Transmitting);
         }
 
         private void OnLiveValue(string k, string v)

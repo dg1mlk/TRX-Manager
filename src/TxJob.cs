@@ -31,6 +31,8 @@ namespace Ft991aBackup
         public double LowHz, HighHz;
         /// <summary>Nur oberes Seitenband zulassen (FT8, FT4, WSPR).</summary>
         public bool UsbOnly;
+        /// <summary>Der Ton kommt über WLAN: Meldet das Gerät einen anderen Modulationseingang, wird nicht getastet.</summary>
+        public bool NetworkAudio;
         /// <summary>CW: Tonhöhe. Steht das Gerät in CW, wird so umgestellt, dass der Ton genau auf der angezeigten Frequenz liegt.</summary>
         public int CwToneHz;
         /// <summary>Frühester Zeitpunkt zum Tasten (PC-Uhr, UTC); DateTime.MinValue = sofort.</summary>

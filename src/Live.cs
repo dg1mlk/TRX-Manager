@@ -460,7 +460,7 @@ namespace Ft991aBackup
             {
                 if (s != session || before == null) return;
                 var h = StatusChanged;
-                if (h != null) h(new RadioStatus { Valid = true, Channel = before.Channel, FrequencyHz = before.FrequencyHz, Mode = before.Mode, State = before.State, SMeter = 0, PowerW = powerW, Transmitting = on, TxUnconfirmed = unconfirmed });
+                if (h != null) h(new RadioStatus { Valid = true, Channel = before.Channel, FrequencyHz = before.FrequencyHz, Mode = before.Mode, State = before.State, SMeter = 0, PowerW = powerW, DataMod = dataMod, Transmitting = on, TxUnconfirmed = unconfirmed });
             };
             var finished = new ManualResetEvent(false);
             // Programm endet oder stürzt ab, während gesendet wird: kurz warten, bis das Gerät wieder auf Empfang ist
@@ -487,6 +487,9 @@ namespace Ft991aBackup
                         if (!now.Valid || now.Mode != plan.Mode || now.FrequencyHz != plan.DialHz)
                             throw new InvalidOperationException(L.F("Nicht gesendet: Das Gerät hat {0} nicht übernommen.", MemoryFields.ModeText(plan.Mode) + " " + RigControl.FormatMHz(plan.DialHz) + " MHz"));
                     }
+                    var mod = job.Manual ? null : ReadDataMod(radio);
+                    string wrongInput = mod != null && job.NetworkAudio ? mod.Problem(true) : null;
+                    if (wrongInput != null) throw new InvalidOperationException(L.F("Nicht gesendet: {0}", wrongInput));
                     double limit = Math.Max(0, job.Prepare == null ? 0 : job.Prepare(plan.Lsb));
                     if (limit > job.MaxSeconds)
                         throw new InvalidOperationException(L.F("Nicht gesendet: Der Durchgang würde {0:0} s dauern, erlaubt sind {1:0} s.", limit, job.MaxSeconds));
@@ -502,7 +505,7 @@ namespace Ft991aBackup
                         var clock = System.Diagnostics.Stopwatch.StartNew();
                         radio.SendCommand(job.Manual ? rig.ManualKeyCommand : "TX1;");
                         if (QueryKeyed(radio) == false) throw new InvalidOperationException(L.T("Das Gerät hat nicht auf Senden geschaltet (Sendesperre am Gerät?)."));
-                        log("▲ " + L.F("Senden: {0}", job.Name + "  " + RigControl.FormatMHz(plan.DialHz) + " MHz"));
+                        log("▲ " + L.F("Senden: {0}", job.Name + "  " + RigControl.FormatMHz(plan.DialHz) + " MHz") + (mod == null ? "" : "  ·  " + mod.Text));
                         if (job.Keyed != null) job.Keyed();
                         report(true, false);
                         int released = 0;
@@ -520,7 +523,7 @@ namespace Ft991aBackup
                                 released = keyed == "TX0;" ? released + 1 : 0;
                                 if (released >= 2) { log(L.T("Das Gerät hat das Senden selbst beendet.")); break; }
                             }
-                            var tx = new RadioStatus { Valid = true, Channel = st.Channel, FrequencyHz = st.FrequencyHz, Mode = st.Mode, State = st.State, SMeter = 0, PowerW = powerW, Transmitting = OnAir(keyed) ?? true };
+                            var tx = new RadioStatus { Valid = true, Channel = st.Channel, FrequencyHz = st.FrequencyHz, Mode = st.Mode, State = st.State, SMeter = 0, PowerW = powerW, Transmitting = OnAir(keyed) ?? true, DataMod = mod };
                             tx.PoRaw = ReadMeter(radio, "RM5");
                             if (!Ending(s, job)) tx.SwrRaw = ReadMeter(radio, "RM6");
                             if (!Ending(s, job)) tx.AlcRaw = ReadMeter(radio, "RM4");
@@ -744,6 +747,12 @@ namespace Ft991aBackup
         }
 
         /// <summary>RMn; lesen, Antwort RMnNNN; → 0–255, sonst -1.</summary>
+        private DataMod dataMod;
+        private DateTime nextDataMod;
+
+        /// <summary>Icom: Modulationseingang für den Datenmodus lesen; null = Gerät ohne belegte Menünummer oder keine Antwort.</summary>
+        private DataMod ReadDataMod(Ft991a radio) { return DataMod.Menu(rig) == 0 ? null : DataMod.Parse(rig, radio.QueryFast("ZQ;", "ZQ")); }
+
         private static int ReadMeter(Ft991a radio, string cmd)
         {
             string a = radio.QueryFast(cmd + ";", cmd);
@@ -774,6 +783,13 @@ namespace Ft991aBackup
                 foreach (var cmd in sent) radio.SendCommand(cmd + ";");
                 if (parts[1].StartsWith(Quiet, StringComparison.Ordinal)) continue;
                 log("→ " + parts[1] + "   (" + parts[0] + ")");
+                if (sent.Length == 1 && sent[0].StartsWith("ZQ", StringComparison.Ordinal))
+                {
+                    dataMod = ReadDataMod(radio); // sofort zurücklesen
+                    bool taken = dataMod != null && DataMod.Parse(rig, sent[0] + "---;")?.Name == dataMod.Name;
+                    log(taken ? "✓ " + L.T("Gerät bestätigt") + "   (" + dataMod.Text + ")" : "⚠ " + L.F("Das Gerät hat {0} nicht übernommen.", "DATA MOD"));
+                    continue;
+                }
                 Verify(s, radio, sent);
             }
         }
@@ -869,10 +885,12 @@ namespace Ft991aBackup
                     int smv;
                     if (sm != null && sm.Length >= 7 && int.TryParse(sm.Substring(3, 3), out smv)) st.SMeter = smv;
                     // Messinstrument: Ausgangsleistung immer, SWR nur beim Senden (beides reine Lesebefehle)
-                    st.PoRaw = ReadMeter(radio, "RM5");
-                    if (st.PoRaw > 8) { st.SwrRaw = ReadMeter(radio, "RM6"); st.AlcRaw = ReadMeter(radio, "RM4"); }
                     // Sendezustand vom Gerät (auch PTT, VOX). Zusätzlich die Leistung: gilt auch, wenn das Gerät die Abfrage nicht beantwortet
+                    st.PoRaw = ReadMeter(radio, "RM5");
                     st.Transmitting = rig.CanTransmit && (OnAir(radio.QueryFast("TX;", "TX")) == true || st.PoRaw > 8);
+                    if (st.Transmitting) { st.SwrRaw = ReadMeter(radio, "RM6"); st.AlcRaw = ReadMeter(radio, "RM4"); }
+                    if (DateTime.UtcNow >= nextDataMod) { dataMod = ReadDataMod(radio); nextDataMod = DateTime.UtcNow.AddSeconds(2); }
+                    st.DataMod = dataMod;
                     st.PowerW = lastPower;
                     if (s == session) { var sh = StatusChanged; if (sh != null) sh(st); }
 

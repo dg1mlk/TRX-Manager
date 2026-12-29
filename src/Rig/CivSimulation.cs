@@ -24,6 +24,8 @@ namespace Ft991aBackup
         public bool Data = true;
         public int Width = 34;
         public bool Transmitting;
+        /// <summary>Po-Messwert beim Senden (15 11): 143 = 50 %, 0 = keine Leistung.</summary>
+        public int PoMeter = 143;
         public bool MemoryMode;
 
         private readonly Dictionary<string, byte[]> values = new Dictionary<string, byte[]>();
@@ -64,6 +66,12 @@ namespace Ft991aBackup
             Memories[a2] = MakeMemory(145500000, CivMode.Fm, "S20");
             Memories[a3] = MakeMemory(14060000, CivMode.Cw, "QRP CW");
             for (int i = 1; i <= 140; i++) if (i % 7 != 0) Menus[i] = i % 5 == 0 ? Bcd.ToBcd(i * 3 % 256, 2) : new[] { (byte)(i % 3) };
+            if (MemoryAddressBytes == 4)
+            {
+                // MOD Input wie ab Werk: DATA MOD = USB, Pegel 50 %
+                Menus[Ic7110 ? 128 : 119] = new byte[] { 0x01 };
+                foreach (int n in Ic7110 ? new[] { 124, 126 } : new[] { 116, 117 }) Menus[n] = Bcd.ToBcd(128, 2);
+            }
             values["14 01"] = Bcd.ToBcd(80, 2);
             values["14 02"] = Bcd.ToBcd(255, 2);
             values["14 03"] = Bcd.ToBcd(0, 2);
@@ -167,7 +175,7 @@ namespace Ft991aBackup
                 case 0x15:
                     if (len != 2) return Ng;
                     if (p[1] == 0x02) return Join(p, Bcd.ToBcd(rnd.Next(0, 242), 2));
-                    if (p[1] == 0x11 || p[1] == 0x12 || p[1] == 0x13) return Join(p, Bcd.ToBcd(Transmitting ? p[1] == 0x11 ? 143 : 30 : 0, 2));
+                    if (p[1] == 0x11 || p[1] == 0x12 || p[1] == 0x13) return Join(p, Bcd.ToBcd(Transmitting ? p[1] == 0x11 ? PoMeter : 30 : 0, 2));
                     return Ng;
                 case 0x18: if (len != 2 || p[1] > 0x01) return Ng; if (p[1] == 0x00) PoweredOff = true; return Done(p);
                 case 0x19: return len == 2 && p[1] == 0x00 ? Join(p, Address) : Ng;
