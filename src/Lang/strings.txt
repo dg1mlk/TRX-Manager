@@ -917,3 +917,13 @@ WSPR: Der Ton muss zwischen 1400 und 1600 Hz liegen.¦WSPR: the tone must be bet
 Während des Sendens lässt sich das Gerät nicht umstellen.¦The radio cannot be changed while transmitting.¦La radio ne peut pas être réglée pendant l'émission.¦La radio no se puede ajustar durante la transmisión.¦La radio non si può regolare durante la trasmissione.
 Zum Senden bitte in den VFO-Betrieb wechseln (das Gerät steht auf einem Speicherkanal).¦Please switch to VFO mode to transmit (the radio is on a memory channel).¦Pour émettre, passez en mode VFO (la radio est sur un canal mémoire).¦Para transmitir, cambie al modo VFO (la radio está en un canal de memoria).¦Per trasmettere passare al modo VFO (la radio è su un canale di memoria).
 {0} lässt sich in der Betriebsart {1} nicht senden – bitte USB bzw. DATA-USB einstellen.¦{0} cannot be transmitted in {1} mode – please set USB or DATA-USB.¦{0} ne peut pas être émis en mode {1} – réglez USB ou DATA-USB.¦{0} no se puede transmitir en el modo {1}: ajuste USB o DATA-USB.¦{0} non si può trasmettere nel modo {1}: impostare USB o DATA-USB.
+Zyklus und Restzeit¦Cycle and time left¦Cycle et temps restant¦Ciclo y tiempo restante¦Ciclo e tempo rimanente
+TX · wird beendet …¦TX · ending …¦TX · fin en cours …¦TX · finalizando …¦TX · in chiusura …
+TX · noch {0}¦TX · {0} left¦TX · encore {0}¦TX · quedan {0}¦TX · ancora {0}
+TX? · Empfang nicht bestätigt, bitte am Gerät prüfen¦TX? · receive not confirmed, please check the radio¦TX? · réception non confirmée, vérifiez l’appareil¦TX? · recepción no confirmada, compruebe el equipo¦TX? · ricezione non confermata, controllare l’apparato
+Senden wird vorbereitet …¦Preparing to transmit …¦Préparation de l’émission …¦Preparando la transmisión …¦Preparazione della trasmissione …
+Senden beginnt in {0}¦Transmission starts in {0}¦Émission dans {0}¦La transmisión empieza en {0}¦La trasmissione inizia tra {0}
+RX · nächster Zyklus in {0}¦RX · next cycle in {0}¦RX · prochain cycle dans {0}¦RX · próximo ciclo en {0}¦RX · prossimo ciclo tra {0}
+RX · nächster Takt (ungerade) in {0}¦RX · next slot (odd) in {0}¦RX · prochain créneau (impair) dans {0}¦RX · próximo turno (impar) en {0}¦RX · prossimo turno (dispari) tra {0}
+RX · nächster Takt (gerade) in {0}¦RX · next slot (even) in {0}¦RX · prochain créneau (pair) dans {0}¦RX · próximo turno (par) en {0}¦RX · prossimo turno (pari) tra {0}
+{0:0.0} s¦{0:0.0} s¦{0:0.0} s¦{0:0.0} s¦{0:0.0} s

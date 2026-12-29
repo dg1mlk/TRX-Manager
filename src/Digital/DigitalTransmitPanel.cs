@@ -10,7 +10,7 @@ namespace Ft991aBackup.Digital;
 
 internal sealed class DigitalTransmitPanel : Panel
 {
-    private const int RowHeight = 42, StatusHeight = 24, GroupGap = 24, MinTextWidth = 120, MinStatusWidth = 420;
+    private const int RowHeight = 42, StatusHeight = 24, CycleHeight = 20, GroupGap = 24, MinTextWidth = 120, MinStatusWidth = 420;
     private readonly FlowLayoutPanel receive;
     private readonly FlowLayoutPanel buttons = new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
     private readonly FlowLayoutPanel settings = new() { WrapContents = true, Margin = Padding.Empty };
@@ -32,9 +32,10 @@ internal sealed class DigitalTransmitPanel : Panel
     private readonly Label levelText = Caption("");
     private readonly ModernCombo output = new() { Width = 170, AccessibleName = L.T("Tonausgabe") };
     private readonly Label status = new() { TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Padding = new Padding(3, 0, 0, 0) };
+    private readonly CycleBar cycle;
     private DecoderSelection selection = new("AUTO");
     private string savedOutput = "", lastTemplate = "";
-    private bool loading, warning, closed;
+    private bool loading, warning, closed, unconfirmed;
 
     /// <summary>Ein Durchgang wird gesendet (Oberflächen-Thread).</summary>
     internal event Action<TxSignal>? Transmitted;
@@ -57,7 +58,8 @@ internal sealed class DigitalTransmitPanel : Panel
         buttons.Controls.AddRange([template, send, stop, tune]);
         settingsOrder = [Caption(L.T("Ton (Hz)")), tone, speedLabel, speed, slotLabel, slot, Caption(L.T("Pegel")), level, levelText, Caption(L.T("Tonausgabe")), output];
         settings.Controls.AddRange(settingsOrder);
-        Controls.AddRange([receive, separator, text, buttons, settings, status]);
+        cycle = new CycleBar(() => CycleView.At(selection.Mode, TimeSync.UtcNow, transmitter.Timing, unconfirmed));
+        Controls.AddRange([receive, separator, text, buttons, settings, status, cycle]);
         SizeChanged += (_, _) => Arrange(ClientSize.Width);
         slot.Items.AddRange([L.T("nächster"), L.T("gerade"), L.T("ungerade")]);
         slot.SelectedIndex = 0;
@@ -69,7 +71,7 @@ internal sealed class DigitalTransmitPanel : Panel
         tip.SetToolTip(slot, L.T("FT8/FT4: in welchem Takt gesendet wird. Beim Anklicken einer Meldung wird der Gegentakt gewählt."));
 
         send.Click += (_, _) => Send();
-        stop.Click += (_, _) => transmitter.Stop();
+        stop.Click += (_, _) => StopTransmission();
         template.Click += (_, _) => InsertTemplate();
         tune.Click += (_, _) => Run(TxSignal.LevelTone((double)tone.Value), -1);
         text.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Send(); } };
@@ -119,7 +121,9 @@ internal sealed class DigitalTransmitPanel : Panel
         // neben den Einstellungen zweizeilig, damit Warnungen vollständig zu lesen sind
         if (statusBeside) status.SetBounds(settingsWidth + 10, top, width - settingsWidth - 10, RowHeight - 2);
         else status.SetBounds(0, top + settingsHeight, width, StatusHeight);
-        return top + settingsHeight + (statusBeside ? 0 : StatusHeight) + 4;
+        top += settingsHeight + (statusBeside ? 0 : StatusHeight);
+        cycle.SetBounds(0, top, width, CycleHeight);
+        return top + CycleHeight + 6;
     }
 
     /// <summary>Betriebsart, RTTY-Daten und angeklickte Tonlage vom Empfänger übernehmen.</summary>
@@ -155,6 +159,7 @@ internal sealed class DigitalTransmitPanel : Panel
     {
         if (!transmitter.Active) return false;
         transmitter.Stop();
+        cycle.ShowNow();
         return true;
     }
 
@@ -172,9 +177,13 @@ internal sealed class DigitalTransmitPanel : Panel
         if (!TxGuard.TxEnabled) { ShowIdle(); return; }
         if (output.SelectedItem is not AudioOutputDevice device) { ShowStatus(L.T("Bitte die Tonausgabe zum Funkgerät wählen (meist „USB Audio CODEC“)."), true); return; }
         var task = transmitter.SendAsync(signal, device, level.Value / 100.0, parity);
+        unconfirmed = false;
         UpdateButtons();
+        cycle.ShowNow();
         var result = await task;
         if (closed) return;
+        unconfirmed = result.MayStillTransmit;
+        cycle.ShowNow();
         UpdateButtons();
         if (result.MayStillTransmit) ShowStatus(L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!"), true);
         else if (result.Error is not null) ShowStatus(result.Error, true);

@@ -36,6 +36,7 @@ internal static class TransmitSelfTest
             Plans();
             Texts();
             Slots();
+            Cycle();
             // Signale und Geräteabläufe sind unabhängig voneinander: gleichzeitig prüfen
             Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Timed), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network)];
             Task.WaitAll(tests);
@@ -161,6 +162,32 @@ internal static class TransmitSelfTest
         Check(N(1, "FT8", -1) == "00:15.5" && N(1, "FT8", 0) == "00:30.5" && N(1, "FT8", 1) == "00:15.5" && N(14, "FT8", 1) == "00:45.5"
             && N(1, "FT4", -1) == "00:08.0" && N(1, "FT4", 0) == "00:15.5" && N(1, "WSPR", -1) == "02:01.0" && N(-3, "WSPR", -1) == "00:01.0", "Taktanfang");
         Check(TxSignal.SlotIndex(t, 15) % 2 == 0 && TxSignal.SlotIndex(t.AddSeconds(15), 15) % 2 == 1, "gerader und ungerader Takt");
+    }
+
+    /// <summary>Live-Anzeige: Zyklus beim Empfang, Warten auf den Takt, Restzeit beim Senden, Stopp.</summary>
+    private static void Cycle()
+    {
+        var zero = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000); // durch 120, 15 und 7,5 teilbar: gerader Takt
+        string At(string mode, double second, TxTiming? tx = null, bool unconfirmed = false)
+        {
+            var v = CycleView.At(mode, zero.AddSeconds(second), tx, unconfirmed);
+            return $"{v.Phase}|{v.Text}|{v.Fraction.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}";
+        }
+        void Is(string got, CyclePhase phase, string text, string part) => Check(got == $"{phase}|{text}|{part}", $"Anzeige: {got} statt {phase}|{text}|{part}");
+        Is(At("WSPR", 78), CyclePhase.Receive, L.F("RX · nächster Zyklus in {0}", "0:42"), "0.65");
+        Is(At("FT8", 3), CyclePhase.Receive, L.F("RX · nächster Takt (ungerade) in {0}", "0:12"), "0.20");
+        Is(At("FT8", 15), CyclePhase.Receive, L.F("RX · nächster Takt (gerade) in {0}", "0:15"), "0.00");
+        Is(At("FT4", 4.1), CyclePhase.Receive, L.F("RX · nächster Takt (ungerade) in {0}", L.F("{0:0.0} s", 3.4)), "0.55");
+        Is(At("CW", 5), CyclePhase.Idle, "RX", "0.00");
+        var waiting = new TxTiming(zero.AddSeconds(100), zero.AddSeconds(121));
+        Is(At("WSPR", 103, waiting), CyclePhase.Wait, L.F("Senden beginnt in {0}", "0:18"), "0.14");
+        Is(At("WSPR", 103, waiting with { Stopping = true }), CyclePhase.Receive, L.F("RX · nächster Zyklus in {0}", "0:17"), "0.86");
+        var sending = waiting with { End = zero.AddSeconds(231.6) };
+        Is(At("WSPR", 148.6, sending), CyclePhase.Transmit, L.F("TX · noch {0}", "1:23"), "0.25");
+        Is(At("CW", 148.6, sending), CyclePhase.Transmit, L.F("TX · noch {0}", "1:23"), "0.25");
+        Is(At("WSPR", 232, sending), CyclePhase.Transmit, L.T("TX · wird beendet …"), "1.00");
+        Is(At("WSPR", 150, sending with { Stopping = true }), CyclePhase.Transmit, L.T("TX · wird beendet …"), "1.00");
+        Is(At("CW", 5, null, true), CyclePhase.Transmit, L.T("TX? · Empfang nicht bestätigt, bitte am Gerät prüfen"), "1.00");
     }
 
     /// <summary>
@@ -319,8 +346,20 @@ internal static class TransmitSelfTest
         var tx = new DigitalTransmitter(live.TransmitAsync, _ => sink);
         var waiting = tx.SendAsync(Signal("WSPR", "W9XYZ JO31 37", 1500), Device, 0.5);
         Thread.Sleep(100);
+        var planned = tx.Timing;
+        Check(planned is { Keyed: false, Start: { } at } && at.ToUnixTimeMilliseconds() % 120000 == 1000 && at > TimeSync.UtcNow, "Anzeige: Sendebeginn beim Warten");
         tx.Stop();
+        Check(tx.Timing is null or { Stopping: true, Keyed: false }, "Anzeige nach Stopp");
         Check(waiting.Wait(2000) && !waiting.Result.WasKeyed && sim.WrittenCommands.Count(c => c == "TX1;") == before, "Abbruch vor dem Takt");
+        Check(tx.Timing is null, "Anzeige nach dem Durchgang");
+        // Restzeit einer Sendung ohne Takt: Dauer des Tons ab Tonbeginn
+        double error = 99;
+        DigitalTransmitter? sender = null;
+        var watched = new FakeSink();
+        watched.OnPlay = _ => { if (sender?.Timing?.End is { } end) error = (end - TimeSync.UtcNow).TotalSeconds - watched.Played!.Length / (double)watched.SampleRate; };
+        sender = new DigitalTransmitter(live.TransmitAsync, _ => watched);
+        sender.SendAsync(Signal("PSK31", "TEST", 1000), Device, 0.5).GetAwaiter().GetResult();
+        Check(Math.Abs(error) < 0.15, $"Anzeige: Restzeit um {error:0.00} s falsch");
         live.Stop();
     }
 

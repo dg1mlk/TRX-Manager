@@ -22,9 +22,13 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
 
     private readonly object gate = new();
     private CancellationTokenSource? running;
+    private TxTiming? timing;
 
     /// <summary>Durchgang vorbereitet, wartend oder sendend.</summary>
     internal bool Active { get { lock (gate) return running is not null; } }
+
+    /// <summary>Zeiten des laufenden Durchgangs für die Anzeige, null = nichts läuft.</summary>
+    internal TxTiming? Timing { get { lock (gate) return timing; } }
 
     /// <summary>Text für die Anzeige; kommt aus beliebigem Thread.</summary>
     internal event Action<string>? StatusChanged;
@@ -32,7 +36,14 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
     internal event Action<TxSignal>? Started;
 
     /// <summary>Senden bzw. Warten sofort abbrechen.</summary>
-    internal void Stop() { lock (gate) running?.Cancel(); }
+    internal void Stop()
+    {
+        lock (gate)
+        {
+            if (timing is not null) timing = timing with { Stopping = true };
+            running?.Cancel();
+        }
+    }
 
     /// <summary>Einen Durchgang senden. parity: 0/1 = nur gerade/ungerade Takte (FT8, FT4), sonst der nächste.</summary>
     internal async Task<TxResult> SendAsync(TxSignal signal, AudioOutputDevice device, double level, int parity = -1)
@@ -42,11 +53,12 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
         {
             if (running is not null) return new TxResult { Error = L.T("Es wird bereits gesendet.") };
             running = cancel;
+            timing = new TxTiming(TimeSync.UtcNow, null);
         }
         try { return await Task.Run(() => RunAsync(signal, device, level, parity, cancel.Token)).ConfigureAwait(false); }
         catch (OperationCanceledException) { return new TxResult(); }
         catch (Exception ex) { return new TxResult { Error = ex.Message }; }
-        finally { lock (gate) running = null; cancel.Dispose(); }
+        finally { lock (gate) { running = null; timing = null; } cancel.Dispose(); }
     }
 
     private async Task<TxResult> RunAsync(TxSignal signal, AudioOutputDevice device, double level, int parity, CancellationToken cancel)
@@ -57,6 +69,7 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
         {
             var next = TxSignal.NextStart(TimeSync.UtcNow, signal.Period, signal.StartOffset, parity, PrepareSeconds);
             start = next;
+            lock (gate) timing = timing! with { Start = next };
             StatusChanged?.Invoke(L.F("Senden vorgemerkt: {0} beginnt um {1} UTC.", signal.Mode, next.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)));
             var wait = next - TimeSync.UtcNow - TimeSpan.FromSeconds(PrepareSeconds);
             if (wait > TimeSpan.Zero) await Task.Delay(wait, cancel).ConfigureAwait(false); // Gerät bleibt bis dahin bedienbar
@@ -85,6 +98,10 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
         string? audioError = null;
         if (await Task.WhenAny(keyed.Task, completion).ConfigureAwait(false) == keyed.Task)
         {
+            // Beginn des hörbaren Tons: im Takt bzw. gleich nach dem Tasten; ein verspäteter Ton endet entsprechend später
+            var soonest = TimeSync.UtcNow.AddSeconds(sink.LatencySeconds + (start is null ? KeyLeadSeconds : 0));
+            var begin = start is { } planned && planned > soonest ? planned : soonest;
+            lock (gate) timing = timing! with { Start = begin, End = begin.AddSeconds(pcm.Length / (double)sink.SampleRate) };
             Started?.Invoke(signal);
             var player = Task.Factory.StartNew(() =>
             {
