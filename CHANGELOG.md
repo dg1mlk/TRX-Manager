@@ -23,6 +23,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ### Behoben
 - FT4: Sender, die später als etwa 0,9 s nach Taktbeginn anfingen, wurden nie dekodiert.
+- Ton über WLAN (IC-705, IC-7110): Ging unterwegs ein Tonpaket verloren, rückte aller folgende Ton nach vorn; beim Wetterfax stand der Text danach versetzt. Fehlende Pakete werden jetzt beim Gerät nachgefordert, vertauschte einsortiert und endgültig verlorene durch gleich lange Stille ersetzt. Das hilft auch SSTV, WSPR, FT8 und FT4. Bisher nur mit simuliertem Gerät geprüft.
 - RTTY, CW und PSK31 schreiben bei reinem Rauschen keine Zufallszeichen mehr.
 - RTTY fest gewählt: Mark und Space waren bei Amateurfunk in LSB und beim DWD in USB vertauscht (nur Zeichensalat). Die Lage richtet sich jetzt nach dem Seitenband am Gerät und der Art des Signals (450 Hz Shift = DWD, sonst Amateurfunk).
 - SSTV Martin: Zeilendauer war um 0,57 ms zu kurz angesetzt.

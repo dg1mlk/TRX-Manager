@@ -354,6 +354,9 @@ namespace Ft991aBackup
             }
         }
 
+        /// <summary>Fehlendes Paket bei der Gegenseite nachfordern (zweimal wie beim Original, falls auch die Anfrage verloren geht).</summary>
+        public void RequestResend(ushort seq) { SendTwice(IcomNet.Header(16, IcomNet.TRetransmit, seq, MyId, PeerId)); }
+
         public volatile bool Disconnected;
 
         private void Resend(ushort from, ushort to)
@@ -391,8 +394,7 @@ namespace Ft991aBackup
         private readonly string user, password, fallbackName;
         private readonly int serialPort, audioPort;
         private IcomNetStream audio;
-        private readonly Queue<ushort> audioSeenOrder = new Queue<ushort>();
-        private readonly HashSet<ushort> audioSeen = new HashSet<ushort>();
+        private IcomAudioOrder audioOrder;
         /// <summary>Warum der Tonkanal nicht offen ist (null = offen).</summary>
         public string AudioProblem { get; private set; }
         private ushort innerSeq = 0x30, civSeq;
@@ -560,6 +562,7 @@ namespace Ft991aBackup
             try
             {
                 audio = new IcomNetStream("Ton", Host, audioPort);
+                audioOrder = new IcomAudioOrder(IcomNetAudio.Publish, audio.RequestResend);
                 audio.Received = OnAudio;
                 audio.Open(2000);
                 audio.StartPingOnly();
@@ -575,18 +578,13 @@ namespace Ft991aBackup
         /// <summary>Tonpaket: 16 Byte Kopf, 8 Byte Tonkopf, dann PCM 16 Bit little-endian.</summary>
         private void OnAudio(byte[] r)
         {
-            if (r.Length < 0x30 || IcomNet.Type(r) != 0 || ((r.Length - 24) & 1) != 0) return;
-            ushort seq = IcomNet.Seq(r);
-            lock (audioSeen)
-            {
-                if (!audioSeen.Add(seq)) return;
-                audioSeenOrder.Enqueue(seq);
-                while (audioSeenOrder.Count > 512) audioSeen.Remove(audioSeenOrder.Dequeue());
-            }
+            if (IcomNet.Type(r) != 0) return;
+            if (r.Length == 16) { audioOrder.Add(IcomNet.Seq(r), null, Environment.TickCount64); return; } // Leerlaufpaket: belegt nur eine Folgenummer
+            if (r.Length < 0x30 || ((r.Length - 24) & 1) != 0) return;
             var pcm = new short[(r.Length - 24) / 2];
             // −6 dB: der IC-7110 liefert den WLAN-Ton mit fester, sehr hoher Lautstärke (kein Pegelregler am Gerät)
             for (int i = 0; i < pcm.Length; i++) pcm[i] = (short)((short)(r[24 + 2 * i] | r[25 + 2 * i] << 8) / 2);
-            IcomNetAudio.Publish(pcm);
+            audioOrder.Add(IcomNet.Seq(r), pcm, Environment.TickCount64);
         }
 
         /// <summary>Beim Verbinden wurde „Ton senden“ mit angefordert (Rufzeichen war eingetragen).</summary>
