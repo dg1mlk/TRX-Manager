@@ -213,6 +213,7 @@ internal static class QsoSelfTest
             bar.TestSend(new AudioOutputDevice(0, "Test"));
             Check(Pump(() => page.Runner.Attempts == 1 && !bar.Active, 20000) && page.Runner.Active && Keyed() == 1, "Automatik im Reiter: erste Meldung, " + bar.StatusText);
             // Antwort kurz vor dem Ende des nächsten Takts der Gegenstation
+            Check(page.Contact.LastPower.Length > 0, "Automatik im Reiter: Leistung der Sendung fehlt");
             theirs = TxSignal.SlotIndex(TimeSync.UtcNow, period) + 1;
             Check(Math.Abs(theirs % 2) != page.Runner.Parity, "Automatik im Reiter: Takt");
             Pump(() => TimeSync.UtcNow > SlotStart(theirs).AddSeconds(6), 20000);
@@ -364,6 +365,15 @@ internal static class QsoSelfTest
         list.Arrange(4, t0.AddSeconds(15 * 40 + 14), "");
         Check(!Shown(list).Contains(leaving) && Shown(list).Contains("OH8XYZ"), "CQ-Rufer: beschäftigte macht dem neuen Platz, " + Shown(list));
         Check(list.Everyone("").Length == list.Count && list.Everyone("").Distinct().Count() == list.Count, "CQ-Rufer: Blättern zeigt alle");
+
+        var note = new TxPowerNote();
+        Check(note.Text == "", "Leistung während der Sendung");
+        note.Set("4,2 W", 10);
+        Check(note.Text == "4,2 W", "gemessene Leistung");
+        note.Set("", 10);
+        Check(note.Text == L.F("einst. {0} W", 10), "eingestellte Leistung");
+        note.Set("", 0);
+        Check(note.Text == "", "Leistung unbekannt");
 
         var flow = new QsoFlow();
         flow.Reset("FT8");

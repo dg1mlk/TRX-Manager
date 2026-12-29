@@ -129,7 +129,7 @@ internal sealed class DigitalPage : Panel
         qso.CancelClicked += () => StopRunner(L.T("Kontakt abgebrochen."));
         transmit.SendPressed += () => { runner.Arm(); ShowRunner(); };
         transmit.StopPressed += () => StopRunner();
-        transmit.Finished += ok => { runner.Ended(ok, TimeSync.UtcNow); ShowRunner(); };
+        transmit.Finished += ok => { NotePower(); runner.Ended(ok, TimeSync.UtcNow); ShowRunner(); };
         heard = new WsprReportsPanel(() => Automatic) { Dock = DockStyle.Fill };
         WsprBelow.Controls.Add(heard);
         transmit.Finished += ok => { if (ok && wsprOnAir) heard.Sent(TimeSync.UtcNow); wsprOnAir = false; };
@@ -532,10 +532,11 @@ internal sealed class DigitalPage : Panel
     {
         wsprOnAir = signal.Mode == "WSPR";
         var now = TimeSync.UtcNow;
-        if (signal.Mode is "FT8" or "FT4") AddFtxSpot(new FtxSpot(signal.Mode, now, 0, 0, signal.LowHz, SentMark + signal.Text));
+        var spot = new FtxSpot(signal.Mode, now, 0, 0, signal.LowHz, SentMark + signal.Text) { Power = sentPower = new TxPowerNote() };
+        if (signal.Mode is "FT8" or "FT4") AddFtxSpot(spot);
         else if (signal.Mode != "WSPR")
         {
-            qso.Add(new FtxSpot(signal.Mode, now, 0, 0, signal.LowHz, SentMark + signal.Text));
+            qso.Add(spot);
             if (text.TextLength > 0) text.AppendText(Environment.NewLine);
             text.AppendText($"[{SentMark}{now:HH:mm}] {signal.Text}{Environment.NewLine}");
             textFormatter.Reset();
@@ -547,6 +548,16 @@ internal sealed class DigitalPage : Panel
         runner.Sent(signal.Text, flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), transmit.SendStart ?? now);
         flow.Sent(signal.Text, TxGuard.Callsign, ShortwaveInfo.MyLocator);
         ShowRunner();
+    }
+
+    private TxPowerNote? sentPower;
+
+    /// <summary>Sendung zu Ende: Jetzt steht ihre Leistung fest.</summary>
+    private void NotePower()
+    {
+        sentPower?.Set(transmit.MeasuredPower, transmit.SetWatts);
+        sentPower = null;
+        qso.ShowPower();
     }
 
     // ---------------------------------------------------------------- FT8/FT4: Kontakt läuft nach dem ersten „Senden“ selbst weiter
@@ -673,7 +684,9 @@ internal sealed class DigitalPage : Panel
             for (n = 1; n < 6; n += 2)
             {
                 string call = transmit.Prepared.Text;
-                AddFtxSpot(S(SentMark + call, 0, 1240));
+                var note = new TxPowerNote();
+                note.Set(n < 5 ? n == 1 ? "4,2 W" : "4,1 W" : "", 5);
+                AddFtxSpot(S(SentMark + call, 0, 1240) with { Power = note });
                 runner.Sent(call, flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), t0.AddSeconds(15 * n));
                 flow.Sent(call, TxGuard.Callsign, ShortwaveInfo.MyLocator);
                 n++;
