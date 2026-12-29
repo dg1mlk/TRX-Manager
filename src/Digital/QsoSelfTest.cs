@@ -180,6 +180,7 @@ internal static class QsoSelfTest
     /// <summary>Der Reiter mit simuliertem Gerät im echten FT4-Takt: „Senden“, Antwort, nächste Meldung geht von selbst hinaus, Stopp.</summary>
     private static void Follow()
     {
+        using var ui = new UiContext();
         var sim = new SimulatedRadio { SimVfo = true, SimMode = 'C', SimFrequencyHz = 14080000 };
         var live = new LiveController(() => sim, _ => { }, RigProfiles.Ft991a);
         var rig = new RigControl(() => live);
@@ -218,7 +219,8 @@ internal static class QsoSelfTest
             Check(bar.Prepared.Text == "K1ABC W9XYZ R-09" && call.StartsWith("K1ABC W9XYZ", StringComparison.Ordinal), "Automatik im Reiter: nächste Meldung");
             page.TestSlot(SlotStart(theirs));
             Check(Pump(() => Keyed() == 2 && !bar.Active, 6000) && page.Runner is { Active: true, Attempts: 1 }, "Automatik im Reiter: zweite Meldung geht nicht von selbst hinaus, " + bar.StatusText);
-            Check(page.StopTransmission() && !page.Runner.Active && !page.StopTransmission(), "Automatik im Reiter: Stopp zwischen den Sendungen");
+            Check(bar.SendButton is { Stops: true, Enabled: true }, "Automatik im Reiter: zwischen den Sendungen kein „Stopp“");
+            Check(page.StopTransmission() && !bar.SendButton.Stops && !page.Runner.Active && !page.StopTransmission(), "Automatik im Reiter: Stopp zwischen den Sendungen");
             page.TestSlot(SlotStart(theirs + 2));
             Check(!Pump(() => bar.Active, 300) && Keyed() == 2, "Automatik im Reiter: sendet nach Stopp");
         }

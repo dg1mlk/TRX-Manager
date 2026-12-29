@@ -20,8 +20,7 @@ internal sealed class DigitalTransmitPanel : Panel
     private readonly DigitalTransmitter transmitter;
     private readonly TextBox text = new() { MaxLength = 1000, Font = new Font("Segoe UI", 10.5f), AccessibleName = L.T("Sendetext") };
     private readonly ModernButton template = new(L.T("Vorlage"));
-    private readonly ModernButton send = new(L.T("Senden"), ButtonKind.Warn);
-    private readonly ModernButton stop = new(L.T("Stopp (Esc)"));
+    private readonly SendStopButton send = new();
     private readonly ModernButton tune = new(L.T("Pegelton 10 s"));
     private readonly NumericUpDown tone = new() { Minimum = 200, Maximum = 2850, Increment = 10, Value = 1500, Width = 70, Margin = new Padding(0, 7, 12, 0), BorderStyle = BorderStyle.FixedSingle };
     private readonly NumericUpDown speed = new() { Minimum = 5, Maximum = 50, Value = 20, Width = 52, Margin = new Padding(0, 7, 12, 0), BorderStyle = BorderStyle.FixedSingle };
@@ -90,6 +89,7 @@ internal sealed class DigitalTransmitPanel : Panel
     /// <summary>Für den Selbsttest: senden wie über die Knöpfe.</summary>
     internal void Transmit(TxSignal signal) => Run(signal, -1);
     internal bool Active => transmitter.Active;
+    internal SendStopButton SendButton => send;
     /// <summary>Das Gerät sendet jetzt (auch Pegelton).</summary>
     internal event Action? Keyed;
     /// <summary>Sendet das Programm gerade? Aus jedem Thread.</summary>
@@ -113,7 +113,7 @@ internal sealed class DigitalTransmitPanel : Panel
         });
         Dock = DockStyle.Fill;
         Margin = Padding.Empty;
-        buttons.Controls.AddRange([template, send, stop, tune]);
+        buttons.Controls.AddRange([template, send, tune]);
         settingsOrder = [Caption(L.T("Ton (Hz)")), tone, speedLabel, speed, slotLabel, slot, Caption(L.T("Pegel")), level, levelText, calibrate, Caption(L.T("Tonausgabe")), output, input, switchInput];
         settings.Controls.AddRange(settingsOrder);
         levelText.MinimumSize = new Size(TextRenderer.MeasureText("100 %", levelText.Font).Width, 0); // laufender Wert verschiebt die Zeile nicht
@@ -130,13 +130,13 @@ internal sealed class DigitalTransmitPanel : Panel
         tip.SetToolTip(output, L.T("Wiedergabegerät des Funkgeräts, meist „USB Audio CODEC“ – nicht die PC-Lautsprecher."));
         tip.SetToolTip(slot, L.T("FT8/FT4: in welchem Takt gesendet wird. Beim Anklicken einer Meldung wird der Gegentakt gewählt."));
 
-        send.Click += (_, _) => Send();
-        stop.Click += (_, _) => StopTransmission();
+        send.SendClicked += Send;
+        send.StopClicked += () => StopTransmission();
         template.Click += (_, _) => InsertTemplate();
         tune.Click += (_, _) => Run(TxSignal.LevelTone((double)tone.Value), -1);
         calibrate.Click += (_, _) => Run(TxSignal.LevelSweep((double)tone.Value), -1, new LevelCalibration());
         text.TextChanged += (_, _) => { if (idleShown && selection.Mode == "WSPR" && !transmitter.Active) ShowIdle(); };
-        text.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Send(); } };
+        text.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; if (send.MaySend()) Send(); } };
         switchInput.Click += (_, _) => { if (!transmitter.Active && output.SelectedItem is AudioOutputDevice d) rig.SetDataMod(IsNetwork(d)); };
         level.Changing += _ => ShowLevel();
         level.Committed += _ => { if (level.ShowsLive) return; levels[LevelSlot] = level.Value; measured[LevelSlot] = null; ShowLevel(); Save(); if (idleShown) ShowIdle(); };
@@ -509,13 +509,13 @@ internal sealed class DigitalTransmitPanel : Panel
         bool active = transmitter.Active, possible = TxSignal.CanSend(selection.Mode);
         // Automatik, Wetterfax, SSTV: nichts zu senden
         text.Enabled = template.Enabled = tone.Enabled = speed.Enabled = slot.Enabled = possible;
-        send.Enabled = tune.Enabled = calibrate.Enabled = output.Enabled = level.Enabled = possible && !active;
+        tune.Enabled = calibrate.Enabled = output.Enabled = level.Enabled = possible && !active;
         switchInput.Enabled = !active;
-        stop.Enabled = active || following;
+        send.Set(active || following, possible);
     }
 
     /// <summary>Für den Selbsttest: Mindestens ein Knopf, der sendet, ist bedienbar.</summary>
-    internal bool CanTransmit => send.Enabled || tune.Enabled || calibrate.Enabled;
+    internal bool CanTransmit => send is { Enabled: true, Stops: false } || tune.Enabled || calibrate.Enabled;
 
     private void OnTxEnabled(bool on, string call) => OnUi(() => { if (!transmitter.Active) { RefreshText(); ShowIdle(); } });
 
