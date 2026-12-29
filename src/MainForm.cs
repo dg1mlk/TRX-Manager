@@ -1307,7 +1307,7 @@ namespace Ft991aBackup
         private void OpenFileDialogAndLoad()
         {
             if (busy || !ConfirmDiscard()) return;
-            using (var dlg = new OpenFileDialog { Filter = RigProfiles.Brand(L.T("FT-991A-Sicherung (*.json)|*.json")), InitialDirectory = DefaultFolder })
+            using (var dlg = new OpenFileDialog { Filter = BackupFileStore.OpenFilter(RigProfiles.Current), InitialDirectory = DefaultFolder })
                 if (dlg.ShowDialog(this) == DialogResult.OK) OpenFile(dlg.FileName);
         }
 
@@ -1319,7 +1319,7 @@ namespace Ft991aBackup
                 if (rigView != null)
                 {
                     if (data.RadioId != RigProfiles.Current.Id)
-                        throw new InvalidDataException(L.F("Die Datei ist eine Sicherung von „{0}“, gewählt ist {1}.", data.RadioId == Ft991a.Ft991aId ? "FT-991A" : data.RadioId, RigProfiles.Current.Name));
+                        throw new InvalidDataException(L.F("Die Datei ist eine Sicherung von „{0}“, gewählt ist {1}.", BackupFileStore.RigNameOf(data), RigProfiles.Current.Name));
                 }
                 else if (data.RadioId != null && RigProfiles.ById(data.RadioId) != null && RigProfiles.ById(data.RadioId) != RigProfiles.Ft991a)
                     throw new InvalidDataException(L.F("Das ist eine Sicherung von „{0}“. Sie wird mit „Ins Gerät schreiben“ zurückgespielt (Gerät {0} wählen); die Tabellen zeigen nur FT-991A-Daten.", data.RadioId));
@@ -1453,7 +1453,7 @@ namespace Ft991aBackup
         private void WriteToIcom()
         {
             BackupData data;
-            using (var dlg = new OpenFileDialog { Filter = RigProfiles.Brand(L.T("FT-991A-Sicherung (*.json)|*.json")), InitialDirectory = DefaultFolder })
+            using (var dlg = new OpenFileDialog { Filter = BackupFileStore.OpenFilter(RigProfiles.Current), InitialDirectory = DefaultFolder })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
                 try { data = backupFiles.Load(dlg.FileName); }
@@ -1461,7 +1461,7 @@ namespace Ft991aBackup
             }
             if (data.RadioId != RigProfiles.Current.Id)
             {
-                MessageBox.Show(this, L.F("Die Datei ist eine Sicherung von „{0}“, gewählt ist {1}.", data.RadioId, RigProfiles.Current.Name), L.T("Anderes Gerät"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, L.F("Die Datei ist eine Sicherung von „{0}“, gewählt ist {1}.", BackupFileStore.RigNameOf(data), RigProfiles.Current.Name), L.T("Anderes Gerät"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
             bool menus, mems;

@@ -46,6 +46,8 @@ Ungespeicherte Änderungen¦Unsaved changes¦Modifications non enregistrées¦Ca
 FT-991A-Sicherung (*.json)|*.json¦FT-991A backup (*.json)|*.json¦Sauvegarde FT-991A (*.json)|*.json¦Copia FT-991A (*.json)|*.json¦Backup FT-991A (*.json)|*.json
 CSV für Excel (*.csv)|*.csv¦CSV for Excel (*.csv)|*.csv¦CSV pour Excel (*.csv)|*.csv¦CSV para Excel (*.csv)|*.csv¦CSV per Excel (*.csv)|*.csv
 Geöffnet: {0} ({1} Menüpunkte, {2} Kanäle)¦Opened: {0} ({1} menu items, {2} channels)¦Ouvert : {0} ({1} éléments de menu, {2} canaux)¦Abierto: {0} ({1} opciones de menú, {2} canales)¦Aperto: {0} ({1} voci di menu, {2} canali)
+{0}-Sicherungen¦{0} backups¦Sauvegardes {0}¦Copias de {0}¦Backup {0}
+Alle Sicherungen¦All backups¦Toutes les sauvegardes¦Todas las copias¦Tutti i backup
 Datei kann nicht geöffnet werden¦Cannot open file¦Impossible d'ouvrir le fichier¦No se puede abrir el archivo¦Impossibile aprire il file
 Fehler beim Speichern¦Error while saving¦Erreur lors de l'enregistrement¦Error al guardar¦Errore durante il salvataggio
 Gespeichert: ¦Saved: ¦Enregistré : ¦Guardado: ¦Salvato:

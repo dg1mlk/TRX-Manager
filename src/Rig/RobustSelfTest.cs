@@ -530,6 +530,17 @@ namespace Ft991aBackup
                 var o2 = store.Load(old);
                 Check(o2.Version == 1 && o2.Menus.Count == 1, "alte Sicherungsdatei ohne Version nicht lesbar");
                 // Vorab-Sicherung: Ordner und Dateinamen wie bisher
+                // Öffnen-Dialog: jede Sicherung passt nur zum Filter ihres Geräts, die zweite Auswahl zeigt alle
+                Func<RigProfile, string, bool> shown = (rig, name) => BackupFileStore.NamePatterns(rig).Split(';').Any(p => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(p, name));
+                foreach (var a in RigProfiles.All)
+                {
+                    string safetyName = Path.GetFileName(store.SaveSafetyCopy(o2, a == RigProfiles.Ft991a ? null : a.Name));
+                    foreach (var b in RigProfiles.All)
+                        Check(shown(b, a.Name + "_2026-12-29_1737.json") == (a == b) && shown(b, safetyName) == (a == b), "Öffnen-Filter " + b.Name + ": Dateien von " + a.Name);
+                    Check(BackupFileStore.OpenFilter(a).Split('|').Length == 4 && BackupFileStore.OpenFilter(a).EndsWith("|*.json"), "Öffnen-Filter " + a.Name + ": zweite Auswahl alle");
+                    Check(BackupFileStore.RigNameOf(new BackupData { RadioId = a.Id }) == a.Name, "Gerätename zur Kennung " + a.Id);
+                }
+                Check(BackupFileStore.RigNameOf(new BackupData()) == "FT-991A" && BackupFileStore.RigNameOf(new BackupData { RadioId = "0670" }) == "FT-991A", "Sicherung ohne Kennung = FT-991A");
                 var s1 = store.SaveSafetyCopy(o2, null); var s2 = store.SaveSafetyCopy(o2, "IC-705");
                 Check(Path.GetDirectoryName(s1) == Path.Combine(dir, "Automatisch") && Path.GetFileName(s1).StartsWith("vor-Schreiben_20") && Path.GetFileName(s2).StartsWith("vor-Schreiben_IC-705_20") && File.Exists(s2),
                     "Vorab-Sicherung: Ordner oder Dateiname geändert");
