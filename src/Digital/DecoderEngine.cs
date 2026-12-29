@@ -45,6 +45,7 @@ internal sealed class DecoderEngine
     private WsprDecoder? _wspr;
     private Psk31Decoder? _psk;
     private FtxDecoder? _ftx;
+    private DisplaySpectrum? _display;
     private AutoModeDetector? _autoDetector;
     private DecoderEngine? _autoDecoder;
     private double? _autoCwFrequency;
@@ -88,6 +89,7 @@ internal sealed class DecoderEngine
         _wspr = null;
         _psk = null;
         _ftx = null;
+        _display = null;
         _autoDetector = null;
         _autoDecoder = null;
         _autoPreroll.Clear();
@@ -112,10 +114,13 @@ internal sealed class DecoderEngine
     {
         if (samples.Length == 0) return;
         var rms = AnalyzeRms(samples);
-        var spectrum = publishSpectrum || _settings.Mode == DecodeMode.Auto
-            ? AnalyzeSpectrum(samples, _settings.SampleRate)
-            : [];
-        if (publishSpectrum) SpectrumReady?.Invoke(spectrum, rms);
+        if (publishSpectrum)
+        {
+            _display ??= new DisplaySpectrum(_settings.SampleRate);
+            SpectrumReady?.Invoke(_display.Process(samples), rms);
+        }
+        // Die Automatik ist auf die Werte je Audioblock abgestimmt; die Anzeige rechnet getrennt davon
+        var spectrum = _settings.Mode == DecodeMode.Auto ? AnalyzeSpectrum(samples, _settings.SampleRate) : [];
         switch (_settings.Mode)
         {
             case DecodeMode.CW: ProcessCw(samples); break;

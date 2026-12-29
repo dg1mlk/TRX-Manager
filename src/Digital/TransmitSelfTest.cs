@@ -41,7 +41,7 @@ internal static class TransmitSelfTest
             // Signale und Geräteabläufe sind unabhängig voneinander: gleichzeitig prüfen
             Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Timed), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(KeyedAtRadio)];
             Task.WaitAll(tests);
-            if (OperatingSystem.IsWindows()) { Layout(); BarLayout(); NothingTwice(); TxLamp(); }
+            if (OperatingSystem.IsWindows()) { Layout(); BarLayout(); BarRows(); NothingTwice(); TxLamp(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
@@ -136,11 +136,16 @@ internal static class TransmitSelfTest
 
     private static void Texts()
     {
-        string? R(string m, int snr = -7) => TxSignal.Reply(m, Call, "jo31ab", snr);
+        string? R(string m, int snr = -7)
+        {
+            var f = new QsoFlow();
+            f.Reset("FT8");
+            return f.Click(new FtxSpot("FT8", DateTimeOffset.UnixEpoch, snr, 0, 1500, m), Call) ? f.Text(f.Step, Call, "jo31ab") : null;
+        }
         Check(R("CQ K1ABC FN42") == "K1ABC W9XYZ JO31" && R("CQ DX K1ABC FN42") == "K1ABC W9XYZ JO31" && R("CQ W9XYZ JO31") == null, "Antwort auf CQ");
         Check(R("W9XYZ K1ABC FN42") == "K1ABC W9XYZ -07" && R("W9XYZ K1ABC -12", 3) == "K1ABC W9XYZ R+03" && R("W9XYZ K1ABC R-12") == "K1ABC W9XYZ RR73"
-            && R("W9XYZ K1ABC RR73") == "K1ABC W9XYZ 73" && R("W9XYZ K1ABC RRR") == "K1ABC W9XYZ 73" && R("W9XYZ K1ABC 73") == null, "Antworten im QSO");
-        Check(R("G4ABC K1ABC FN42") == null && R("▲ CQ W9XYZ JO31") == null && R("TNX BOB 73 GL") == null && R("W9XYZ K1ABC RABC") == null, "keine Antwort auf fremde Meldungen");
+            && R("W9XYZ K1ABC RR73") == "K1ABC W9XYZ 73" && R("W9XYZ K1ABC RRR") == "K1ABC W9XYZ 73" && R("W9XYZ K1ABC 73") == "K1ABC W9XYZ 73", "Antworten im QSO");
+        Check(R("G4ABC K1ABC R-12") == "K1ABC W9XYZ JO31" && R("G4ABC W9XYZ R-12") == null && R("▲ CQ W9XYZ JO31") == null && R("TNX BOB 73 GL") == null && R("CQ DX") == null, "Meldung an andere: anrufen; freier Text und eigene: nichts");
         foreach (var m in new[] { "CQ K1ABC FN42", "W9XYZ K1ABC FN42", "W9XYZ K1ABC -12", "W9XYZ K1ABC R-12", "W9XYZ K1ABC RR73" })
             Check(Ftx.Pack(R(m)!) is { } bits && Ftx.Unpack(bits, new FtxCallHash()) == R(m), "Antwort lässt sich senden: " + R(m));
         Check(TxSignal.Template("FT8", Call, "JO31AB", 0) == "CQ W9XYZ JO31" && TxSignal.Template("WSPR", Call, "JO31", 5) == "W9XYZ JO31 37"
@@ -599,17 +604,43 @@ internal static class TransmitSelfTest
             var strips = bar.Controls.OfType<LiveFuncStrip>().ToArray();
             LiveFuncStrip rx = strips[0], tx = strips[1];
             Check(rx.ControlsOf("AGC").Single() is ModernButton { Text: "AGC AUTO", Kind: ButtonKind.Normal }, "Leiste: AGC mit Wert, nicht blau");
-            foreach (var key in new[] { "AF", "SQL", "WIDTH", "DNRL", "NBL" })
-            {
-                var parts = rx.ControlsOf(key).ToArray();
-                Check(parts.Length == 3 && parts.Max(c => c.Top) - parts.Min(c => c.Top) < 20, $"Leiste {width}: {key} auf zwei Zeilen verteilt");
-            }
             var button = tx.Controls.OfType<ModernButton>().First();
             Check(button.Text == "TX" && tx.Controls.OfType<ModernButton>().Count() == 2 && tx.Controls.OfType<MiniSlider>().Count() == 1, "Leiste: TX, VOX, Mic Gain");
             Check(tx.Width is > 150 and < 400 && tx.Right == bar.ClientSize.Width - bar.Padding.Right && rx.Right <= tx.Left, $"Leiste {width}: rechts {tx.Left}–{tx.Right}, links bis {rx.Right}");
             Check(tx.Controls.Cast<System.Windows.Forms.Control>().Where(c => c is not System.Windows.Forms.Label { Text: var s } || s != L.T("Empfänger")).All(c => c.Right <= tx.Width && c.Bottom <= bar.Height)
                 && rx.Controls.OfType<ModernButton>().All(c => c.Bottom <= rx.Height), $"Leiste {width}: etwas abgeschnitten");
         }
+    }
+
+    /// <summary>Leiste oben: ab 1480 Punkten alles in einer Zeile; sonst bricht sie nur zwischen Gruppen um (Knopf NB nie ohne seinen Regler).</summary>
+    private static void BarRows()
+    {
+        var keep = RigProfiles.Current;
+        bool keepAudio = IcomNetAudio.Selected;
+        try
+        {
+            foreach (var rig in RigProfiles.All)
+                foreach (bool pcAudio in rig is IcomProfile { CanTransmit: true } ? new[] { false, true } : new[] { false })
+                {
+                    RigProfiles.Current = rig;
+                    IcomNetAudio.Selected = pcAudio;
+                    foreach (int width in new[] { 900, 1024, 1180, 1366, 1480, 1900 })
+                    {
+                        using var form = new System.Windows.Forms.Form { Font = new System.Drawing.Font("Segoe UI", 9.5f), ClientSize = new System.Drawing.Size(width, 300) }; // Schrift wie im Hauptfenster
+                        using var bar = new ReceiverBar();
+                        form.Controls.Add(bar);
+                        form.CreateControl();
+                        bar.RefreshPcAudio();
+                        form.PerformLayout();
+                        // gleiche Zeile: höchstens 20 Punkte versetzt (Beschriftung und Knopf haben verschiedene Abstände nach oben)
+                        var groups = bar.Groups();
+                        var split = groups.Where(g => g.Max(c => c.Top) - g.Min(c => c.Top) > 20).Select(g => string.Join("/", g.Select(c => c.Text))).ToArray();
+                        Check(split.Length == 0, $"Leiste {rig.Name} {width}: getrennt {string.Join(", ", split)}");
+                        if (width >= 1480) Check(bar.Height < 50, $"Leiste {rig.Name} {width}, Ton am PC {pcAudio}: nicht in einer Zeile");
+                    }
+                }
+        }
+        finally { RigProfiles.Current = keep; IcomNetAudio.Selected = keepAudio; }
     }
 
     /// <summary>Jede Funktion steht je Gerät genau einmal da: in der Leiste oben, in den Karten des Live-Reiters oder im Filter-Block.</summary>

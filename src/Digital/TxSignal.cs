@@ -1,4 +1,4 @@
-// Sendesignale der digitalen Betriebsarten: Text prüfen, Tonbereich, Takt und Signalerzeugung; Vorlagen und FT8/FT4-Antworten.
+// Sendesignale der digitalen Betriebsarten: Text prüfen, Tonbereich, Takt und Signalerzeugung; Vorlagen.
 #nullable enable
 using System;
 using System.Globalization;
@@ -172,31 +172,5 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
         if (watts <= 0) return 37;
         double exact = 10 * Math.Log10(watts * 1000);
         return Enumerable.Range(0, 61).Where(v => v % 10 is 0 or 3 or 7).MinBy(v => Math.Abs(v - exact));
-    }
-
-    /// <summary>
-    /// Nächste Meldung im üblichen FT8/FT4-Ablauf auf eine empfangene Meldung (null = keine Antwort vorgesehen):
-    /// CQ → Locator, Locator → Rapport, Rapport → R-Rapport, R-Rapport → RR73, RR73/RRR → 73.
-    /// </summary>
-    internal static string? Reply(string received, string myCall, string? locator, int snr)
-    {
-        var p = received.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(t => t.Trim('<', '>')).ToArray();
-        if (myCall.Length == 0 || p.Length < 2) return null;
-        string report = Math.Clamp(snr, -30, 49).ToString("+00;-00;+00", CultureInfo.InvariantCulture);
-        if (p[0] == "CQ")
-        {
-            // „CQ DX CALL LOC“ und „CQ CALL“: Rufzeichen ist das erste gültige nach CQ
-            var call = p.Skip(1).FirstOrDefault(TxGuard.IsValidTxCall);
-            return call is null || call == myCall ? null : $"{call} {myCall} {Grid4(locator)}".Trim();
-        }
-        if (p[0] != myCall || p[1] == myCall || !TxGuard.IsValidTxCall(p[1])) return null;
-        string head = $"{p[1]} {myCall} ", last = p.Length > 2 ? p[2] : "";
-        if (last is "RR73" or "RRR") return head + "73";
-        if (last == "73") return null;
-        if (last.Length == 0 || Grid4(last) == last) return head + report;
-        bool rogered = last[0] == 'R';
-        string number = rogered ? last[1..] : last;
-        if (number.Length < 2 || number[0] is not ('+' or '-') || !number[1..].All(char.IsAsciiDigit)) return null;
-        return head + (rogered ? "RR73" : "R" + report);
     }
 }

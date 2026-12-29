@@ -161,7 +161,7 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
 
 **Betriebsart und Frequenz:**
 - Oben die Knöpfe **Automatik, CW, RTTY, Wetterfax, SSTV, WSPR, FT8, FT4, PSK31**. In derselben Zeile stehen die Bandauswahl und der Haken **„Decoder mitschalten“**. Die Zeile bleibt immer sichtbar; in einem schmalen Fenster bricht sie um.
-- Darunter links die Tabelle mit üblichen Frequenzen für die gewählte Betriebsart, wahlweise für ein Band, rechts Spektrum und Wasserfall. Die Ergebnisse stehen darunter auf voller Breite. In einem niedrigen Fenster wird die Tabelle kleiner und rollt in sich.
+- Darunter links die Tabelle mit üblichen Frequenzen für die gewählte Betriebsart, wahlweise für ein Band, rechts Spektrum und Wasserfall. Die Ergebnisse stehen darunter: links alle Meldungen, rechts der eigene Funkverkehr (nur CW, RTTY, PSK31, FT8 und FT4, sonst volle Breite). Die Trennlinie lässt sich mit der Maus verschieben. In einem niedrigen Fenster wird die Tabelle kleiner und rollt in sich.
 - **„Einstellen“** setzt Frequenz und Betriebsart am Gerät. Mit „Decoder mitschalten“ wechselt auch der Decoder.
 
 **Vorbereitung:**
@@ -178,6 +178,8 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
 - **FT4:** wie FT8, aber im 7,5-Sekunden-Takt (Contest-Betriebsart).
 - Es erscheinen nur die passenden Unterreiter: **Text** für CW, RTTY und PSK31, **Bild** für Wetterfax und SSTV, **WSPR** für WSPR, **Meldungen** für FT8 und FT4; bei Automatik alle.
 - Unterreiter **WSPR**: jede empfangene Bake als Zeile mit Uhrzeit (UTC), Rufzeichen, Locator, Leistung (dBm und Watt), Tonfrequenz und Sync-Güte. Ist unter „Mein Locator“ (Reiter KW-Hörplan oder Baken) der eigene Locator eingetragen, stehen auch Entfernung und Richtung dabei. Die neueste Meldung steht oben. **„Bild speichern …“** legt das Bild als PNG ab.
+- **Wetterfax und SSTV vergrößern und drehen:** **„Vergrößern“** über dem Bild oder ein Doppelklick darauf öffnet ein eigenes Fenster, das sich z. B. auf einen zweiten Bildschirm legen lässt. Neue Zeilen erscheinen dort während des Empfangs. **Mausrad** ändert die Größe, **Ziehen** verschiebt den Ausschnitt, **Doppelklick** wechselt zwischen Originalgröße und eingepasst. Ist die neueste Zeile zu sehen, läuft der Ausschnitt mit.
+- **↺ und ↻** drehen die Ansicht um je 90°, im Reiter und im Fenster gemeinsam. Die Drehung bleibt für die nächsten Bilder erhalten. **„Bild speichern …“** speichert das Bild so gedreht, wie es angezeigt wird.
 
 **Senden (CW, RTTY, PSK31, FT8, FT4, WSPR):**
 - Die Sendeelemente stehen rechts neben den Empfangsknöpfen und sind immer sichtbar, in einem schmalen Fenster eine Zeile tiefer. In Automatik, Wetterfax und SSTV sind sie gesperrt. Gesendet wird nur, wenn im Reiter DX-Cluster ein gültiges eigenes Rufzeichen steht, und nur nach einem Klick auf **„Senden“** (oder Enter im Textfeld). Jeder Klick ist genau ein Durchgang, nichts wiederholt sich von selbst. **„Stopp“** oder **Esc** bricht sofort ab.
@@ -188,7 +190,12 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
 - **Tonausgabe:** das Wiedergabegerät des Funkgeräts, meist „USB Audio CODEC“, oder „Icom WLAN Audio“. Windows darf dieses Gerät nicht als Standardgerät benutzen, sonst gehen Systemtöne auf Sendung. Für WLAN muss das Rufzeichen schon beim Verbinden eingetragen sein.
 - **Pegel:** Mit kleiner Leistung (am besten an einer Kunstantenne) **„Pegelton 10 s“** senden und den Pegel zwischen den Versuchen so einstellen, dass die ALC gerade nicht ausschlägt.
 - **Sendetext:** In CW, RTTY und PSK31 freier Text, in FT8/FT4 eine übliche Meldung oder höchstens 13 Zeichen. Das leere Feld zeigt ein Beispiel, **„Vorlage“** setzt einen CQ-Ruf ein. Bei **WSPR** ist der Text festgelegt (Rufzeichen, Locator, Leistung in dBm); das Programm setzt ihn selbst ein, die Leistung bitte prüfen (23 = 0,2 W, 37 = 5 W). Der Locator kommt aus „Mein Locator“ im Reiter KW-Hörplan oder Baken. Selbst Geschriebenes bleibt stehen.
-- **FT8/FT4:** Ein Klick auf eine empfangene Meldung bereitet die übliche Antwort vor (Locator, Rapport, R-Rapport, RR73, 73) und wählt den Gegentakt. Gesendet wird im nächsten passenden Takt.
+- **Rufe beantworten (FT8/FT4):** CQ-Rufe sind grün, Meldungen an das eigene Rufzeichen rot hinterlegt. Ein **Klick auf eine Meldung** wählt die Gegenstation, setzt die passende Antwort in das Sendefeld und stellt den Gegentakt ein. Bei einem CQ oder einer Meldung an andere übernimmt er auch die Tonfrequenz der Station; bei einem Ruf an das eigene Rufzeichen bleibt die eigene Sendefrequenz. Gesendet wird erst mit **„Senden“**, dann im nächsten passenden Takt.
+  - Antwortet die Gegenstation, steht die nächste Meldung schon im Sendefeld (Anruf mit Locator, Rapport, R+Rapport, RR73, 73). Jede einzelne geht erst nach „Senden“ hinaus. Selbst geschriebener Text wird nur durch einen Klick ersetzt.
+  - Eine Meldung ist erst am Ende ihres Taktes gelesen. Für den direkt folgenden Takt ist es dann zu spät; die Antwort geht im nächsten Takt gleicher Lage hinaus, bei FT8 also rund 30 Sekunden nach dem Ende des Rufs.
+  - Rechts unter **„Eigener Funkverkehr“** stehen Gegenstation, Entfernung und Richtung, die Meldungen als Knöpfe zum Selbstwählen und alle Meldungen von und an die Gegenstation.
+- **Rufe beantworten (CW, RTTY, PSK31):** Ein Klick auf ein Rufzeichen im empfangenen Text (der Mauszeiger wird zur Hand) setzt einen Anruf in das Sendefeld. Rechts lassen sich Anruf, Rapport, 73 oder CQ wählen. Der Rapport 599 ist nur ein Vorschlag, bitte anpassen.
+- **WSPR** ist Bakenbetrieb, dort gibt es keine Antworten.
 - **Live-Anzeige** unter den Sendeelementen: beim Empfang die Restzeit des laufenden Zyklus (WSPR, FT8, FT4), nach „Senden“ in Orange die Zeit bis zum Sendebeginn, beim Senden in Rot die Restzeit der Sendung und die gemessene Leistung. CW, RTTY, PSK31 und der Pegelton haben keinen Zyklus.
 - **WSPR:** beginnt mit der nächsten geraden Minute und dauert 111 Sekunden.
 - **CW:** wird als Ton im Datenmodus gesendet, nicht über die Taste. Steht das Gerät in CW, liegt der Ton genau auf der angezeigten Frequenz.
@@ -213,7 +220,7 @@ Der Reiter listet Kurzwellensendungen aus dem EiBi-Sendeplan (eibispace.de) – 
 - **Land:** das Land, von dem aus gesendet wird (Standort des Senders – viele Stationen senden auch über Relaissender in anderen Ländern). In Klammern steht, wie viele Sendungen in der gewählten Sprache von dort kommen.
 - **Band.**
 - **Suchen:** Sendername, Frequenz, Land (ITU-Kürzel wie `AUT`, `CHN`) oder Zielgebiet (z. B. `Eu`).
-- **„nur jetzt auf Sendung“.**
+- **„auf Sendung“:** zeigt nur Sendungen, die gerade laufen. Der Haken ist beim Programmstart gesetzt; ohne Haken erscheint der ganze Plan.
 
 **Angaben zur Sendung:** Unter der Liste stehen für die angeklickte Sendung Sendezeit und Tage, der **Senderstandort** (Ort und Land), die **Sendeleistung** (nur wenn EiBi sie nennt), Sprachen, Zielgebiet und die Gültigkeit. Dieselben Angaben erscheinen als Tooltip, wenn die Maus über einer Zeile steht. Die Spalten „Land“ und „Ziel“ zeigen Klartext statt Kürzel.
 
