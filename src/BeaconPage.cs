@@ -113,7 +113,7 @@ namespace Ft991aBackup
         private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = 26 };
         private readonly Label hint = new Label { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
         private readonly CardPanel card = new CardPanel();
-        private readonly FlowLayoutPanel locatorBox = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 200, WrapContents = false, FlowDirection = FlowDirection.RightToLeft };
+        private readonly FlowLayoutPanel locatorBox = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 200, WrapContents = false, FlowDirection = FlowDirection.RightToLeft, Margin = Padding.Empty };
         private readonly TextBox locator = new TextBox { Width = 76, BorderStyle = BorderStyle.FixedSingle, CharacterCasing = CharacterCasing.Upper, MaxLength = 6 };
         private readonly Timer tick = new Timer { Interval = 250 };
         private long lastSecond = -1;
@@ -167,9 +167,9 @@ namespace Ft991aBackup
             }
 
             locator.Text = ShortwaveInfo.MyLocator;
-            locator.Margin = new Padding(0, 8, 0, 0);
+            locator.Margin = new Padding(0, 6, 0, 0);
             locatorBox.Controls.Add(locator);
-            locatorBox.Controls.Add(new Label { Text = L.T("Mein Locator"), AutoSize = true, Margin = new Padding(0, 11, 6, 0), Tag = "muted" });
+            locatorBox.Controls.Add(new Label { Text = L.T("Mein Locator"), AutoSize = true, Margin = new Padding(0, 10, 6, 0), Tag = "muted" });
             bandBar.Controls.Add(locatorBox);
 
             FillList();
