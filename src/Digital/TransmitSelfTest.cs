@@ -41,7 +41,7 @@ internal static class TransmitSelfTest
             // Signale und Geräteabläufe sind unabhängig voneinander: gleichzeitig prüfen
             Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Timed), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(KeyedAtRadio)];
             Task.WaitAll(tests);
-            if (OperatingSystem.IsWindows()) { Layout(); BarLayout(); BarRows(); NothingTwice(); TxLamp(); }
+            if (OperatingSystem.IsWindows()) { Layout(); BarLayout(); BarRows(); HeadButtons(); NothingTwice(); TxLamp(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
@@ -598,7 +598,7 @@ internal static class TransmitSelfTest
         catch (ArgumentException) { return false; } // Liste wird gerade erweitert
     }
 
-    /// <summary>Leiste oben: TX, VOX und Mic Gain stehen am rechten Rand, auch wenn die Empfängerseite umbricht.</summary>
+    /// <summary>Leiste oben: RF Power und Mic Gain stehen am rechten Rand, auch wenn die Empfängerseite umbricht. TX und VOX gehören zu den Tasten im Kopf.</summary>
     private static void BarLayout()
     {
         foreach (int width in new[] { 900, 1366, 1895 })
@@ -613,12 +613,44 @@ internal static class TransmitSelfTest
             var strips = bar.Controls.OfType<LiveFuncStrip>().ToArray();
             LiveFuncStrip rx = strips[0], tx = strips[1];
             Check(rx.ControlsOf("AGC").Single() is ModernButton { Text: "AGC AUTO", Kind: ButtonKind.Normal }, "Leiste: AGC mit Wert, nicht blau");
-            var button = tx.Controls.OfType<ModernButton>().First();
-            Check(button.Text == "TX" && tx.Controls.OfType<ModernButton>().Count() == 2 && tx.Controls.OfType<MiniSlider>().Count() == 1, "Leiste: TX, VOX, Mic Gain");
+            Check(!tx.Controls.OfType<ModernButton>().Any() && tx.Controls.OfType<MiniSlider>().Count() == 2, "Leiste: RF PWR, Mic Gain");
             Check(tx.Width is > 150 and < 400 && tx.Right == bar.ClientSize.Width - bar.Padding.Right && rx.Right <= tx.Left, $"Leiste {width}: rechts {tx.Left}–{tx.Right}, links bis {rx.Right}");
             Check(tx.Controls.Cast<System.Windows.Forms.Control>().Where(c => c is not System.Windows.Forms.Label { Text: var s } || s != L.T("Empfänger")).All(c => c.Right <= tx.Width && c.Bottom <= bar.Height)
                 && rx.Controls.OfType<ModernButton>().All(c => c.Bottom <= rx.Height), $"Leiste {width}: etwas abgeschnitten");
         }
+    }
+
+    /// <summary>Tasten neben der Frequenz: je Gerät vollständig, ohne Lücke und ohne Überlappung; RF PWR endet bei der Höchstleistung des Bands.</summary>
+    private static void HeadButtons()
+    {
+        var keep = RigProfiles.Current;
+        bool keepAudio = IcomNetAudio.Selected;
+        try
+        {
+            foreach (var rig in RigProfiles.All)
+                foreach (bool pcAudio in rig is IcomProfile { CanTransmit: true } ? new[] { false, true } : new[] { false })
+                {
+                    RigProfiles.Current = rig;
+                    IcomNetAudio.Selected = pcAudio;
+                    using var bar = new ReceiverBar();
+                    bar.RefreshPcAudio();
+                    // Visible ist ohne gezeigtes Fenster immer false, daher nach Text (Symbolschrift: E7F8 = Ton am PC)
+                    var shown = bar.HeadButtons.Controls.OfType<ModernButton>().Where(b => pcAudio || b.Text[0] != '\uE7F8').ToArray();
+                    string name = $"Tasten im Kopf {rig.Name}, Ton am PC {pcAudio}";
+                    Check(shown.Length == 1 + (pcAudio ? 1 : 0) + (rig.CanTransmit ? 2 : 0) && shown.Any(b => b.Text == "TX") == rig.CanTransmit && shown.Any(b => b.Text == "VOX") == rig.CanTransmit, name + ": Anzahl");
+                    Check(shown.All(b => bar.HeadButtons.ClientRectangle.Contains(b.Bounds)) && shown.Max(b => b.Right) == bar.HeadButtons.Width
+                        && shown.Where(b => b.Top == 0).Max(b => b.Right) == bar.HeadButtons.Width, name + ": Lücke oder abgeschnitten");
+                    Check(!shown.Any(a => shown.Any(b => a != b && a.Bounds.IntersectsWith(b.Bounds))), name + ": überlappen");
+                    if (!rig.CanTransmit) continue;
+                    var power = bar.Controls.OfType<LiveFuncStrip>().SelectMany(s => s.ControlsOf("PWR")).OfType<MiniSlider>().Single();
+                    foreach (long hz in new[] { 7050000L, 145500000L, 14200000L })
+                    {
+                        bar.SetFrequency(hz);
+                        Check(power.Max == (int)rig.MaxPowerWattsAt(hz), $"RF PWR {rig.Name} {hz}: bis {power.Max} W");
+                    }
+                }
+        }
+        finally { RigProfiles.Current = keep; IcomNetAudio.Selected = keepAudio; }
     }
 
     /// <summary>Leiste oben: ab 1480 Punkten alles in einer Zeile; sonst bricht sie nur zwischen Gruppen um (Knopf NB nie ohne seinen Regler).</summary>

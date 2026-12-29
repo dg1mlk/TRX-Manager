@@ -75,11 +75,13 @@ Oben im Fenster zeigt das Programm laufend den Zustand des Geräts:
 - **PO, SWR und ALC** als Balken.
 - **NF-Spektrum mit Wasserfall** (0–3 kHz aus dem USB-Audio). Ein Klick schaltet es ein oder aus.
 - **Audio-Scope** rechts daneben: Oszilloskop, NF-Kurve, NF-Pegel mit Spitzenwert oder Equalizer (LED-Balken). In AM und FM reichen Spektrum, Kurve und Equalizer bis 5 kHz, sonst bis 3 kHz. Ein **Doppelklick** schaltet weiter, die Wahl bleibt gespeichert. Im Oszilloskop stellt das **Mausrad** die Zeitbasis ein (von wenigen bis über 100 ms, je nach Breite der Anzeige); die Zeitspanne steht in der Beschriftung.
-- **Empfängerleiste** darunter: AF GAIN, Rauschsperre (SQL), **Stumm** (durchgestrichener Lautsprecher), AGC, ATT, IPO/AMP, NAR, Bandbreite (BW), NOTCH, DNF, DNR und NB mit ihren Stufen – in jedem Reiter erreichbar. Schalter sind blau, wenn sie eingeschaltet sind; IPO/AMP zeigt die aktive Stufe. **AGC** zeigt den Wert (z. B. „AGC MID“), ein Klick öffnet die Auswahl.
-- **Senden** am rechten Rand der Empfängerleiste (nicht beim IC-R8500):
+- **Empfängerleiste** darunter: AF GAIN, Rauschsperre (SQL), AGC, ATT, IPO/AMP, NAR, Bandbreite (BW), NOTCH, DNF, DNR und NB mit ihren Stufen – in jedem Reiter erreichbar. Schalter sind blau, wenn sie eingeschaltet sind; IPO/AMP zeigt die aktive Stufe. **AGC** zeigt den Wert (z. B. „AGC MID“), ein Klick öffnet die Auswahl.
+- **Tasten neben der Frequenz:** oben **Stumm** (durchgestrichener Lautsprecher) und, bei Verbindung über WLAN, **Ton am PC** (Laptop mit Lautsprecher), unten **TX** und **VOX**. Beim IC-R8500 gibt es nur Stumm.
+- **Senden** (nicht beim IC-R8500), TX und VOX neben der Frequenz, RF PWR und MIC GAIN am rechten Rand der Empfängerleiste:
   - **TX** schaltet das Gerät auf Senden, nochmal klicken oder **Esc** zurück auf Empfang. Solange gesendet wird, ist der Knopf rot. Betriebsart und Frequenz bleiben, der Ton kommt vom Mikrofon bzw. dem am Gerät eingestellten Modulationseingang. Gesendet wird nur mit eigenem Rufzeichen (Reiter DX-Cluster), nur in Amateurfunkbändern und höchstens 3 Minuten am Stück. Geprüft wird die angezeigte Frequenz; bei Split oder Relaisablage bitte selbst auf die Sendefrequenz achten.
   - **VOX** (blau = ein): Das Gerät sendet von selbst, sobald es Ton hört, auch den eigenen Lautsprecher oder PC-Ton. Band und Sendezeit prüft das Programm dabei nicht. Einschalten geht nur mit Rufzeichen. VOX bleibt am Gerät eingeschaltet, auch wenn das Programm endet. Beim TS-590S schaltet derselbe Befehl in CW das Break-in.
-  - **MIC GAIN**: Mikrofonverstärkung, auch während des Sendens einstellbar.
+  - **RF PWR**: Sendeleistung in Watt, bis zur Höchstleistung von Gerät und Band.
+  - **MIC GAIN**: Mikrofonverstärkung. Beide Regler lassen sich auch während des Sendens verstellen.
 
 **Frequenz und Betriebsart direkt in der Anzeige:**
 - **Klick auf die Frequenz** öffnet ein Eingabefeld. Eingabe z. B. `7074` (kHz), `7,074` oder `145.500` (MHz), `14.230,5` (kHz) oder mit Einheit (`7074 kHz`). **Enter** stellt ein, **Esc** bricht ab.
@@ -116,16 +118,16 @@ Im ersten Reiter bedienst du das Gerät während des Funkbetriebs vom PC aus.
 - Über dem Kanal-Verzeichnis lässt sich nach Band filtern.
 - Die Liste stammt aus der geöffneten Sicherung oder aus „Aus Gerät lesen“ (Reiter Speicherkanäle).
 
-**Funktionen (rechts, in Karten):** Hier steht nur, was nicht schon in der Leiste oben ist. Beim FT-991A:
+**Funktionen (rechts, in Karten):** Hier steht nur, was nicht schon im Kopf oder in der Leiste oben ist. Beim FT-991A:
 - **Filter:** IF-Shift (siehe oben); CONT, APF.
-- **Senden:** RF PWR, MONI-Pegel; PROC, MIC-EQ, MONI.
+- **Senden:** MONI-Pegel; PROC, MIC-EQ, MONI.
 - **FM, CW und Anzeige:** SPEED, PITCH; Ton-Modus, Tonfrequenz, Ablage, METER, Tuner, KEYER, BK-IN.
 - Andere Geräte zeigen ihre eigenen Funktionen, zum Beispiel RF GAIN unter **Empfang** und FIL unter **Filter**.
 
 Bedienung:
 - Regler stehen oben in jeder Spalte, darunter die Schalter als Knöpfe. Ein blauer Knopf ist eingeschaltet. Knöpfe mit Wert (z. B. „METER SWR“) öffnen beim Klick eine Auswahl.
 - Pegel per Schieberegler oder Mausrad. Der Wert ändert sich am Gerät schon beim Ziehen.
-- Das Feld **„Funktion suchen“** filtert die Liste. Steht das Gesuchte in der Leiste oben, sagt das die Beschriftung daneben.
+- Das Feld **„Funktion suchen“** filtert die Liste. Steht das Gesuchte im Kopf oder in der Leiste oben, sagt das die Beschriftung daneben.
 
 **Averaging im Band-Scope (IC-7110, IC-705, IC-7300):** Der Knopf **„AVG“** neben VBW schaltet die Mittelung am Gerät um: OFF, 2, 3, 4 Durchläufe. OFF zeigt die meisten Einzelheiten, 4 die ruhigste Kurve. Das ist eine Menüeinstellung des Geräts; mit **„↺“** daneben lässt sie sich zurücksetzen (siehe „Geänderte Geräteeinstellungen zurücksetzen“ bei den Menü-Einstellungen).
 
@@ -166,7 +168,7 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
 **Vorbereitung:**
 1. **Audioeingang** wählen. Der FT-991A heißt in Windows meist „USB Audio CODEC“. „Aktualisieren“ liest die Liste neu.
 2. **„Empfang starten“**.
-3. In der Empfängerleiste oben lassen sich AF GAIN und Rauschsperre (SQL) einstellen, „Stumm“ schaltet den Lautsprecher ab.
+3. In der Empfängerleiste oben lassen sich AF GAIN und Rauschsperre (SQL) einstellen, „Stumm“ neben der Frequenz schaltet den Lautsprecher ab.
 
 **Anzeige:**
 - **Spektrum und Wasserfall** des Empfangstons. Ein **Klick ins Spektrum** übernimmt die angeklickte Tonfrequenz für den Decoder (CW-Ton, RTTY-Mitte, PSK31-Ton, in der Automatik als Suchhilfe). Die gelbe Linie zeigt die Stelle.
@@ -324,7 +326,7 @@ Tipp: Vor größeren Änderungen am Gerät zusätzlich die SD-Karten-Sicherung d
 
 ## Sicherheit
 Das Programm ist so gebaut, dass es am Gerät nichts Unerwartetes auslöst:
-- **Senden nur auf Anforderung:** Ohne gültiges Rufzeichen kommt kein Sendebefehl zum Gerät. Mit Rufzeichen sendet das Programm nur nach einem Klick auf „TX“ in der Leiste oben oder im Reiter Digital auf „Senden“ oder „Pegelton“, immer mit Zeitbegrenzung und Kontrolle, ob das Gerät wieder auf Empfang ist. Mit eingeschalteter VOX sendet das Gerät dagegen von selbst, sobald es Ton hört. Der Tuner wird nur ein- und ausgeschaltet, nicht abgestimmt (das würde senden).
+- **Senden nur auf Anforderung:** Ohne gültiges Rufzeichen kommt kein Sendebefehl zum Gerät. Mit Rufzeichen sendet das Programm nur nach einem Klick auf „TX“ neben der Frequenz oder im Reiter Digital auf „Senden“ oder „Pegelton“, immer mit Zeitbegrenzung und Kontrolle, ob das Gerät wieder auf Empfang ist. Mit eingeschalteter VOX sendet das Gerät dagegen von selbst, sobald es Ton hört. Der Tuner wird nur ein- und ausgeschaltet, nicht abgestimmt (das würde senden).
 - **Beim Abstimmen** (DX-Cluster, KW-Hörplan, Digital) werden nur Frequenz und Betriebsart gesetzt. Aus dem Speicherbetrieb wechselt es vorher in den VFO, damit kein Speicherkanal überschrieben wird.
 - **Ins Gerät geschrieben** wird nur über „Ins Gerät schreiben“, mit automatischer Sicherung vorher und Kontrolllesen danach.
 - **Updates** werden vor dem Start per SHA-256 geprüft.

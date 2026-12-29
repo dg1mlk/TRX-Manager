@@ -167,6 +167,20 @@ namespace Ft991aBackup
                 foreach (var it in s.items) if (it.Func.Key == key && it.Value != null) s.Show(it, it.Value);
         }
 
+        /// <summary>Obere Grenze eines Reglers, höchstens die der Funktion (RF PWR je Band).</summary>
+        public void SetMax(string key, int max)
+        {
+            foreach (var it in items)
+            {
+                if (it.Func.Key != key || it.Slider == null || it.Slider.Dragging) continue;
+                max = Math.Max(it.Func.Min + 1, Math.Min(it.Func.Max, max));
+                if (it.Slider.Max == max) continue;
+                it.Slider.Max = max;
+                it.Slider.Invalidate();
+                if (it.Value != null) Show(it, it.Value);
+            }
+        }
+
         private void Show(string key, string value)
         {
             foreach (var it in items) if (it.Func.Key == key) Show(it, value);

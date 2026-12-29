@@ -979,7 +979,7 @@ VOX: Das Gerät sendet von selbst, sobald es Ton hört, auch Lautsprecher und PC
 Das Gerät hat das Senden selbst beendet.¦The radio ended the transmission by itself.¦La radio a arrêté l'émission d'elle-même.¦La radio ha terminado la transmisión por sí sola.¦La radio ha terminato la trasmissione da sola.
 Dieses Gerät ist ein reiner Empfänger.¦This device is receive-only.¦Cet appareil est un récepteur uniquement.¦Este equipo es solo receptor.¦Questo apparecchio è solo ricevitore.
 Nicht gesendet: Betriebsart {0}.¦Not transmitted: mode {0}.¦Non émis : mode {0}.¦No transmitido: modo {0}.¦Non trasmesso: modo {0}.
-In der Leiste oben: {0}¦In the bar above: {0}¦Dans la barre du haut : {0}¦En la barra superior: {0}¦Nella barra in alto: {0}
+Oben im Fenster: {0}¦At the top of the window: {0}¦En haut de la fenêtre : {0}¦En la parte superior: {0}¦In alto nella finestra: {0}
 Mausrad: eine Stufe schmaler oder breiter¦Mouse wheel: one step narrower or wider¦Molette : un cran plus étroit ou plus large¦Rueda del ratón: un paso más estrecho o más ancho¦Rotellina: un passo più stretto o più largo
 Regler ganz links: Grundeinstellung der Betriebsart¦Slider fully left: default setting of the mode¦Curseur tout à gauche : réglage de base du mode¦Control totalmente a la izquierda: ajuste básico del modo¦Cursore tutto a sinistra: impostazione base del modo
 # ---------- Senden: gemessene Leistung, Modulationseingang, Frequenz

@@ -276,6 +276,8 @@ namespace Ft991aBackup
     {
         /// <summary>Gemeinsame Höhe aller Anzeigen im Kopfbereich (Display, S-Meter, Balken, Wasserfall).</summary>
         public const int HeaderBoxHeight = 68;
+        /// <summary>Platz für VFO/MEM und Kanal links, für Betriebsart und Leistung rechts.</summary>
+        private const int LeftPart = 62, RightPart = 62;
         private RadioStatus status;
         private string modeText = "";
         private readonly Font big = new Font("Bahnschrift SemiBold", 22f);
@@ -287,7 +289,10 @@ namespace Ft991aBackup
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             staleTx.Tick += (s, e) => TxOff();
             Disposed += (s, e) => staleTx.Dispose();
-            Size = new Size(290, HeaderBoxHeight); // reicht für „470.000.00“ plus VFO/MEM links und Betriebsart rechts
+            // so schmal wie möglich: links VFO/MEM, rechts Betriebsart, dazwischen die längste Frequenz des Geräts
+            var rig = RigProfiles.Current;
+            string longest = rig.InRxRange(1296000000) ? "0000.000.00" : rig.InRxRange(145000000) ? "000.000.00" : "00.000.00";
+            Size = new Size(LeftPart + "0123456789".Max(d => TextRenderer.MeasureText(longest.Replace('0', d), big, Size.Empty, TextFormatFlags.NoPadding).Width) + RightPart, HeaderBoxHeight);
         }
 
         public void SetStatus(RadioStatus s, string mode)
@@ -497,7 +502,7 @@ namespace Ft991aBackup
             // Mitte: Frequenz im Gerätestil 145.600.00
             string f = on ? FormatFreq(ShownHz) : "---.---.--";
             var sz = TextRenderer.MeasureText(g, f, big, Size.Empty, TextFormatFlags.NoPadding);
-            int fx = Width - 62 - sz.Width;
+            int fx = Width - RightPart - sz.Width;
             shownFreq = on ? f : ""; freqX = fx; freqY = (Height - sz.Height) / 2;
             TextRenderer.DrawText(g, f, big, new Point(fx, (Height - sz.Height) / 2), fg, TextFormatFlags.NoPadding);
 

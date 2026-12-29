@@ -339,6 +339,8 @@ namespace Ft991aBackup
             btnGear.Size = new Size(44, 32); // so hoch wie das Symbol, damit es unten bündig wirkt
             powerTip.SetToolTip(btnGear, L.T("Geräte und Verbindungen verwalten"));
             header.Controls.Add(display);
+            header.Controls.Add(receiverBar.HeadButtons);
+            receiverBar.HeadButtons.SizeChanged += (s, e) => PlaceHeader();
             header.Controls.Add(meter);
             header.Controls.Add(meterBars);
             header.Controls.Add(waterfall);
@@ -896,15 +898,18 @@ namespace Ft991aBackup
             int top = btnGear.Bottom - 2 * btnH - gap; // unten bündig mit ⚙ und der Verbindungszeile
             btnLive.Location = new Point(colX, top);
             btnPower.Location = new Point(colX, top + btnH + gap);
-            int displayRight = colX;
-            display.Location = new Point(displayRight - display.Width - 20, (header.Height - display.Height) / 2);
+            // links daneben Stumm, Ton am PC, TX und VOX, dann die Frequenz
+            var keys = receiverBar.HeadButtons;
+            keys.Location = new Point(colX - keys.Width - 14, (header.Height - keys.Height) / 2);
+            display.Location = new Point(keys.Left - display.Width - 8, (header.Height - display.Height) / 2);
             // S-Meter zwischen Titel und Display, nur wenn genug Platz ist
-            meter.Location = new Point(Math.Max(lblSubtitle.Right, lblBy.Right) + 20, (header.Height - meter.Height) / 2);
-            int room = display.Left - 16;
+            meter.Location = new Point(Math.Max(lblSubtitle.Right, lblBy.Right) + 14, (header.Height - meter.Height) / 2);
+            int room = display.Left - 12;
             bool showMeter = meter.Right <= room;
             meter.Visible = showMeter;
             int x = meter.Right + 12;
             meterBars.Location = new Point(x, meter.Top);
+            meterBars.Width = Math.Max(140, Math.Min(170, room - x)); // schmales Fenster: lieber schmalere Balken als keine
             bool showBars = showMeter && meter.MeterStyle != SMeterControl.BarStyle && meterBars.Right <= room;
             meterBars.Visible = showBars;
             if (showBars) x = meterBars.Right + 12;
@@ -927,6 +932,7 @@ namespace Ft991aBackup
         {
             string modeText = s != null && s.Valid ? MemoryFields.ModeText(s.Mode) : "";
             display.SetStatus(s, modeText);
+            if (s != null && s.Valid) receiverBar.SetFrequency(s.FrequencyHz);
             // AM und FM haben mehr NF-Bandbreite: Spektrum, Kurve und Equalizer bis 5 kHz
             waterfall.MaxHz = modeText.StartsWith("AM") || modeText.StartsWith("FM") || modeText.Contains("C4FM") || modeText == "WFM" ? 5000 : 3000;
             if (s != null && s.DisplayColor >= 0 && s.DisplayColor != displayColor)

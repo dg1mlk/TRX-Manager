@@ -500,7 +500,7 @@ namespace Ft991aBackup
                 r.Panel.Visible = q.Length == 0 || r.Func.Label.ToLowerInvariant().Contains(q) || (r.Func.Hint ?? "").ToLowerInvariant().Contains(q);
             // Gesuchtes steht vielleicht in der Leiste oben: dann dorthin verweisen
             var above = q.Length == 0 ? new string[0] : LiveFuncs.All.Where(f => ReceiverBar.Shows(f.Key) && (f.Label + "\n" + f.Hint).ToLowerInvariant().Contains(q)).Select(f => f.Key == "MOX" ? "TX" : f.Label).Distinct().Take(3).ToArray();
-            lblSearch.Text = above.Length == 0 ? L.T("Funktion suchen") : L.F("In der Leiste oben: {0}", string.Join(", ", above));
+            lblSearch.Text = above.Length == 0 ? L.T("Funktion suchen") : L.F("Oben im Fenster: {0}", string.Join(", ", above));
             lblSearch.ForeColor = above.Length == 0 ? Theme.Current.Muted : Theme.Current.Accent;
             lblSearch.Left = txtSearch.Left - lblSearch.Width - 8;
         }
