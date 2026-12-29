@@ -36,6 +36,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
   - SSTV: VIS-Kopf wird ab etwa 3 dB erkannt (bisher um 15 dB), auch bei verstimmtem Empfänger. Bilder rauschärmer; ein Taktfehler der Soundkarte wird selbst ausgeglichen (kein Schräglauf). Ein neuer VIS-Kopf bricht ein stehen gebliebenes Bild ab.
   - Wetterfax: Bild bei schwachem Empfang rauschärmer.
 - Band-Scope: Das Spektrum ist jetzt eine grüne Linie ohne Füllung.
+- KW-Hörplan: Der Filter heißt jetzt kurz „auf Sendung“ und ist beim Programmstart eingeschaltet.
 
 ### Behoben
 - Digital: In niedrigen Fenstern konnten die Betriebsart-Knöpfe oben aus dem Bild rollen.

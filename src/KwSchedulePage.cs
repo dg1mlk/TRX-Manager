@@ -27,7 +27,7 @@ namespace Ft991aBackup
         private readonly Dictionary<Broadcast, string> siteNames = new Dictionary<Broadcast, string>();
         private bool fillingCountries;
         private readonly TextBox search = new TextBox { Width = 130, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 9.5f) };
-        private readonly CheckBox onlyNow = new CheckBox { Text = L.T("nur jetzt auf Sendung"), AutoSize = true, Margin = new Padding(8, 8, 0, 0), FlatStyle = FlatStyle.Flat };
+        private readonly CheckBox onlyNow = new CheckBox { Text = L.T("auf Sendung"), Checked = true, AutoSize = true, Margin = new Padding(8, 8, 0, 0), FlatStyle = FlatStyle.Flat };
         private readonly ModernButton refresh = new ModernButton(L.T("Aktualisieren"));
         private readonly Label state = new Label { AutoSize = true, Margin = new Padding(12, 9, 0, 0) };
         private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 26, BorderStyle = BorderStyle.None, IntegralHeight = false, Font = new Font("Segoe UI", 9.5f) };
@@ -76,6 +76,7 @@ namespace Ft991aBackup
             search.PlaceholderText = L.T("Sender, Land, kHz");
             top.Controls.Add(MutedLabel(L.T("Suchen")));
             search.Margin = new Padding(0, 6, 8, 0); top.Controls.Add(search);
+            rowTip.SetToolTip(onlyNow, L.T("nur jetzt auf Sendung"));
             top.Controls.Add(onlyNow);
             refresh.Margin = new Padding(16, 1, 0, 0); top.Controls.Add(refresh);
             state.Margin = new Padding(0, 6, 0, 0);
@@ -138,7 +139,7 @@ namespace Ft991aBackup
             search.TextChanged += (s, e) => ApplyFilter();
             onlyNow.CheckedChanged += (s, e) => ApplyFilter();
             refresh.Click += (s, e) => Download();
-            minuteTimer.Tick += (s, e) => { if (onlyNow.Checked) ApplyFilter(); else list.Invalidate(); };
+            minuteTimer.Tick += (s, e) => { if (onlyNow.Checked) ApplyFilter(true); else list.Invalidate(); };
             minuteTimer.Start();
             // Nur neu zeichnen, wenn sich die Gerätefrequenz geändert hat (Status kommt mehrmals pro Sekunde – sonst flimmert die Liste)
             rig.StatusChanged += st =>
@@ -224,32 +225,44 @@ namespace Ft991aBackup
             fillingCountries = false;
         }
 
-        private void ApplyFilter()
+        /// <param name="keepPosition">Aufruf durch den Zeitgeber: Liste nicht an den Anfang springen lassen.</param>
+        private void ApplyFilter(bool keepPosition = false)
         {
             var now = DateTime.UtcNow;
             string band = bandFilter.SelectedIndex > 0 ? Convert.ToString(bandFilter.SelectedItem) : null;
             string lang = SelectedLanguage;
             string country = countryFilter.SelectedIndex > 0 && countryFilter.SelectedIndex <= countryCodes.Count ? countryCodes[countryFilter.SelectedIndex - 1] : null;
             string q = search.Text.Trim();
-            var wanted = all.Where(b => b.ActiveInSeason(now) && !b.Expired(now)
+            var matching = all.Where(b => b.ActiveInSeason(now) && !b.Expired(now)
                                    && b.HasLanguage(lang)
                                    && (country == null || TxCountry(b) == country)
                                    && (band == null || b.Band == band)
                                    && (q.Length == 0 || b.Station.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 || b.Khz.ToString(CultureInfo.InvariantCulture).StartsWith(q)
                                        || string.Equals(b.Itu, q, StringComparison.OrdinalIgnoreCase) || b.Target.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
                                        || (q.Length >= 3 && ShortwaveInfo.CountryName(b.Itu).IndexOf(q, StringComparison.CurrentCultureIgnoreCase) >= 0)
-                                       || (q.Length >= 3 && SiteName(b).IndexOf(q, StringComparison.CurrentCultureIgnoreCase) >= 0))
-                                   && (!onlyNow.Checked || b.OnAir(now))).ToList();
+                                       || (q.Length >= 3 && SiteName(b).IndexOf(q, StringComparison.CurrentCultureIgnoreCase) >= 0))).ToList();
+            var wanted = onlyNow.Checked ? matching.Where(b => b.OnAir(now)).ToList() : matching;
+            if (keepPosition && wanted.SequenceEqual(list.Items.Cast<Broadcast>())) { list.Invalidate(); return; }
+            int top = keepPosition ? list.TopIndex : 0;
+            var topItem = top > 0 && top < list.Items.Count ? (Broadcast)list.Items[top] : null;
             var selected = list.SelectedItem as Broadcast;
             list.BeginUpdate();
             list.Items.Clear();
             list.Items.AddRange(wanted.Cast<object>().ToArray());
             if (selected != null) { int i = wanted.FindIndex(b => b.Key == selected.Key); if (i >= 0) list.SelectedIndex = i; }
+            if (keepPosition && wanted.Count > 0)
+            {
+                int i = topItem != null ? wanted.IndexOf(topItem) : -1;
+                list.TopIndex = i >= 0 ? i : Math.Min(top, wanted.Count - 1);
+            }
             list.EndUpdate();
             if (!downloading)
             {
                 int live = wanted.Count(b => b.OnAir(now));
-                ShowState(L.F("{0} Sendungen, {1} jetzt auf Sendung", wanted.Count, live) + "   ·   " + source, Theme.Current.Muted);
+                string text = wanted.Count == 0 && matching.Count > 0
+                    ? L.F("Gerade nichts auf Sendung. Ohne Haken bei „auf Sendung“: {0} Sendungen", matching.Count)
+                    : L.F("{0} Sendungen, {1} jetzt auf Sendung", wanted.Count, live);
+                ShowState(text + "   ·   " + source, Theme.Current.Muted);
             }
         }
 
