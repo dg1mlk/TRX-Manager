@@ -462,6 +462,7 @@ namespace Ft991aBackup
             // Senden in digitalen Betriebsarten: nur simulierte Geräte, nichts geht auf Sendung
             ok &= Digital.TransmitSelfTest.Run(Console.Out);
             ok &= Digital.QsoSelfTest.Run(Console.Out);
+            ok &= Digital.ImageViewSelfTest.Run(Console.Out);
 
             Console.WriteLine(ok ? "SELFTEST OK" : "SELFTEST FEHLGESCHLAGEN");
             return ok ? 0 : 1;

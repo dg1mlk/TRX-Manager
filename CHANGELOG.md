@@ -20,6 +20,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Digital: Die Ergebnisse sind geteilt, links alle Meldungen, rechts der eigene Funkverkehr mit Gegenstation und fertigen Meldungen.
 - Neues Gerät Icom IC-R8500 (nur Empfang), bisher nur mit simuliertem Gerät geprüft: Frequenz 0,1 bis 2000 MHz, Betriebsarten, Filter, S-Meter und Empfangsfunktionen, Speicherbänke 00 bis 19 aufrufen, sichern und zurückschreiben. Lautstärke, Squelch, IF-Shift, APF, AGC, NB, ATT und Bank kann das Gerät nur setzen, nicht melden; angezeigt wird der zuletzt vom Programm gesetzte Wert.
 - Neue Verbindungsart „Netzwerk (seriell über TCP)“, nur für den IC-R8500: Der Empfänger hängt mit einem USB-RS232-Adapter an einem Raspberry Pi mit ser2net (Einrichtung in der Anleitung). Der Ton wird nicht übertragen. Die Verbindung ist unverschlüsselt und ohne Kennwort, daher nur im eigenen Netz oder über VPN benutzen.
+- Wetterfax und SSTV: „Vergrößern“ (oder Doppelklick auf das Bild) zeigt das Bild in einem eigenen Fenster, das während des Empfangs mitläuft, mit Zoom bis über die Originalgröße hinaus. Die Ansicht lässt sich dort und im Reiter in Vierteldrehungen drehen; „Bild speichern …“ speichert das Bild so gedreht, wie es angezeigt wird.
 
 ### Geändert
 - Reiter Digital neu aufgeteilt: Betriebsart, Band und „Decoder mitschalten“ stehen in einer Zeile, die immer sichtbar bleibt. Darunter links die Frequenztabelle, rechts Spektrum und Wasserfall, die Ergebnisse auf voller Breite. Das Ein- und Ausblenden der Frequenzliste entfällt.

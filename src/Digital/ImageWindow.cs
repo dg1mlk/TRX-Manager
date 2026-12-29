@@ -1,0 +1,68 @@
+// Eigenes Fenster für das Wetterfax- oder SSTV-Bild: läuft beim Empfang mit
+#nullable enable
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+
+namespace Ft991aBackup.Digital;
+
+internal sealed class ImageWindow : Form
+{
+    private readonly ModernButton fit = new(L.T("Einpassen")), original = new(L.T("Originalgröße"));
+    private readonly ModernButton smaller = new("−"), larger = new("+");
+    private readonly ModernButton left = new(L.T("↺  Links drehen")), right = new(L.T("↻  Rechts drehen"));
+    private readonly ModernButton save = new(L.T("Bild speichern …"));
+    private readonly Label scale = new() { AutoSize = false, Width = 56, Height = 34, TextAlign = ContentAlignment.MiddleCenter, Margin = new Padding(0, 0, 8, 0) };
+    private readonly FlowLayoutPanel bar = new() { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(10, 8, 2, 8) };
+
+    public ImageView View { get; } = new() { Dock = DockStyle.Fill, Interactive = true, EmptyText = L.T("Noch kein Bild empfangen.") };
+
+    /// <summary>Drehknopf: +1 = rechts herum, −1 = links herum.</summary>
+    public event Action<int>? RotateRequested;
+    public event Action? SaveRequested;
+
+    public ImageWindow()
+    {
+        StartPosition = FormStartPosition.CenterScreen;
+        var screen = Screen.FromPoint(Cursor.Position).WorkingArea;
+        Size = new Size(Math.Min(1200, screen.Width * 9 / 10), Math.Min(900, screen.Height * 9 / 10));
+        MinimumSize = new Size(420, 320);
+        Font = new Font("Segoe UI", 9.5f);
+        try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+
+        smaller.Width = larger.Width = 38;
+        foreach (var button in new[] { left, right, fit, original, smaller, larger, save }) button.Margin = new Padding(0, 0, 8, 4);
+        bar.Controls.AddRange([left, right, fit, original, smaller, scale, larger, save]);
+        Controls.AddRange([View, bar]);
+        smaller.AccessibleName = L.T("Verkleinern");
+        larger.AccessibleName = L.T("Vergrößern");
+        new ToolTip().SetToolTip(View, L.T("Mausrad: Größe  ·  Ziehen: verschieben  ·  Doppelklick: Originalgröße oder einpassen"));
+
+        left.Click += (_, _) => RotateRequested?.Invoke(-1);
+        right.Click += (_, _) => RotateRequested?.Invoke(1);
+        fit.Click += (_, _) => View.Fit();
+        original.Click += (_, _) => View.ZoomTo(1);
+        smaller.Click += (_, _) => View.ZoomBy(1 / 1.25);
+        larger.Click += (_, _) => View.ZoomBy(1.25);
+        save.Click += (_, _) => SaveRequested?.Invoke();
+        View.ViewChanged += ShowScale;
+        HandleCreated += (_, _) => Theme.ApplyTitleBar(this, Theme.Current.IsDark);
+        ApplyTheme();
+        ShowScale();
+    }
+
+    public bool CanSave { set => save.Enabled = value; }
+
+    private void ShowScale() => scale.Text = View.HasImage ? L.F("{0:0} %", View.Scaling * 100) : "";
+
+    public void ApplyTheme()
+    {
+        var theme = Theme.Current;
+        BackColor = bar.BackColor = theme.Bg;
+        ForeColor = theme.Text;
+        scale.ForeColor = theme.Muted;
+        View.BackColor = theme.Surface;
+        Theme.ApplyTitleBar(this, theme.IsDark);
+        Invalidate(true);
+    }
+}
