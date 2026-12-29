@@ -39,8 +39,8 @@ internal sealed class DigitalTransmitPanel : Panel
     private readonly TxPowerWatch power = new();
     /// <summary>Läuft gerade ein Einmessen; null = nein oder vom Nutzer abgebrochen.</summary>
     private LevelCalibration? calibration;
-    /// <summary>Letzter ALC-Rohwert beim Einmessen, -1 = noch keiner.</summary>
-    private int sweepAlc = -1;
+    /// <summary>Letzter ALC- und SWR-Rohwert beim Einmessen, -1 = noch keiner.</summary>
+    private int sweepAlc = -1, sweepSwr = -1;
     /// <summary>Pegel für Einton-Verfahren [0] und für PSK31 [1], dort etwas kleiner; der Regler zeigt den der gewählten Betriebsart.</summary>
     private readonly int[] levels = [15, 12]; // vorsichtige Anfangswerte (am IC-7110 über WLAN stand die ALC bei 30 % schon hoch)
     /// <summary>Wofür die Pegel eingemessen wurden (Band, Sendeleistung in W); null = von Hand eingestellt.</summary>
@@ -313,7 +313,7 @@ internal sealed class DigitalTransmitPanel : Panel
         if (IsNetwork(device) && dataMod?.Problem(true) is { } wrong) { ShowStatus(L.F("Nicht gesendet: {0}", wrong), true); idleShown = true; return; }
         power.Reset(TxSignal.IsLinear(signal.Mode));
         calibration = measure;
-        sweepAlc = -1;
+        sweepAlc = sweepSwr = -1;
         if (measure is not null)
         {
             // gerade erst mit dem Mausrad verstellt: gilt als bisheriger Pegel
@@ -360,7 +360,8 @@ internal sealed class DigitalTransmitPanel : Panel
             if (calibration is { } measure)
             {
                 if (state.Transmitting && state.AlcRaw >= 0) sweepAlc = state.AlcRaw;
-                if (state.Transmitting && measure.Feed(TimeSync.UtcNow, timing, state.PoRaw, state.AlcRaw)) transmitter.Stop();
+                if (state.Transmitting && measure.Feed(TimeSync.UtcNow, timing, state.PoRaw, state.AlcRaw, state.SwrRaw)) transmitter.Stop();
+                if (state.Transmitting) sweepSwr = state.PoRaw == 0 ? -1 : state.SwrRaw;
                 if (state.Transmitting) power.Feed(TimeSync.UtcNow, timing, state.PoRaw); // nur für die Anzeige
                 return;
             }
@@ -397,9 +398,14 @@ internal sealed class DigitalTransmitPanel : Panel
                 level.Value = levels[LevelSlot];
                 ShowLevel();
                 Save();
-                ShowStatus(LevelSlot == 1 ? L.F("Pegel für PSK31 eingemessen: {0} %, die ALC greift dabei nicht ein.", r.LinearLevel)
-                    : L.F("Pegel eingemessen: {0} % (Leistung {1}, ALC {2} %).", r.Level, MeterCal.WattsAbout(r.PoRaw), MeterCal.AlcPercent(r.AlcRaw)));
+                string found = LevelSlot == 1 ? L.F("Pegel für PSK31 eingemessen: {0} %, die ALC greift dabei nicht ein.", r.LinearLevel)
+                    : L.F("Pegel eingemessen: {0} % (Leistung {1}, ALC {2} %).", r.Level, MeterCal.WattsAbout(r.PoRaw), MeterCal.AlcPercent(r.AlcRaw));
+                if (r.Swr > 0) ShowStatus(found);
+                else ShowStatus(found + " " + L.T("Das Gerät hat kein SWR gemeldet, es wurde nicht überwacht."), true);
                 idleShown = true; // bei Bandwechsel durch den Hinweis zum Neueinmessen ersetzen
+                break;
+            case CalibrationOutcome.HighSwr:
+                ShowStatus(L.F("Einmessen abgebrochen: SWR {0}, erlaubt ist höchstens 3. Bitte Antenne und Tuner prüfen. Der Pegel bleibt.", MeterCal.SwrText(r.Swr)), true);
                 break;
             case CalibrationOutcome.NoPower: ShowStatus(NoPowerText, true); break;
             case CalibrationOutcome.AlwaysHigh:
@@ -449,7 +455,7 @@ internal sealed class DigitalTransmitPanel : Panel
         if (calibration is not null && LevelCalibration.LevelAt(TimeSync.UtcNow, timing) is > 0 and var step)
             view = view with { Text = view.Text + "  ·  " + L.F("Einmessen: Pegel {0} %", step) };
         if (power.Last < 0) return view;
-        return view with { Text = view.Text + "  ·  " + (power.NoPower ? L.T("keine Ausgangsleistung!") : L.F("Leistung {0}", MeterCal.WattsAbout(power.Last)) + (calibration is not null && sweepAlc >= 0 ? $"  ·  ALC {MeterCal.AlcPercent(sweepAlc)} %" : power.HighAlc ? "  ·  " + L.T("ALC hoch: Pegel senken") : "")) };
+        return view with { Text = view.Text + "  ·  " + (power.NoPower ? L.T("keine Ausgangsleistung!") : L.F("Leistung {0}", MeterCal.WattsAbout(power.Last)) + (calibration is not null && sweepAlc >= 0 ? $"  ·  ALC {MeterCal.AlcPercent(sweepAlc)} %  ·  SWR {(sweepSwr >= 0 ? MeterCal.SwrText(MeterCal.SwrValue(sweepSwr)) : "–")}" : power.HighAlc ? "  ·  " + L.T("ALC hoch: Pegel senken") : "")) };
     }
 
     /// <summary>Beim Einmessen zeigen Regler und Prozentzahl den gerade gesendeten Pegel; danach wieder den gespeicherten.</summary>

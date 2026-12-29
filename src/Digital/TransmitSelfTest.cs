@@ -402,6 +402,7 @@ internal static class TransmitSelfTest
             var bar = page.TransmitBar;
             foreach (var mode in new[] { "CW", "FT8", "WSPR", "RTTY", "AUTO", "FAX", "SSTV" })
             {
+                page.TestSelect(mode);
                 bar.SetSelection(new DecoderSelection(mode));
                 bar.SendButton.Set(true, true); // wie nach einer Sendung
                 bar.SendButton.Set(false, TxSignal.CanSend(mode));
@@ -426,9 +427,12 @@ internal static class TransmitSelfTest
                     for (int j = i + 1; j < parts.Count; j++)
                         Check(!parts[i].Bounds.IntersectsWith(parts[j].Bounds), $"Bedienzeile {width} px, {mode}: „{parts[i].Name}“ und „{parts[j].Name}“ überdecken sich");
                 var send = parts.Find(p => p.Name == L.T("Senden")).Bounds;
-                var listen = parts.Find(p => p.Name == L.T("Erkennung neu starten")).Bounds;
+                var listen = parts.Find(p => p.Name == L.T("Aktualisieren")).Bounds;
                 Check(width < 1400 || send.Top == listen.Top, $"Bedienzeile {width} px: Empfang und Senden nicht in einer Zeile");
                 Check(send.Top != listen.Top || send.Left - listen.Right > 150, $"Bedienzeile {width} px: „Senden“ zu nah am Empfang");
+                bool Shown(string name) => parts.Exists(p => p.Name == L.T(name));
+                Check(Shown("Erkennung neu starten") == (mode is "CW" or "RTTY" or "AUTO" or "FAX" or "SSTV"), $"Bedienzeile {mode}: „Erkennung neu starten“");
+                Check(Shown("Bild speichern …") == (mode is "FAX" or "SSTV"), $"Bedienzeile {mode}: „Bild speichern …“");
                 Check(bar.CanTransmit == TxSignal.CanSend(mode), $"Bedienzeile {mode}: Senden falsch freigegeben");
             }
         }
@@ -852,6 +856,27 @@ internal static class TransmitSelfTest
         Check(Curve(12, 30, _ => -1).Outcome == CalibrationOutcome.NoReadings, "Einmessen: keine Messwerte");
         Check(Curve(50, 30, null, 2).Outcome == CalibrationOutcome.Aborted, "Einmessen: Abbruch übernimmt einen Pegel");
 
+        // SWR: über 3 sofort Schluss, aber nicht bei einem Ausreißer, ohne Leistung oder ohne Messwert
+        (CalibrationResult Result, double Ended) Swr(Func<int, double> swrAt, double watts = 30, int po = -2)
+        {
+            var c = new LevelCalibration();
+            int i = 0;
+            double t = 0.1;
+            for (; t < seconds; t += 0.3, i++)
+            {
+                double x = LevelCalibration.LevelAt(start.AddSeconds(t), timing) / 50.0, s = swrAt(i);
+                if (c.Feed(start.AddSeconds(t), timing, po != -2 ? po : MeterCal.RawFromWatts(watts * Math.Min(1, x * x)), x <= 1 ? 0 : 40, s < 0 ? -1 : MeterCal.RawFromSwr(s))) break;
+            }
+            return (c.Result(), t);
+        }
+        Check(Swr(_ => 1.3) is { Result: { Outcome: CalibrationOutcome.Found, Level: 45, Swr: > 1.2 and < 1.4 } }, "Einmessen: gutes SWR");
+        Check(Swr(_ => 3.0).Result.Outcome == CalibrationOutcome.Found, "Einmessen: SWR genau 3 bricht ab");
+        Check(Swr(i => i >= 20 ? 3.4 : 1.5) is { Result: { Outcome: CalibrationOutcome.HighSwr, Swr: > 3.3 and < 3.5 }, Ended: < 6.6 }, "Einmessen: SWR über 3 bricht nicht nach zwei Messwerten ab: " + Swr(i => i >= 20 ? 3.4 : 1.5));
+        Check(Swr(i => i == 0 || i == 12 ? 5 : 1.5).Result.Outcome == CalibrationOutcome.Found, "Einmessen: einzelner Ausreißer beim SWR bricht ab");
+        Check(Swr(_ => 5, 30, MeterCal.RawFromWatts(0.3)) is { Result.Outcome: CalibrationOutcome.HighSwr, Ended: < 1.7 }, "Einmessen: hohes SWR bei kleiner Leistung");
+        Check(Swr(_ => 5, 30, 0).Result is { Outcome: not CalibrationOutcome.HighSwr, Swr: 0 }, "Einmessen: SWR ohne Leistung gewertet");
+        Check(Swr(_ => -1) is { Result: { Outcome: CalibrationOutcome.Found, Swr: 0 } }, "Einmessen: fehlendes SWR nicht erkennbar");
+
         // Gerät folgt dem Ton, den es gerade bekommt: ab 12 % Aussteuerung greift die ALC ein
         var sim = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 21094600 };
         sim.Menus[128] = [5];
@@ -881,7 +906,7 @@ internal static class TransmitSelfTest
             strongest = (top + 1) * DigitalSpectrum.MaxHz / 256.0;
             amplitude = bins[top];
         };
-        live.StatusChanged += st => { if (st.Transmitting && calibration.Feed(TimeSync.UtcNow, tx.Timing, st.PoRaw, st.AlcRaw)) tx.Stop(); };
+        live.StatusChanged += st => { if (st.Transmitting && calibration.Feed(TimeSync.UtcNow, tx.Timing, st.PoRaw, st.AlcRaw, st.SwrRaw)) tx.Stop(); };
         var spent = Stopwatch.StartNew();
         var sent = tx.SendAsync(TxSignal.LevelSweep(1500), Device, 1).GetAwaiter().GetResult();
         var found = calibration.Result();
@@ -890,6 +915,20 @@ internal static class TransmitSelfTest
         // Auf einem ausgelasteten Rechner kann auf einer Stufe der Messwert fehlen, dann gilt die nächstkleinere: nie eine lautere
         Check(found is { Outcome: CalibrationOutcome.Found, Level: 10 or 7 }, "Einmessen am simulierten Gerät: " + found);
         Check(sim.Written.ToArray().All(w => !w.StartsWith("1A 05", StringComparison.Ordinal) && !w.StartsWith("14 ", StringComparison.Ordinal)), "Einmessen verstellt etwas am Gerät");
+
+        // Antenne schlecht: nach gut einer Sekunde steigt das SWR (Icom-Rohwert 160 = 4,0)
+        sink.OnPlay = cancel =>
+        {
+            var clock = Stopwatch.StartNew();
+            sim.TxMeter = sub => sub == 0x11 ? 40 : sub == 0x12 && clock.ElapsedMilliseconds > 1200 ? 160 : 0;
+            cancel.WaitHandle.WaitOne((int)(sink.Played!.Length / 48.0));
+        };
+        calibration = new LevelCalibration();
+        spent.Restart();
+        sent = tx.SendAsync(TxSignal.LevelSweep(1500), Device, 1).GetAwaiter().GetResult();
+        found = calibration.Result();
+        Check(found is { Outcome: CalibrationOutcome.HighSwr, Swr: > 3.8 and < 4.2 } && sent is { WasKeyed: true, Error: null, MayStillTransmit: false } && !sim.Transmitting && spent.Elapsed.TotalSeconds < 6,
+            $"Einmessen bei hohem SWR am simulierten Gerät: {found}, {spent.Elapsed.TotalSeconds:0.0} s, {sent.Error}");
         live.Stop();
     }
 

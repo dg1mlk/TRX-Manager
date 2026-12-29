@@ -23,7 +23,7 @@ internal sealed class DigitalPage : Panel
     private readonly ModernCombo devices = new() { Width = 210, AccessibleName = L.T("Audioeingang") };
     private readonly ModernButton refresh = new(L.T("Aktualisieren"));
     private readonly ModernButton reset = new(L.T("Erkennung neu starten"));
-    private readonly ModernButton saveImage = new(L.T("Bild speichern …"));
+    private readonly ModernButton saveImage = new(L.T("Bild speichern …")) { Enabled = false };
     private readonly DigitalTransmitPanel transmit;
     private readonly Label status = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly Label mode = new() { Dock = DockStyle.Top, Height = 22, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
@@ -939,9 +939,33 @@ internal sealed class DigitalPage : Panel
     }
 
     /// <summary>Nur die Ergebnis-Reiter zeigen, die zur Betriebsart passen: Text (CW, RTTY, PSK31, FT8, FT4), Bild (Fax, SSTV), WSPR-Liste (WSPR); Automatik zeigt alle.</summary>
+    /// <summary>
+    /// Nur Knöpfe zeigen, die in der Betriebsart etwas nützen. WSPR, FT8 und FT4 werten im festen Takt aus und beginnen bei einem
+    /// Frequenzwechsel selbst neu; ein Neustart von Hand würde nur den laufenden Durchgang verwerfen.
+    /// </summary>
+    private void ShowTools()
+    {
+        string m = selection.Mode;
+        bool restart = m is not ("WSPR" or "FT8" or "FT4"), save = m is "FAX" or "SSTV" || m == "AUTO" && saveImage.Enabled;
+        if (restart == showsRestart && save == showsSave) return;
+        reset.Visible = showsRestart = restart;
+        saveImage.Visible = showsSave = save;
+        fitLayout?.Invoke();
+    }
+    private bool showsRestart = true, showsSave = true;
+
+    /// <summary>Es gibt ein empfangenes Bild zum Speichern.</summary>
+    private void HaveImage(bool yes)
+    {
+        if (saveImage.Enabled == yes) return;
+        saveImage.Enabled = yes;
+        ShowTools();
+    }
+
     private void UpdateResultTabs()
     {
         string m = selection.Mode;
+        ShowTools();
         bool auto = m == "AUTO";
         bool txt = auto || m is "CW" or "RTTY" or "PSK31";
         bool ftx = auto || m is "FT8" or "FT4";
@@ -1236,7 +1260,7 @@ internal sealed class DigitalPage : Panel
         try { Marshal.Copy(bgr, 0, data.Scan0, bgr.Length); }
         finally { bitmap.UnlockBits(data); }
         imageRows = Math.Max(imageRows, row + 1);
-        saveImage.Enabled = true;
+        HaveImage(true);
         image.RowsReceived(imageRows);
         if (imageWindow is null) return;
         imageWindow.CanSave = true;
@@ -1305,7 +1329,7 @@ internal sealed class DigitalPage : Panel
         picture = replacement;
         int received = replacement is null ? 0 : imageRows;
         image.SetImage(replacement, received);
-        saveImage.Enabled = false;
+        HaveImage(false);
         if (imageWindow is not null)
         {
             imageWindow.CanSave = false;
