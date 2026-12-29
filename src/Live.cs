@@ -617,6 +617,17 @@ namespace Ft991aBackup
             nextDataMod = DateTime.MinValue; // Anzeige sofort auffrischen
         }
 
+        /// <summary>Beim Einstellen einer Frequenz: noch eingeschaltete Ablage (z. B. vom Speicherkanal davor) ausschalten, mit split auch Split.</summary>
+        private void ClearLeftover(Ft991a radio, bool split)
+        {
+            var was = TxShift.Read(rig, radio);
+            if (was == null || !was.Active || !split && was.State == TxShift.Kind.Split) return;
+            radio.SendCommand(TxShift.Command + "0;");
+            var now = TxShift.Read(rig, radio);
+            log(now is { Active: false } ? "✓ " + TxShift.ClearedText(was) : "⚠ " + L.T("Das Gerät hat DUP bzw. Split nicht ausgeschaltet. Bitte am Gerät ausschalten."));
+            nextDataMod = DateTime.MinValue;
+        }
+
         private static bool Ending(Session s, TxJob job) { return s.Stop || job.Released || !TxGuard.TxEnabled; }
 
         /// <summary>Warten, bis der Durchgang enden soll oder die Zeit um ist.</summary>
@@ -819,6 +830,7 @@ namespace Ft991aBackup
         /// <summary>RMn; lesen, Antwort RMnNNN; → 0–255, sonst -1.</summary>
         private DataMod dataMod;
         private TxShift txShift;
+        private long shiftHz;
         private DateTime nextDataMod;
 
         /// <summary>Icom: Modulationseingang für den Datenmodus lesen; null = Gerät ohne belegte Menünummer oder keine Antwort.</summary>
@@ -855,7 +867,9 @@ namespace Ft991aBackup
                 if (sent.Length == 1 && sent[0].StartsWith(FilterCommand, StringComparison.Ordinal)) { ChangeFilter(s, radio, sent[0].Substring(FilterCommand.Length)); continue; }
                 if (sent.Length == 1 && sent[0] == TxShift.Command + "0") { ClearShift(radio, parts[1]); continue; }
                 if (sent.Length == 1 && sent[0] == "VX1" && !VoxAllowed(s, radio)) continue;
-                foreach (var cmd in sent) radio.SendCommand(cmd + ";");
+                foreach (var cmd in sent)
+                    if (cmd.Length == 3 && cmd.StartsWith(TxShift.Command, StringComparison.Ordinal)) ClearLeftover(radio, cmd[2] == '0');
+                    else radio.SendCommand(cmd + ";");
                 if (parts[1].StartsWith(Quiet, StringComparison.Ordinal)) continue;
                 log("→ " + parts[1] + "   (" + parts[0] + ")");
                 Verify(s, radio, sent);
@@ -1021,6 +1035,9 @@ namespace Ft991aBackup
                     st.Transmitting = rig.CanTransmit && (OnAir(radio.QueryFast("TX;", "TX")) == true || st.PoRaw > 8);
                     if (st.Transmitting) { st.SwrRaw = ReadMeter(radio, "RM6"); st.AlcRaw = ReadMeter(radio, "RM4"); }
                     if (DateTime.UtcNow >= nextDataMod) { dataMod = ReadDataMod(radio); if (!st.Transmitting) txShift = TxShift.Read(rig, radio); nextDataMod = DateTime.UtcNow.AddSeconds(2); }
+                    // Ablage: Beim Abstimmen wandert die Sendefrequenz mit
+                    if (txShift is { Active: true } && !st.Transmitting && st.FrequencyHz != shiftHz) txShift = TxShift.Read(rig, radio);
+                    shiftHz = st.FrequencyHz;
                     st.DataMod = dataMod;
                     st.Shift = txShift;
                     // anderes Band: Leistung sofort neu lesen, der alte Wert gilt dort nicht unbedingt

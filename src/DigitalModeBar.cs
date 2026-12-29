@@ -229,7 +229,7 @@ namespace Ft991aBackup
 
         private void Tune(DigitalPreset p)
         {
-            if (!rig.Tune(p.DialHz, p.RigMode, L.T(DigitalPresets.Modes.First(m => m[0] == p.Mode)[1]))) return;
+            if (!rig.Tune(p.DialHz, p.RigMode, L.T(DigitalPresets.Modes.First(m => m[0] == p.Mode)[1]), digital: true)) return;
             tunedKey = p.Key;
             list.Invalidate();
             var h = PresetTuned; if (h != null) h(p);

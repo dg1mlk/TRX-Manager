@@ -31,6 +31,8 @@ namespace Ft991aBackup
         public bool MemoryMode;
         /// <summary>Antwort auf 0F: 00 = aus, 01 = Split, 11 = DUP−, 12 = DUP+; -1 = kennt den Befehl nicht.</summary>
         public int Shift;
+        /// <summary>Ablage, die ein aufgerufener Speicherkanal einschaltet; bleibt danach im VFO-Betrieb stehen (IC-7110, DG1MLK 2026-12-30). 0 = keine.</summary>
+        public int RecallShift;
         /// <summary>Ablage bzw. Sendefrequenz bei Split; SplitHz -1 = 1C 03 nicht bekannt.</summary>
         public long OffsetHz = 600000, SplitHz = -1;
         private long SentHz { get { return Shift == 0x11 ? FrequencyHz - OffsetHz : Shift == 0x12 ? FrequencyHz + OffsetHz : Shift == 0x01 && SplitHz > 0 ? SplitHz : FrequencyHz; } }
@@ -189,6 +191,7 @@ namespace Ft991aBackup
                         }
                         int ch = len == 3 ? Bcd.FromBcd(p, 1, 2) : -1;
                         if (ch < (groups ? 0 : 1) || ch > (groups ? (MemoryGroup == 100 ? 3 : 99) : 101)) return Ng;
+                        if (RecallShift != 0) Shift = RecallShift;
                         byte[] mem;
                         if (Memories.TryGetValue(groups ? IcomBackup.ToHex(Bcd.ToBcd(MemoryGroup, 2)) + IcomBackup.ToHex(Bcd.ToBcd(ch, 2)) : IcomBackup.ToHex(Bcd.ToBcd(ch, 2)), out mem))
                         {

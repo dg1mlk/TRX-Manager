@@ -543,6 +543,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         powerW = state.PowerW;
         dialHz = state.FrequencyHz;
         dataMod = state.DataMod;
+        var last = shift;
         shift = state.Shift;
         bool over = notice.Length > 0 && Environment.TickCount64 >= noticeUntil;
         if (over) notice = "";
@@ -550,6 +551,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         ShowInput();
         if (!transmitter.Active && !(text.Focused && text.TextLength == 0)) RefreshText(); // nicht mitten in eine Eingabe
         if (idleShown && !transmitter.Active) ShowIdle();
+        if (last is { Active: true } && shift is { Active: false }) Notice(TxShift.ClearedText(last));
     }
 
     private string BandName => DigitalPresets.HamBand(dialHz) is { Length: > 0 } band ? band : dialHz / 1000000 + " MHz";

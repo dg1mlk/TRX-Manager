@@ -63,11 +63,12 @@ internal static class TransmitSelfTest
             Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio), Task.Run(Shifted)];
             Task.WaitAll(tests);
             Timed(); // misst Echtzeit: nicht neben den rechenintensiven Prüfungen (auf GitHub nur wenige Kerne)
+            ChannelShift(); // wechselt das gemeinsame Gerät: allein
             SilenceWhileSending(); // rechnet lange auf allen Kernen und würde die Zeitprüfungen stören
             SpectrumTempo();
             Pairs();
             SliderSteps();
-            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); ShiftWarning(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
+            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); ShiftWarning(); ShiftDisplay(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
@@ -1095,9 +1096,83 @@ internal static class TransmitSelfTest
         fm.SimMode = 'C';
         Check(Read() is { Active: false }, "FT-991A: Ablage außerhalb von FM");
 
+        Check(RigProfiles.All.SelectMany(r => r.LiveFuncs).All(f => f.Prefix != TxShift.Command && f.ReadCmd != TxShift.Command), "Kürzel für die Ablage ist schon vergeben");
         bool Allowed(params byte[] p) => TxGuard.CivBlockReason(p) == null;
         Check(Allowed(0x0F) && Allowed(0x0C) && Allowed(0x1C, 0x03) && Allowed(0x0F, 0x00) && Allowed(0x0F, 0x10), "Ablage lesen und ausschalten");
         Check(!Allowed(0x0F, 0x01) && !Allowed(0x0F, 0x11) && !Allowed(0x0F, 0x12) && !Allowed(0x0D, 0, 0, 0) && !Allowed(0x0C, 0) && !Allowed(0x1C, 0x03, 0), "Ablage einschalten muss gesperrt sein");
+    }
+
+    /// <summary>
+    /// Fall DG1MLK 2026-12-30: Speicherkanal mit Ablage aufgerufen, dann digital. Die Ablage bleibt am Gerät stehen und muss beim Einstellen
+    /// ausgehen. FM (Relais) bleibt unverändert, von Hand eingeschalteter Split auch, der Speicher wird nie geschrieben.
+    /// </summary>
+    private static void ChannelShift()
+    {
+        var keep = RigProfiles.Current;
+        RigProfiles.Current = RigProfiles.Ic7110;
+        var sim = new SimulatedCivRadio(0xBA, 4, true) { OffsetHz = 500000, SplitHz = 7090000 };
+        sim.Menus[128] = [5];
+        var stored = sim.Memories.ToDictionary(m => m.Key, m => (byte[])m.Value.Clone());
+        var live = Live(new CivCatBridge(sim, RigProfiles.Ic7110), RigProfiles.Ic7110);
+        try
+        {
+            var rig = new RigControl(() => live);
+            live.StatusChanged += rig.OnStatus;
+            bool Until(Func<bool> done) => SpinWait.SpinUntil(done, 5000);
+            void Recall(int shift)
+            {
+                sim.Shift = 0; sim.RecallShift = shift;
+                live.Enqueue("MC000001;", "Test");
+                Check(Until(() => rig.LastStatus is { State: '1', Shift.Active: true }) && sim.Shift == shift, $"Kanal mit Ablage {shift:X2} nicht aufgerufen");
+            }
+            void Jump(string what, int shift, bool stays, Action go, long hz)
+            {
+                go();
+                Check(Until(() => rig.LastStatus is { State: '0' } st && st.FrequencyHz == hz && st.Shift?.Active == stays) && sim.Shift == (stays ? shift : 0), $"{what}, Ablage {shift:X2}: am Gerät {sim.Shift:X2}, {rig.LastStatus?.FrequencyHz}");
+            }
+            foreach (int shift in new[] { 0x11, 0x12, 0x01 })
+            {
+                Recall(shift);
+                Jump("Kanal, dann digital", shift, false, () => rig.Tune(7074000, "DATA-USB", "FT8", digital: true), 7074000);
+                Recall(shift);
+                Jump("Kanal, dann Betriebsart", shift, false, () => rig.SetMode("DATA-USB"), sim.FrequencyHz);
+                Recall(shift);
+                Jump("Kanal, dann Rundfunk", shift, false, () => rig.Tune(6070000, "AM", "Test"), 6070000);
+                Recall(shift);
+                Jump("Kanal, dann FM", shift, true, () => rig.Tune(145600000, "FM", "Test"), 145600000);
+            }
+            sim.FrequencyHz = 7074000; sim.Mode = CivMode.Usb; sim.Data = true;
+            sim.Shift = 0x01;
+            Check(Until(() => rig.LastStatus is { State: '0', Shift.State: TxShift.Kind.Split }), "Split im VFO-Betrieb nicht gemeldet");
+            Jump("Split von Hand, neue Station", 0x01, true, () => rig.Tune(7080000, "LSB", "Test"), 7080000);
+            Jump("Split von Hand, dann digital", 0x01, false, () => rig.Tune(7074000, "DATA-USB", "FT8", digital: true), 7074000);
+            // am Gerät aufgerufener Kanal: das Programm erfährt nichts davon
+            sim.MemoryMode = true; sim.Shift = 0x11;
+            Jump("Kanal am Gerät, dann digital", 0x11, false, () => rig.Tune(7075000, "DATA-USB", "FT8", digital: true), 7075000);
+            Check(!sim.MemoryMode && Send(live, new FakeSink(), Signal("PSK31", "E", 1500)) is { WasKeyed: true, Error: null }, "nach dem Kanal nicht gesendet");
+            Check(sim.Memories.All(m => stored[m.Key].SequenceEqual(m.Value)) && !sim.Written.ToArray().Any(w => w.StartsWith("09", StringComparison.Ordinal) || w.StartsWith("0B", StringComparison.Ordinal) || w.StartsWith("1A 00", StringComparison.Ordinal)), "Speicherkanal verändert");
+            Check(sim.Written.ToArray().Where(w => w.StartsWith("0F", StringComparison.Ordinal)).All(w => w is "0F 00" or "0F 10"), "Ablage eingeschaltet");
+        }
+        finally { live.Stop(); RigProfiles.Current = keep; }
+    }
+
+    /// <summary>Frequenzanzeige: DUP−, DUP+ oder SPLIT mit Sendefrequenz über der Frequenz, innerhalb des Felds.</summary>
+    private static void ShiftDisplay()
+    {
+        using var display = new RadioDisplay();
+        string Shown(long hz, TxShift? shift, long preview = 0)
+        {
+            display.SetStatus(new RadioStatus { Valid = true, Channel = "000", FrequencyHz = hz, Mode = '2', Shift = shift }, "USB");
+            display.PreviewHz = preview;
+            using var image = new System.Drawing.Bitmap(display.Width, display.Height);
+            display.DrawToBitmap(image, display.ClientRectangle);
+            return display.ShiftText;
+        }
+        Check(Shown(7074000, new TxShift(TxShift.Kind.Minus, 6574000, true)) == "DUP− TX 6.574.00", "Anzeige DUP−: " + display.ShiftText);
+        Check(Shown(438000000, new TxShift(TxShift.Kind.Plus, 445600000, true)) == "DUP+ TX 445.600.00", "Anzeige DUP+: " + display.ShiftText);
+        Check(Shown(7074000, new TxShift(TxShift.Kind.Split, -1, true)) == "SPLIT", "Anzeige SPLIT ohne Sendefrequenz: " + display.ShiftText);
+        Check(Shown(7074000, new TxShift(TxShift.Kind.Minus, 6574000, true), 7075000) == "DUP−", "Anzeige beim Abstimmen: " + display.ShiftText);
+        Check(Shown(7074000, new TxShift(TxShift.Kind.None, 7074000, true)) == "" && Shown(7074000, null) == "", "Anzeige ohne Ablage: " + display.ShiftText);
     }
 
     /// <summary>Reiter Digital: Warnung und Knopf zum Ausschalten, „Senden“ tastet nicht, der Knopf schaltet DUP aus.</summary>
@@ -1126,13 +1201,13 @@ internal static class TransmitSelfTest
             bar.SendPressed += () => pressed = true;
             bar.TestSend(Device);
             System.Windows.Forms.Application.DoEvents();
-            Check(!bar.Active && !pressed && bar.StatusText.StartsWith("Nicht gesendet", StringComparison.Ordinal), "Senden trotz DUP−: " + bar.StatusText);
+            Check(!bar.Active && !pressed && bar.StatusText.StartsWith(L.F("Nicht gesendet: {0}", "DUP−"), StringComparison.Ordinal), "Senden trotz DUP−: " + bar.StatusText);
             Check(bar.SendNext("CQ W9XYZ JO31", 0) != true && !bar.Active, "Ablauf sendet trotz DUP−");
             IEnumerable<System.Windows.Forms.Control> All(System.Windows.Forms.Control c) => c.Controls.Cast<System.Windows.Forms.Control>().SelectMany(x => new[] { x }.Concat(All(x)));
-            var off = All(bar).OfType<ModernButton>().FirstOrDefault(b => b.Visible && b.Text == "DUP− ausschalten");
+            var off = All(bar).OfType<ModernButton>().FirstOrDefault(b => b.Visible && b.Text == L.F("{0} ausschalten", "DUP−"));
             Check(off != null && sim.Shift == 0x11, "Knopf zum Ausschalten fehlt");
             off?.PerformClick();
-            Check(Until(() => sim.Shift == 0 && !bar.StatusText.Contains("DUP")) && off is { Visible: false } or { Text: not "DUP− ausschalten" }, "DUP− nach dem Knopf: " + bar.StatusText);
+            Check(Until(() => sim.Shift == 0 && bar.StatusText == L.F("{0} ist jetzt aus, gesendet wird auf der angezeigten Frequenz.", "DUP−")) && off is { Visible: false }, "DUP− nach dem Knopf: " + bar.StatusText);
             Check(!sim.Written.ToArray().Contains("1C 00 01"), "mit DUP− getastet");
             form.Close();
         }

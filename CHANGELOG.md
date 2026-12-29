@@ -9,6 +9,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ### Hinweis
 - Die Neuerungen dieser Version sind bisher nur mit simulierten Geräten geprüft, nicht am Funkgerät.
 
+### Neu
+- Frequenzanzeige oben: Ist am Gerät eine Ablage oder Split eingeschaltet, steht klein über der Frequenz DUP−, DUP+ oder SPLIT und dahinter die Sendefrequenz.
+
 ### Geändert
 - Neues, ruhigeres Aussehen im ganzen Fenster, dunkel und hell: Die Bereiche sind leicht hellere, runde Flächen auf einem Grundton, ohne Verläufe, Schatten und Rahmen. Der gewählte Reiter ist farbig hinterlegt, Tasten, Tabellenköpfe und CQ-Kacheln sind schlichter. Das Design „FT-991A“ behält seine Akzentfarbe und sieht sonst aus wie „Dunkel“.
 - Reiter Digital: Die Auswahl „Darstellung“ aus 0.19 entfällt, es gibt nur noch dieses Aussehen. Eine gespeicherte Auswahl wird nicht mehr beachtet.
@@ -18,7 +21,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - FT8/FT4: Der Hinweis an den CQ-Kacheln ist kürzer und erscheint erst, wenn die Maus eineinhalb Sekunden auf einer Kachel steht. Bisher verdeckte er sofort die Reihe darunter.
 
 ### Behoben
-- Senden auf falscher Frequenz: War am Gerät eine Ablage (DUP−, DUP+) oder Split eingeschaltet, sendeten „Einmessen“, „Pegelton“ und „Senden“ im Reiter Digital um die Ablage versetzt, ohne Warnung. Jetzt liest das Programm Ablage und Split und sendet digital dann nicht. Eine rote Warnung nennt die Sendefrequenz. Am Icom steht daneben ein Knopf zum Ausschalten; von selbst verstellt das Programm nichts.
+- Icom: Nach dem Aufruf eines Speicherkanals mit DUP−, DUP+ oder Split blieb die Ablage eingeschaltet, wenn man danach in eine digitale Betriebsart oder auf eine Frequenz aus KW-Hörplan, DX-Cluster oder Baken wechselte. Das Programm schaltet sie dabei jetzt aus und meldet es. In FM bleibt die Ablage für den Relaisbetrieb, die gespeicherten Kanäle werden nicht verändert. Von Hand eingeschalteter Split bleibt außerhalb des Digitalbetriebs an.
+- Senden auf falscher Frequenz: War am Gerät eine Ablage (DUP−, DUP+) oder Split eingeschaltet, sendeten „Einmessen“, „Pegelton“ und „Senden“ im Reiter Digital um die Ablage versetzt, ohne Warnung. Jetzt liest das Programm Ablage und Split und sendet digital dann nicht. Eine rote Warnung nennt die Sendefrequenz. Am Icom steht daneben ein Knopf zum Ausschalten.
 - Knopf TX und VOX: Die Bandgrenzen gelten bei Ablage oder Split für die wirkliche Sendefrequenz statt für die angezeigte. Relaisbetrieb mit Ablage geht weiter. VOX lässt sich nur noch einschalten, wenn das Gerät in einem Amateurfunkband senden würde.
 - Reiter Digital: Nach dem Verkleinern des Fensters blieb rechts manchmal ein Rollbalken stehen, obwohl alles hineinpasste.
 - Baken: Das Feld „Mein Locator“ war unten abgeschnitten.

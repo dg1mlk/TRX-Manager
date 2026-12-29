@@ -29,6 +29,9 @@ namespace Ft991aBackup
             get { return State == Kind.Split ? "Split" : State == Kind.Minus ? (icom ? "DUP−" : L.T("Ablage −")) : State == Kind.Plus ? (icom ? "DUP+" : L.T("Ablage +")) : ""; }
         }
 
+        /// <summary>Kurz für die Frequenzanzeige: „SPLIT“, „DUP−“, „DUP+“.</summary>
+        public string Sign { get { return State == Kind.Split ? "SPLIT" : State == Kind.Minus ? "DUP−" : State == Kind.Plus ? "DUP+" : ""; } }
+
         /// <summary>Warum so nicht digital gesendet wird; null = keine Ablage, kein Split.</summary>
         public string Problem
         {
@@ -40,21 +43,24 @@ namespace Ft991aBackup
             }
         }
 
+        /// <summary>Hinweis nach dem Ausschalten.</summary>
+        public static string ClearedText(TxShift was) { return L.F("{0} ist jetzt aus, gesendet wird auf der angezeigten Frequenz.", was.Name); }
+
         /// <summary>Zum Vergleichen und Anzeigen, "" = aus.</summary>
         public static string Key(TxShift s) { return s != null && s.Active ? s.Name + s.TxHz : ""; }
 
-        /// <summary>Zwischensprache: „ZF;“ = lesen, „ZF0;“ = ausschalten (nur auf Knopfdruck, siehe RigControl.ClearShift).</summary>
-        public const string Command = "ZF";
+        /// <summary>Zwischensprache: „ZD;“ = lesen, „ZD0;“ = ausschalten (nur auf Klick, siehe RigControl.ClearShift und Tune), „ZD1;“ = nur DUP, nicht Split (nur in LiveController).</summary>
+        public const string Command = "ZD";
 
         /// <summary>Kann das Programm Ablage und Split auf Knopfdruck ausschalten? Nur bei Icom belegt (0F 00 bzw. 0F 10).</summary>
         public static bool CanClear(RigProfile rig) { return rig.Protocol == RigProtocol.IcomCiv && rig.CanTransmit; }
 
-        /// <summary>Antwort der Brücken: ZF + Zustand (0–3) + Sendefrequenz (9 Ziffern, --------- = unbekannt).</summary>
+        /// <summary>Antwort der Brücken: ZD + Zustand (0–3) + Sendefrequenz (9 Ziffern, --------- = unbekannt).</summary>
         public static string Answer(Kind state, long txHz) { return Command + (int)state + (txHz > 0 ? txHz.ToString("D9", CultureInfo.InvariantCulture) : "---------") + ";"; }
 
         public static TxShift Parse(RigProfile rig, string answer)
         {
-            var m = answer == null ? null : Regex.Match(answer, @"^ZF([0-3])(\d{9}|-{9});$");
+            var m = answer == null ? null : Regex.Match(answer, @"^ZD([0-3])(\d{9}|-{9});$");
             if (m == null || !m.Success) return null;
             long hz;
             return new TxShift((Kind)(m.Groups[1].Value[0] - '0'), long.TryParse(m.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out hz) ? hz : -1, rig.Protocol == RigProtocol.IcomCiv);
