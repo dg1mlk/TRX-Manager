@@ -110,10 +110,24 @@ namespace Ft991aBackup
             }
         }
 
+        /// <summary>Breite der Sendeseite vor dem Andocken festlegen: Ändert sie sich erst dabei, bleibt der linke Rand stehen und sie ragt rechts hinaus.</summary>
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            FitTxWidth();
+            base.OnLayout(e);
+        }
+
+        private int FitTxWidth()
+        {
+            if (!canTransmit) return 0;
+            int right = txStrip.GetPreferredSize(Size.Empty).Width;
+            if (txStrip.Width != right) txStrip.Width = right;
+            return right;
+        }
+
         private void FitHeight()
         {
-            int right = canTransmit ? txStrip.GetPreferredSize(Size.Empty).Width : 0;
-            if (canTransmit && txStrip.Width != right) txStrip.Width = right;
+            int right = FitTxWidth();
             int w = ClientSize.Width - Padding.Horizontal - right;
             if (w <= 0) return;
             int h = strip.GetPreferredSize(new Size(w, 0)).Height;
