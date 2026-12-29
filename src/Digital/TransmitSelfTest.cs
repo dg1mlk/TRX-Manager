@@ -407,11 +407,13 @@ internal static class TransmitSelfTest
         var sim = new SimulatedRadio { SimVfo = true, SimMode = 'C', SimFrequencyHz = 14080000 };
         var live = Live(sim, RigProfiles.Ft991a);
         var sink = new FakeSink { Keyed = () => sim.Transmitting };
+        double Phase() => TimeSync.UtcNow.ToUnixTimeMilliseconds() / 1000.0 % 7.5;
+        // Rechtzeitig vor dem nächsten Takt beginnen: Kurz nach Taktanfang sendet das Programm absichtlich noch verspätet im laufenden Takt (Prüfung darunter)
+        if (Phase() is < 2 or > 6) Thread.Sleep((int)((7.5 + 2.1 - Phase()) % 7.5 * 1000));
         var r = Send(live, sink, Signal("FT4", "CQ W9XYZ", 1500));
         double phase = sink.PlayedAt.ToUnixTimeMilliseconds() / 1000.0 % 7.5;
         Check(r is { WasKeyed: true, Error: null } && sink.KeyedWhilePlaying && Math.Abs(phase - 0.5) < 0.25, $"FT4 im Takt: Beginn {phase:0.00} s nach Taktanfang, {r.Error}");
         // Knapp vor dem Sendebeginn gedrückt und die Tonausgabe braucht zu lange: gleicher Takt, der Anfang fehlt, das Ende stimmt
-        double Phase() => TimeSync.UtcNow.ToUnixTimeMilliseconds() / 1000.0 % 7.5;
         Thread.Sleep((int)((7.5 + 0.2 - Phase()) % 7.5 * 1000));
         var slow = new FakeSink { Keyed = () => sim.Transmitting };
         var ft4 = Signal("FT4", "CQ W9XYZ", 1500);
