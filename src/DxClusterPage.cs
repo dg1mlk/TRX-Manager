@@ -36,7 +36,9 @@ namespace Ft991aBackup
         private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 26, BorderStyle = BorderStyle.None, IntegralHeight = false, Font = new Font("Segoe UI", 9.5f) };
         private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = 26 };
         /// <summary>Steht über der Liste, wenn Meldungen da sind, die Filter aber alle ausblenden.</summary>
-        private readonly LinkLabel filteredNotice = new LinkLabel { Dock = DockStyle.Top, Height = 34, Padding = new Padding(8, 0, 0, 0), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Visible = false, Font = new Font("Segoe UI", 9.5f) };
+        private readonly FlowLayoutPanel filteredNotice = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, WrapContents = false, Visible = false };
+        private readonly Label filteredText = new Label { AutoSize = true, Margin = new Padding(8, 8, 6, 0), Font = new Font("Segoe UI", 9.5f) };
+        private readonly LinkLabel resetFilters = new LinkLabel { AutoSize = true, Margin = new Padding(0, 8, 0, 0), Font = new Font("Segoe UI", 9.5f), Text = L.T("Filter zurücksetzen") };
         private readonly Label hint = new Label { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
         private readonly TextBox console = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, Font = new Font("Consolas", 9f), WordWrap = false };
         private readonly TextBox command = new TextBox { Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Consolas", 9.5f) };
@@ -85,6 +87,8 @@ namespace Ft991aBackup
             var listCard = new Panel { Dock = DockStyle.Fill, Padding = new Padding(1) };
             var listInner = new Panel { Dock = DockStyle.Fill };
             listInner.Controls.Add(list);
+            filteredNotice.Controls.Add(filteredText);
+            filteredNotice.Controls.Add(resetFilters);
             listInner.Controls.Add(filteredNotice);
             listInner.Controls.Add(header);
             listInner.Controls.Add(hint);
@@ -122,7 +126,7 @@ namespace Ft991aBackup
             bandFilter.SelectedIndexChanged += (s, e) => { ApplyFilter(); SaveSettings(); };
             modeFilter.SelectedIndexChanged += (s, e) => { ApplyFilter(); SaveSettings(); };
             search.TextChanged += (s, e) => ApplyFilter();
-            filteredNotice.LinkClicked += (s, e) => ResetFilters();
+            resetFilters.LinkClicked += (s, e) => ResetFilters();
             recentOnly.CheckedChanged += (s, e) => ApplyFilter();
             command.KeyDown += (s, e) =>
             {
@@ -256,16 +260,7 @@ namespace Ft991aBackup
 
         private void ShowFilteredNotice(int hidden)
         {
-            if (hidden > 0)
-            {
-                string link = L.T("Filter zurücksetzen");
-                string text = L.F("Durch die Filter ausgeblendete Meldungen: {0}", hidden) + "   " + link;
-                if (filteredNotice.Text != text)
-                {
-                    filteredNotice.Text = text;
-                    filteredNotice.LinkArea = new LinkArea(text.Length - link.Length, link.Length);
-                }
-            }
+            if (hidden > 0) filteredText.Text = L.F("Durch die Filter ausgeblendete Meldungen: {0}", hidden);
             filteredNotice.Visible = hidden > 0;
         }
 
@@ -386,8 +381,8 @@ namespace Ft991aBackup
             }
             list.BackColor = t.Surface; list.ForeColor = t.Text;
             hint.BackColor = t.Surface; hint.ForeColor = t.Muted;
-            filteredNotice.BackColor = t.Surface; filteredNotice.ForeColor = t.Text;
-            filteredNotice.LinkColor = filteredNotice.VisitedLinkColor = t.Accent; filteredNotice.ActiveLinkColor = t.AccentHover;
+            filteredNotice.BackColor = filteredText.BackColor = resetFilters.BackColor = t.Surface; filteredText.ForeColor = t.Text;
+            resetFilters.LinkColor = resetFilters.VisitedLinkColor = t.Accent; resetFilters.ActiveLinkColor = t.AccentHover;
             console.BackColor = t.LogBg; console.ForeColor = t.Text;
             foreach (var tb in new[] { command, callsign, search })
             {
