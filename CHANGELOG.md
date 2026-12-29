@@ -33,6 +33,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Vom Digital-Teil ist bisher nur das Einmessen am IC-7110 ausprobiert, der Rest nur mit simulierten Geräten.
 
 ### Geändert
+- Digital, WSPR: Die Ergebnisse stehen in einem breiten Fenster oben zwischen Frequenztabelle und Spektrum, das Spektrum ganz rechts. In einem schmalen Fenster bleiben sie unten.
 - Digital: Die Frequenztabelle ist nur noch so breit wie ihr Inhalt, das Spektrum steht direkt daneben. Der Platz rechts bleibt frei.
 - Digital: „Senden“ und „Stopp (Esc)“ sind eine Schaltfläche. Während Sendung, Warten auf den Takt, Pegelton, Einmessen und laufendem FT8/FT4-Kontakt steht dort „Stopp (Esc)“. Ein Klick kurz nach dem Ende einer Sendung löst keine neue aus.
 - Digital: Warnungen in der Meldungszeile sind rot, fett und blinken langsam, z. B. bei falscher Frequenz, falschem DATA MOD oder 0 W. Hinweise und „Sendet …“ bleiben ruhig.

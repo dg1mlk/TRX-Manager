@@ -63,6 +63,12 @@ internal sealed class DigitalPage : Panel
     private readonly System.Windows.Forms.Timer runnerTimer = new() { Interval = 1000 };
     // Ergebnisse links, eigener Funkverkehr rechts; Trennlinie mit der Maus verschiebbar
     private readonly SplitContainer split = new() { Dock = DockStyle.Fill, Margin = Padding.Empty, SplitterWidth = 6, TabStop = false };
+    /// <summary>
+    /// Nur bei WSPR sichtbar: Platz unter der Bedienzeile für die Rapporte. Im schmalen Fenster teilen sich Ergebnisse und Rapporte den unteren Bereich.
+    /// Solange nichts darin liegt, nutzt der obere Block den Platz.
+    /// </summary>
+    internal readonly Panel WsprBelow = new() { Visible = false, Margin = Padding.Empty };
+    private Action? fitLayout;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 65 };
     /// <summary>Beim Senden: eigenen Ton ins Spektrum.</summary>
     private readonly System.Windows.Forms.Timer txTimer = new() { Interval = 100 };
@@ -171,31 +177,48 @@ internal sealed class DigitalPage : Panel
         clockHide.Tick += (_, _) => { clockHide.Stop(); clockBar.Visible = false; };
         UpdateResultTabs();
 
-        // Frequenztabelle links, Spektrum mit Wasserfall rechts
-        var top = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+        // Oben: Frequenztabelle, bei WSPR im breiten Fenster die Ergebnisse, ganz rechts das Spektrum mit Wasserfall
+        var top = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty };
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, modeBar.ContentWidth));
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         top.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         modeBar.Dock = DockStyle.Fill;
         modeBar.Margin = Padding.Empty;
+        spectrum.Dock = DockStyle.None;
+        var right = new Panel { Dock = DockStyle.Fill, Margin = new Padding(ColumnGap, 4, 0, 8) };
+        right.Controls.Add(spectrum);
         // Tabelle nur so breit wie ihr Inhalt, Spektrum nur bis 3 kHz: 60 % der halben Breite, der Rest rechts bleibt frei
         // (Wünsche DG1MLK 2026-12-29); in schmalen Fenstern das Spektrum lesbar halten
-        spectrum.Dock = DockStyle.None;
-        var right = new Panel { Dock = DockStyle.Fill, Margin = new Padding(10, 4, 0, 8) };
-        right.Controls.Add(spectrum);
-        void FitSpectrum() => spectrum.SetBounds(0, 0, Math.Min(right.ClientSize.Width, Math.Max(MinSpectrumWidth, (top.Width / 2 - 10) * 3 / 5)), right.ClientSize.Height);
-        void FitTable()
+        int SpectrumWidth() => Math.Max(MinSpectrumWidth, (top.Width / 2 - ColumnGap) * 3 / 5);
+        void FitSpectrum() => spectrum.SetBounds(0, 0, Math.Min(right.ClientSize.Width, SpectrumWidth()), right.ClientSize.Height);
+        void FitColumns()
         {
             if (top.Width <= 0) return;
-            top.ColumnStyles[0].Width = Math.Min(modeBar.ContentWidth, Math.Max(top.Width / 2, top.Width - 10 - MinSpectrumWidth));
+            int table = modeBar.ContentWidth;
+            var columns = top.ColumnStyles;
+            if (split.Parent == top)
+            {
+                columns[0].Width = table;
+                (columns[1].SizeType, columns[1].Width) = (SizeType.Percent, 100);
+                (columns[2].SizeType, columns[2].Width) = (SizeType.Absolute, ColumnGap + Math.Clamp(top.Width - table - 2 * ColumnGap - MinWsprWidth, MinSpectrumWidth, SpectrumWidth()));
+            }
+            else
+            {
+                columns[0].Width = Math.Min(table, Math.Max(top.Width / 2, top.Width - ColumnGap - MinSpectrumWidth));
+                (columns[1].SizeType, columns[1].Width) = (SizeType.Absolute, 0);
+                (columns[2].SizeType, columns[2].Width) = (SizeType.Percent, 100);
+            }
             FitSpectrum();
         }
         right.SizeChanged += (_, _) => FitSpectrum();
-        top.SizeChanged += (_, _) => FitTable();
-        modeBar.ContentWidthChanged += FitTable;
+        top.SizeChanged += (_, _) => FitColumns();
         top.Controls.Add(modeBar, 0, 0);
-        top.Controls.Add(right, 1, 0);
+        top.Controls.Add(right, 2, 0);
 
+        // Unten: Ergebnisse, bei WSPR auch der Platz für die Rapporte
+        var below = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        below.Controls.AddRange([split, WsprBelow]);
         var layout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, MinTopHeight));
@@ -203,18 +226,43 @@ internal sealed class DigitalPage : Panel
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.Controls.Add(top, 0, 0);
         layout.Controls.Add(transmit, 0, 1);
-        layout.Controls.Add(split, 0, 2);
+        layout.Controls.Add(below, 0, 2);
         var viewport = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
         viewport.Controls.Add(layout);
         // Bei wenig Höhe schrumpfen Tabelle (rollt in sich) und Ergebnisse gemeinsam; erst darunter rollt der Bereich
         void FitLayout()
         {
+            if (viewport.Width <= 0) return;
+            bool wspr = selection.Mode == "WSPR", reports = wspr && WsprBelow.Controls.Count > 0;
+            // mit Platz für den Rollbalken gerechnet, sonst könnte die Anordnung hin und her springen
+            int room = viewport.Width - SystemInformation.VerticalScrollBarWidth;
+            bool three = wspr && room >= modeBar.ContentWidth + MinWsprWidth + MinSpectrumWidth + 2 * ColumnGap;
+            bool stacked = reports && !three && room < 2 * MinWsprWidth;
+            layout.SuspendLayout();
+            if (three != (split.Parent == top))
+            {
+                split.Margin = three ? new Padding(ColumnGap, 4, 0, 8) : Padding.Empty;
+                if (three) top.Controls.Add(split, 1, 0);
+                else { below.Controls.Add(split); split.BringToFront(); } // vorn = bekommt den Rest neben den Rapporten
+            }
             int bars = transmit.Arrange(viewport.ClientSize.Width);
-            int height = Math.Max(MinTopHeight + bars + MinResultHeight, viewport.ClientSize.Height);
-            layout.RowStyles[0].Height = Math.Clamp((height - bars) / 2, MinTopHeight, Math.Min(MaxTopHeight, height - bars - MinResultHeight));
+            int minTop = three ? MinTopHeight + 3 * DigitalModeBar.RowHeight : MinTopHeight;
+            int minBelow = three && !reports ? 0 : stacked ? 2 * MinResultHeight : MinResultHeight;
+            int height = Math.Max(minTop + bars + minBelow, viewport.ClientSize.Height);
+            // drei Spalten ohne Rapporte: der obere Block bekommt die ganze Höhe
+            layout.RowStyles[0].Height = minBelow == 0 ? height - bars : Math.Clamp((height - bars) / 2, minTop, Math.Max(minTop, Math.Min(MaxTopHeight, height - bars - minBelow)));
             layout.RowStyles[1].Height = bars;
             layout.Height = height;
+            WsprBelow.Visible = reports;
+            WsprBelow.Dock = three ? DockStyle.Fill : stacked ? DockStyle.Bottom : DockStyle.Right;
+            if (stacked) WsprBelow.Height = (int)(height - bars - layout.RowStyles[0].Height) / 2;
+            else if (!three) WsprBelow.Width = viewport.ClientSize.Width / 2;
+            FitColumns();
+            layout.ResumeLayout(true);
         }
+        fitLayout = FitLayout;
+        modeBar.ContentWidthChanged += FitLayout;
+        WsprBelow.ControlAdded += (_, _) => FitLayout();
         viewport.SizeChanged += (_, _) => FitLayout();
         transmit.Transmitted += OnTransmitted;
         transmit.Keyed += () => { txSpectrum = null; txTimer.Start(); ShowSentAudio(); };
@@ -648,7 +696,9 @@ internal sealed class DigitalPage : Panel
     internal SplitContainer Results => split;
 
     // Höhen: Tabelle mit drei bis zehn Zeilen, Ergebnisse (Betriebsart, Status, Unterreiter und einige Zeilen)
-    private const int MinSpectrumWidth = 340;
+    private const int MinSpectrumWidth = 340, ColumnGap = 10;
+    /// <summary>WSPR-Ergebnisse mit allen Spalten und Rollbalken.</summary>
+    internal const int MinWsprWidth = 600;
     private const int MinTopHeight = DigitalModeBar.FixedHeight + 3 * DigitalModeBar.RowHeight,
         MaxTopHeight = DigitalModeBar.FixedHeight + 10 * DigitalModeBar.RowHeight, MinResultHeight = 140;
 
@@ -844,6 +894,7 @@ internal sealed class DigitalPage : Panel
         bool wspr = auto || m == "WSPR";
         // eigener Funkverkehr nur, wo man Verbindungen führt; Bild und WSPR-Liste behalten die volle Breite
         split.Panel2Collapsed = !TxSignal.CanSend(m) || m == "WSPR";
+        fitLayout?.Invoke();
         ArrangeFtx();
         FitSplit();
         resultText.Visible = txt; resultImage.Visible = img; resultWspr.Visible = wspr; resultFtx.Visible = ftx;
