@@ -112,7 +112,7 @@ namespace Ft991aBackup
         private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 26, BorderStyle = BorderStyle.None, IntegralHeight = false, Font = new Font("Segoe UI", 9.5f) };
         private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = 26 };
         private readonly Label hint = new Label { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
-        private readonly Panel card = new Panel { Dock = DockStyle.Fill, Padding = new Padding(1) };
+        private readonly CardPanel card = new CardPanel();
         private readonly FlowLayoutPanel locatorBox = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 200, WrapContents = false, FlowDirection = FlowDirection.RightToLeft };
         private readonly TextBox locator = new TextBox { Width = 76, BorderStyle = BorderStyle.FixedSingle, CharacterCasing = CharacterCasing.Upper, MaxLength = 6 };
         private readonly Timer tick = new Timer { Interval = 250 };
@@ -132,7 +132,7 @@ namespace Ft991aBackup
             typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(nowPanel, true);
             Dock = DockStyle.Fill;
             Visible = false;
-            Padding = new Padding(16, 10, 16, 10);
+            Padding = Padding.Empty; // Abstand zum Rand hält das Hauptfenster
 
             bandBar.Controls.Add(MutedLabel(L.T("Band")));
             for (int i = 0; i < 5; i++)
@@ -315,16 +315,15 @@ namespace Ft991aBackup
                     var r = NowRect(i);
                     var b = BeaconSchedule.OnAir(i, now);
                     bool sel = i == band, tuned = rf > 0 && Math.Abs(rf - BeaconSchedule.FrequenciesHz[i]) < 1000;
-                    using (var br = new SolidBrush(sel ? Theme.Mix(t.Surface, t.Accent, 0.16f) : t.Surface)) e.Graphics.FillRectangle(br, r);
-                    using (var pen = new Pen(sel ? t.Accent : t.Border)) e.Graphics.DrawRectangle(pen, r.X, r.Y, r.Width - 1, r.Height - 1);
+                    Areas.Fill(e.Graphics, r, 8, sel ? t.Selection : t.Surface);
                     var flags = TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
                     string head = BeaconSchedule.BandNames[i] + "  ·  " + (BeaconSchedule.FrequenciesHz[i] / 1e3).ToString("#,##0", CultureInfo.GetCultureInfo("de-DE")) + " kHz" + (tuned ? "  ·  " + (listener.Running ? L.T("hört mit") : L.T("eingestellt")) : "");
                     TextRenderer.DrawText(e.Graphics, head, small, new Rectangle(r.X + 10, r.Y + 6, r.Width - 20, 16), tuned ? t.Success : t.Muted, flags);
                     TextRenderer.DrawText(e.Graphics, b.Call, call, new Rectangle(r.X + 10, r.Y + 22, r.Width - 20, 28), sel ? t.Accent : t.Text, flags);
                     TextRenderer.DrawText(e.Graphics, L.T(b.Country) + ", " + L.T(b.Place), place, new Rectangle(r.X + 10, r.Y + 50, r.Width - 20, 18), t.Muted, flags);
                     // Fortschritt der 10-Sekunden-Sendung
-                    int pw = (int)((r.Width - 2) * (BeaconSchedule.SlotSeconds - left + 1) / (double)BeaconSchedule.SlotSeconds);
-                    using (var br = new SolidBrush(t.Success)) e.Graphics.FillRectangle(br, r.X + 1, r.Bottom - 4, Math.Min(pw, r.Width - 2), 3);
+                    int pw = (int)((r.Width - 20) * (BeaconSchedule.SlotSeconds - left + 1) / (double)BeaconSchedule.SlotSeconds);
+                    using (var br = new SolidBrush(t.Success)) e.Graphics.FillRectangle(br, r.X + 10, r.Bottom - 5, Math.Min(pw, r.Width - 20), 3);
                 }
         }
 
@@ -590,7 +589,6 @@ namespace Ft991aBackup
             var t = Theme.Current;
             BackColor = t.Bg; ForeColor = t.Text;
             nowPanel.BackColor = t.Bg; bandBar.BackColor = locatorBox.BackColor = t.Bg;
-            card.BackColor = t.Border;
             foreach (Control inner in card.Controls) inner.BackColor = t.Surface;
             list.BackColor = t.Surface; list.ForeColor = t.Text;
             hint.BackColor = t.Surface; hint.ForeColor = t.Muted;

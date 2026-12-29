@@ -69,7 +69,7 @@ internal static class FtxLook
 
     internal static void Flag(Graphics g, Rectangle source, int x, int y) => g.DrawImage(flags.Value, new Rectangle(new Point(x, y), FlagSize), source, GraphicsUnit.Pixel);
 
-    internal static Color Tint(Color color, float share) => Theme.Mix(Relief.Field, color, share);
+    internal static Color Tint(Color color, float share) => Theme.Mix(Areas.Field, color, share);
 
     internal static void Text(Graphics g, string text, Font font, Rectangle r, Color color, TextFormatFlags align = TextFormatFlags.Left) =>
         TextRenderer.DrawText(g, text, font, r, color, Flat | align | TextFormatFlags.EndEllipsis);
@@ -81,7 +81,7 @@ internal static class FtxLook
     {
         var t = Theme.Current;
         var mark = Mark(s);
-        var back = IsMine(s) ? Tint(t.Danger, 0.35f) : IsSent(s) ? Tint(Own, 0.12f) : tintCq && IsCq(s) ? Tint(t.Success, 0.12f) : Relief.Field;
+        var back = IsMine(s) ? Tint(t.Danger, 0.35f) : IsSent(s) ? Tint(Own, 0.12f) : tintCq && IsCq(s) ? Tint(t.Success, 0.12f) : Areas.Field;
         if ((e.State & DrawItemState.Selected) != 0) back = Theme.Mix(back, t.Selection, IsMine(s) ? 0.3f : 0.8f);
         using (var brush = new SolidBrush(back)) e.Graphics.FillRectangle(brush, e.Bounds);
         if (mark is { } color) using (var brush = new SolidBrush(color)) e.Graphics.FillRectangle(brush, e.Bounds.X, e.Bounds.Y, 4, e.Bounds.Height);
@@ -301,7 +301,7 @@ internal sealed class CqTiles : Control
     internal void Clear() { callers.Clear(); page = 0; browsing = []; Invalidate(); }
 
     /// <summary>Allein in einem Bereich mit Rahmen; neben der Liste stehen die Kacheln schon in deren Rahmen.</summary>
-    private bool Framed => !Relief.Flat && Dock == DockStyle.Fill;
+    private bool Framed => Dock == DockStyle.Fill;
     private int Inset => Framed ? 6 : 0;
     private int HeadHeight => Framed ? 25 : 22;
     private int Start => HeadHeight + (Framed ? 4 : 0);
@@ -420,8 +420,7 @@ internal sealed class CqTiles : Control
     {
         var t = Theme.Current;
         var g = e.Graphics;
-        g.Clear(Relief.Inside);
-        if (Framed) Relief.Head(g, Width, HeadHeight);
+        g.Clear(Areas.Field);
         string head = L.T("Rufen CQ");
         FtxLook.Text(g, head, FtxLook.Bold, new Rectangle(2 + Inset, 0, Width - 8, HeadHeight - 2), t.Text);
         if (Pages > 1)
@@ -439,8 +438,7 @@ internal sealed class CqTiles : Control
         var t = Theme.Current;
         bool contact = caller.Call == partner();
         var color = contact ? FtxLook.Own : caller.With.Length > 0 ? t.Muted : t.Success;
-        FtxLook.Box(g, r, hot ? t.Surface2 : Relief.Tile, contact ? color : t.Border);
-        using (var brush = new SolidBrush(color)) g.FillRectangle(brush, r.X + 1, r.Y + 5, 4, r.Height - 10);
+        Areas.Fill(g, r, 8, contact ? FtxLook.Tint(color, 0.22f) : hot ? t.Surface2 : Areas.Tile);
         string snr = FtxLook.Snr(caller.Spot);
         int right = r.Right - 12, snrWidth = FtxLook.Width(g, snr, FtxLook.Bold);
         FtxLook.Text(g, snr, FtxLook.Bold, new Rectangle(right - snrWidth, r.Y + 5, snrWidth + 1, 22), t.Text);
