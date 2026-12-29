@@ -292,7 +292,7 @@ internal sealed class DigitalPage : Panel
         if (transmit.SentAudio(8192) is not { } audio)
         {
             txTimer.Stop();
-            spectrum.SetTransmitting(false, Receiving);
+            spectrum.SetTransmitting(false);
             return;
         }
         if (txSpectrum is null || txRate != audio.Rate) { txSpectrum = new DisplaySpectrum(audio.Rate); txRate = audio.Rate; }
