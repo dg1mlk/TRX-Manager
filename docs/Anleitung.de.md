@@ -276,6 +276,8 @@ Der Reiter zeigt alle 117 Speicherkanäle des FT-991A in einer Tabelle.
 
 **Kanalliste als CSV** exportiert die Kanäle zum Ansehen in Excel.
 
+**Andere Geräte (Icom, Kenwood):** Der Reiter zeigt die belegten Kanäle nur an. Bearbeiten lassen sie sich hier nicht.
+
 ## Menü-Einstellungen
 Der Reiter zeigt alle 153 Menüpunkte des FT-991A.
 
@@ -284,6 +286,14 @@ Der Reiter zeigt alle 153 Menüpunkte des FT-991A.
 - Gelb = geändert, Rot = ungültig, wie bei den Speicherkanälen.
 
 **Eigene Bezeichnungen:** Weichen einzelne Bezeichnungen von deinem Gerät ab (Firmware), kannst du sie mit einer Datei `menu_names.txt` neben der Programmdatei korrigieren, eine Zeile je Punkt: `154=PRT/WIRES FREQ`.
+
+**IC-7110, IC-705, IC-7300, TS-590S:** Nach „Aus Gerät lesen“ (Menüs) zeigt der Reiter alle Menüpunkte, die das Gerät meldet.
+- Spalten: Nummer, Menüpfad, Bezeichnung wie im Handbuch (englisch), Wert im Klartext und Rohwert. IC-7300 und TS-590S haben keinen Menüpfad, weil ihre Befehlstabelle keinen nennt.
+- Das Suchfeld findet auch mehrere Wörter, z. B. `mod usb`.
+- Nur Anzeige: Geändert wird am Gerät. Leerer Klartext heißt, dass das Handbuch den Wert nicht eindeutig erklärt; der Rohwert steht daneben.
+- Die Liste des TS-590S gilt nicht für den TS-590SG, der andere Nummern hat.
+
+**IC-R8500:** Das Gerät gibt seine Menü-Einstellungen nicht heraus. Lesen lassen sich nur die Speicherkanäle.
 
 ## Sichern und zurückschreiben
 Der Ablauf für Speicherkanäle und Menü-Einstellungen:
@@ -296,6 +306,8 @@ Der Ablauf für Speicherkanäle und Menü-Einstellungen:
    - Geschrieben werden nur Werte, die im Gerät anders sind.
    - Jeder Wert wird zur Kontrolle zurückgelesen; das Protokoll zeigt „alt → neu ✓“.
    - Die Menüs **031–033** (CAT RATE, CAT TOT, CAT RTS) werden nie geschrieben, damit die Verbindung nicht abreißt.
+
+Bei Icom- und Kenwood-Geräten zeigen die Tabellen die gelesenen Daten nur an. **Speichern** legt sie als Sicherung ab, **Öffnen** zeigt eine Sicherung des gewählten Geräts wieder an.
 
 Tipp: Vor größeren Änderungen am Gerät zusätzlich die SD-Karten-Sicherung des FT-991A nutzen (MENU → SD CARD). Sie ist ein vollständiges 1:1-Abbild.
 

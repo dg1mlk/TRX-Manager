@@ -19,6 +19,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Digital: Rufe per Klick beantworten. In FT8/FT4 setzt ein Klick auf eine Meldung Rufzeichen, Rapport, Tonfrequenz und Gegentakt; antwortet die Station, steht die nächste Meldung bereit. In CW, RTTY und PSK31 genügt ein Klick auf das Rufzeichen im Text. Gesendet wird immer erst mit „Senden“. Meldungen an das eigene Rufzeichen sind rot hinterlegt.
 - Digital: Die Ergebnisse sind geteilt, links alle Meldungen, rechts der eigene Funkverkehr mit Gegenstation und fertigen Meldungen.
 - Neues Gerät Icom IC-R8500 (nur Empfang), bisher nur mit simuliertem Gerät geprüft: Frequenz 0,1 bis 2000 MHz, Betriebsarten, Filter, S-Meter und Empfangsfunktionen, Speicherbänke 00 bis 19 aufrufen, sichern und zurückschreiben. Lautstärke, Squelch, IF-Shift, APF, AGC, NB, ATT und Bank kann das Gerät nur setzen, nicht melden; angezeigt wird der zuletzt vom Programm gesetzte Wert.
+- Menü-Einstellungen und Speicherkanäle werden jetzt auch für IC-7110, IC-705, IC-7300 und TS-590S in den Reitern angezeigt: Nummer, Menüpfad, Bezeichnung wie im Handbuch, Wert im Klartext und Rohwert, mit Suche. Bisher landeten sie nur in einer Datei, die Tabellen blieben leer. Nur Anzeige; zurückgeschrieben wird weiterhin über eine gespeicherte Sicherung. Bisher nur mit simulierten Geräten geprüft.
+  - „Aus Gerät lesen“ öffnet bei diesen Geräten danach nicht mehr von selbst den Speichern-Dialog; gesichert wird mit „Speichern“.
+  - Der IC-R8500 gibt seine Menü-Einstellungen nicht heraus. Der Reiter sagt das, die Speicherkanäle werden angezeigt.
 - Neue Verbindungsart „Netzwerk (seriell über TCP)“, nur für den IC-R8500: Der Empfänger hängt mit einem USB-RS232-Adapter an einem Raspberry Pi mit ser2net (Einrichtung in der Anleitung). Der Ton wird nicht übertragen. Die Verbindung ist unverschlüsselt und ohne Kennwort, daher nur im eigenen Netz oder über VPN benutzen.
 - Wetterfax und SSTV: „Vergrößern“ (oder Doppelklick auf das Bild) zeigt das Bild in einem eigenen Fenster, das während des Empfangs mitläuft, mit Zoom bis über die Originalgröße hinaus. Die Ansicht lässt sich dort und im Reiter in Vierteldrehungen drehen; „Bild speichern …“ speichert das Bild so gedreht, wie es angezeigt wird.
 
@@ -49,6 +52,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ### Intern
 - Selbsttest um zwölf Schwachsignal-Prüfungen aller digitalen Betriebsarten erweitert.
+- Menülisten der Geräte als Textdateien (`src/Data/menues`); der Selbsttest verlangt für jedes neue Gerät eine Liste oder eine Begründung.
 - Neue Selbsttests: Senden (jedes Signal wird zurückdecodiert, Abläufe mit simulierten Geräten), RTTY-Polarität, IC-R8500 und seriell über TCP.
 - Die automatische Erkennung prüft CW nur noch viermal je Sekunde (weniger Prozessorlast).
 
