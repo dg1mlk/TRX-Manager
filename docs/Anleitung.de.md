@@ -154,9 +154,9 @@ Beides wird sofort gespeichert. Das Programm belegt nichts vor.
 Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW, RTTY, PSK31, FT8, FT4 und WSPR lassen sich auch senden (siehe „Senden“ weiter unten).
 
 **Betriebsart und Frequenz:**
-- Oben die Knöpfe **Automatik, CW, RTTY, Wetterfax, SSTV, WSPR, FT8, FT4, PSK31**. Darunter eine Liste mit üblichen Frequenzen für die gewählte Betriebsart, wahlweise für ein Band.
-- **„Frequenzliste ausblenden“** klappt die Liste ein, damit Text, Bild und WSPR-Liste mehr Platz haben. Beim Start des Empfangs klappt sie von selbst ein, **„Frequenzliste zeigen“** holt sie zurück.
-- **„Einstellen“** setzt Frequenz und Betriebsart am Gerät. Mit „Decoder beim Einstellen mitschalten“ wechselt auch der Decoder.
+- Oben die Knöpfe **Automatik, CW, RTTY, Wetterfax, SSTV, WSPR, FT8, FT4, PSK31**. In derselben Zeile stehen die Bandauswahl und der Haken **„Decoder mitschalten“**. Die Zeile bleibt immer sichtbar; in einem schmalen Fenster bricht sie um.
+- Darunter links die Tabelle mit üblichen Frequenzen für die gewählte Betriebsart, wahlweise für ein Band, rechts Spektrum und Wasserfall. Die Ergebnisse stehen darunter auf voller Breite. In einem niedrigen Fenster wird die Tabelle kleiner und rollt in sich.
+- **„Einstellen“** setzt Frequenz und Betriebsart am Gerät. Mit „Decoder mitschalten“ wechselt auch der Decoder.
 
 **Vorbereitung:**
 1. **Audioeingang** wählen. Der FT-991A heißt in Windows meist „USB Audio CODEC“. „Aktualisieren“ liest die Liste neu.

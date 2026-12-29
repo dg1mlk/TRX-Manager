@@ -16,50 +16,28 @@ namespace Ft991aBackup
     {
         private readonly RigControl rig;
         private readonly List<ModernButton> chips = new List<ModernButton>();
-        private readonly FlowLayoutPanel chipRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, WrapContents = false };
-        private readonly FlowLayoutPanel optRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 38, WrapContents = false };
+        private readonly FlowLayoutPanel topRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, WrapContents = true };
+        private readonly FlowLayoutPanel bandGroup = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
         private readonly ModernCombo bandFilter = new ModernCombo { Width = 118 };
-        private readonly CheckBox switchDecoder = new CheckBox { Text = L.T("Decoder beim Einstellen mitschalten"), AutoSize = true, Checked = true, Margin = new Padding(12, 8, 0, 0), FlatStyle = FlatStyle.Flat };
-        private readonly Label badge = new Label { AutoSize = true, Margin = new Padding(0, 6, 10, 0), Padding = new Padding(8, 3, 8, 3) };
-        private readonly Label info = new Label { AutoSize = true, Margin = new Padding(0, 9, 0, 0) };
-        private readonly FlowLayoutPanel infoRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, WrapContents = false };
+        private readonly CheckBox switchDecoder = new CheckBox { Text = L.T("Decoder mitschalten"), AutoSize = true, Checked = true, Margin = new Padding(0, 10, 0, 0), FlatStyle = FlatStyle.Flat };
+        private readonly ToolTip tips = new ToolTip();
+        private readonly Label badge = new Label { AutoSize = true, Location = new Point(0, 6), Padding = new Padding(8, 3, 8, 3) };
+        // zweizeilig; was dann noch zu lang ist, zeigt Windows beim Darüberfahren
+        private readonly Label info = new Label { AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
+        private readonly Panel infoRow = new Panel { Dock = DockStyle.Top, Height = 34 };
         private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 26, BorderStyle = BorderStyle.None, IntegralHeight = false, Font = new Font("Segoe UI", 9.5f) };
         private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = 24 };
         private readonly Panel card = new Panel { Dock = DockStyle.Fill, Padding = new Padding(1) };
-        private readonly ModernButton listToggle = new ModernButton("") { Margin = new Padding(16, 3, 0, 0) };
-        private bool listShown = true;
-
-        /// <summary>Frequenzliste wurde ein- oder ausgeblendet.</summary>
-        public event Action ListToggled;
 
         /// <summary>
-        /// Zeile mit den Betriebsart-Knöpfen. Der Reiter setzt sie fest über den rollenden Bereich, damit die Wahl immer sichtbar bleibt.
+        /// Zeile mit Betriebsart, Band und Decoder-Haken. Der Reiter setzt sie fest über den rollenden Bereich, damit sie immer sichtbar bleibt;
+        /// in schmalen Fenstern bricht sie um, statt etwas abzuschneiden.
         /// </summary>
-        public Control ModeRow { get { return chipRow; } }
+        public Control TopRow { get { return topRow; } }
 
-        /// <summary>Höhe mit bzw. ohne Frequenzliste, ohne ModeRow (für das Layout des Digital-Reiters).</summary>
-        public const int HeightWithList = 210, HeightWithoutList = 38 + 34 + 8;
+        /// <summary>Höhe ohne Listenzeilen und Höhe einer Zeile (für das Layout des Digital-Reiters).</summary>
+        public const int FixedHeight = 34 + 24 + 2 + 8, RowHeight = 26;
 
-        /// <summary>Frequenzliste sichtbar; Setzen meldet ListToggled.</summary>
-        public bool ListShown
-        {
-            get { return listShown; }
-            set
-            {
-                if (value == listShown) return;
-                listShown = value;
-                card.Visible = value;
-                ShowToggleText();
-                var h = ListToggled; if (h != null) h();
-            }
-        }
-
-        private void ShowToggleText()
-        {
-            listToggle.Text = listShown ? L.T("▴  Frequenzliste ausblenden") : L.T("▾  Frequenzliste zeigen");
-            listToggle.Width = TextRenderer.MeasureText(listToggle.Text, listToggle.Font).Width + 24;
-            listToggle.Invalidate();
-        }
         private string mode = "AUTO";
         private string tunedKey = "";
         private long shownFrequency = -1;
@@ -69,7 +47,7 @@ namespace Ft991aBackup
         /// <summary>Frequenz wurde an das Gerät geschickt.</summary>
         public event Action<DigitalPreset> PresetTuned;
 
-        /// <summary>Haken „Decoder beim Einstellen mitschalten“.</summary>
+        /// <summary>Haken „Decoder mitschalten“: beim Einstellen einer Frequenz wechselt auch der Decoder.</summary>
         public bool SwitchDecoder { get { return switchDecoder.Checked; } }
 
         /// <summary>Gewählte Betriebsart; Setzen löst ModeChanged nicht aus (z. B. wenn die Automatik etwas erkannt hat).</summary>
@@ -80,38 +58,43 @@ namespace Ft991aBackup
         }
 
         // Spalten: Band, Dial, Mode, Hinweis, Knopf
-        private static readonly int[] ColX = { 10, 76, 186, 262 };
+        private static readonly int[] ColX = { 10, 68, 156, 234 };
 
         public DigitalModeBar(RigControl rigControl)
         {
             rig = rigControl;
             Dock = DockStyle.Top;
-            Height = 38 + 34 + 24 + 26 * 5 + 2 + 8;
+            Height = FixedHeight + RowHeight * 5;
             Padding = new Padding(0, 0, 0, 8);
 
-            chipRow.Controls.Add(Muted(L.T("Betriebsart")));
+            topRow.Controls.Add(Muted(L.T("Betriebsart")));
             foreach (var m in DigitalPresets.Modes)
             {
                 var b = new ModernButton(L.T(m[1])) { Margin = new Padding(0, 3, 6, 0), Tag = m[0] };
                 b.Width = Math.Max(54, TextRenderer.MeasureText(b.Text, b.Font).Width + 24);
                 b.Click += (s, e) => { mode = (string)b.Tag; Refresh(true); };
                 chips.Add(b);
-                chipRow.Controls.Add(b);
+                topRow.Controls.Add(b);
             }
 
             bandFilter.Items.Add(L.T("Alle Bänder"));
             foreach (var band in new[] { "160 m", "80 m", "60 m", "40 m", "30 m", "20 m", "17 m", "15 m", "12 m", "10 m", "6 m", "DWD" }) bandFilter.Items.Add(band);
             bandFilter.SelectedIndex = 0;
-            bandFilter.Margin = new Padding(0, 4, 0, 0);
-            optRow.Controls.Add(Muted("Band"));
-            optRow.Controls.Add(bandFilter);
-            optRow.Controls.Add(switchDecoder);
-            optRow.Controls.Add(listToggle);
-            ShowToggleText();
-            listToggle.Click += (s, e) => ListShown = !ListShown;
+            bandFilter.Margin = new Padding(0, 4, 12, 0);
+            var bandLabel = Muted(L.T("Band"));
+            bandLabel.Margin = new Padding(8, 10, 8, 0);
+            // bricht nur gemeinsam um, damit „Band“ nicht allein am Zeilenende steht
+            bandGroup.Controls.Add(bandLabel);
+            bandGroup.Controls.Add(bandFilter);
+            bandGroup.Controls.Add(switchDecoder);
+            topRow.Controls.Add(bandGroup);
+            tips.SetToolTip(switchDecoder, L.T("Beim Klick auf „Einstellen“ wechselt auch der Decoder zur Betriebsart der Frequenz."));
+            topRow.SizeChanged += (s, e) => FitTopRow();
 
             infoRow.Controls.Add(badge);
             infoRow.Controls.Add(info);
+            infoRow.SizeChanged += (s, e) => FitInfo();
+            badge.SizeChanged += (s, e) => FitInfo();
 
             var inner = new Panel { Dock = DockStyle.Fill };
             inner.Controls.Add(list);
@@ -120,7 +103,6 @@ namespace Ft991aBackup
 
             Controls.Add(card);
             Controls.Add(infoRow);
-            Controls.Add(optRow);
 
             header.Paint += PaintHeader;
             list.DrawItem += DrawRow;
@@ -137,6 +119,19 @@ namespace Ft991aBackup
                 if (IsHandleCreated) BeginInvoke(new Action(() => list.Invalidate()));
             };
             Refresh(false);
+        }
+
+        private void FitTopRow()
+        {
+            if (topRow.Width <= 0) return;
+            int height = Math.Max(40, topRow.GetPreferredSize(new Size(topRow.Width, 0)).Height + 4);
+            if (topRow.Height != height) topRow.Height = height;
+        }
+
+        private void FitInfo()
+        {
+            int x = badge.Right + 10;
+            info.SetBounds(x, 0, Math.Max(0, infoRow.Width - x), infoRow.Height - 2);
         }
 
         private void Refresh(bool raise)
@@ -223,14 +218,20 @@ namespace Ft991aBackup
 
         private static Label Muted(string text)
         {
-            return new Label { Text = text, AutoSize = true, Margin = new Padding(0, 10, 10, 0), Tag = "muted", Width = 84, MinimumSize = new Size(84, 0) };
+            return new Label { Text = text, AutoSize = true, Margin = new Padding(0, 10, 10, 0), Tag = "muted" };
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { tips.Dispose(); topRow.Dispose(); }
+            base.Dispose(disposing);
         }
 
         public void ApplyTheme()
         {
             var t = Theme.Current;
             BackColor = t.Bg;
-            foreach (var row in new Control[] { chipRow, optRow, infoRow }) { row.BackColor = t.Bg; foreach (Control c in row.Controls) { c.BackColor = t.Bg; c.ForeColor = "muted".Equals(c.Tag) ? t.Muted : t.Text; } }
+            foreach (var row in new Control[] { topRow, bandGroup, infoRow }) { row.BackColor = t.Bg; foreach (Control c in row.Controls) { c.BackColor = t.Bg; c.ForeColor = "muted".Equals(c.Tag) ? t.Muted : t.Text; } }
             info.ForeColor = t.Muted;
             ColorBadge();
             bandFilter.BackColor = t.Surface2; bandFilter.ForeColor = t.Text;

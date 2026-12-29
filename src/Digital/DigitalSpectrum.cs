@@ -106,7 +106,7 @@ internal sealed class DigitalSpectrum : Control
     {
         base.OnPaint(e);
         int width = Math.Max(1, ClientSize.Width - 1);
-        int waterfallHeight = Math.Min(History, Height / 2);
+        int waterfallHeight = Math.Min(2 * History, Height / 2);
         int plotHeight = Math.Max(1, Height - waterfallHeight - 22);
         var graphics = e.Graphics;
         using var grid = new Pen(Color.FromArgb(31, 66, 87));

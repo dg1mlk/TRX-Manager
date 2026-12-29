@@ -75,7 +75,7 @@ internal sealed class DigitalPage : Panel
         };
         Dock = DockStyle.Fill;
         Visible = false;
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, WrapContents = false };
+        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty };
         devices.Margin = new Padding(3, 5, 6, 3);
         actions.Controls.AddRange([devices, refresh, listen, reset, saveImage, transmitToggle]);
         var resultTabs = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 28, WrapContents = false };
@@ -101,40 +101,43 @@ internal sealed class DigitalPage : Panel
         clockHide.Tick += (_, _) => { clockHide.Stop(); clockBar.Visible = false; };
         UpdateResultTabs();
 
-        var reception = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-        reception.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
-        reception.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
+        // Frequenztabelle links, Spektrum mit Wasserfall rechts
+        var top = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        top.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        modeBar.Dock = DockStyle.Fill;
+        modeBar.Margin = Padding.Empty;
         spectrum.Dock = DockStyle.Fill;
-        spectrum.Margin = new Padding(10, 0, 0, 0);
-        reception.Controls.Add(resultPanel, 0, 0);
-        reception.Controls.Add(spectrum, 1, 0);
+        spectrum.Margin = new Padding(10, 4, 0, 8);
+        top.Controls.Add(modeBar, 0, 0);
+        top.Controls.Add(spectrum, 1, 0);
 
         var layout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, RowCount = 4, Margin = Padding.Empty };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        // 72 px for the controls, 24 for the header, 104 for four full rows, and 10 for padding.
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, DigitalModeBar.HeightWithList));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 45));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, MinTopHeight));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, ActionsHeight));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 0)); // Sendeleiste, anfangs eingeklappt
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        modeBar.Dock = DockStyle.Fill;
-        modeBar.Margin = Padding.Empty;
-        layout.Controls.Add(modeBar, 0, 0);
+        layout.Controls.Add(top, 0, 0);
         layout.Controls.Add(actions, 0, 1);
         layout.Controls.Add(transmit, 0, 2);
-        layout.Controls.Add(reception, 0, 3);
+        layout.Controls.Add(resultPanel, 0, 3);
         var viewport = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
         viewport.Controls.Add(layout);
-        // Mindesthöhe: 415 mit Frequenzliste; ohne Liste entsprechend weniger, der Ergebnisbereich bekommt den Platz
-        int MinimumHeight() => 415 - (modeBar.ListShown ? 0 : DigitalModeBar.HeightWithList - DigitalModeBar.HeightWithoutList)
-            + (transmitShown ? DigitalTransmitPanel.ShownHeight : 0);
+        // Bei wenig Höhe schrumpfen Tabelle (rollt in sich) und Ergebnisse gemeinsam; erst darunter rollt der Bereich
         void FitLayout()
         {
-            layout.RowStyles[0].Height = modeBar.ListShown ? DigitalModeBar.HeightWithList : DigitalModeBar.HeightWithoutList;
+            // schmales Fenster: Knopfzeile bricht um
+            int buttons = Math.Max(ActionsHeight, actions.GetPreferredSize(new Size(viewport.ClientSize.Width, 0)).Height + 4);
+            int bars = buttons + (transmitShown ? DigitalTransmitPanel.ShownHeight : 0);
+            int height = Math.Max(MinTopHeight + bars + MinResultHeight, viewport.ClientSize.Height);
+            layout.RowStyles[0].Height = Math.Clamp((height - bars) / 2, MinTopHeight, Math.Min(MaxTopHeight, height - bars - MinResultHeight));
+            layout.RowStyles[1].Height = buttons;
             layout.RowStyles[2].Height = transmitShown ? DigitalTransmitPanel.ShownHeight : 0;
-            layout.Height = Math.Max(MinimumHeight(), viewport.ClientSize.Height);
+            layout.Height = height;
         }
         viewport.SizeChanged += (_, _) => FitLayout();
-        modeBar.ListToggled += FitLayout;
         void ShowTransmit(bool shown)
         {
             transmitShown = transmit.Visible = shown;
@@ -146,7 +149,7 @@ internal sealed class DigitalPage : Panel
         transmit.Transmitted += OnTransmitted;
         ftxList.SelectedIndexChanged += (_, _) => { if (transmitShown && ftxList.SelectedItem is FtxSpot spot) transmit.PrepareReply(spot); };
         Controls.Add(viewport);
-        Controls.Add(modeBar.ModeRow); // außerhalb des rollenden Bereichs: Betriebsart bleibt immer sichtbar
+        Controls.Add(modeBar.TopRow); // außerhalb des rollenden Bereichs: Betriebsart bleibt immer sichtbar
         UpdateModeLabel();
         spectrum.EnableTuning(selection.CanSelectAudio);
         UpdateResultTabs();
@@ -196,7 +199,6 @@ internal sealed class DigitalPage : Panel
     {
         if (devices.SelectedItem is not AudioInputDevice device) return;
         CheckClock();
-        modeBar.ListShown = false; // beim Empfang braucht das Ergebnis den Platz; „Frequenzliste zeigen“ holt die Liste zurück
         var running = new ReceptionSession(selection);
         capture = running;
         textFormatter.Reset();
@@ -318,8 +320,12 @@ internal sealed class DigitalPage : Panel
     private const string SentMark = "▲ ";
     private bool transmitShown;
 
-    /// <summary>Für den Selbsttest: Zeile mit den Betriebsart-Knöpfen.</summary>
-    internal Control ModeRow => modeBar.ModeRow;
+    // Höhen: Tabelle mit drei bis zehn Zeilen, Knopfzeile, Ergebnisse (Betriebsart, Status, Unterreiter und einige Zeilen)
+    private const int MinTopHeight = DigitalModeBar.FixedHeight + 3 * DigitalModeBar.RowHeight,
+        MaxTopHeight = DigitalModeBar.FixedHeight + 10 * DigitalModeBar.RowHeight, ActionsHeight = 45, MinResultHeight = 140;
+
+    /// <summary>Für den Selbsttest: Zeile mit Betriebsart, Band und Decoder-Haken.</summary>
+    internal Control TopRow => modeBar.TopRow;
 
     private void OnRadioStatus(RadioStatus state)
     {
@@ -531,7 +537,6 @@ internal sealed class DigitalPage : Panel
     /// <summary>Für Bildschirmfotos: einige WSPR-Meldungen in der Liste.</summary>
     public void Demo()
     {
-        modeBar.ListShown = false; // wie während des Empfangs
         clockText.Text = L.F("Die PC-Uhr geht {0:0.0} s nach.", 2.3);
         clockBar.Visible = true;
         var t = new DateTimeOffset(2026, 12, 13, 14, 2, 0, TimeSpan.Zero);
