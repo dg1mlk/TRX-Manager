@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 
@@ -438,6 +439,7 @@ namespace Ft991aBackup
         /// <summary>CI-V über WLAN: Anmeldung, falsches Kennwort, CI-V-Rahmen, Sendesperre, Abmelden – gegen ein simuliertes Gerät auf 127.0.0.1.</summary>
         private static void Network()
         {
+            AudioOrder();
             Check(IcomNet.Passcode("a")[0] == 0x38 && IcomNet.Passcode("ab")[1] == 0x2E && IcomNet.Passcode("").All(b => b == 0), "WLAN: Verschleierung Benutzer/Kennwort");
             var sim = new SimulatedCivRadio(0xBA, 4, true);
             using (var srv = new IcomNetSimServer(sim, "dg1test", "geheim1", "IC-7110"))
@@ -467,6 +469,7 @@ namespace Ft991aBackup
                     catch (OperationCanceledException) { }
                 }
                 Check(port.AudioOpen && rate == 48000 && got >= 480 && same && IcomNetAudio.Active == port, "WLAN: Ton empfangen (" + got + " Werte, " + port.AudioProblem + ")");
+                NetworkAudioLoss(srv);
                 using (var r = new Ft991a(new CivCatBridge(port, RigProfiles.Ic7110), s => { }, RigProfiles.Ic7110))
                 {
                     r.Connect();
@@ -480,6 +483,73 @@ namespace Ft991aBackup
                 Thread.Sleep(200);
                 Check(srv.SerialClosed && srv.Deauth && IcomNetAudio.Active == null, "WLAN: sauber abgemeldet");
             }
+        }
+
+        /// <summary>WLAN-Ton mit Paketverlust: nachgeforderte Pakete kommen lückenlos an, endgültig verlorene werden durch gleich lange Stille ersetzt.</summary>
+        private static void NetworkAudioLoss(IcomNetSimServer srv)
+        {
+            srv.AudioOnPing = false;
+            Thread.Sleep(50);
+            var sent = Enumerable.Range(0, 60 * 960).Select(i => (short)(2 * (i % 16000 + 1))).ToArray(); // nie 0, nach −6 dB: i % 16000 + 1
+            foreach (bool answer in new[] { true, false })
+            {
+                srv.AnswerAudioRequests = answer;
+                int requests = srv.AudioRequests;
+                var got = new List<short>();
+                Action<short[]> h = pcm => { lock (got) got.AddRange(pcm); };
+                IcomNetAudio.Samples += h;
+                try
+                {
+                    srv.SendRadioAudio(sent, new[] { 11, 30, 31, 32, 57 });
+                    for (int i = 0; i < 40; i++) { lock (got) if (got.Count >= sent.Length) break; Thread.Sleep(25); }
+                }
+                finally { IcomNetAudio.Samples -= h; }
+                short[] g;
+                lock (got) g = got.ToArray();
+                int silent = g.Count(v => v == 0), wrong = g.Where((v, i) => v != 0 && (i >= sent.Length || v != sent[i] / 2)).Count();
+                Check(g.Length == sent.Length && wrong == 0 && silent == (answer ? 0 : 278 + 682 + 278 + 682 + 278) && srv.AudioRequests > requests,
+                    "WLAN-Ton mit Paketverlust, Nachforderung " + answer + ": " + g.Length + " von " + sent.Length + " Werten, " + silent + " still, " + wrong + " verschoben");
+            }
+            srv.AnswerAudioRequests = true; srv.AudioOnPing = true;
+        }
+
+        /// <summary>Reihenfolge und Lücken im WLAN-Ton ohne Netz: vertauscht, doppelt, zu spät, Überlauf der Folgenummer, lange Unterbrechung.</summary>
+        private static void AudioOrder()
+        {
+            var got = new List<short>();
+            var asked = new List<ushort>();
+            IcomAudioOrder order = null;
+            Action reset = () => { got.Clear(); asked.Clear(); order = new IcomAudioOrder(got.AddRange, asked.Add); };
+            Func<int, short[]> packet = k => Enumerable.Repeat((short)(k + 1), k % 2 == 0 ? 6 : 2).ToArray(); // wie am Gerät abwechselnd lang und kurz
+            Action<int, long> add = (k, ms) => order.Add((ushort)(65530 + k), packet(k), ms);
+            Func<int, int, short[]> expect = (count, lost) => Enumerable.Range(0, count).SelectMany(k => k == lost ? new short[packet(k).Length] : packet(k)).ToArray();
+
+            reset();
+            foreach (int k in new[] { 0, 1, 2, 4, 3, 3, 5, 7, 8, 6, 9, 1 }) add(k, k * 10);
+            Check(got.SequenceEqual(expect(10, -1)), "WLAN-Ton: vertauschte und doppelte Pakete");
+            Check(asked.SequenceEqual(new ushort[] { 65533, 0 }), "WLAN-Ton: Nachforderung (" + string.Join(",", asked) + ")");
+
+            foreach (int lost in new[] { 7, 8 })
+            {
+                reset();
+                for (int k = 0; k < 40; k++) if (k != lost) add(k, k * 10);
+                add(lost, 400); // zu spät: Lücke ist schon gefüllt
+                add(40, 400);
+                Check(got.SequenceEqual(expect(41, lost)), "WLAN-Ton: verlorenes Paket " + lost + " nicht durch gleich lange Stille ersetzt");
+            }
+
+            reset();
+            add(0, 0); add(1, 10); add(2, 20);
+            order.Add((ushort)(65530 + 3), null, 30); // Leerlaufpaket: kein Ton, keine Lücke
+            order.Add((ushort)(65530 + 4), packet(3), 40);
+            Check(got.SequenceEqual(expect(4, -1)), "WLAN-Ton: Leerlaufpaket");
+
+            reset();
+            add(0, 0); add(1, 10); add(2, 20); add(203, 2030); add(204, 2200);
+            Check(got.Count == 14 + 200 * 4 + 8 && got.Last() == 205 && asked.Count == 0, "WLAN-Ton: Unterbrechung von 2 s (" + got.Count + " Werte)");
+            int before = got.Count;
+            add(2000, 20000);
+            Check(got.Count == before + 6, "WLAN-Ton: nach langer Unterbrechung neu beginnen");
         }
 
         /// <summary>Band-Scope (27 00): Zeile über WLAN in einem Teil, über USB in 11 Teilen, „außerhalb“, Weitergabe durch die Brücke.</summary>
