@@ -6,6 +6,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ### Geändert
 - FT8/FT4: Die Meldungen haben dieselbe Schriftgröße wie die Frequenztabelle, die Zeilen sind niedriger und die Spalten schmaler. So sind mehr Meldungen zu sehen.
+- FT8/FT4: Die Meldungsliste zeigt das Land des Absenders. Es kommt aus dem Rufzeichen; lässt es sich nicht sicher bestimmen, bleibt das Feld leer. In schmalen Listen entfällt die Spalte.
+- FT8/FT4: Die CQ-Kacheln zeigen die Flagge des Landes vor dem Rufzeichen. Ohne sichere Zuordnung bleibt sie weg.
+- FT8/FT4: Ein Doppelklick auf eine CQ-Kachel ruft die Station sofort an, ohne „Senden“. Steht sie nach dem Logbuch schon auf diesem Band, erscheint wie bisher die Warnung, und gesendet wird erst mit „Senden“.
 - FT4: Der Bereich ist jetzt genauso angeordnet wie bei FT8. Bisher war die Frequenztabelle breiter, dadurch blieb weniger Platz für Spektrum und Meldungen.
 
 ## [0.0.18] – 2026-12-29

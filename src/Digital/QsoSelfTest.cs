@@ -225,6 +225,31 @@ internal static class QsoSelfTest
             Check(page.StopTransmission() && !bar.SendButton.Stops && !page.Runner.Active && !page.StopTransmission(), "Automatik im Reiter: Stopp zwischen den Sendungen");
             page.TestSlot(SlotStart(theirs + 2));
             Check(!Pump(() => bar.Active, 300) && Keyed() == 2, "Automatik im Reiter: sendet nach Stopp");
+
+            // Doppelklick auf eine Kachel ruft an; nicht bei gewechselter Station, nicht nach einer Warnung
+            page.SetFtxView(FtxView.Tiles);
+            foreach (var cq in new[] { "CQ OH8XYZ KP34", "CQ G4ABC IO91" }) page.TestReceive(new FtxSpot("FT4", TimeSync.UtcNow, -5, 0, 1500, cq));
+            var tiles = page.Tiles;
+            int Place(string who) => Enumerable.Range(0, 40).First(i => tiles.Shown(i)?.Call == who);
+            tiles.TestClick(Place("OH8XYZ"), true);
+            Check(!bar.Active, "Kachel: Doppelklick ohne ersten Klick sendet");
+            tiles.TestClick(Place("OH8XYZ"), false);
+            Check(!bar.Active && bar.Prepared.Text.StartsWith("OH8XYZ W9XYZ", StringComparison.Ordinal), "Kachel: einfacher Klick bereitet nur vor");
+            tiles.TestClick(Place("G4ABC"), true);
+            Check(!bar.Active, "Kachel: Station zwischen den Klicks gewechselt");
+            tiles.TestClick(Place("OH8XYZ"), false);
+            bar.TestType("TNX BOB 73");
+            tiles.TestClick(Place("OH8XYZ"), true);
+            Check(!bar.Active, "Kachel: Doppelklick sendet einen anderen Text");
+            page.WorkedBefore = (who, _) => new Logbook.QsoRecord { Call = who, Start = DateTime.UtcNow, Mode = "FT4" };
+            tiles.TestClick(Place("OH8XYZ"), false);
+            tiles.TestClick(Place("OH8XYZ"), true);
+            Check(!bar.Active && bar.StatusText.Contains("OH8XYZ", StringComparison.Ordinal), "Kachel: Doppelklick trotz Warnung, " + bar.StatusText);
+            page.WorkedBefore = (_, _) => null;
+            tiles.TestClick(Place("OH8XYZ"), false);
+            tiles.TestClick(Place("OH8XYZ"), true);
+            Check(bar.Active && page.StopTransmission(), "Kachel: Doppelklick sendet nicht, " + bar.StatusText);
+            Pump(() => !bar.Active, 5000);
         }
         finally
         {
@@ -378,7 +403,7 @@ internal static class QsoSelfTest
         for (int w = 200; w < 1200; w += 50)
         {
             var c = FtxColumns.For(w);
-            Check(c.TextRight - c.Text >= (w >= 350 ? 160 : 60) && (c.Distance < 0 || c.Distance >= c.TextRight), $"Spalten bei Breite {w}");
+            Check(c.TextRight - c.Text >= (w >= 350 ? 160 : 60) && (c.Distance < 0 || c.Distance >= c.TextRight) && (c.Land < 0 ? w < 560 : c.Land >= c.TextRight && c.LandRight - c.Land >= 80 && c.LandRight <= c.Distance), $"Spalten bei Breite {w}");
         }
     }
 
@@ -434,6 +459,10 @@ internal static class QsoSelfTest
         Check(!Shown(list).Contains(leaving) && Shown(list).Contains("OH8XYZ"), "CQ-Rufer: beschäftigte macht dem neuen Platz, " + Shown(list));
         Check(list.Everyone("").Length == list.Count && list.Everyone("").Distinct().Count() == list.Count, "CQ-Rufer: Blättern zeigt alle");
 
+        foreach (var (message, iso) in new[] { ("CQ DX G4ABC IO91", "GB"), ("K1ABC DL1XYZ -12", "DE"), ("CQ QQ1ABC JO31", ""), (QsoPanel.SentMark + "K1ABC DL1XYZ 73", "") })
+            Check((FtxLook.Land(S(message, 0, 0))?.Iso ?? "") == iso, "Land des Absenders: " + message + " " + FtxLook.Land(S(message, 0, 0))?.Iso);
+        foreach (var (who, flag) in new[] { ("DL1ABC", true), ("OZ7XYZ", true), ("4U1UN", true), ("4U1ITU", false), ("1A0KM", false), ("KH3ABC", false) })
+            Check(FtxLook.FlagAt(Countries.Of(who)) is not null == flag, "Flagge für " + who);
         var note = new TxPowerNote();
         Check(note.Text == "", "Leistung während der Sendung");
         note.Set("4,2 W", 4.2, 10);

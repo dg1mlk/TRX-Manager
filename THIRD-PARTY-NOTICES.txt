@@ -30,6 +30,10 @@ Copyright (c) 2020 Norbert Varga HA2NON, Akos Marton ES1AKOS
 Lizenz: MIT (https://github.com/nonoo/kappanhang/blob/master/LICENSE)
 Es gilt derselbe MIT-Lizenztext wie oben.
 
+flag-icons (Flaggen, umgewandelt in src\Data\flaggen.png)
+Copyright (c) 2013 Panayiotis Lipiridis (https://github.com/lipis/flag-icons)
+Lizenz: MIT, es gilt derselbe MIT-Lizenztext wie oben.
+
 cty.dat (Zuordnung der Rufzeichen zu Ländern, umgeformt in src\Data\laender.txt)
 Copyright (c) 1994- Jim Reisert AD1C (https://www.country-files.com)
 Lizenz: MIT, es gilt derselbe MIT-Lizenztext wie oben.

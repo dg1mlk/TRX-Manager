@@ -40,6 +40,35 @@ internal static class FtxLook
     /// <summary>Kennfarbe: eigene Sendung, an mich, CQ; null = Meldung zwischen anderen.</summary>
     internal static Color? Mark(FtxSpot s) => IsSent(s) ? Own : IsMine(s) ? Theme.Current.Danger : IsCq(s) ? Theme.Current.Success : null;
 
+    private static readonly Dictionary<string, Country?> countries = [];
+
+    /// <summary>Land des Absenders aus dem Rufzeichen; null bei eigenen Sendungen und wenn es sich nicht sicher bestimmen lässt.</summary>
+    internal static Country? Land(FtxSpot s)
+    {
+        if (IsSent(s) || QsoFlow.Parse(s.Message) is not { } m) return null;
+        if (countries.TryGetValue(m.From, out var known)) return known;
+        if (countries.Count > 5000) countries.Clear();
+        return countries[m.From] = Countries.Of(m.From);
+    }
+
+    internal static readonly Size FlagSize = new(22, 16);
+    private static readonly Lazy<Bitmap> flags = new(() =>
+    {
+        using var stream = typeof(FtxLook).Assembly.GetManifestResourceStream("Ft991aBackup.flaggen.png") ?? throw new InvalidOperationException("flaggen.png");
+        using var image = Image.FromStream(stream);
+        return new Bitmap(image); // unabhängig vom Datenstrom
+    });
+
+    /// <summary>Feld der Flagge im Bild (Zeile = erster, Spalte = zweiter Buchstabe des Ländercodes); null = keine Flagge.</summary>
+    internal static Rectangle? FlagAt(Country? country)
+    {
+        if (country?.FlagCode is not { Length: 2 } code) return null;
+        var r = new Rectangle(new Point((code[1] - 'A') * FlagSize.Width, (code[0] - 'A') * FlagSize.Height), FlagSize);
+        return flags.Value.GetPixel(r.X + r.Width / 2, r.Y + r.Height / 2).A > 0 ? r : null;
+    }
+
+    internal static void Flag(Graphics g, Rectangle source, int x, int y) => g.DrawImage(flags.Value, new Rectangle(new Point(x, y), FlagSize), source, GraphicsUnit.Pixel);
+
     internal static Color Tint(Color color, float share) => Theme.Mix(Theme.Current.Surface, color, share);
 
     internal static void Text(Graphics g, string text, Font font, Rectangle r, Color color, TextFormatFlags align = TextFormatFlags.Left) =>
@@ -120,9 +149,11 @@ internal static class FtxLook
     }
 }
 
-/// <summary>Spalten der Meldungstabelle, je nach Breite: Entfernung, Richtung, Hz und DT weichen zuerst dem Text.</summary>
-internal readonly record struct FtxColumns(int SnrRight, int Dt, int Hz, int Text, int TextRight, int Distance, int Bearing)
+/// <summary>Spalten der Meldungstabelle, je nach Breite: Land, Entfernung, Richtung, Hz und DT weichen zuerst dem Text.</summary>
+internal readonly record struct FtxColumns(int SnrRight, int Dt, int Hz, int Text, int TextRight, int Land, int LandRight, int Distance, int Bearing)
 {
+    private const int MinText = 160, MinLand = 80, MaxLand = 170;
+
     /// <summary>−1 = Spalte entfällt.</summary>
     internal static FtxColumns For(int width)
     {
@@ -131,7 +162,8 @@ internal readonly record struct FtxColumns(int SnrRight, int Dt, int Hz, int Tex
         if (dt) { dtAt = x; x += 42; }
         if (hz) { hzAt = x; x += 44; }
         int bearing = far ? width - 44 : -1, distance = far ? width - 130 : -1;
-        return new(98, dtAt, hzAt, x, far ? distance - 6 : width - 6, distance, bearing);
+        int end = far ? distance - 6 : width - 6, room = end - x, land = far ? Math.Min(Math.Clamp(room * 42 / 100, MinLand, MaxLand), room - 6 - MinText) : 0;
+        return land >= MinLand ? new(98, dtAt, hzAt, x, end - land - 6, end - land, end, distance, bearing) : new(98, dtAt, hzAt, x, end, -1, -1, distance, bearing);
     }
 }
 
@@ -239,6 +271,9 @@ internal sealed class CqTiles : Control
     private bool overMore;
 
     internal event Action<FtxSpot>? SpotClicked;
+    /// <summary>Doppelklick: Rufzeichen, das schon der erste Klick getroffen hat.</summary>
+    internal event Action<string>? CallDoubleClicked;
+    private string clicked = "";
 
     internal CqTiles(Func<string> partner)
     {
@@ -247,7 +282,7 @@ internal sealed class CqTiles : Control
         ResizeRedraw = true;
         TabStop = false; // mit der Tastatur geht dasselbe in der Liste daneben
         AccessibleName = L.T("Rufen CQ");
-        tip.SetToolTip(this, L.T("Klick bereitet die Antwort vor. Mausrad blättert durch alle Rufer."));
+        tip.SetToolTip(this, L.T("Klick bereitet die Antwort vor, Doppelklick ruft sofort an. Mausrad blättert durch alle Rufer."));
         timer.Tick += (_, _) => Renew();
         VisibleChanged += (_, _) => { timer.Enabled = Visible; Renew(); };
         SizeChanged += (_, _) => Renew();
@@ -331,10 +366,37 @@ internal sealed class CqTiles : Control
     protected override void OnMouseClick(MouseEventArgs e)
     {
         base.OnMouseClick(e);
+        clicked = "";
         if (e.Button != MouseButtons.Left) return;
         if (Pages > 1 && More.Contains(e.Location)) Turn(1);
-        else if (At(e.Location) is >= 0 and var i) SpotClicked?.Invoke(Shown(i)!.Spot);
+        else if (At(e.Location) is >= 0 and var i) Pick(i);
     }
+
+    /// <summary>Kommt statt des zweiten einfachen Klicks. Steht inzwischen eine andere Station auf dem Platz, geschieht nichts.</summary>
+    protected override void OnMouseDoubleClick(MouseEventArgs e)
+    {
+        base.OnMouseDoubleClick(e);
+        if (e.Button != MouseButtons.Left) return;
+        if (Pages > 1 && More.Contains(e.Location)) Turn(1); // zügiges Blättern
+        else if (At(e.Location) is >= 0 and var i) CallNow(i);
+    }
+
+    private void Pick(int i)
+    {
+        var caller = Shown(i)!;
+        clicked = caller.Call;
+        SpotClicked?.Invoke(caller.Spot);
+    }
+
+    private void CallNow(int i)
+    {
+        string first = clicked;
+        clicked = "";
+        if (Shown(i)?.Call == first && first.Length > 0) CallDoubleClicked?.Invoke(first);
+    }
+
+    /// <summary>Für den Selbsttest.</summary>
+    internal void TestClick(int i, bool twice) { if (twice) CallNow(i); else Pick(i); }
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -364,7 +426,9 @@ internal sealed class CqTiles : Control
         int right = r.Right - 12, snrWidth = FtxLook.Width(g, snr, FtxLook.Bold);
         FtxLook.Text(g, snr, FtxLook.Bold, new Rectangle(right - snrWidth, r.Y + 5, snrWidth + 1, 22), t.Text);
         FtxLook.Bars(g, caller.Spot.Snr, right - snrWidth - 32, r.Y + 22);
-        FtxLook.Text(g, caller.Call, FtxLook.Title, new Rectangle(r.X + 16, r.Y + 3, right - snrWidth - 40 - r.X - 16, 26), color);
+        int left = r.X + 16;
+        if (FtxLook.FlagAt(FtxLook.Land(caller.Spot)) is { } flag) { FtxLook.Flag(g, flag, left, r.Y + 8); left += FtxLook.FlagSize.Width + 7; }
+        FtxLook.Text(g, caller.Call, FtxLook.Title, new Rectangle(left, r.Y + 3, right - snrWidth - 38 - left, 26), color);
         string locator = DigitalPage.FtxLocator(caller.Spot.Message);
         string place = locator.Length == 0 ? L.T("ohne Locator") : DigitalPage.Distance(locator, out var km, out var bearing) ? $"{locator}  ·  {km}  ·  {bearing}" : locator;
         int age = Math.Max(0, (int)(TimeSync.UtcNow - caller.Spot.Time).TotalSeconds);
