@@ -612,6 +612,7 @@ internal sealed class DigitalPage : Panel
                 runner.SlotDecoded(t0.AddSeconds(15 * n));
                 n--;
             }
+            foreach (int i in Enumerable.Range(0, 24)) AddFtxSpot(S($"CQ K{i % 10}{(char)('A' + i / 10)}XYZ EN{i + 10}", i - 20, 500 + 80 * i));
             ShowRunner();
             return;
         }
