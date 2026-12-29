@@ -7,6 +7,7 @@ on:
 jobs:
   start:
     runs-on: windows-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -24,7 +25,10 @@ jobs:
           $data = "$env:APPDATA\TRX-Manager"; $file = "$data\digital-darstellung.txt"
           $script:bad = 0
           function Install($setup) {
-            $p = Start-Process $setup '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER' -PassThru -Wait
+            $p = Start-Process $setup '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER' -PassThru
+            if (-not $p.WaitForExit(120000)) { throw 'Setup hängt' }
+            # das stille Setup startet das Programm von selbst
+            Start-Sleep 4; Get-Process TRX-Manager -ErrorAction SilentlyContinue | ForEach-Object { $_.Kill(); $_.WaitForExit() }
             $script:exe = Get-ChildItem "$env:LOCALAPPDATA\Programs","$env:ProgramFiles" -Recurse -Filter TRX-Manager.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
             Write-Host "== $setup Code $($p.ExitCode) -> $exe $((Get-Item $exe).VersionInfo.ProductVersion)"
           }
