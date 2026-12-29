@@ -173,16 +173,26 @@ internal sealed class DigitalPage : Panel
 
         // Frequenztabelle links, Spektrum mit Wasserfall rechts
         var top = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, modeBar.ContentWidth));
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         top.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         modeBar.Dock = DockStyle.Fill;
         modeBar.Margin = Padding.Empty;
-        // Spektrum nur bis 3 kHz: 60 % der rechten Hälfte, der Rest bleibt frei (Wunsch DG1MLK 2026-12-29); in schmalen Fenstern lesbar halten
+        // Tabelle nur so breit wie ihr Inhalt, Spektrum nur bis 3 kHz: 60 % der halben Breite, der Rest rechts bleibt frei
+        // (Wünsche DG1MLK 2026-12-29); in schmalen Fenstern das Spektrum lesbar halten
         spectrum.Dock = DockStyle.None;
         var right = new Panel { Dock = DockStyle.Fill, Margin = new Padding(10, 4, 0, 8) };
         right.Controls.Add(spectrum);
-        right.SizeChanged += (_, _) => spectrum.SetBounds(0, 0, Math.Min(right.ClientSize.Width, Math.Max(MinSpectrumWidth, right.ClientSize.Width * 3 / 5)), right.ClientSize.Height);
+        void FitSpectrum() => spectrum.SetBounds(0, 0, Math.Min(right.ClientSize.Width, Math.Max(MinSpectrumWidth, (top.Width / 2 - 10) * 3 / 5)), right.ClientSize.Height);
+        void FitTable()
+        {
+            if (top.Width <= 0) return;
+            top.ColumnStyles[0].Width = Math.Min(modeBar.ContentWidth, Math.Max(top.Width / 2, top.Width - 10 - MinSpectrumWidth));
+            FitSpectrum();
+        }
+        right.SizeChanged += (_, _) => FitSpectrum();
+        top.SizeChanged += (_, _) => FitTable();
+        modeBar.ContentWidthChanged += FitTable;
         top.Controls.Add(modeBar, 0, 0);
         top.Controls.Add(right, 1, 0);
 
@@ -326,6 +336,7 @@ internal sealed class DigitalPage : Panel
     /// <summary>Empfang läuft und wird nicht gerade beendet.</summary>
     internal bool Receiving => capture is { } running && !running.Stop.IsCancellationRequested && !running.Work.IsCompleted;
     /// <summary>Für den Selbsttest.</summary>
+    internal DigitalModeBar Table => modeBar;
     internal DigitalSpectrum Spectrum => spectrum;
 
     /// <summary>Bisherige Ergebnisse bleiben stehen, auch nach einem Abriss.</summary>

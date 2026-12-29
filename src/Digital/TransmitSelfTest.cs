@@ -11,6 +11,27 @@ using System.Threading.Tasks;
 
 namespace Ft991aBackup.Digital;
 
+/// <summary>Im Selbsttest läuft keine Nachrichtenschleife: ohne festen Kontext käme „await“ aus der Oberfläche auf einem anderen Thread zurück.</summary>
+internal sealed class UiContext : IDisposable
+{
+    private readonly SynchronizationContext? before = SynchronizationContext.Current;
+    private readonly bool auto = System.Windows.Forms.WindowsFormsSynchronizationContext.AutoInstall;
+    private readonly System.Windows.Forms.WindowsFormsSynchronizationContext context = new();
+
+    public UiContext()
+    {
+        System.Windows.Forms.WindowsFormsSynchronizationContext.AutoInstall = false;
+        SynchronizationContext.SetSynchronizationContext(context);
+    }
+
+    public void Dispose()
+    {
+        System.Windows.Forms.WindowsFormsSynchronizationContext.AutoInstall = auto;
+        SynchronizationContext.SetSynchronizationContext(before);
+        context.Dispose();
+    }
+}
+
 internal static class TransmitSelfTest
 {
     private const string Call = "W9XYZ";
@@ -43,7 +64,7 @@ internal static class TransmitSelfTest
             Task.WaitAll(tests);
             Timed(); // misst Echtzeit: nicht neben den rechenintensiven Prüfungen (auf GitHub nur wenige Kerne)
             SilenceWhileSending(); // rechnet lange auf allen Kernen und würde die Zeitprüfungen stören
-            if (OperatingSystem.IsWindows()) { Layout(); Warnings(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
+            if (OperatingSystem.IsWindows()) { Layout(); Warnings(); SendStop(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
@@ -255,6 +276,66 @@ internal static class TransmitSelfTest
         static double Linear(int v) => v / 255.0 is var s && s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
     }
 
+    /// <summary>Eine Schaltfläche für Senden und Stopp: gleiche Größe, Anhalten geht immer, kein versehentlicher Neustart.</summary>
+    private static void SendStop()
+    {
+        long now = 0;
+        int sent = 0, stopped = 0;
+        using var b = new SendStopButton { Clock = () => now };
+        b.SendClicked += () => { sent++; b.Set(true, true); };
+        b.StopClicked += () => { stopped++; b.Set(false, true); };
+        void Click(long at, bool downOnStop = false) { now = at; b.Press(downOnStop); }
+        b.Set(false, true);
+        var size = b.Size;
+        Check(b.Text == L.T("Senden") && b.Enabled, "Senden/Stopp: Ruhe");
+        now = 5000;
+        b.Press(false);
+        Check(sent == 1 && b.Text == L.T("Stopp (Esc)") && b.Size == size, "Senden/Stopp: Senden beginnt nicht oder Größe springt");
+        Click(5100);
+        Check(stopped == 0 && b.Stops, "Senden/Stopp: Doppelklick auf Senden hält gleich wieder an");
+        Click(7000);
+        Check(stopped == 1 && !b.Stops && b.Size == size, "Senden/Stopp: hält nicht an");
+        Click(7200);
+        Check(sent == 1, "Senden/Stopp: Doppelklick auf Stopp sendet neu");
+        Click(9000);
+        Check(sent == 2, "Senden/Stopp: neue Sendung nach der Pause geht nicht");
+        // Sendung endet von selbst, während der Klick auf „Stopp“ unterwegs ist
+        now = 20000;
+        b.Set(false, true);
+        Click(20300);
+        Click(23000, downOnStop: true);
+        Check(sent == 2, "Senden/Stopp: Klick beim Ende der Sendung sendet neu");
+        // Taste gehalten: höchstens ein Start und ein Stopp, danach nichts mehr
+        for (long t = 30000; t < 40000; t += 30) Click(t);
+        Check(sent == 3 && stopped == 2 && !b.Stops, "Senden/Stopp: gehaltene Taste sendet immer wieder");
+        b.Set(true, false);
+        Check(b.Enabled && b.Stops, "Senden/Stopp: Stopp gesperrt");
+        b.Set(false, false);
+        Check(!b.Enabled, "Senden/Stopp: Senden nicht gesperrt");
+    }
+
+    /// <summary>Frequenztabelle: nur so breit wie ihr Inhalt, daneben das Spektrum; in schmalen Fenstern bleibt beides brauchbar.</summary>
+    private static void TableWidth()
+    {
+        foreach (int width in new[] { 1900, 1460, 1140, 860 })
+        {
+            using var page = new DigitalPage(new RigControl(() => null)) { Dock = System.Windows.Forms.DockStyle.None, Width = width, Height = 700, Visible = true };
+            page.PerformLayout();
+            foreach (var mode in DigitalPresets.Modes.Select(m => m[0]))
+            {
+                page.Table.Mode = mode;
+                page.TestSelect(mode);
+                page.PerformLayout();
+                var table = page.Table;
+                var spectrum = page.Spectrum;
+                int gap = spectrum.Parent!.Left - table.Right;
+                string at = $"Frequenztabelle {width} px, {mode}: ";
+                Check(gap is >= 0 and <= 20 && spectrum.Width >= 330 && spectrum.Right <= spectrum.Parent.ClientSize.Width, at + $"Spektrum {spectrum.Bounds}, Abstand {gap}");
+                Check(table.Width == table.ContentWidth || table.Width < table.ContentWidth && width < 1140, at + $"Breite {table.Width} statt {table.ContentWidth}");
+            }
+        }
+    }
+
     /// <summary>
     /// Bedienzeile: Empfang und Senden bei genügend Breite in einer Zeile, sonst untereinander; nichts abgeschnitten oder überdeckt.
     /// Ohne sendbare Betriebsart ist alles zum Senden gesperrt. Es werden keine Einstellungen geschrieben.
@@ -448,6 +529,7 @@ internal static class TransmitSelfTest
     /// </summary>
     private static void SpectrumAfterSending()
     {
+        using var ui = new UiContext();
         bool network = IcomNetAudio.Selected;
         var sim = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 21094600 };
         sim.Menus[128] = [5];
@@ -481,8 +563,8 @@ internal static class TransmitSelfTest
                 }
             });
             // Windows begrenzt das Fenster auf die Bildschirmgröße: gegen die tatsächliche Breite prüfen
-            int room = page.Spectrum.Parent!.ClientSize.Width;
-            Check(room > 340 && page.Spectrum.Width == Math.Max(340, room * 3 / 5), $"Spektrum: Breite {page.Spectrum.Width} von {room}");
+            int room = page.Spectrum.Parent!.ClientSize.Width, whole = page.Spectrum.Parent.Parent!.Width;
+            Check(room >= 330 && page.Spectrum.Width == Math.Min(room, Math.Max(340, (whole / 2 - 10) * 3 / 5)), $"Spektrum: Breite {page.Spectrum.Width} von {room}");
             foreach (bool receiving in new[] { false, true })
             {
                 if (receiving) { page.Automatic = true; Check(Pump(() => Math.Abs(page.Spectrum.Peak - 800) < 40, 5000), "Spektrum: Empfang läuft nicht an"); }
@@ -496,8 +578,9 @@ internal static class TransmitSelfTest
                     };
                     page.TransmitBar.Transmit(TxSignal.LevelTone(1500));
                     Check(Pump(() => page.Spectrum.Transmitting && Math.Abs(page.Spectrum.Peak - 1500) < 40, 5000), name + "Sendeton nicht gezeigt");
-                    if (end == "Stopp") page.TransmitBar.StopTransmission();
-                    Check(Pump(() => !page.TransmitBar.Active && !page.Spectrum.Transmitting, 5000), name + "Anzeige bleibt auf Senden");
+                    Check(page.TransmitBar.SendButton is { Stops: true, Enabled: true }, name + "Schaltfläche zeigt nicht „Stopp“");
+                    if (end == "Stopp") page.TransmitBar.SendButton.Press(false);
+                    Check(Pump(() => !page.TransmitBar.Active && !page.Spectrum.Transmitting, 5000) && !page.TransmitBar.SendButton.Stops, name + "Anzeige bleibt auf Senden");
                     if (receiving) Check(page.Receiving && Pump(() => Math.Abs(page.Spectrum.Peak - 800) < 40, 3000), name + "Empfang läuft nicht weiter");
                     else Check(!page.Receiving && page.Spectrum.Picture() == picture, name + "Sendesignal bleibt stehen");
                 }
