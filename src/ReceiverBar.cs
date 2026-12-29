@@ -6,7 +6,7 @@ namespace Ft991aBackup
 {
     /// <summary>
     /// Leiste zwischen Kopfbereich und Reitern: Lautstärke (AF), Rauschsperre (SQL), Stumm, ATT, IPO/AMP und DNR – aus jedem Reiter erreichbar.
-    /// Werte laufen wie alle Leisten über den LiveController.
+    /// Ganz rechts Senden: TX (tasten), VOX und Mic Gain. Werte laufen wie alle Leisten über den LiveController.
     /// </summary>
     public sealed class ReceiverBar : Panel
     {
@@ -16,6 +16,18 @@ namespace Ft991aBackup
         // Laptop + Lautsprecher (Segoe MDL2 Assets U+E7F8, U+E767): WLAN-Empfangston am PC hören; blau = an. Nur bei Port WLAN sichtbar.
         private readonly ModernButton pcAudio = new ModernButton("\uE7F8\uE767") { Visible = false, Margin = new Padding(0, 3, 4, 0), AutoSize = false, Font = new Font("Segoe MDL2 Assets", 11f) };
         private readonly ToolTip tip = new ToolTip();
+        // Senden, immer am rechten Rand; fehlt bei reinen Empfängern (IC-R8500)
+        private readonly LiveFuncStrip txStrip = new LiveFuncStrip("VOX", "MICG");
+        private readonly bool canTransmit = RigProfiles.Current.CanTransmit;
+        // rot = Gerät ist auf Senden. Kein Tabulator-Halt und nur Mausklick: Leertaste oder Enter dürfen den Sender nicht tasten.
+        private readonly ModernButton tx = new ModernButton("TX") { Enabled = false, AutoSize = false, TabStop = false, Margin = new Padding(12, 3, 4, 0) };
+        private readonly ToolTip hint = new ToolTip();
+        private TxJob txJob;
+        /// <summary>Das Gerät hat die Rückkehr auf Empfang nicht bestätigt: Knopf bleibt rot, Klick oder Esc schickt den Befehl noch einmal.</summary>
+        private bool txUnconfirmed;
+
+        /// <summary>Meldungen für das Protokoll.</summary>
+        public event System.Action<string> Info;
         private int? audioLevel, previousAudioLevel;
 
         public ReceiverBar()
@@ -31,8 +43,25 @@ namespace Ft991aBackup
             strip.Controls.SetChildIndex(mute, 7);
             strip.Controls.Add(pcAudio);
             strip.Controls.SetChildIndex(pcAudio, 8); // zwischen Stumm und ATT / AMP
-            Compact();
+            Compact(strip);
             Controls.Add(strip);
+            txStrip.Dock = DockStyle.Right;
+            txStrip.Controls.Add(tx);
+            txStrip.Controls.SetChildIndex(tx, 1); // hinter der (ausgeblendeten) Beschriftung
+            Compact(txStrip);
+            txStrip.Visible = canTransmit;
+            Controls.Add(txStrip); // zuletzt: wird zuerst angedockt, die Empfängerleiste bekommt den Rest
+            tx.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ToggleTx(); };
+            tx.AccessibleName = L.T("Senden");
+            tip.SetToolTip(tx, L.F("Senden ein/aus, Ton vom Mikrofon am Gerät. Nur mit Rufzeichen und in Amateurfunkbändern, höchstens {0:0} Minuten. Esc beendet das Senden.", TxJob.VoiceLimitSeconds / 60));
+            foreach (Control c in txStrip.Controls)
+                if (c is ModernButton vox && vox != tx)
+                {
+                    vox.TabStop = false;
+                    tip.SetToolTip(vox, L.T("VOX: Das Gerät sendet von selbst, sobald es Ton hört, auch Lautsprecher und PC-Ton. Ohne Zeitbegrenzung durch das Programm."));
+                    vox.Click += (s, e) => { if (!TxGuard.TxEnabled) Hint(vox, LockedText); };
+                }
+                else if (c is MiniSlider) tip.SetToolTip(c, L.T("Mikrofonverstärkung"));
             mute.Click += (s, e) => ToggleMute();
             tip.SetToolTip(mute, L.T("Stumm"));
             mute.AccessibleName = L.T("Stumm");
@@ -45,10 +74,11 @@ namespace Ft991aBackup
             Disposed += (s, e) => { LiveFuncStrip.Published -= OnValue; LiveFuncStrip.ConnectedChanged -= OnConnection; WlanAudioPlayer.StateChanged -= OnPcAudioChanged; };
             Resize += (s, e) => FitHeight();
             strip.Layout += (s, e) => FitHeight();
+            txStrip.Layout += (s, e) => FitHeight();
         }
 
         /// <summary>So schmal wie möglich: kurze Beschriftungen, Knöpfe nur so breit wie ihr Text, kurze Regler.</summary>
-        private void Compact()
+        private void Compact(LiveFuncStrip strip)
         {
             strip.Controls[0].Visible = false; // Beschriftung „Empfänger“
             foreach (Control c in strip.Controls)
@@ -59,7 +89,7 @@ namespace Ft991aBackup
                     // breitester möglicher Text (IPO/AMP: „AMP2“)
                     string widest = b.Text.StartsWith("IPO") ? "AMP2" : b.Text;
                     b.Width = TextRenderer.MeasureText(widest, b.Font).Width + 14;
-                    b.Margin = new Padding(0, 3, b == pcAudio || b == mute ? 12 : 4, 0); // Abstand nach dem letzten Symbolknopf
+                    b.Margin = new Padding(b == tx ? 12 : 0, 3, b == pcAudio || b == mute ? 12 : 4, 0); // Abstand nach dem letzten Symbolknopf
                 }
                 else if (c is Label l && "muted".Equals(l.Tag))
                 {
@@ -82,7 +112,9 @@ namespace Ft991aBackup
 
         private void FitHeight()
         {
-            int w = ClientSize.Width - Padding.Horizontal;
+            int right = canTransmit ? txStrip.GetPreferredSize(Size.Empty).Width : 0;
+            if (canTransmit && txStrip.Width != right) txStrip.Width = right;
+            int w = ClientSize.Width - Padding.Horizontal - right;
             if (w <= 0) return;
             int h = strip.GetPreferredSize(new Size(w, 0)).Height;
             if (strip.Height != h) strip.Height = h;
@@ -103,7 +135,54 @@ namespace Ft991aBackup
         {
             if (!connected) audioLevel = previousAudioLevel = null;
             UpdateMute();
+            UpdateTx();
         }
+
+        private static string LockedText { get { return L.T("Senden gesperrt: Bitte zuerst im Reiter DX-Cluster das eigene Rufzeichen eingeben."); } }
+
+        /// <summary>Knopf TX: Senden ein, nochmal: zurück auf Empfang. Prüfungen, Zeitgrenze und Rückkehr auf Empfang macht der LiveController.</summary>
+        private async void ToggleTx()
+        {
+            if (StopTransmission()) return;
+            var c = LiveFuncStrip.Controller();
+            if (c == null || !c.Running) return;
+            if (!TxGuard.TxEnabled) { Hint(tx, LockedText); return; }
+            var job = txJob = TxJob.Voice();
+            UpdateTx();
+            var r = await c.TransmitAsync(job);
+            txJob = null;
+            txUnconfirmed = r.MayStillTransmit;
+            if (IsDisposed) return;
+            UpdateTx();
+            string text = r.MayStillTransmit ? L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!")
+                : r.Error ?? (r.TimedOut ? L.T("Senden durch die Zeitbegrenzung beendet.") : null);
+            if (text == null) return;
+            Hint(tx, text);
+            var h = Info; if (h != null && !r.MayStillTransmit) h(text); // die Warnung protokolliert schon der LiveController
+        }
+
+        /// <summary>Mit dem Knopf TX begonnenes Senden beenden (Knopf oder Esc). true = es gab etwas zu beenden.</summary>
+        public bool StopTransmission()
+        {
+            var job = txJob;
+            if (job != null) { job.Release(); return true; }
+            var c = LiveFuncStrip.Controller();
+            if (!txUnconfirmed || c == null || !c.Running) return false;
+            txUnconfirmed = false;
+            c.Enqueue("TX0;", L.T("Empfang"));
+            UpdateTx();
+            return true;
+        }
+
+        private void UpdateTx()
+        {
+            var c = LiveFuncStrip.Controller();
+            tx.Enabled = txJob != null || c != null && c.Running && c.RadioOn == true;
+            tx.Kind = txJob != null || txUnconfirmed ? ButtonKind.Warn : ButtonKind.Normal;
+            tx.Invalidate();
+        }
+
+        private void Hint(Control at, string text) { hint.Show(text, at, 0, at.Height + 4, 6000); }
 
         /// <summary>Stumm: AF auf 0, nochmal: vorheriger Wert.</summary>
         private void ToggleMute()
@@ -149,15 +228,21 @@ namespace Ft991aBackup
 
         public void ApplyTheme(Color back)
         {
-            strip.ApplyTheme();
-            BackColor = strip.BackColor = back;
-            foreach (Control c in strip.Controls) if (!(c is ModernButton)) c.BackColor = back;
+            BackColor = back;
+            foreach (var s in new[] { strip, txStrip })
+            {
+                s.ApplyTheme();
+                s.BackColor = back;
+                foreach (Control c in s.Controls) if (!(c is ModernButton)) c.BackColor = back;
+            }
         }
 
         /// <summary>Für Bildschirmfotos: Beispielwerte zeigen.</summary>
         public void Demo()
         {
             strip.Demo();
+            txStrip.Demo();
+            tx.Enabled = true;
             mute.Enabled = true;
         }
     }

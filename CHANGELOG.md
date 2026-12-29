@@ -5,6 +5,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ## [Unveröffentlicht]
 
 ### Neu
+- Leiste oben, rechter Rand: TX (Senden ein/aus), VOX und Mic Gain, bisher nur mit simulierten Geräten geprüft. Beim IC-R8500 (reiner Empfänger) fehlen sie.
+  - TX tastet das Gerät mit der eingestellten Betriebsart und Frequenz und ist dabei rot; der Ton kommt vom Mikrofon am Gerät. Nochmal klicken oder Esc beendet das Senden, spätestens nach 3 Minuten geht das Gerät von selbst auf Empfang.
+  - TX und das Einschalten von VOX gehen nur mit eingetragenem Rufzeichen, TX außerdem nur in Amateurfunkbändern. Neu ist das für VOX am FT-991A: Ohne Rufzeichen lässt es sich auch im Live-Reiter nicht mehr einschalten.
 - Digital: Senden in CW, RTTY, PSK31, FT8, FT4 und WSPR, bisher nur mit simulierten Geräten geprüft. „▾ Senden“ blendet die Sendeleiste ein; jeder Klick auf „Senden“ ist genau ein Durchgang, „Stopp“ oder Esc bricht ab. Bei FT8/FT4 bereitet ein Klick auf eine Meldung die übliche Antwort vor und wählt den Gegentakt. SSTV und Wetterfax lassen sich nicht senden.
   - Gesendet wird nur mit eingetragenem Rufzeichen, innerhalb der Amateurfunkbänder und mit Zeitgrenze (höchstens 125 s). Danach schaltet das Programm auf Empfang zurück und kontrolliert das am Gerät.
   - Reißt die Verbindung oder stürzt der PC ab, kann nur das Gerät selbst das Senden beenden: Sendezeitbegrenzung am Gerät einschalten (siehe Anleitung).

@@ -152,7 +152,7 @@ namespace Ft991aBackup
             Choice(GFm, "METER", "METER", "Anzeige", "MS",
                 new[] { new[] { "3", "SWR" }, new[] { "2", "PO" }, new[] { "1", "ALC" }, new[] { "0", "COMP" }, new[] { "4", "ID" }, new[] { "5", "VDD" } }, "3"),
             new LiveFunc { Group = GFm, Key = "TUNER", Label = "TUNER", Hint = L.T("Antennentuner"), ReadCmd = "AC", Prefix = "AC00", Kind = LiveKind.Choice, Options = OnOff("0", "1"), SimDefault = "0" },
-            new LiveFunc { Group = GFm, Key = "MOX", Label = "MOX", Hint = L.T("Senden – im Programm gesperrt"), Kind = LiveKind.Fixed },
+            new LiveFunc { Group = GFm, Key = "MOX", Label = "MOX", Hint = L.T("Senden – mit dem Knopf TX oben rechts"), Kind = LiveKind.Fixed },
 
             Toggle(GCw, "KEYER", "KEYER", "Elbug", "KR"),
             Toggle(GCw, "BKIN", "BK-IN", "Break-in", "BI"),
@@ -362,7 +362,27 @@ namespace Ft991aBackup
             if (x.Canceled) radio.CancelRequested = true;
         }
 
-        // ------------------------------------------------------------ Senden (digitale Betriebsarten)
+        // ------------------------------------------------------------ Senden (digitale Betriebsarten, Knopf „TX“)
+
+        /// <summary>Beim Senden mit dem Knopf „TX“ weiter einstellbar (alles andere wartet auf Empfang).</summary>
+        private static readonly HashSet<string> WhileManualTx = new HashSet<string> { "MICG", "VOX", "PWR", "PROC", "MONI", "MONIL", "AF", "SQL" };
+
+        /// <summary>Sitzung, wenn gerade mit dem Knopf „TX“ gesendet wird und f dabei einstellbar ist; sonst null.</summary>
+        private Session ManualTxSession(LiveFunc f)
+        {
+            var s = session;
+            if (s == null || s.Ended || s.Stop || !s.ExclusiveActive) return null;
+            var job = Volatile.Read(ref s.Tx);
+            return job != null && job.Manual && WhileManualTx.Contains(f.Key) ? s : null;
+        }
+
+        /// <summary>Beim Senden eingestellte Werte (z. B. Mic Gain) ans Gerät geben.</summary>
+        private static void SendLiveValues(Session s, Ft991a radio)
+        {
+            List<string> values;
+            lock (s.LiveLatest) { if (s.LiveLatest.Count == 0) return; values = s.LiveLatest.Values.ToList(); s.LiveLatest.Clear(); }
+            foreach (var cmd in values) radio.SendCommand(cmd);
+        }
 
         /// <summary>Ein Sendedurchgang ist angefordert oder läuft; Befehle aus den Reitern werden dann nicht angenommen.</summary>
         public bool Transmitting { get { var s = session; return s != null && !s.Ended && Volatile.Read(ref s.Tx) != null; } }
@@ -372,6 +392,7 @@ namespace Ft991aBackup
         {
             var s = Active;
             string error = s == null ? L.T("Gerät nicht verbunden – bitte im Reiter Live-Betrieb „Live starten“.")
+                : !rig.CanTransmit ? L.T("Dieses Gerät ist ein reiner Empfänger.")
                 : !TxGuard.TxEnabled ? L.T("Senden gesperrt – kein gültiges Rufzeichen eingegeben.")
                 : Interlocked.CompareExchange(ref s.Tx, job, null) != null ? L.T("Es wird bereits gesendet.") : null;
             if (error != null) { job.Complete(new TxResult { Error = error }); return job.Completion; }
@@ -451,8 +472,8 @@ namespace Ft991aBackup
                             throw new InvalidOperationException(L.F("Nicht gesendet: Das Gerät hat {0} nicht übernommen.", MemoryFields.ModeText(plan.Mode) + " " + RigControl.FormatMHz(plan.DialHz) + " MHz"));
                     }
                     double limit = Math.Max(0, job.Prepare == null ? 0 : job.Prepare(plan.Lsb));
-                    if (limit > TxJob.HardLimitSeconds)
-                        throw new InvalidOperationException(L.F("Nicht gesendet: Der Durchgang würde {0:0} s dauern, erlaubt sind {1:0} s.", limit, TxJob.HardLimitSeconds));
+                    if (limit > job.MaxSeconds)
+                        throw new InvalidOperationException(L.F("Nicht gesendet: Der Durchgang würde {0:0} s dauern, erlaubt sind {1:0} s.", limit, job.MaxSeconds));
                     while (!Ending(s, job))
                     {
                         double ms = (job.KeyAtUtc - DateTime.UtcNow).TotalMilliseconds;
@@ -463,16 +484,24 @@ namespace Ft991aBackup
                     {
                         result.WasKeyed = true; // ab hier gilt das Gerät als sendend, auch wenn der Befehl scheitert
                         var clock = System.Diagnostics.Stopwatch.StartNew();
-                        radio.SendCommand("TX1;");
+                        radio.SendCommand(job.Manual ? rig.ManualKeyCommand : "TX1;");
                         if (QueryKeyed(radio) == false) throw new InvalidOperationException(L.T("Das Gerät hat nicht auf Senden geschaltet (Sendesperre am Gerät?)."));
                         log("▲ " + L.F("Senden: {0}", job.Name + "  " + RigControl.FormatMHz(plan.DialHz) + " MHz"));
                         if (job.Keyed != null) job.Keyed();
+                        int released = 0;
                         while (!Ending(s, job))
                         {
                             double left = limit * 1000 - clock.ElapsedMilliseconds;
                             if (left <= 0) { result.TimedOut = true; break; }
                             WaitForEnd(s, job, (int)Math.Min(left + 1, 200));
                             if (Ending(s, job)) break;
+                            if (job.Manual)
+                            {
+                                SendLiveValues(s, radio);
+                                // am Gerät beendet (Sendezeitbegrenzung, Taste): nicht weiter „Senden“ anzeigen
+                                released = radio.QueryFast("TX;", "TX") == "TX0;" ? released + 1 : 0;
+                                if (released >= 2) { log(L.T("Das Gerät hat das Senden selbst beendet.")); break; }
+                            }
                             var tx = new RadioStatus { Valid = true, Channel = st.Channel, FrequencyHz = st.FrequencyHz, Mode = st.Mode, State = st.State, SMeter = 0, PowerW = powerW };
                             tx.PoRaw = ReadMeter(radio, "RM5");
                             if (!Ending(s, job)) tx.SwrRaw = ReadMeter(radio, "RM6");
@@ -606,7 +635,7 @@ namespace Ft991aBackup
         /// </summary>
         public void SetLive(LiveFunc f, string value)
         {
-            var s = Active;
+            var s = Active ?? ManualTxSession(f);
             if (s == null) return;
             lock (s.HoldUntil) s.HoldUntil[f.Key] = DateTime.Now.AddMilliseconds(1500);
             lock (s.LiveLatest) s.LiveLatest[f.Key] = f.SetCommand(value);
@@ -615,6 +644,18 @@ namespace Ft991aBackup
 
         public void Set(LiveFunc f, string value)
         {
+            // VOX schaltet das Gerät von selbst auf Senden: Einschalten nur mit Rufzeichen (gesperrt wird es außerdem in TxGuard)
+            if (f.Key == "VOX" && f.IsOn(value) && !TxGuard.TxEnabled) { log(L.T("Senden gesperrt – kein gültiges Rufzeichen eingegeben.")); return; }
+            var tx = ManualTxSession(f);
+            if (tx != null)
+            {
+                lock (tx.HoldUntil) tx.HoldUntil[f.Key] = DateTime.Now.AddMilliseconds(1500);
+                lock (tx.LiveLatest) tx.LiveLatest[f.Key] = f.SetCommand(value);
+                tx.Wake.Set();
+                log("→ " + f.Label + " → " + f.Display(value) + "   (" + f.SetCommand(value) + ")");
+                var changed = ValueChanged; if (changed != null) changed(f.Key, value);
+                return;
+            }
             var s = Active;
             if (s != null)
             {

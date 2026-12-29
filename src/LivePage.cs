@@ -210,7 +210,7 @@ namespace Ft991aBackup
             for (int col = 0; col < ColumnLayout.Length; col++)
             {
                 var def = ColumnLayout[col];
-                var keys = def.Skip(1).Concat(col == ColumnLayout.Length - 1 ? rest : new string[0]).Select(LiveFuncs.ByKey).Where(x => x != null).ToList();
+                var keys = def.Skip(1).Concat(col == ColumnLayout.Length - 1 ? rest : new string[0]).Select(LiveFuncs.ByKey).Where(x => x != null && !x.Hidden).ToList();
                 var card = new Panel { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(10, 6, 10, 8), Margin = new Padding(0, 0, 8, 8) };
                 var inner = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true };
                 var head = new Label { Text = L.T(def[0]), AutoSize = true, Font = new Font("Segoe UI Semibold", 9f), Margin = new Padding(0, 2, 0, 4) };
@@ -483,7 +483,7 @@ namespace Ft991aBackup
             foreach (var key in Favorites)
             {
                 var f = LiveFuncs.ByKey(key);
-                if (f == null) continue;
+                if (f == null || f.Hidden) continue;
                 var tl = new Tile { Func = f };
                 tl.Panel = new Panel { Width = 150, Height = 58, Margin = new Padding(0, 0, 10, 0), Cursor = Cursors.Hand, Padding = new Padding(1) };
                 tl.Caption = new Label { Text = f.Label, Dock = DockStyle.Top, Height = 22, TextAlign = ContentAlignment.BottomCenter, Font = new Font("Segoe UI", 8.5f) };
