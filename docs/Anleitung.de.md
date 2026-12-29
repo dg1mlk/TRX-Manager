@@ -269,13 +269,22 @@ Der Reiter zeigt alle eingetragenen Funkkontakte, die neuesten oben. Zeiten sind
 **Speicherort:** Das Logbuch liegt als `logbuch.adi` im Ordner `%AppData%\TRX-Manager`. Vor der ersten Änderung eines Tages legt das Programm daneben `logbuch-sicherung.adi` an. Sind zwei Geräte in eigenen Fenstern offen, schreiben beide in dasselbe Logbuch.
 
 ## KW-Hörplan
-Der Reiter listet Kurzwellensendungen aus dem EiBi-Sendeplan (eibispace.de) – wählbar nach Sprache.
+Der Reiter listet Kurzwellensendungen aus dem EiBi-Sendeplan (eibispace.de). Oben wählst du zwischen **„Rundfunk“** (nach Sprache) und **„Zahlensender“**.
+
+**Zahlensender:** Sender, die Zahlenkolonnen verlesen, dazu Kuriositäten wie „The Buzzer“ auf 4625 kHz und „The Pip“.
+- Die Liste zeigt die Frequenzen des laufenden Monats, soweit EiBi sie als in den letzten zwei Jahren gehört führt oder kein Datum nennt. Viele dieser Sender wechseln die Frequenz jeden Monat.
+- Die meisten Sendungen dauern nur zehn Minuten. Mit Haken bei „auf Sendung“ stehen deshalb oft nur die Dauersender in der Liste; darüber steht, welche Sendung als Nächstes kommt.
+- **Klick auf eine Sendung** stellt Frequenz und Betriebsart ein, meist USB.
+- Statt Band und Ziel stehen Betriebsart und Sprache in der Liste. Die Filter Sprache, Land und Band entfallen hier.
+- Die Angaben sind Beobachtungen von Hörern und ohne Gewähr.
+
+Alles Weitere gilt für beide Ansichten, wo nichts anderes steht.
 
 **Liste:**
 - Spalten: Sendezeit in UTC und Ortszeit, Frequenz, Band, Sender (mit weiteren Sprachen), Sendetage, Land und Zielgebiet.
 - Ein grüner Punkt markiert Sendungen, die gerade laufen.
 - Die Sendung, auf der das Gerät gerade steht, ist hervorgehoben.
-- **Klick auf eine Sendung** stellt die Frequenz in AM am FT-991A ein.
+- **Klick auf eine Sendung** stellt beim Rundfunk die Frequenz in AM am FT-991A ein.
 
 **Filter:**
 - **Sprache:** Deutsch, Englisch, Französisch, Spanisch, Italienisch und weitere 16 Sprachen oder „Alle Sprachen“. Vorgewählt ist die Sprache der Oberfläche. Sendungen mit mehreren Sprachen zeigen diese in Klammern hinter dem Sender.
