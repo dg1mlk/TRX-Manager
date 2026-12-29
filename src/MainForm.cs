@@ -2455,7 +2455,7 @@ namespace Ft991aBackup
 
         internal static string SettingsFile
         {
-            get { return AppPaths.DataFile("settings.txt"); }
+            get { return AppPaths.WindowFile("settings.txt"); }
         }
 
         private AppSettingsStore SettingsStore { get { return new AppSettingsStore(SettingsFile); } }
