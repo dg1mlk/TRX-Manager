@@ -208,6 +208,7 @@ namespace Ft991aBackup
             display.ModeSelected += m => rig.SetMode(m);
             display.Info += s => Log(s);
             rig.Info += s => Log(s);
+            receiverBar.Info += s => Log(s);
             // statische Ereignisse: benannte Handler, beim Schließen wieder lösen (sonst hält TxGuard alte Fenster fest)
             txBlocked = s => Log(s);
             txEnabledChanged = (on, call) => Log(on ? L.F("Senden freigegeben für {0} (Rufzeichen eingegeben).", call)
@@ -606,6 +607,7 @@ namespace Ft991aBackup
             {
                 if (e.Control && e.KeyCode == Keys.S) { Save(false); e.Handled = true; }
                 else if (e.Control && e.KeyCode == Keys.O) { OpenFileDialogAndLoad(); e.Handled = true; }
+                else if (e.KeyCode == Keys.Escape && receiverBar.StopTransmission()) { e.Handled = e.SuppressKeyPress = true; }
                 else if (e.KeyCode == Keys.F1) { HelpDialog.ShowAt(this, HelpDialog.ChapterForTab[currentPage]); e.Handled = true; }
             };
             DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
@@ -1634,8 +1636,8 @@ namespace Ft991aBackup
         {
             ShowRadioStatus(st); livePage.ShowStatus(st); rig.OnStatus(st); tuning.ShowStatus(st); filter.ShowStatus(st);
             if (bandScope != null && st.Valid) bandScope.MarkerHz = st.FrequencyHz;
-            meter.SetValues(true, st.SMeter, st.PoRaw, st.SwrRaw, st.AlcRaw, st.FrequencyHz);
-            meterBars.SetValues(true, st.PoRaw, st.SwrRaw, st.AlcRaw);
+            meter.SetValues(true, st.SMeter, st.PoRaw, st.SwrRaw, st.AlcRaw, st.FrequencyHz, st.Transmitting);
+            meterBars.SetValues(true, st.PoRaw, st.SwrRaw, st.AlcRaw, st.Transmitting);
         }
 
         private void OnLiveValue(string k, string v)
@@ -1657,7 +1659,7 @@ namespace Ft991aBackup
             if (!ok && text != "pausiert") SetConn(false, L.T(text));
             if (ok && lastConnOk == false) SetConn(true, simulate ? L.T("Simulation live") : liveConnText ?? RigProfiles.Brand("FT-991A live"));
             UpdatePowerButton();
-            if (!ok) { meter.SetValues(false, -1, -1, -1); meterBars.SetValues(false, -1, -1, -1); }
+            if (!ok) { display.TxOff(); meter.SetValues(false, -1, -1, -1); meterBars.SetValues(false, -1, -1, -1); }
             if (simulate && ok) SetConn(true, L.T("Simulation live"));
         }
 

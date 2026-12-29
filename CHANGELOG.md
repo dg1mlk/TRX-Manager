@@ -5,7 +5,15 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ## [Unveröffentlicht]
 
 ### Neu
-- Digital: Senden in CW, RTTY, PSK31, FT8, FT4 und WSPR, bisher nur mit simulierten Geräten geprüft. Die Sendeelemente stehen neben den Empfangsknöpfen; jeder Klick auf „Senden“ ist genau ein Durchgang, „Stopp“ oder Esc bricht ab. Den festen WSPR-Text setzt das Programm selbst ein. Eine Live-Anzeige zeigt den laufenden Zyklus, die Zeit bis zum Sendebeginn und die Restzeit der Sendung. SSTV und Wetterfax lassen sich nicht senden.
+- Leiste oben, rechter Rand: TX (Senden ein/aus), VOX und Mic Gain, bisher nur mit simulierten Geräten geprüft. Beim IC-R8500 (reiner Empfänger) fehlen sie.
+  - TX tastet das Gerät mit der eingestellten Betriebsart und Frequenz und ist dabei rot; der Ton kommt vom Mikrofon am Gerät. Nochmal klicken oder Esc beendet das Senden, spätestens nach 3 Minuten geht das Gerät von selbst auf Empfang.
+  - TX und das Einschalten von VOX gehen nur mit eingetragenem Rufzeichen, TX außerdem nur in Amateurfunkbändern. Neu ist das für VOX am FT-991A: Ohne Rufzeichen lässt es sich auch im Live-Reiter nicht mehr einschalten.
+- Frequenzanzeige im Kopf: rotes „TX“ unter VFO/MEM, solange das Gerät sendet, auch bei PTT, VOX und digitalem Senden. Maßgeblich ist der Zustand, den das Gerät meldet. Beim IC-R8500 (reiner Empfänger) entfällt sie.
+- Leiste oben: AGC mit Auswahlliste (z. B. „AGC MID“), in jedem Reiter erreichbar.
+- Digital: Senden in CW, RTTY, PSK31, FT8, FT4 und WSPR, bisher nur mit simulierten Geräten geprüft. Die Sendeelemente stehen neben den Empfangsknöpfen; jeder Klick auf „Senden“ ist genau ein Durchgang, „Stopp“ oder Esc bricht ab. Den festen WSPR-Text setzt das Programm selbst ein. Eine Live-Anzeige zeigt den laufenden Zyklus, die Zeit bis zum Sendebeginn und die Restzeit der Sendung, dazu die gemessene Leistung. SSTV und Wetterfax lassen sich nicht senden.
+  - Kommt beim Senden keine Leistung heraus (0 W), warnt das Programm nach etwa 3 Sekunden und nennt die üblichen Ursachen. PO und ALC erscheinen beim Senden auch bei kleiner Leistung, 0 W als „0 W“ statt „–“.
+  - IC-7110 und IC-705: Die Sendezeile zeigt, woher das Gerät im Datenmodus den Ton nimmt (DATA MOD) und dessen Pegel. Passt der Eingang nicht zur Tonausgabe, stellt ein Knopf ihn um; ohne Klick ändert das Programm nichts. Kommt der Ton über WLAN und steht DATA MOD anders, wird nicht gesendet.
+  - WSPR, FT8 und FT4: Liegt die Frequenz neben den üblichen Bereichen, fragt das Programm vor dem Senden nach.
   - Gesendet wird nur mit eingetragenem Rufzeichen, innerhalb der Amateurfunkbänder und mit Zeitgrenze (höchstens 125 s). Danach schaltet das Programm auf Empfang zurück und kontrolliert das am Gerät.
   - Reißt die Verbindung oder stürzt der PC ab, kann nur das Gerät selbst das Senden beenden: Sendezeitbegrenzung am Gerät einschalten (siehe Anleitung).
 - Digital: Rufe per Klick beantworten. In FT8/FT4 setzt ein Klick auf eine Meldung Rufzeichen, Rapport, Tonfrequenz und Gegentakt; antwortet die Station, steht die nächste Meldung bereit. In CW, RTTY und PSK31 genügt ein Klick auf das Rufzeichen im Text. Gesendet wird immer erst mit „Senden“. Meldungen an das eigene Rufzeichen sind rot hinterlegt.
@@ -15,6 +23,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ### Geändert
 - Reiter Digital neu aufgeteilt: Betriebsart, Band und „Decoder mitschalten“ stehen in einer Zeile, die immer sichtbar bleibt. Darunter links die Frequenztabelle, rechts Spektrum und Wasserfall, die Ergebnisse auf voller Breite. Das Ein- und Ausblenden der Frequenzliste entfällt.
+- Live-Reiter: Was schon in der Leiste oben steht, erscheint in den Karten darunter nicht noch einmal (je Gerät z. B. AF GAIN, SQL, AGC, ATT, Vorverstärker, NR, NB, NOTCH, Bandbreite, VOX, Mic Gain, MOX). Leere Karten entfallen, RF GAIN steht jetzt unter „Empfang“, FIL unter „Filter“. „Funktion suchen“ nennt Treffer, die oben stehen.
+  - Bandbreite: Statt − und + stellt das Mausrad auf dem Regler BW eine Stufe schmaler oder breiter; der gültige Bereich steht im Hinweis am Regler. Zwischen schmal und breit schaltet beim FT-991A NAR um.
+- Leiste oben: Knöpfe behalten ihre Breite, wenn sich der Wert ändert; bei schmalem Fenster bleiben Beschriftung, Regler und Wert zusammen in einer Zeile.
 - Digital, alle Decoder deutlich empfindlicher (Störabstände bezogen auf 2,5 kHz, gemessen mit erzeugten Signalen im Prüfstand):
   - CW: neuer Decoder. Liest 12 bis 30 WPM bis etwa 0 dB nahezu fehlerfrei; 12 WPM war bisher kaum lesbar, leise Signale gar nicht. Braucht außerdem viel weniger Rechenzeit.
   - WSPR: Grenze etwa −29 dB statt −24 dB; mehrere Sender auf fast gleicher Frequenz werden getrennt.

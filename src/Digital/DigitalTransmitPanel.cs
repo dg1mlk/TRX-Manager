@@ -32,10 +32,18 @@ internal sealed class DigitalTransmitPanel : Panel
     private readonly Label levelText = Caption("");
     private readonly ModernCombo output = new() { Width = 170, AccessibleName = L.T("Tonausgabe") };
     private readonly Label status = new() { TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Padding = new Padding(3, 0, 0, 0) };
+    /// <summary>Icom: Modulationseingang, wie ihn das Gerät meldet. Feste Breite, damit die Anordnung nicht springt.</summary>
+    private readonly Label input = new() { AutoSize = false, Size = new Size(170, 24), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Margin = new Padding(8, 7, 0, 0) };
+    private readonly ModernButton switchInput = new("DATA MOD") { AutoSize = false, Size = new Size(170, 30), Margin = new Padding(8, 5, 0, 0), Visible = false };
     private readonly CycleBar cycle;
+    private readonly TxPowerWatch power = new();
+    private DataMod? dataMod;
+    private long dialHz;
+    private (string Mode, long DialHz) asked, confirmed;
+    private long askedAt;
     private DecoderSelection selection = new("AUTO");
     private string savedOutput = "", lastTemplate = "";
-    private bool loading, warning, closed, unconfirmed;
+    private bool loading, warning, closed, unconfirmed, idleShown;
 
     /// <summary>Ein Durchgang wird gesendet (Oberflächen-Thread).</summary>
     internal event Action<TxSignal>? Transmitted;
@@ -56,9 +64,9 @@ internal sealed class DigitalTransmitPanel : Panel
         Dock = DockStyle.Fill;
         Margin = Padding.Empty;
         buttons.Controls.AddRange([template, send, stop, tune]);
-        settingsOrder = [Caption(L.T("Ton (Hz)")), tone, speedLabel, speed, slotLabel, slot, Caption(L.T("Pegel")), level, levelText, Caption(L.T("Tonausgabe")), output];
+        settingsOrder = [Caption(L.T("Ton (Hz)")), tone, speedLabel, speed, slotLabel, slot, Caption(L.T("Pegel")), level, levelText, Caption(L.T("Tonausgabe")), output, input, switchInput];
         settings.Controls.AddRange(settingsOrder);
-        cycle = new CycleBar(() => CycleView.At(selection.Mode, TimeSync.UtcNow, transmitter.Timing, unconfirmed));
+        cycle = new CycleBar(ReadCycle);
         Controls.AddRange([receive, separator, text, buttons, settings, status, cycle]);
         SizeChanged += (_, _) => Arrange(ClientSize.Width);
         slot.Items.AddRange([L.T("nächster"), L.T("gerade"), L.T("ungerade")]);
@@ -75,10 +83,11 @@ internal sealed class DigitalTransmitPanel : Panel
         template.Click += (_, _) => InsertTemplate();
         tune.Click += (_, _) => Run(TxSignal.LevelTone((double)tone.Value), -1);
         text.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Send(); } };
+        switchInput.Click += (_, _) => { if (!transmitter.Active && output.SelectedItem is AudioOutputDevice d) rig.SetDataMod(IsNetwork(d)); };
         level.Changing += _ => ShowLevel();
         level.Committed += _ => { ShowLevel(); Save(); };
         speed.ValueChanged += (_, _) => Save();
-        output.SelectedIndexChanged += (_, _) => { if (!loading && output.SelectedItem is AudioOutputDevice d) { savedOutput = d.Name; Save(); } };
+        output.SelectedIndexChanged += (_, _) => { if (!loading && output.SelectedItem is AudioOutputDevice d) { savedOutput = d.Name; Save(); ShowInput(); if (idleShown) ShowIdle(); } };
         output.DropDown += (_, _) => { if (!transmitter.Active) RefreshOutputs(); };
         VisibleChanged += (_, _) =>
         {
@@ -87,7 +96,9 @@ internal sealed class DigitalTransmitPanel : Panel
             RefreshText(); // Rufzeichen oder Locator können inzwischen in einem anderen Reiter eingetragen sein
             if (selection.Mode == "WSPR") ShowIdle();
         };
+        tip.SetToolTip(input, L.T("Woher das Gerät im Datenmodus den Sendeton nimmt, und der Pegel dieses Eingangs. Am Gerät: MENU, SET, Connectors, MOD Input."));
         TxGuard.TxEnabledChanged += OnTxEnabled;
+        rig.StatusChanged += OnRadio;
         Load();
         SetSelection(selection);
         ShowIdle();
@@ -114,7 +125,7 @@ internal sealed class DigitalTransmitPanel : Panel
         // Breite mit Takt-Auswahl rechnen, damit die Anordnung beim Wechsel der Betriebsart nicht springt
         int settingsWidth = 0;
         foreach (Control c in settings.Controls)
-            if (c != speed && c != speedLabel) settingsWidth += c.Margin.Horizontal + (c is Label ? c.PreferredSize.Width : c.Width);
+            if (c != speed && c != speedLabel && c != switchInput) settingsWidth += c.Margin.Horizontal + (c is Label { AutoSize: true } ? c.PreferredSize.Width : c.Width);
         bool statusBeside = settingsWidth + MinStatusWidth <= width;
         int settingsHeight = settingsWidth <= width ? RowHeight : 2 * RowHeight;
         settings.SetBounds(0, top, statusBeside ? settingsWidth : width, settingsHeight);
@@ -188,6 +199,19 @@ internal sealed class DigitalTransmitPanel : Panel
         var signal = TxSignal.Create(new TxRequest(selection.Mode, text.Text, (double)tone.Value, (int)speed.Value,
             selection.RttyBaudX100 > 0 ? selection.RttyBaudX100 : 4545, selection.RttyShiftHz > 0 ? selection.RttyShiftHz : 170), TxGuard.Callsign, out var error);
         if (signal is null) { ShowStatus(LocatorMissing && text.Text.Trim().Length == 0 ? MissingLocatorText : error, true); return; }
+        // Falsche Frequenz: erst nachfragen. Der zweite Klick gilt für diese Frequenz und Betriebsart; ein Doppelklick zählt nicht
+        if (FrequencyHint is { } hint && confirmed != (selection.Mode, dialHz))
+        {
+            if (asked != (selection.Mode, dialHz) || Environment.TickCount64 - askedAt < 700)
+            {
+                if (asked != (selection.Mode, dialHz)) askedAt = Environment.TickCount64;
+                asked = (selection.Mode, dialHz);
+                ShowStatus(L.F("{0} Trotzdem hier senden: nochmals „Senden“ drücken.", hint), true);
+                idleShown = true; // andere Frequenz: Hinweis verschwindet
+                return;
+            }
+            confirmed = asked;
+        }
         Run(signal, slot.Visible ? slot.SelectedIndex - 1 : -1);
     }
 
@@ -196,6 +220,9 @@ internal sealed class DigitalTransmitPanel : Panel
         if (transmitter.Active) return;
         if (!TxGuard.TxEnabled) { ShowIdle(); return; }
         if (output.SelectedItem is not AudioOutputDevice device) { ShowStatus(L.T("Bitte die Tonausgabe zum Funkgerät wählen (meist „USB Audio CODEC“)."), true); return; }
+        // Nicht erst den Takt abwarten, wenn der Ton gar nicht auf Sendung ginge (geprüft wird vor dem Tasten noch einmal)
+        if (IsNetwork(device) && dataMod?.Problem(true) is { } wrong) { ShowStatus(L.F("Nicht gesendet: {0}", wrong), true); idleShown = true; return; }
+        power.Reset();
         var task = transmitter.SendAsync(signal, device, level.Value / 100.0, parity);
         unconfirmed = false;
         UpdateButtons();
@@ -207,7 +234,73 @@ internal sealed class DigitalTransmitPanel : Panel
         UpdateButtons();
         if (result.MayStillTransmit) ShowStatus(L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!"), true);
         else if (result.Error is not null) ShowStatus(result.Error, true);
-        else ShowStatus(result.WasKeyed ? L.T("Senden beendet, Empfang.") : L.T("Nicht gesendet (abgebrochen)."));
+        else if (power.NoPower) ShowStatus(NoPowerText, true);
+        else ShowStatus(result.WasKeyed && power.Max >= 0 ? L.F("Senden beendet, Empfang. Gemessene Leistung: bis {0}.", MeterCal.WattsText(power.Max))
+            : result.WasKeyed ? L.T("Senden beendet, Empfang.") : L.T("Nicht gesendet (abgebrochen)."));
+    }
+
+    private static bool IsNetwork(AudioOutputDevice device) => device.Id == TxAudioOutput.NetworkDevice.Id;
+    private string? FrequencyHint => DigitalPresets.TxHint(selection.Mode, dialHz, (double)tone.Value);
+
+    /// <summary>Passt der Modulationseingang zur gewählten Tonausgabe? Über USB nur beim Codec des Geräts, eine eigene Soundkarte kann an MIC oder ACC hängen.</summary>
+    private string? InputProblem => output.SelectedItem is not AudioOutputDevice d || dataMod is null ? null
+        : IsNetwork(d) ? dataMod.Problem(true)
+        : d.Name.Contains("USB Audio CODEC", StringComparison.OrdinalIgnoreCase) ? dataMod.Problem(false) : null;
+
+    /// <summary>Gerätestatus (Oberflächen-Thread): Messwerte beim Senden, sonst Frequenz und Modulationseingang.</summary>
+    private void OnRadio(RadioStatus state)
+    {
+        if (closed || !state.Valid) return;
+        if (transmitter.Timing is { Keyed: true } timing)
+        {
+            bool before = power.NoPower;
+            if (state.Transmitting) power.Feed(TimeSync.UtcNow, timing, state.PoRaw);
+            if (power.NoPower && !before) ShowStatus(NoPowerText, true);
+            return;
+        }
+        bool changed = state.FrequencyHz != dialHz || state.DataMod?.Text != dataMod?.Text;
+        dialHz = state.FrequencyHz;
+        dataMod = state.DataMod;
+        if (!changed) return;
+        ShowInput();
+        if (idleShown && !transmitter.Active) ShowIdle();
+    }
+
+    private void ShowInput()
+    {
+        input.Text = dataMod?.Text ?? "";
+        // Falscher Eingang: Der Knopf zum Umstellen steht an der Stelle der Anzeige (der jetzige Wert steht in der Warnung daneben)
+        bool wrong = InputProblem is not null && output.SelectedItem is AudioOutputDevice d && !dataMod!.Fits(IsNetwork(d));
+        if (wrong) switchInput.Text = L.F("DATA MOD auf {0}", IsNetwork((AudioOutputDevice)output.SelectedItem!) ? dataMod!.NetworkName : "USB");
+        input.Visible = !wrong;
+        switchInput.Visible = wrong;
+        for (int i = 0; i < settingsOrder.Length; i++) settings.Controls.SetChildIndex(settingsOrder[i], i);
+        input.ForeColor = InputProblem is null ? Theme.Current.Muted : Theme.Current.Warn;
+    }
+
+    private string NoPowerText
+    {
+        get
+        {
+            bool network = output.SelectedItem is AudioOutputDevice d && IsNetwork(d);
+            string causes = dataMod is not null && InputProblem is null ? L.T("Der Modulationseingang passt; bitte Pegel, MOD Level und Sendeleistung am Gerät prüfen.")
+                : RigProfiles.Current.Protocol switch
+                {
+                    RigProtocol.IcomCiv => L.F("Am Gerät prüfen: DATA MOD auf {0}, Pegel, MOD Level und Sendeleistung.", network ? "WLAN (Wi-Fi)" : "USB"),
+                    RigProtocol.YaesuCat => L.T("Am Gerät prüfen: Menü 070 auf REAR, 072 auf USB, Pegel und Sendeleistung."),
+                    _ => L.T("Am Gerät prüfen: Toneingang für den Datenmodus, Pegel und Sendeleistung.")
+                };
+            return L.T("Keine Ausgangsleistung gemessen (0 W).") + " " + causes;
+        }
+    }
+
+    /// <summary>Zyklusleiste; beim Senden mit der gemessenen Leistung.</summary>
+    private CycleView ReadCycle()
+    {
+        var timing = transmitter.Timing;
+        var view = CycleView.At(selection.Mode, TimeSync.UtcNow, timing, unconfirmed);
+        if (timing is not { Keyed: true, Stopping: false } || power.Last < 0) return view;
+        return view with { Text = view.Text + "  ·  " + (power.NoPower ? L.T("keine Ausgangsleistung!") : L.F("Leistung {0}", MeterCal.WattsText(power.Last))) };
     }
 
     private void InsertTemplate()
@@ -243,6 +336,7 @@ internal sealed class DigitalTransmitPanel : Panel
         output.Items.AddRange(all);
         output.SelectedItem = TxAudioOutput.Preferred(all, savedOutput, IcomNetAudio.Selected);
         loading = false;
+        ShowInput();
     }
 
     private void UpdateButtons()
@@ -251,6 +345,7 @@ internal sealed class DigitalTransmitPanel : Panel
         // Automatik, Wetterfax, SSTV: nichts zu senden
         text.Enabled = template.Enabled = tone.Enabled = speed.Enabled = slot.Enabled = possible;
         send.Enabled = tune.Enabled = output.Enabled = level.Enabled = possible && !active;
+        switchInput.Enabled = !active;
         stop.Enabled = active;
     }
 
@@ -264,12 +359,16 @@ internal sealed class DigitalTransmitPanel : Panel
         if (!TxGuard.TxEnabled) ShowStatus(L.T("Senden gesperrt: Bitte zuerst im Reiter DX-Cluster das eigene Rufzeichen eingeben."), true);
         else if (!TxSignal.CanSend(selection.Mode)) ShowStatus(L.T("Senden geht in CW, RTTY, PSK31, FT8, FT4 und WSPR – bitte oben eine dieser Betriebsarten wählen."));
         else if (LocatorMissing) ShowStatus(MissingLocatorText, true);
+        else if (InputProblem is { } wrong) ShowStatus(wrong, true);
+        else if (FrequencyHint is { } hint) ShowStatus(hint, true);
         else if (selection.Mode == "WSPR") ShowStatus(L.F("Bereit zum Senden als {0}. Die Zahl im Text ist die Leistung in dBm (23 = 0,2 W, 37 = 5 W) – bitte prüfen.", TxGuard.Callsign));
         else ShowStatus(L.F("Bereit zum Senden als {0}.", TxGuard.Callsign));
+        idleShown = true;
     }
 
     private void ShowStatus(string value, bool warn = false)
     {
+        idleShown = false;
         warning = warn;
         status.Text = value;
         status.ForeColor = warn ? Theme.Current.Warn : Theme.Current.Muted;
@@ -325,6 +424,7 @@ internal sealed class DigitalTransmitPanel : Panel
         separator.BackColor = t.Border;
         foreach (Control c in settings.Controls) if (c is Label) c.ForeColor = t.Muted;
         foreach (var c in new Control[] { text, tone, speed }) { c.BackColor = t.Surface2; c.ForeColor = t.Text; }
+        ShowInput();
         output.BackColor = slot.BackColor = t.Surface2;
         output.ForeColor = slot.ForeColor = t.Text;
         status.ForeColor = warning ? t.Warn : t.Muted;
@@ -337,6 +437,7 @@ internal sealed class DigitalTransmitPanel : Panel
             closed = true;
             transmitter.Stop();
             TxGuard.TxEnabledChanged -= OnTxEnabled;
+            rig.StatusChanged -= OnRadio;
         }
         base.Dispose(disposing);
     }

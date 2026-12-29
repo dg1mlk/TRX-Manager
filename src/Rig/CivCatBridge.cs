@@ -193,6 +193,13 @@ namespace Ft991aBackup
             if (c == "RM4") return Meter("RM4", 0x13, IcomMeter.AlcRaw); // ALC
             if (c == "RM5") return Meter("RM5", 0x11, v => IcomMeter.PoRaw(v, MaxPower(false))); // Po
             if (c == "RM6") return Meter("RM6", 0x12, IcomMeter.SwrRaw); // SWR
+            if (c == "ZQ") return ReadDataMod();
+            if (c.Length == 3 && c == (DataMod.SetCommand(profile, true) ?? "").TrimEnd(';') || c.Length == 3 && c == (DataMod.SetCommand(profile, false) ?? "").TrimEnd(';'))
+            {
+                int menu = DataMod.Menu(profile);
+                byte value = (byte)(c[2] - '0');
+                return TxGuard.WithDataModWrite(menu, value, () => Set(Cat(Cat(new byte[] { 0x1A, 0x05 }, Bcd.ToBcd(menu, 2)), new[] { value }))) ? null : "?;";
+            }
             // Senden (nur mit Rufzeichen, siehe TxGuard): TX1 = ein, TX0 = aus, TX = Zustand (1C 00)
             if (c == "TX") { var d = Query(0x1C, 0x00); return d != null && d.Length >= 1 ? (d[0] != 0x00 ? "TX1;" : "TX0;") : null; }
             if (c == "TX1") return Set(0x1C, 0x00, 0x01) ? null : "?;";
@@ -239,7 +246,7 @@ namespace Ft991aBackup
                 if (c.Length == map.Prefix.Length) return map.Read(this);
                 return map.Write(this, c.Substring(map.Prefix.Length)) ? null : "?;";
             }
-            return "?;"; // in der Zwischensprache unbekannt bzw. bei Icom nicht vorhanden (z. B. PC, VX, CH0)
+            return "?;"; // in der Zwischensprache unbekannt bzw. bei Icom nicht vorhanden (z. B. MX, BI)
         }
 
         private long ReadFrequency()
@@ -274,6 +281,18 @@ namespace Ft991aBackup
         {
             var d = Query(0x1A, 0x06);
             return d != null && d.Length >= 1 ? d[0] != 0x00 : (bool?)null;
+        }
+
+        /// <summary>DATA MOD und Pegel des Eingangs lesen (1A 05 nnnn ohne Daten = nur lesen), siehe DataMod.</summary>
+        private string ReadDataMod()
+        {
+            int menu = DataMod.Menu(profile);
+            var d = menu > 0 ? Query(Cat(new byte[] { 0x1A, 0x05 }, Bcd.ToBcd(menu, 2))) : null;
+            if (d == null || d.Length < 1 || d[0] > 9) return "?;";
+            int levelMenu = DataMod.LevelMenu(profile, d[0]);
+            var l = levelMenu > 0 ? Query(Cat(new byte[] { 0x1A, 0x05 }, Bcd.ToBcd(levelMenu, 2))) : null;
+            int level = l != null && l.Length >= 2 ? Bcd.FromBcd(l, 0, 2) : -1;
+            return "ZQ" + d[0] + (level >= 0 ? level.ToString("000", CultureInfo.InvariantCulture) : "---") + ";";
         }
 
         private char ReadMode()
@@ -402,6 +421,8 @@ namespace Ft991aBackup
             Level("SQ0", 0x03),   // Squelch 14 03
             Level("RL0", 0x06),   // NR-Stufe 14 06
             Level("NL0", 0x12),   // NB-Stufe 14 12 // ungeprüft am Gerät
+            Level("MG", 0x0B),    // Mikrofonverstärkung 14 0B // ungeprüft am Gerät
+            ByteFunc("VX", new byte[] { 0x16, 0x46 }, "0", 0x00, "1", 0x01),                // VOX (ein nur mit Rufzeichen, siehe TxGuard) // ungeprüft am Gerät
             ByteFunc("NB0", new byte[] { 0x16, 0x22 }, "0", 0x00, "1", 0x01),               // NB
             ByteFunc("NR0", new byte[] { 0x16, 0x40 }, "0", 0x00, "1", 0x01),               // NR
             ByteFunc("BC0", new byte[] { 0x16, 0x41 }, "0", 0x00, "1", 0x01),               // Auto-Notch

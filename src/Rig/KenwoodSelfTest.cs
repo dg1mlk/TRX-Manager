@@ -138,6 +138,9 @@ namespace Ft991aBackup
                 // Live-Funktionen in USB: lesen, setzen, zurücklesen
                 r.SendCommand("MD02;");
                 FilterWidth.Mode = '2'; FilterWidth.Narrow = false;
+                r.SendCommand("VX1;");
+                Check(r.QueryFast("VX;", "VX") == "VX0;" && !sim.Written.Contains("VX1"), "VOX ohne Rufzeichen gesperrt");
+                TxGuard.SetCallsign("N0CALL"); // VOX lässt sich nur mit Rufzeichen einschalten
                 foreach (var f in RigProfiles.Ts590s.LiveFuncs.Where(x => x.Kind != LiveKind.Fixed && x.Key != "SHIFT"))
                 {
                     string a = r.QueryFast(f.ReadCmd + ";", f.Prefix);
@@ -148,6 +151,8 @@ namespace Ft991aBackup
                     string exp = f.Kind == LiveKind.Level ? int.Parse(want).ToString(new string('0', f.Digits)) : want;
                     Check(a != null && a != "?;" && gotv != null && f.Display(gotv) == f.Display(exp), "Live-Funktion " + f.Key + ": " + a + " -> " + b);
                 }
+                TxGuard.SetCallsign("");
+                Check(sim.Written.Contains("MG050") && sim.Written.Contains("VX1"), "Mic Gain MG, VOX VX");
                 Check(sim.Written.Contains("RG127") && sim.Written.Contains("PC052") && sim.Written.Contains("GC2") && sim.Written.Contains("NT20") && sim.Written.Contains("RA01")
                     && sim.Written.Contains("SH06") && sim.Written.Contains("SL05") && sim.Written.Contains("NL005") && sim.Written.Contains("FL2"), "Live-Befehle als Kenwood-Befehle");
 

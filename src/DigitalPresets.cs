@@ -71,6 +71,24 @@ namespace Ft991aBackup
             return All.Where(p => p.Mode == mode).ToList();
         }
 
+        /// <summary>
+        /// WSPR, FT8, FT4: Hinweis, wenn der Sendeton außerhalb der üblichen Bereiche der Frequenzliste läge (dort hört kaum jemand zu); null = passt.
+        /// WSPR: 1400–1600 Hz über der Dial-Frequenz, FT8/FT4: 200–3000 Hz.
+        /// </summary>
+        public static string TxHint(string mode, long dialHz, double toneHz)
+        {
+            if (dialHz <= 0 || (mode != "WSPR" && mode != "FT8" && mode != "FT4")) return null;
+            double low = mode == "WSPR" ? 1395 : 195, high = mode == "WSPR" ? 1605 : 3005, rf = dialHz + toneHz;
+            var list = For(mode);
+            if (list.Any(p => rf >= p.DialHz + low && rf <= p.DialHz + high)) return null;
+            string band = HamBand(dialHz);
+            var near = band.Length > 0 ? list.FirstOrDefault(p => p.Band == band) : null;
+            return near != null ? L.F("{0} läuft auf {1} bei {2} MHz, das Gerät steht auf {3} MHz.", mode, band, Mhz(near.DialHz), Mhz(dialHz))
+                : L.F("{0} MHz steht nicht in der Frequenzliste für {1}.", Mhz(dialHz), mode);
+        }
+
+        private static string Mhz(long hz) { return (hz / 1e6).ToString("0.000##"); }
+
         /// <summary>Amateurfunkband zur Frequenz (für den Bandfilter); Rundfunk-/Wetterfrequenzen ergeben "".</summary>
         public static string HamBand(long hz)
         {

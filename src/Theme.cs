@@ -285,13 +285,37 @@ namespace Ft991aBackup
         public RadioDisplay()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            staleTx.Tick += (s, e) => TxOff();
+            Disposed += (s, e) => staleTx.Dispose();
             Size = new Size(290, HeaderBoxHeight); // reicht für „470.000.00“ plus VFO/MEM links und Betriebsart rechts
         }
 
         public void SetStatus(RadioStatus s, string mode)
         {
             status = s; modeText = mode ?? "";
+            staleTx.Stop();
+            TxLit = s != null && s.Valid && s.Transmitting;
+            txUnconfirmed = TxLit && s.TxUnconfirmed;
+            if (TxLit && !txUnconfirmed) staleTx.Start();
             if (PreviewHz > 0 && s != null && s.Valid && s.FrequencyHz == PreviewHz) PreviewHz = 0;
+            Invalidate();
+        }
+
+        /// <summary>Rote Anzeige „TX“ leuchtet: Das Gerät hat zuletzt gemeldet, dass es sendet.</summary>
+        internal bool TxLit { get; private set; }
+        private bool txUnconfirmed;
+        /// <summary>Kommt nichts Neues mehr vom Gerät (z. B. während „Aus Gerät lesen“), gilt „sendet“ nicht weiter.</summary>
+        private readonly Timer staleTx = new Timer { Interval = 5000 };
+
+        /// <summary>
+        /// Verbindung weg oder keine neuen Meldungen: „TX“ löschen, der Zustand ist unbekannt. Ausnahme: Das Ende eines Sendens
+        /// wurde nicht bestätigt, dann bleibt die Warnung stehen, bis das Gerät wieder etwas meldet.
+        /// </summary>
+        public void TxOff()
+        {
+            staleTx.Stop();
+            if (!TxLit || txUnconfirmed) return;
+            TxLit = false;
             Invalidate();
         }
 
@@ -459,6 +483,16 @@ namespace Ft991aBackup
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             string ch = on && status.State != '0' ? "CH " + Ft991a.ChannelLabel(int.Parse(status.Channel)) : on ? "VFO-A" : "";
             TextRenderer.DrawText(g, ch, small, new Point(10, 27 + dy), acc, TextFormatFlags.NoPadding);
+
+            // darunter: rot „TX“, nur beim Senden. Der Platz ist immer frei, beim Umschalten verschiebt sich nichts
+            if (TxLit)
+            {
+                var txRect = new RectangleF(10, 42 + dy, 44, 14);
+                using (var path = Theme.RoundRect(txRect, 3))
+                using (var b = new SolidBrush(Color.FromArgb(225, 30, 38))) g.FillPath(b, path);
+                TextRenderer.DrawText(g, "TX", tag, Rectangle.Round(txRect), Color.White,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            }
 
             // Mitte: Frequenz im Gerätestil 145.600.00
             string f = on ? FormatFreq(ShownHz) : "---.---.--";

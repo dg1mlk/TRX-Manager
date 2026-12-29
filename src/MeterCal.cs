@@ -24,6 +24,12 @@ namespace Ft991aBackup
         /// <summary>dB relativ zu S9 (S9 = 0, S0 = −54, S9+60 = 60).</summary>
         public static double SDb(int raw) { return Interp(raw, i => Str[i, 0], i => Str[i, 1], Str.GetLength(0)); }
         public static double PoWatts(int raw) { return Interp(raw, i => Po[i, 0], i => Po[i, 1], Po.GetLength(0)); }
+        /// <summary>„0 W“, „1,2 W“ (unter 10 W mit einer Nachkommastelle), „35 W“.</summary>
+        public static string WattsText(int raw)
+        {
+            double w = PoWatts(raw);
+            return (raw <= 0 ? "0" : w < 9.95 ? w.ToString("0.0") : Math.Round(w).ToString()) + " W";
+        }
         public static double SwrValue(int raw) { return Interp(raw, i => Swr[i, 0], i => Swr[i, 1], Swr.GetLength(0)); }
 
         /// <summary>Zeigerstellung 0…1: S1…S9 auf den ersten 60 %, S9…+60 dB auf den restlichen 40 %.</summary>
