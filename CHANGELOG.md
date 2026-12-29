@@ -33,6 +33,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Vom Digital-Teil ist bisher nur das Einmessen am IC-7110 ausprobiert, der Rest nur mit simulierten Geräten.
 
 ### Geändert
+- Digital: Audio-Spektrum und Wasserfall laufen beim Empfang langsamer und ruhiger. Der Wasserfall zeigt bei WSPR 2 Minuten, bei FT8 30, FT4 15, CW 12 und sonst 18 Sekunden, bisher überall rund 6. Die Anzeige beim Senden bleibt so schnell wie bisher.
 - Digital, WSPR: Die Ergebnisse stehen in einem breiten Fenster oben zwischen Frequenztabelle und Spektrum, das Spektrum ganz rechts. In einem schmalen Fenster bleiben sie unten.
 - Digital: Die Frequenztabelle ist nur noch so breit wie ihr Inhalt, das Spektrum steht direkt daneben. Der Platz rechts bleibt frei.
 - Digital: „Senden“ und „Stopp (Esc)“ sind eine Schaltfläche. Während Sendung, Warten auf den Takt, Pegelton, Einmessen und laufendem FT8/FT4-Kontakt steht dort „Stopp (Esc)“. Ein Klick kurz nach dem Ende einer Sendung löst keine neue aus.

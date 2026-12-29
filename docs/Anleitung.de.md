@@ -175,7 +175,7 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
 
 **Betriebsart und Frequenz:**
 - Oben die Knöpfe **Automatik, CW, RTTY, Wetterfax, SSTV, WSPR, FT8, FT4, PSK31**. In derselben Zeile stehen die Bandauswahl und der Haken **„Decoder mitschalten“**. Die Zeile bleibt immer sichtbar; in einem schmalen Fenster bricht sie um.
-- Darunter links die Tabelle mit üblichen Frequenzen für die gewählte Betriebsart, wahlweise für ein Band, rechts Spektrum und Wasserfall. Die Ergebnisse stehen darunter: links alle Meldungen, rechts der eigene Funkverkehr (nur CW, RTTY, PSK31, FT8 und FT4, sonst volle Breite). Die Trennlinie lässt sich mit der Maus verschieben. In einem niedrigen Fenster wird die Tabelle kleiner und rollt in sich.
+- Darunter links die Tabelle mit üblichen Frequenzen für die gewählte Betriebsart, wahlweise für ein Band, rechts Spektrum und Wasserfall. Die Ergebnisse stehen darunter: links alle Meldungen, rechts der eigene Funkverkehr (nur CW, RTTY, PSK31, FT8 und FT4, sonst volle Breite). Bei WSPR stehen die Ergebnisse in einem breiten Fenster oben zwischen Tabelle und Spektrum. Die Trennlinie lässt sich mit der Maus verschieben. In einem niedrigen Fenster wird die Tabelle kleiner und rollt in sich.
 - **„Einstellen“** setzt Frequenz und Betriebsart am Gerät. Mit „Decoder mitschalten“ wechselt auch der Decoder.
 
 **Empfang:**
@@ -184,7 +184,7 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
 - In der Empfängerleiste oben lassen sich AF GAIN und Rauschsperre (SQL) einstellen, „Stumm“ neben der Frequenz schaltet den Lautsprecher ab.
 
 **Anzeige:**
-- **Spektrum und Wasserfall** des Empfangstons. Ein **Klick ins Spektrum** übernimmt die angeklickte Tonfrequenz für den Decoder (CW-Ton, RTTY-Mitte, PSK31-Ton, in der Automatik als Suchhilfe). Die gelbe Linie zeigt die Stelle.
+- **Spektrum und Wasserfall** des Empfangstons. Ein **Klick ins Spektrum** übernimmt die angeklickte Tonfrequenz für den Decoder (CW-Ton, RTTY-Mitte, PSK31-Ton, in der Automatik als Suchhilfe). Die gelbe Linie zeigt die Stelle. Die Kurve ist gemittelt, der Wasserfall zeigt je nach Betriebsart 12 Sekunden (CW) bis 2 Minuten (WSPR, ein ganzer Zyklus).
 - **Automatik:** Das Programm erkennt CW, RTTY, Wetterfax, SSTV und WSPR selbst. „Erkennung neu starten“ beginnt von vorn, z. B. nach einem Frequenzwechsel.
 - **RTTY:** Die Lage von Mark und Space richtet sich nach dem Seitenband am Gerät (LSB oder USB) und nach der Art des Signals: Amateurfunk (170 Hz) oder DWD (450 Hz). In der Automatik erkennt das Programm sie am Signal.
 - **PSK31:** Signal im Spektrum anklicken. Der Decoder führt die Frequenz um bis zu ±80 Hz nach.

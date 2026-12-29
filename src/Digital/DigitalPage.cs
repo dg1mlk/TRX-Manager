@@ -424,6 +424,7 @@ internal sealed class DigitalPage : Panel
         }, samples =>
         {
             running.LastSamples = Environment.TickCount64;
+            running.Heard += samples.Length;
             var next = running.Selection;
             if (!ReferenceEquals(next, current))
             {
@@ -503,9 +504,12 @@ internal sealed class DigitalPage : Panel
         engine.SstvLineReady += (row, data) => Report(() => AddImageLine(row, data));
 
         int frames = 0;
+        var pace = SpectrumPace.For(configuration.Mode);
         engine.SpectrumReady += (bins, rms) =>
         {
-            if (++frames % 4 == 0) Report(() => { if (Visible && !spectrum.Transmitting) spectrum.UpdateData(bins, rms); });
+            if (++frames % 4 != 0) return;
+            double time = running.Heard / (double)rate;
+            Report(() => { if (Visible && !spectrum.Transmitting) spectrum.Receive(bins, rms, time, pace); });
         };
         return engine;
     }
@@ -1317,6 +1321,8 @@ internal sealed class DigitalPage : Panel
     {
         public readonly AudioInputDevice Device = device;
         public volatile int Rate;
+        /// <summary>Bisher gelesene Werte, nur im Lesethread.</summary>
+        public long Heard;
         private long lastSamples = Environment.TickCount64;
         public long LastSamples { get => Volatile.Read(ref lastSamples); set => Volatile.Write(ref lastSamples, value); }
         public readonly CancellationTokenSource Stop = new();

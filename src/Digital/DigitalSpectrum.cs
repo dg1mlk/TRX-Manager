@@ -12,7 +12,7 @@ namespace Ft991aBackup.Digital;
 internal sealed class DigitalSpectrum : Control
 {
     private const int Bins = 256;
-    private const int History = 72;
+    internal const int History = 72;
     /// <summary>Ende der Anzeige: Alle Decoder und Sendearten arbeiten darunter. Die Erkennung rechnet getrennt davon.</summary>
     internal const int MaxHz = 3000;
     private const int Ticks = MaxHz / 1000;
@@ -20,6 +20,7 @@ internal sealed class DigitalSpectrum : Control
     private readonly Bitmap waterfall = new(Bins, History, PixelFormat.Format32bppArgb);
     private readonly int[] colors = new int[Bins];
     private readonly PointF[] trace = new PointF[Bins];
+    private readonly SpectrumSmoother smoother = new();
     private float[] levels = [];
     private int row;
     private float rms;
@@ -116,6 +117,7 @@ internal sealed class DigitalSpectrum : Control
     public void Reset()
     {
         Forget();
+        smoother.Reset();
         levels = [];
         rms = 0;
         row = 0;
@@ -125,10 +127,26 @@ internal sealed class DigitalSpectrum : Control
         Invalidate();
     }
 
+    /// <summary>Eigener Sendeton: jedes Spektrum sofort zeigen.</summary>
     public void UpdateData(float[] spectrum, float inputLevel)
     {
         levels = spectrum;
         rms = inputLevel;
+        AddLine(spectrum);
+        Invalidate();
+    }
+
+    /// <summary>Empfang: gemittelt und langsamer. time = Zeit im Empfangston in s.</summary>
+    internal void Receive(float[] spectrum, float inputLevel, double time, SpectrumPace pace)
+    {
+        var (curve, level, line) = smoother.Add(spectrum, inputLevel, time, pace);
+        if (curve is not null) (levels, rms) = (curve, level);
+        if (line is not null) AddLine(line);
+        if (curve is not null || line is not null) Invalidate();
+    }
+
+    private void AddLine(float[] spectrum)
+    {
         for (int i = 0; i < Bins; i++)
         {
             float strength = NormalizeLevel(spectrum[i]);
@@ -142,7 +160,6 @@ internal sealed class DigitalSpectrum : Control
         var pixels = waterfall.LockBits(new Rectangle(0, row, Bins, 1), ImageLockMode.WriteOnly, waterfall.PixelFormat);
         try { Marshal.Copy(colors, 0, pixels.Scan0, Bins); }
         finally { waterfall.UnlockBits(pixels); }
-        Invalidate();
     }
 
     public void MarkTones(double primary, double secondary)

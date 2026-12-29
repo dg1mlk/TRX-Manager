@@ -64,6 +64,7 @@ internal static class TransmitSelfTest
             Task.WaitAll(tests);
             Timed(); // misst Echtzeit: nicht neben den rechenintensiven Prüfungen (auf GitHub nur wenige Kerne)
             SilenceWhileSending(); // rechnet lange auf allen Kernen und würde die Zeitprüfungen stören
+            SpectrumSpeed();
             if (OperatingSystem.IsWindows()) { Layout(); Warnings(); SendStop(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
@@ -350,6 +351,40 @@ internal static class TransmitSelfTest
             page.TestSelect("FT8");
             page.PerformLayout();
             Check(page.Results.Parent == below.Parent && page.Results.Size == below.Parent!.ClientSize, where + ": FT8 hat nicht den ganzen unteren Bereich");
+        }
+    }
+
+    /// <summary>Tempo des Spektrums: Zeit im Bild je Betriebsart, ruhige Kurve bei Rauschen, Ton bleibt gleich hoch und erscheint zügig.</summary>
+    private static void SpectrumSpeed()
+    {
+        const double frame = 4 * 1024 / 48000.0;
+        foreach (var (mode, seconds) in new[] { ("WSPR", 120.0), ("FT8", 30.0), ("FT4", 15.0), ("CW", 12.0), ("PSK31", 18.0), ("AUTO", 18.0) })
+        {
+            var pace = SpectrumPace.For(mode);
+            var smoother = new SpectrumSmoother();
+            var random = new Random(1);
+            int lines = 0, curves = 0, count = (int)(seconds / frame);
+            var noise = new List<double>();
+            float[] shown = [];
+            float[] Frame(float tone) => [(float)(0.01 * Math.Sqrt(-2 * Math.Log(1 - random.NextDouble()))), tone];
+            for (int i = 0; i < count; i++)
+            {
+                var (curve, _, line) = smoother.Add(Frame(0), 0.1f, i * frame, pace);
+                if (line is not null) lines++;
+                if (curve is null) continue;
+                curves++;
+                shown = curve;
+                if (i * frame > 3) noise.Add(20 * Math.Log10(curve[0]));
+            }
+            Check(Math.Abs(lines - DigitalSpectrum.History) <= 3, $"Spektrum {mode}: {lines} Zeilen in {seconds} s");
+            Check(curves / seconds is > 1.5 and < 6.5, $"Spektrum {mode}: Kurve {curves / seconds:0.0} mal je s");
+            double mean = noise.Average(), spread = Math.Sqrt(noise.Average(v => (v - mean) * (v - mean)));
+            Check(spread < (mode == "CW" ? 3.5 : 2.5), $"Spektrum {mode}: Kurve schwankt um {spread:0.0} dB"); // ungemittelt 5,6 dB
+            // Ton setzt ein: nach zwei Mittelungszeiten fast volle Höhe
+            for (double t = 0; t < 2 * pace.Average + pace.Repaint + frame; t += frame) if (smoother.Add(Frame(0.5f), 0.1f, count++ * frame, pace).Curve is { } c) shown = c;
+            Check(shown[1] is > 0.45f and <= 0.501f, $"Spektrum {mode}: Ton erscheint mit {shown[1]:0.00} statt 0,5");
+            // Lücke (Senden): beginnt sofort neu
+            Check(smoother.Add([0, 0.2f], 0.1f, count * frame + 10, pace) is { Curve: { } fresh, Line: not null } && Math.Abs(fresh[1] - 0.2f) < 0.001, $"Spektrum {mode}: nach einer Lücke nicht neu begonnen");
         }
     }
 
