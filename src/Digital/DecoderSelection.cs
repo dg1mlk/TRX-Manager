@@ -4,13 +4,23 @@ using System;
 namespace Ft991aBackup.Digital;
 
 internal sealed record DecoderSelection(string Mode, int RttyBaudX100 = 0, int RttyShiftHz = 0, int AudioCenterHz = 0,
-    double? SelectedAudioHz = null)
+    double? SelectedAudioHz = null, bool? UpperSideband = null)
 {
     internal bool CanSelectAudio => Mode is "AUTO" or "CW" or "RTTY" or "PSK31";
     private int RttyShift => RttyShiftHz > 0 ? RttyShiftHz : 170;
 
     internal static DecoderSelection FromPreset(DigitalPreset preset)
         => new(preset.Mode, preset.RttyBaudX100, preset.RttyShiftHz, preset.AudioCenterHz);
+
+    /// <summary>
+    /// Mark beim tieferen Ton? Im Amateurfunk ist Mark die höhere HF, beim DWD (50 Bd, 450 Hz) die tiefere;
+    /// LSB kehrt die Tonlage um. Ohne Seitenband gilt Mark = höherer Ton. Die Automatik bestimmt die Polarität selbst aus dem Signal.
+    /// </summary>
+    private bool RttyReverse => Mode == "RTTY" && UpperSideband is bool usb && usb == (RttyShiftHz == 450);
+
+    /// <summary>Seitenband vom Gerät übernehmen (CAT-Modecode); ohne Gerät gilt LSB wie in den Frequenzvorschlägen.</summary>
+    internal DecoderSelection ForRadioMode(char? mode)
+        => this with { UpperSideband = mode is '2' or '9' or 'C' };
 
     internal DecoderSelection SelectAudio(double frequency)
     {
@@ -44,7 +54,7 @@ internal sealed record DecoderSelection(string Mode, int RttyBaudX100 = 0, int R
         double mark = center.HasValue ? center.Value + RttyShift / 2.0 : 2125;
         double baud = RttyBaudX100 > 0 ? RttyBaudX100 / 100.0 : 45.45;
         return new DecoderSettings(decoder, rate, center ?? 600, 20, .08,
-            mark, RttyShift, baud, false, AudioCenterHz > 0 ? AudioCenterHz : 1900, 120, 576,
+            mark, RttyShift, baud, RttyReverse, AudioCenterHz > 0 ? AudioCenterHz : 1900, 120, 576,
             WsprCenterFrequency: AudioCenterHz > 0 ? AudioCenterHz : 1500, CwAutoTune: decoder == DecodeMode.CW,
             PskCarrier: center ?? 1000);
     }

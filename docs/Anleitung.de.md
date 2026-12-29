@@ -142,6 +142,7 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. Das
 **Anzeige:**
 - **Spektrum und Wasserfall** des Empfangstons. Ein **Klick ins Spektrum** übernimmt die angeklickte Tonfrequenz für den Decoder (CW-Ton, RTTY-Mitte, PSK31-Ton, in der Automatik als Suchhilfe). Die gelbe Linie zeigt die Stelle.
 - **Automatik:** Das Programm erkennt CW, RTTY, Wetterfax, SSTV und WSPR selbst. „Erkennung neu starten“ beginnt von vorn, z. B. nach einem Frequenzwechsel.
+- **RTTY:** Die Lage von Mark und Space richtet sich nach dem Seitenband am Gerät (LSB oder USB) und nach der Art des Signals: Amateurfunk (170 Hz) oder DWD (450 Hz). In der Automatik erkennt das Programm sie am Signal.
 - **PSK31:** Signal im Spektrum anklicken. Der Decoder führt die Frequenz um bis zu ±80 Hz nach.
 - **FT8:** Der Decoder wertet alle 15 Sekunden den ganzen Bereich 200–3000 Hz aus, kein Anklicken nötig. Die Meldungen stehen im Unterreiter **Meldungen** als Tabelle: Uhrzeit (UTC), Signal-Rausch-Abstand in dB (bezogen auf 2500 Hz wie bei WSJT-X), Zeitversatz DT in Sekunden, Tonfrequenz, Text und – mit eigenem Locator – Entfernung und Richtung zum Locator in der Meldung. CQ-Rufe sind grün. Geht die PC-Uhr mehr als eine halbe Sekunde falsch (Abfrage eines Zeitservers), erscheint über den Ergebnissen ein roter Hinweis mit dem Knopf **„Zeit korrigieren“**. Er stellt die Zeit nur für das Programm, die Windows-Uhr bleibt unverändert.
 - **FT4:** wie FT8, aber im 7,5-Sekunden-Takt (Contest-Betriebsart).

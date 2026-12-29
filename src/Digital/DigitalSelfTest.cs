@@ -51,6 +51,7 @@ internal static class DigitalSelfTest
         psk &= TestFt8(log);
         psk &= TestWsprEncoder(log);
         psk &= TestRttyEncoder(log);
+        psk &= TestRttyPolarity(log);
         psk &= TestCwEncoder(log);
         var t1 = new DateTime(2026, 12, 13, 12, 0, 0, DateTimeKind.Utc);
         var ntp = TimeSync.OffsetFromReply(TimeSync.TestReply(t1.AddSeconds(2.5)), t1, t1.AddMilliseconds(40));
@@ -293,6 +294,33 @@ internal static class DigitalSelfTest
             offset.Contains("DG0TEST PSE K", StringComparison.Ordinal) && noisy.Contains("DG0TEST", StringComparison.Ordinal) && noiseOnly.Length <= 3;
         log.WriteLine($"Digital PSK31: Tabelle {table}; Auswahl {select}; 44,1 kHz „{clean44.Trim()}“; 48 kHz „{clean48.Trim()}“; " +
             $"+15 Hz „{offset.Trim()}“; Rauschen „{noisy.Trim()}“; nur Rauschen {noiseOnly.Length} Zeichen");
+        return ok;
+    }
+
+    /// <summary>
+    /// RTTY-Polarität: Im Amateurfunk ist Mark die höhere HF, beim DWD die tiefere. In LSB liegt die höhere HF beim tieferen Ton.
+    /// Fest gewähltes RTTY muss beides in beiden Seitenbändern lesen.
+    /// </summary>
+    private static bool TestRttyPolarity(TextWriter log)
+    {
+        const int rate = 12000;
+        bool Reads(string kind, bool usb, bool markHigherRf)
+        {
+            var preset = DigitalPresets.All.Find(p => p.Mode == "RTTY" && (p.Band == "DWD") == (kind == "DWD"))!;
+            var selection = kind == "ohne" ? new DecoderSelection("RTTY", 0, 0, 2000) : DecoderSelection.FromPreset(preset);
+            selection = selection.ForRadioMode(usb ? 'C' : '1');
+            double shift = kind == "DWD" ? 450 : 170, baud = kind == "DWD" ? 50 : 45.45;
+            var engine = new DecoderEngine(selection.Settings(rate));
+            var text = new StringBuilder();
+            engine.TextDecoded += value => text.Append(value);
+            var signal = CreateRtty(rate, 2000 + shift / 2, shift, baud, markHigherRf != usb, 1.5);
+            for (int i = 0; i < signal.Length; i += 1024) engine.Process(signal[i..Math.Min(signal.Length, i + 1024)]);
+            return text.ToString().Contains("CQ CQ DE TEST", StringComparison.Ordinal);
+        }
+        bool hamLsb = Reads("Amateurfunk", false, true), hamUsb = Reads("Amateurfunk", true, true), plain = Reads("ohne", false, true);
+        bool dwdLsb = Reads("DWD", false, false), dwdUsb = Reads("DWD", true, false);
+        bool ok = hamLsb && hamUsb && plain && dwdLsb && dwdUsb;
+        log.WriteLine($"Digital RTTY-Polarität: {(ok ? "OK" : "FEHLER")} (Amateurfunk LSB {hamLsb}, USB {hamUsb}, ohne Vorgabe {plain}; DWD LSB {dwdLsb}, USB {dwdUsb})");
         return ok;
     }
 
