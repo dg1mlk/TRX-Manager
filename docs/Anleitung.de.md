@@ -10,7 +10,7 @@ Was das Programm kann:
 - **KW-Hörplan:** deutschsprachige Kurzwellensendungen anzeigen und per Klick einstellen.
 - **Speicherkanäle und Menü-Einstellungen:** aus dem Gerät lesen, bearbeiten, als Datei sichern und zurückschreiben.
 
-Das Programm sendet nie selbst: MOX/PTT ist gesperrt. Mehr dazu im Kapitel „Sicherheit“.
+Das Programm sendet nur auf ausdrückliche Anforderung im Reiter **Digital** und nur mit eingetragenem Rufzeichen; MOX ist gesperrt. Mehr dazu im Kapitel „Sicherheit“.
 
 Die Reiter oben wählen den Bereich. Rechts in der Reiterzeile stehen „Verbindung“, Sprache (🌐), „Hilfe“ und „Info“. Unten läuft das Protokoll mit allen Meldungen.
 
@@ -127,7 +127,7 @@ Beides wird sofort gespeichert. Das Programm belegt nichts vor.
 - Danach liest das Programm Frequenz und Betriebsart zurück und meldet im Protokoll „✓ Gerät bestätigt“ oder eine Abweichung.
 
 ## Digital
-Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. Das Programm sendet dabei nicht.
+Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW, RTTY, PSK31, FT8, FT4 und WSPR lassen sich auch senden (siehe „Senden“ weiter unten).
 
 **Betriebsart und Frequenz:**
 - Oben die Knöpfe **Automatik, CW, RTTY, Wetterfax, SSTV, WSPR, FT8, FT4, PSK31**. Darunter eine Liste mit üblichen Frequenzen für die gewählte Betriebsart, wahlweise für ein Band.
@@ -147,6 +147,17 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. Das
 - **FT4:** wie FT8, aber im 7,5-Sekunden-Takt (Contest-Betriebsart).
 - Es erscheinen nur die passenden Unterreiter: **Text** für CW, RTTY und PSK31, **Bild** für Wetterfax und SSTV, **WSPR** für WSPR, **Meldungen** für FT8 und FT4; bei Automatik alle.
 - Unterreiter **WSPR**: jede empfangene Bake als Zeile mit Uhrzeit (UTC), Rufzeichen, Locator, Leistung (dBm und Watt), Tonfrequenz und Sync-Güte. Ist unter „Mein Locator“ (Reiter KW-Hörplan oder Baken) der eigene Locator eingetragen, stehen auch Entfernung und Richtung dabei. Die neueste Meldung steht oben. **„Bild speichern …“** legt das Bild als PNG ab.
+
+**Senden (CW, RTTY, PSK31, FT8, FT4, WSPR):**
+- **„▾ Senden“** blendet die Sendeleiste ein. Gesendet wird nur, wenn im Reiter DX-Cluster ein gültiges eigenes Rufzeichen steht, und nur nach einem Klick auf **„Senden“** (oder Enter im Textfeld). Jeder Klick ist genau ein Durchgang, nichts wiederholt sich von selbst. **„Stopp“** oder **Esc** bricht sofort ab.
+- **Vorbereitung am Gerät:** Der Sendeton kommt vom PC. Am Icom muss der Modulationseingang für den Datenmodus (DATA MOD) auf USB bzw. bei Betrieb über WLAN auf WLAN stehen, am FT-991A Menü 070 DATA IN SELECT auf REAR und 072 DATA PORT SELECT auf USB. Split und Sende-Clarifier ausschalten. Unbedingt auch die **Sendezeitbegrenzung des Geräts** (Time-Out Timer, FT-991A: Menü 036 TX TOT) einschalten: Stürzt der PC ab oder reißt die Verbindung, kann nur das Gerät selbst das Senden beenden.
+- **Tonausgabe:** das Wiedergabegerät des Funkgeräts, meist „USB Audio CODEC“, oder „Icom WLAN Audio“. Windows darf dieses Gerät nicht als Standardgerät benutzen, sonst gehen Systemtöne auf Sendung. Für WLAN muss das Rufzeichen schon beim Verbinden eingetragen sein.
+- **Pegel:** Mit kleiner Leistung (am besten an einer Kunstantenne) **„Pegelton 10 s“** senden und den Pegel zwischen den Versuchen so einstellen, dass die ALC gerade nicht ausschlägt.
+- **„Vorlage“** setzt einen CQ-Ruf bzw. den WSPR-Text ein. Der Locator kommt aus „Mein Locator“.
+- **FT8/FT4:** Ein Klick auf eine empfangene Meldung bereitet die übliche Antwort vor (Locator, Rapport, R-Rapport, RR73, 73) und wählt den Gegentakt. Gesendet wird im nächsten passenden Takt.
+- **WSPR:** beginnt mit der nächsten geraden Minute und dauert 111 Sekunden.
+- **CW:** wird als Ton im Datenmodus gesendet, nicht über die Taste. Steht das Gerät in CW, liegt der Ton genau auf der angezeigten Frequenz.
+- Das Programm schaltet zum Senden selbst auf DATA-USB bzw. DATA-LSB und danach zurück. Außerhalb der Amateurfunkbänder und bei Durchgängen über 125 Sekunden (mit 3 Sekunden Reserve) sendet es nicht. Während des Sendens nimmt das Gerät keine anderen Befehle an.
 
 **Tipps:**
 - Lautstärke: Am FT-991A regelt AF GAIN nur den Lautsprecher, nicht den USB-Ton. Den USB-Pegel stellen die Menüpunkte für den Datenausgang (DATA OUT LEVEL bzw. USB OUT LEVEL, siehe Reiter Menü-Einstellungen) ein.
@@ -254,7 +265,7 @@ Tipp: Vor größeren Änderungen am Gerät zusätzlich die SD-Karten-Sicherung d
 
 ## Sicherheit
 Das Programm ist so gebaut, dass es am Gerät nichts Unerwartetes auslöst:
-- **Es sendet nie.** MOX/PTT ist gesperrt. Der Tuner wird nur ein- und ausgeschaltet, nicht abgestimmt (das würde senden).
+- **Senden nur auf Anforderung:** Ohne gültiges Rufzeichen kommt kein Sendebefehl zum Gerät. Mit Rufzeichen sendet das Programm nur im Reiter Digital nach einem Klick auf „Senden“ oder „Pegelton“, immer mit Zeitbegrenzung und Kontrolle, ob das Gerät wieder auf Empfang ist. MOX ist gesperrt. Der Tuner wird nur ein- und ausgeschaltet, nicht abgestimmt (das würde senden).
 - **Beim Abstimmen** (DX-Cluster, KW-Hörplan, Digital) werden nur Frequenz und Betriebsart gesetzt. Aus dem Speicherbetrieb wechselt es vorher in den VFO, damit kein Speicherkanal überschrieben wird.
 - **Ins Gerät geschrieben** wird nur über „Ins Gerät schreiben“, mit automatischer Sicherung vorher und Kontrolllesen danach.
 - **Updates** werden vor dem Start per SHA-256 geprüft.

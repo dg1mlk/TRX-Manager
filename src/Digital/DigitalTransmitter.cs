@@ -1,0 +1,108 @@
+// Ablauf eines Sendedurchgangs: Tonausgabe öffnen, Takt abwarten, tasten (über den LiveController), Ton abspielen, Empfang.
+#nullable enable
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Ft991aBackup.Digital;
+
+/// <summary>
+/// Führt immer nur einen Durchgang aus und nur auf ausdrückliche Anforderung – keine automatische Wiederholung.
+/// Reihenfolge: Erst wenn die Tonausgabe offen und das Signal fertig ist, wird getastet; endet der Ton (auch durch einen Fehler),
+/// geht das Gerät sofort zurück auf Empfang. Die Zeitgrenze überwacht zusätzlich der Thread der Geräteverbindung.
+/// </summary>
+internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, Func<AudioOutputDevice, ITxAudioSink> openSink)
+{
+    /// <summary>Vorlauf vor dem Tasten für Betriebsart und Signalberechnung.</summary>
+    private const double PrepareSeconds = 2.0;
+    /// <summary>Zeit zwischen Tasten und Tonbeginn.</summary>
+    private const double KeyLeadSeconds = 0.2;
+    /// <summary>Reserve der Zeitgrenze über die Signaldauer hinaus.</summary>
+    private const double MarginSeconds = 3;
+
+    private readonly object gate = new();
+    private CancellationTokenSource? running;
+
+    /// <summary>Durchgang vorbereitet, wartend oder sendend.</summary>
+    internal bool Active { get { lock (gate) return running is not null; } }
+
+    /// <summary>Text für die Anzeige; kommt aus beliebigem Thread.</summary>
+    internal event Action<string>? StatusChanged;
+    /// <summary>Das Gerät sendet jetzt; kommt aus beliebigem Thread.</summary>
+    internal event Action<TxSignal>? Started;
+
+    /// <summary>Senden bzw. Warten sofort abbrechen.</summary>
+    internal void Stop() { lock (gate) running?.Cancel(); }
+
+    /// <summary>Einen Durchgang senden. parity: 0/1 = nur gerade/ungerade Takte (FT8, FT4), sonst der nächste.</summary>
+    internal async Task<TxResult> SendAsync(TxSignal signal, AudioOutputDevice device, double level, int parity = -1)
+    {
+        var cancel = new CancellationTokenSource();
+        lock (gate)
+        {
+            if (running is not null) return new TxResult { Error = L.T("Es wird bereits gesendet.") };
+            running = cancel;
+        }
+        try { return await Task.Run(() => RunAsync(signal, device, level, parity, cancel.Token)).ConfigureAwait(false); }
+        catch (OperationCanceledException) { return new TxResult(); }
+        catch (Exception ex) { return new TxResult { Error = ex.Message }; }
+        finally { lock (gate) running = null; cancel.Dispose(); }
+    }
+
+    private async Task<TxResult> RunAsync(TxSignal signal, AudioOutputDevice device, double level, int parity, CancellationToken cancel)
+    {
+        if (!TxGuard.TxEnabled) return new TxResult { Error = L.T("Senden gesperrt – kein gültiges Rufzeichen eingegeben.") };
+        DateTimeOffset? start = null;
+        if (signal.Period > 0)
+        {
+            var next = TxSignal.NextStart(TimeSync.UtcNow, signal.Period, signal.StartOffset, parity, PrepareSeconds);
+            start = next;
+            StatusChanged?.Invoke(L.F("Senden vorgemerkt: {0} beginnt um {1} UTC.", signal.Mode, next.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)));
+            var wait = next - TimeSync.UtcNow - TimeSpan.FromSeconds(PrepareSeconds);
+            if (wait > TimeSpan.Zero) await Task.Delay(wait, cancel).ConfigureAwait(false); // Gerät bleibt bis dahin bedienbar
+        }
+
+        using var sink = openSink(device); // Fehler hier: es wird gar nicht getastet
+        short[] pcm = [];
+        var keyed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var job = new TxJob
+        {
+            Name = signal.Mode == "TUNE" ? L.T("Pegelton") : signal.Mode,
+            LowHz = signal.LowHz, HighHz = signal.HighHz, UsbOnly = signal.UsbOnly, CwToneHz = signal.CwToneHz,
+            Keyed = () => keyed.TrySetResult(),
+            Prepare = lsb =>
+            {
+                pcm = TxSignal.ToPcm(signal.Render(sink.SampleRate, lsb), sink.SampleRate, level);
+                return pcm.Length == 0 ? 0 : pcm.Length / (double)sink.SampleRate + MarginSeconds;
+            }
+        };
+        if (start is { } at)
+            job.KeyAtUtc = at.UtcDateTime.AddSeconds(-TimeSync.CorrectionSeconds - sink.LatencySeconds - KeyLeadSeconds);
+
+        using var stopAudio = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        using var abort = cancel.Register(job.Release);
+        var completion = transmit(job);
+        string? audioError = null;
+        if (await Task.WhenAny(keyed.Task, completion).ConfigureAwait(false) == keyed.Task)
+        {
+            Started?.Invoke(signal);
+            var player = Task.Factory.StartNew(() =>
+            {
+                try
+                {
+                    double lead = start is { } s ? (s - TimeSync.UtcNow).TotalSeconds - sink.LatencySeconds : KeyLeadSeconds;
+                    if (lead > 0 && stopAudio.Token.WaitHandle.WaitOne((int)(Math.Min(lead, 1) * 1000))) return;
+                    sink.Play(pcm, stopAudio.Token);
+                }
+                catch (Exception ex) { audioError = ex.Message; }
+                finally { job.Release(); } // Ton zu Ende oder gescheitert: sofort zurück auf Empfang
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            await completion.ConfigureAwait(false);
+            stopAudio.Cancel(); // Gerät ist auf Empfang (z. B. Zeitgrenze, Live gestoppt): Ton nicht weiterlaufen lassen
+            await player.ConfigureAwait(false);
+        }
+        var result = await completion.ConfigureAwait(false);
+        result.Error ??= audioError ?? (result.TimedOut ? L.T("Senden durch die Zeitbegrenzung beendet.") : null);
+        return result;
+    }
+}

@@ -26,6 +26,18 @@ namespace Ft991aBackup
         /// <summary>true, wenn der Live-Betrieb läuft und Befehle ans Gerät gehen.</summary>
         public bool Connected { get { var l = live(); return l != null && l.Running; } }
 
+        /// <summary>Ein Sendedurchgang (digitale Betriebsarten) läuft; das Gerät nimmt dann keine anderen Befehle an.</summary>
+        public bool Transmitting { get { var l = live(); return l != null && l.Transmitting; } }
+
+        /// <summary>Einen Sendedurchgang ausführen (siehe TxJob). Der Task endet immer mit einem Ergebnis.</summary>
+        public System.Threading.Tasks.Task<TxResult> TransmitAsync(TxJob job)
+        {
+            var l = live();
+            if (l != null) return l.TransmitAsync(job);
+            job.Complete(new TxResult { Error = L.T("Gerät nicht verbunden – bitte im Reiter Live-Betrieb „Live starten“.") });
+            return job.Completion;
+        }
+
         public RadioStatus LastStatus { get { return last; } }
         public long CurrentFrequencyHz { get { return last != null && last.Valid ? last.FrequencyHz : 0; } }
 
@@ -51,6 +63,7 @@ namespace Ft991aBackup
                 Say(L.T("Gerät nicht verbunden – bitte im Reiter Live-Betrieb „Live starten“."));
                 return false;
             }
+            if (l.Transmitting) { Say(L.T("Während des Sendens lässt sich das Gerät nicht umstellen.")); return false; }
             if (!InRxRange(hz))
             {
                 Say(RigProfiles.Current.OutOfRangeText + FormatMHz(hz) + " MHz");
@@ -90,7 +103,7 @@ namespace Ft991aBackup
         {
             var l = live();
             if (l == null || !l.Running) { Say(L.T("Gerät nicht verbunden – bitte im Reiter Live-Betrieb „Live starten“.")); return false; }
-            if (!InRxRange(hz)) return false;
+            if (l.Transmitting || !InRxRange(hz)) return false;
             if (last != null && last.Valid && last.State != '0') return Tune(hz, null, L.T("Abstimmen"));
             pendingHz = hz; pendingAt = DateTime.Now;
             if (sendTimer == null)

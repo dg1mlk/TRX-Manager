@@ -186,6 +186,15 @@ namespace Ft991aBackup
                 return c + raw.ToString("000", CultureInfo.InvariantCulture) + ";";
             }
 
+            // Senden (nur mit Rufzeichen, siehe TxGuard). Achtung: Beim Kenwood schaltet jede Form von „TX“ auf Senden, auch „TX;“ und
+            // „TX0;“. Zurück auf Empfang geht es nur mit „RX;“. TX1 = Senden mit dem Ton vom Dateneingang (USB) statt vom Mikrofon.
+            if (c == "TX1") { transmitting = true; return Set("TX1") ? null : "?;"; }
+            if (c == "TX0") { if (!Set("RX")) return "?;"; transmitting = false; return null; }
+            if (c == "TX")
+            {
+                string s = Query("IF", "IF");
+                return s != null && s.Length >= 38 ? (s[28] == '1' ? "TX1;" : "TX0;") : transmitting ? null : "?;"; // im Datenmodus evtl. ohne Status
+            }
             if (c == "MA")
             {
                 // Speicher → VFO: VFO A wählen (FR0); dabei wird nichts gespeichert

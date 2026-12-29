@@ -191,6 +191,10 @@ namespace Ft991aBackup
             if (c == "RM4") return Meter("RM4", 0x13, IcomMeter.AlcRaw); // ALC
             if (c == "RM5") return Meter("RM5", 0x11, v => IcomMeter.PoRaw(v, MaxPower(false))); // Po
             if (c == "RM6") return Meter("RM6", 0x12, IcomMeter.SwrRaw); // SWR
+            // Senden (nur mit Rufzeichen, siehe TxGuard): TX1 = ein, TX0 = aus, TX = Zustand (1C 00)
+            if (c == "TX") { var d = Query(0x1C, 0x00); return d != null && d.Length >= 1 ? (d[0] != 0x00 ? "TX1;" : "TX0;") : null; }
+            if (c == "TX1") return Set(0x1C, 0x00, 0x01) ? null : "?;";
+            if (c == "TX0") return Set(0x1C, 0x00, 0x00) ? null : "?;";
             if (c == "MA")
             {
                 // Speicher → VFO: bei Icom einfach VFO-Betrieb wählen (07); dabei wird nichts gespeichert

@@ -1,6 +1,6 @@
 // RTTY-Sendesignal (AFSK): Baudot/ITA2 mit Buchstaben-/Ziffernumschaltung, phasenstetige Töne,
 // weiche Frequenzübergänge (gegen Tastklicks und breites Spektrum), weiches Ein- und Ausblenden.
-// Das Programm sendet damit nichts – nur Selbsttest; Senden erst nach Freigabe (TxGuard, Konzept „Senden“).
+// Gesendet wird nur über DigitalTransmitter (Rufzeichen nötig, siehe TxGuard).
 #nullable enable
 using System;
 using System.Collections.Generic;

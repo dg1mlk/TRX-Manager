@@ -22,7 +22,7 @@ Während des Funkbetriebs lassen sich Speicher und Funktionen direkt vom PC aus 
 * **Speicher (links):** Klick auf einen Kanal ruft ihn am Gerät auf (`MC`), ▲/▼ schaltet weiter (`CH`). Filter nach Band. Die Liste stammt aus der geöffneten Sicherung bzw. aus „Aus Gerät lesen“.
 * **Funktionen (rechts), alle auf einer Seite:** Senden (RF PWR, MIC GAIN, PROC, MIC-EQ, VOX, MONI), Empfang und Filter (AGC, DNR, DNF, NB, NOTCH, CONT, APF, NAR, IPO/AMP, ATT), FM/Relais (SQL, Ton-Modus, Tonfrequenz, Ablage, METER, Tuner) und CW (KEYER, BK-IN, SPEED, PITCH). Schalter per Klick, Pegel per Schieberegler oder Mausrad. Suchfeld oben rechts.
 * **Favoriten:** Rechtsklick auf eine Funktion legt sie als große Kachel oben ab (wie die vier Hauptbedientasten am Gerät).
-* **MOX ist gesperrt** – das Programm sendet nie selbst. Der Tuner wird nur ein-/ausgeschaltet, nicht abgestimmt (das würde senden).
+* **MOX ist gesperrt** – gesendet wird nur im Reiter Digital auf Knopfdruck und nur mit eingetragenem Rufzeichen. Der Tuner wird nur ein-/ausgeschaltet, nicht abgestimmt (das würde senden).
 * Solange Live läuft, ist der COM-Port belegt. **„Live pausieren“** gibt ihn frei, z. B. für WSJT-X. Beim Lesen/Schreiben der Sicherung pausiert Live automatisch.
 
 ## DX-Cluster

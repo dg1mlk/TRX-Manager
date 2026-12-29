@@ -32,6 +32,9 @@ namespace Ft991aBackup
         /// <summary>Wert „Ton senden“ aus der Kanalanforderung (muss 0 sein).</summary>
         public int TxAudioRequested = -1;
         public int Logins, CivFrames;
+        /// <summary>Empfangener Sendeton (nur Pakete in richtiger Reihenfolge); BadTxAudio zählt fehlerhafte Pakete.</summary>
+        public readonly List<short> TxAudio = new List<short>();
+        public int BadTxAudio, TxAudioPackets;
         public bool SerialClosed, Deauth;
 
         public IcomNetSimServer(SimulatedCivRadio radio, string user, string password, string name)
@@ -71,6 +74,14 @@ namespace Ft991aBackup
                 lock (this)
                 {
                     bool ping = r.Length == 21 && IcomNet.Type(r) == IcomNet.TPing && r[16] == 0;
+                    if (r.Length > 24 && IcomNet.Type(r) == IcomNet.TData)
+                    {
+                        int n = r[22] << 8 | r[23];
+                        if (IcomNet.Len(r) != r.Length || n != r.Length - 24 || r[16] != 0x80 || (r[18] << 8 | r[19]) != (TxAudioPackets & 0xFFFF)) BadTxAudio++;
+                        TxAudioPackets++;
+                        lock (TxAudio) for (int i = 24; i + 1 < r.Length; i += 2) TxAudio.Add((short)(r[i] | r[i + 1] << 8));
+                        continue;
+                    }
                     Handshake(aud, r, ep, audId, ref audPeer);
                     if (!ping) continue;
                     var p = IcomNet.Header(24 + 480, IcomNet.TData, audSeq++, audId, audPeer);

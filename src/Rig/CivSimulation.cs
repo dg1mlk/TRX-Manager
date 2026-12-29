@@ -166,7 +166,7 @@ namespace Ft991aBackup
                 case 0x15:
                     if (len != 2) return Ng;
                     if (p[1] == 0x02) return Join(p, Bcd.ToBcd(rnd.Next(0, 242), 2));
-                    if (p[1] == 0x11 || p[1] == 0x12 || p[1] == 0x13) return Join(p, 0x00, 0x00); // Simulation sendet nie
+                    if (p[1] == 0x11 || p[1] == 0x12 || p[1] == 0x13) return Join(p, Bcd.ToBcd(Transmitting ? p[1] == 0x11 ? 143 : 30 : 0, 2));
                     return Ng;
                 case 0x18: if (len != 2 || p[1] > 0x01) return Ng; if (p[1] == 0x00) PoweredOff = true; return Done(p);
                 case 0x19: return len == 2 && p[1] == 0x00 ? Join(p, Address) : Ng;
@@ -210,7 +210,7 @@ namespace Ft991aBackup
                     return Ng;
                 case 0x1C:
                     if (len == 2 && p[1] == 0x00) return Join(p, Transmitting ? (byte)0x01 : (byte)0x00);
-                    if (len == 3 && p[1] == 0x00) { Transmitting = p[2] != 0x00; return Done(p); } // kommt wegen TxGuard nie mit 01 an
+                    if (len == 3 && p[1] == 0x00) { Transmitting = p[2] != 0x00; return Done(p); } // 01 nur mit Rufzeichen (TxGuard)
                     return Ng;
                 case 0x11:
                 case 0x14:

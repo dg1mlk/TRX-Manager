@@ -471,7 +471,7 @@ namespace Ft991aBackup
             control.SendTracked(p);
         }
 
-        /// <summary>CI-V-Kanal anfordern. Ton: Empfang 48 kHz (für später), Senden von Ton abgeschaltet.</summary>
+        /// <summary>CI-V-Kanal anfordern. Ton: 48 kHz; Senden von Ton nur, wenn beim Verbinden ein Rufzeichen eingetragen ist.</summary>
         private void SendStreamRequest()
         {
             var p = IcomNet.Header(0x90, IcomNet.TData, 0, control.MyId, control.PeerId);
@@ -482,7 +482,8 @@ namespace Ft991aBackup
             IcomNet.PutText(p, 64, RadioName, 32);
             IcomNet.Passcode(user).CopyTo(p, 96);
             p[112] = 0x01; // Ton empfangen erlaubt (der Tonkanal wird hier nicht geöffnet)
-            p[113] = 0x00; // Ton senden: aus
+            TxAudioEnabled = TxGuard.TxEnabled;
+            p[113] = TxAudioEnabled ? (byte)0x01 : (byte)0x00; // Ton senden
             p[114] = 0x04; p[115] = 0x04; // 16 Bit linear
             IcomNet.PutBe(p, 116, 48000, 4);
             IcomNet.PutBe(p, 120, 48000, 4);
@@ -586,6 +587,38 @@ namespace Ft991aBackup
             // −6 dB: der IC-7110 liefert den WLAN-Ton mit fester, sehr hoher Lautstärke (kein Pegelregler am Gerät)
             for (int i = 0; i < pcm.Length; i++) pcm[i] = (short)((short)(r[24 + 2 * i] | r[25 + 2 * i] << 8) / 2);
             IcomNetAudio.Publish(pcm);
+        }
+
+        /// <summary>Beim Verbinden wurde „Ton senden“ mit angefordert (Rufzeichen war eingetragen).</summary>
+        public bool TxAudioEnabled { get; private set; }
+
+        /// <summary>Abtastwerte je Block von <see cref="SendAudio"/>: 20 ms bei 48 kHz.</summary>
+        public const int TxBlock = 960;
+        private ushort txAudioSeq;
+
+        /// <summary>
+        /// 20 ms Sendeton (960 Werte, 48 kHz, 16 Bit) zum Gerät: wie beim Original zwei Pakete mit 1364 und 556 Byte
+        /// (Aufbau nach kappanhang, siehe THIRD-PARTY-NOTICES.txt). Getastet wird damit nicht. // ungeprüft am Gerät
+        /// </summary>
+        public void SendAudio(short[] pcm)
+        {
+            if (!TxAudioEnabled || !TxGuard.TxEnabled) throw new IOException(L.T("WLAN: Sendeton ist nicht freigegeben – Rufzeichen eintragen und neu verbinden."));
+            if (pcm.Length != TxBlock) throw new ArgumentException("pcm");
+            var a = audio;
+            if (a == null || a.Disconnected || !Alive) throw new IOException(L.T("WLAN-Verbindung zum Gerät unterbrochen."));
+            var data = new byte[TxBlock * 2];
+            Buffer.BlockCopy(pcm, 0, data, 0, data.Length);
+            for (int at = 0; at < data.Length; )
+            {
+                int n = Math.Min(1364, data.Length - at);
+                var p = IcomNet.Header(24 + n, IcomNet.TData, 0, a.MyId, a.PeerId);
+                p[16] = 0x80;
+                IcomNet.PutBe(p, 18, txAudioSeq++, 2);
+                IcomNet.PutBe(p, 22, n, 2);
+                Array.Copy(data, at, p, 24, n);
+                a.SendTracked(p);
+                at += n;
+            }
         }
 
         public bool AudioOpen { get { return audio != null && !audio.Disconnected; } }
