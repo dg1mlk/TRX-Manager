@@ -85,7 +85,7 @@ namespace Ft991aBackup
                 tip.SetToolTip(voxButton, L.T("VOX: Das Gerät sendet von selbst, sobald es Ton hört, auch Lautsprecher und PC-Ton. Ohne Zeitbegrenzung durch das Programm."));
                 voxButton.Click += (s, e) => { if (!TxGuard.TxEnabled) Hint(voxButton, LockedText); };
             }
-            foreach (var c in txStrip.ControlsOf("PWR")) tip.SetToolTip(c, L.T("Sendeleistung"));
+            foreach (var c in txStrip.ControlsOf("PWR")) tip.SetToolTip(c, c is StepButton ? c.AccessibleName + ": " + L.T("1 W je Klick, gedrückt halten läuft weiter") : L.T("Sendeleistung"));
             foreach (var c in txStrip.ControlsOf("MICG")) tip.SetToolTip(c, L.T("Mikrofonverstärkung"));
             foreach (var c in strip.ControlsOf("AGC")) tip.SetToolTip(c, L.T("Regelzeit"));
             // Der gültige Bereich hängt von Betriebsart und NAR ab: erst beim Zeigen ermitteln
@@ -178,11 +178,12 @@ namespace Ft991aBackup
             return s.Controls.Cast<Control>().Skip(1).Where(c => !(sp.HideStepCaptions && stepCaptions.Contains(c)));
         }
 
-        private int WidthOf(Control c, Spacing sp) { return c is MiniSlider ? sp.Slider : textWidth[c] + (c is ModernButton ? sp.ButtonPad : 0); }
+        private int WidthOf(Control c, Spacing sp) { return c is StepButton ? c.Width : c is MiniSlider ? sp.Slider : textWidth[c] + (c is ModernButton ? sp.ButtonPad : 0); }
 
         private Padding MarginOf(Control c, Spacing sp)
         {
             if (c is MiniSlider) return new Padding(0, 9, 2, 0);
+            if (c is StepButton) return new Padding(1, 8, 2, 0);
             if (c is ModernButton) return new Padding(0, 3, sp.ButtonGap, 0);
             return "muted".Equals(c.Tag) ? new Padding(sp.CaptionLeft, 10, sp.CaptionRight, 0) : new Padding(0, 10, sp.ValueRight, 0);
         }

@@ -59,6 +59,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Digital: Warnungen in der Meldungszeile sind rot, fett und blinken langsam, z. B. bei falscher Frequenz, falschem DATA MOD oder 0 W. Hinweise und „Sendet …“ bleiben ruhig.
 - Kopf: Das Frequenzfeld ist schmaler. Rechts daneben stehen vier Tasten, oben Stumm und Ton am PC, unten TX und VOX. Sie waren bisher in der Leiste darunter. Ohne WLAN-Ton ist Stumm doppelt breit, beim IC-R8500 (reiner Empfänger) bleibt nur Stumm. „Live“ und Ein/Aus liegen im selben Raster, bündig mit dem Frequenzfeld; die Zeilen rechts daneben sind darauf ausgerichtet.
 - Leiste oben: Regler RF PWR neben MIC GAIN, in jedem Reiter erreichbar. Er reicht bis zur Höchstleistung von Gerät und Band und entfällt dafür unten in der Karte „Senden“.
+  - Kleine Tasten − und + am Regler verstellen die Leistung um 1 W je Klick, gedrückt halten läuft weiter.
 - Die Reiterzeile ist schmaler und hebt sich mit einem dezent plastischen Hintergrund vom Rest ab, die Namen der Reiter sind größer und besser lesbar.
 - S-Meter: Beim Senden erscheint unter der S-Skala eine Watt-Skala, und der Zeiger zeigt die Ausgangsleistung. Darunter stehen Leistung und SWR als Zahl. Das Skalenende richtet sich nach Gerät und Band (10, 50 oder 100 W), kleine Leistungen sind gespreizt.
 - Öffnen-Dialog: Es erscheinen nur noch Sicherungen des gewählten Geräts (z. B. `IC-7110…`), auch beim Zurückschreiben ins Gerät. Mit „Alle Sicherungen“ im Dialog bleiben umbenannte und ältere Dateien erreichbar.

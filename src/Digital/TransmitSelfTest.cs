@@ -1069,7 +1069,9 @@ internal static class TransmitSelfTest
             var strips = bar.Controls.OfType<LiveFuncStrip>().ToArray();
             LiveFuncStrip rx = strips[0], tx = strips[1];
             Check(rx.ControlsOf("AGC").Single() is ModernButton { Text: "AGC AUTO", Kind: ButtonKind.Normal }, "Leiste: AGC mit Wert, nicht blau");
-            Check(!tx.Controls.OfType<ModernButton>().Any() && tx.Controls.OfType<MiniSlider>().Count() == 2, "Leiste: RF PWR, Mic Gain");
+            Check(tx.Controls.OfType<ModernButton>().All(b => b is StepButton) && tx.Controls.OfType<MiniSlider>().Count() == 2, "Leiste: RF PWR, Mic Gain");
+            var power = tx.ControlsOf("PWR").Where(c => c is StepButton or MiniSlider).OrderBy(c => c.Left).ToArray();
+            Check(power is [StepButton { Text: "−" }, MiniSlider, StepButton { Text: "+" }] && power[0].Right <= power[1].Left && power[1].Right <= power[2].Left, $"Leiste {width}: − Regler +");
             Check(tx.Width is > 150 and < 400 && tx.Right == bar.ClientSize.Width - bar.Padding.Right && rx.Right <= tx.Left, $"Leiste {width}: rechts {tx.Left}–{tx.Right}, links bis {rx.Right}");
             Check(tx.Controls.Cast<System.Windows.Forms.Control>().Where(c => c is not System.Windows.Forms.Label { Text: var s } || s != L.T("Empfänger")).All(c => c.Right <= tx.Width && c.Bottom <= bar.Height)
                 && rx.Controls.OfType<ModernButton>().All(c => c.Bottom <= rx.Height), $"Leiste {width}: etwas abgeschnitten");
@@ -1131,6 +1133,17 @@ internal static class TransmitSelfTest
                         bar.SetFrequency(hz);
                         Check(power.Max == (int)rig.MaxPowerWattsAt(hz), $"RF PWR {rig.Name} {hz}: bis {power.Max} W");
                     }
+                    // − und +: jeder Schritt ist genau 1 W, an den Grenzen ist Schluss
+                    var steps = bar.Controls.OfType<LiveFuncStrip>().SelectMany(s => s.ControlsOf("PWR")).OfType<StepButton>().ToArray();
+                    Check(steps.Length == 2 && steps.All(b => !b.TabStop), $"RF PWR {rig.Name}: Tasten − und +");
+                    power.Enabled = true;
+                    var seen = new List<int>();
+                    power.Changing += seen.Add;
+                    power.Value = 7;
+                    power.Nudge(1); power.Nudge(1); power.Nudge(-1);
+                    power.Value = power.Max; power.Nudge(1);
+                    power.Value = power.Min; power.Nudge(-1);
+                    Check(seen.SequenceEqual(new[] { 8, 9, 8, power.Max, power.Min }), $"RF PWR {rig.Name}: Schritte {string.Join(" ", seen)}");
                 }
         }
         finally { RigProfiles.Current = keep; IcomNetAudio.Selected = keepAudio; }

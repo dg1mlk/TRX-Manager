@@ -79,10 +79,13 @@ namespace Ft991aBackup
         protected override void OnMouseDown(MouseEventArgs e) { if (!Enabled) return; drag = true; Focus(); SetFromX(e.X); base.OnMouseDown(e); }
         protected override void OnMouseMove(MouseEventArgs e) { if (drag) SetFromX(e.X); base.OnMouseMove(e); }
         protected override void OnMouseUp(MouseEventArgs e) { if (drag) { drag = false; var h = Committed; if (h != null) h(value); } base.OnMouseUp(e); }
-        protected override void OnMouseWheel(MouseEventArgs e)
+        protected override void OnMouseWheel(MouseEventArgs e) { Nudge(e.Delta > 0 ? 1 : -1); }
+
+        /// <summary>Um so viele Stufen verstellen (Mausrad, Tasten − und +). Der Wert läuft sofort mit und gilt als bestätigt, sobald kurz nichts mehr kommt.</summary>
+        public void Nudge(int steps)
         {
             if (!Enabled) return;
-            Value = value + (e.Delta > 0 ? Step : -Step);
+            Value = value + steps * Step;
             var h = Changing; if (h != null) h(value);
             wheelTimer.Stop(); wheelTimer.Start();
         }

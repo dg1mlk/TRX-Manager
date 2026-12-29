@@ -91,7 +91,7 @@ Oben im Fenster zeigt das Programm laufend den Zustand des Geräts:
 - **Senden** (nicht beim IC-R8500), TX und VOX neben der Frequenz, RF PWR und MIC GAIN am rechten Rand der Empfängerleiste:
   - **TX** schaltet das Gerät auf Senden, nochmal klicken oder **Esc** zurück auf Empfang. Solange gesendet wird, ist der Knopf rot. Betriebsart und Frequenz bleiben, der Ton kommt vom Mikrofon bzw. dem am Gerät eingestellten Modulationseingang. Gesendet wird nur mit eigenem Rufzeichen (Reiter DX-Cluster), nur in Amateurfunkbändern und höchstens 3 Minuten am Stück. Geprüft wird die angezeigte Frequenz; bei Split oder Relaisablage bitte selbst auf die Sendefrequenz achten.
   - **VOX** (blau = ein): Das Gerät sendet von selbst, sobald es Ton hört, auch den eigenen Lautsprecher oder PC-Ton. Band und Sendezeit prüft das Programm dabei nicht. Einschalten geht nur mit Rufzeichen. VOX bleibt am Gerät eingeschaltet, auch wenn das Programm endet. Beim TS-590S schaltet derselbe Befehl in CW das Break-in.
-  - **RF PWR**: Sendeleistung in Watt, bis zur Höchstleistung von Gerät und Band.
+  - **RF PWR**: Sendeleistung in Watt, bis zur Höchstleistung von Gerät und Band. **−** und **+** ändern sie um 1 W je Klick, gedrückt halten läuft weiter.
   - **MIC GAIN**: Mikrofonverstärkung. Beide Regler lassen sich auch während des Sendens verstellen.
 
 **Frequenz und Betriebsart direkt in der Anzeige:**
