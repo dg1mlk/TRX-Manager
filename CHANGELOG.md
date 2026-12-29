@@ -20,6 +20,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
   - PSK31: bei leisen Signalen etwa ein Drittel der bisherigen Fehler.
   - SSTV: VIS-Kopf wird ab etwa 3 dB erkannt (bisher um 15 dB), auch bei verstimmtem Empfänger. Bilder rauschärmer; ein Taktfehler der Soundkarte wird selbst ausgeglichen (kein Schräglauf). Ein neuer VIS-Kopf bricht ein stehen gebliebenes Bild ab.
   - Wetterfax: Bild bei schwachem Empfang rauschärmer.
+- KW-Hörplan: Der Filter heißt jetzt kurz „auf Sendung“ und ist beim Programmstart eingeschaltet.
 
 ### Behoben
 - FT4: Sender, die später als etwa 0,9 s nach Taktbeginn anfingen, wurden nie dekodiert.

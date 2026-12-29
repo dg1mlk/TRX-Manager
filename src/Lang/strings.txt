@@ -398,7 +398,9 @@ Das ist neu:¦What's new:¦Nouveautés :¦Novedades:¦Novità:
 OK¦OK¦OK¦Aceptar¦OK
 # ---------- Reiter KW-Hörplan
 KW-Hörplan¦SW Schedule¦Grille OC¦Horario OC¦Palinsesto OC
+auf Sendung¦on air¦en cours¦en el aire¦in onda
 nur jetzt auf Sendung¦on air now only¦seulement en cours¦solo en el aire ahora¦solo in onda ora
+Gerade nichts auf Sendung. Ohne Haken bei „auf Sendung“: {0} Sendungen¦Nothing on air right now. With “on air” unchecked: {0} broadcasts¦Rien en cours actuellement. Sans cocher « en cours » : {0} émissions¦Nada en el aire ahora. Sin marcar «en el aire»: {0} emisiones¦Niente in onda al momento. Senza la spunta su «in onda»: {0} trasmissioni
 Sender suchen¦Search station¦Chercher une station¦Buscar emisora¦Cerca emittente
 Klick auf eine Sendung = Frequenz in AM am FT-991A einstellen¦Click a broadcast = tune the FT-991A to the frequency in AM¦Clic sur une émission = régler la fréquence en AM sur le FT-991A¦Clic en una emisión = sintonizar la frecuencia en AM en el FT-991A¦Clic su una trasmissione = sintonizza la frequenza in AM sull'FT-991A
 Zeiten in UTC und Ortszeit¦Times in UTC and local time¦Heures en UTC et heure locale¦Horas en UTC y hora local¦Orari in UTC e ora locale

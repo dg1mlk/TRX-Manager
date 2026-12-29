@@ -203,7 +203,7 @@ Der Reiter listet Kurzwellensendungen aus dem EiBi-Sendeplan (eibispace.de) – 
 - **Land:** das Land, von dem aus gesendet wird (Standort des Senders – viele Stationen senden auch über Relaissender in anderen Ländern). In Klammern steht, wie viele Sendungen in der gewählten Sprache von dort kommen.
 - **Band.**
 - **Suchen:** Sendername, Frequenz, Land (ITU-Kürzel wie `AUT`, `CHN`) oder Zielgebiet (z. B. `Eu`).
-- **„nur jetzt auf Sendung“.**
+- **„auf Sendung“:** zeigt nur Sendungen, die gerade laufen. Der Haken ist beim Programmstart gesetzt; ohne Haken erscheint der ganze Plan.
 
 **Angaben zur Sendung:** Unter der Liste stehen für die angeklickte Sendung Sendezeit und Tage, der **Senderstandort** (Ort und Land), die **Sendeleistung** (nur wenn EiBi sie nennt), Sprachen, Zielgebiet und die Gültigkeit. Dieselben Angaben erscheinen als Tooltip, wenn die Maus über einer Zeile steht. Die Spalten „Land“ und „Ziel“ zeigen Klartext statt Kürzel.
 
