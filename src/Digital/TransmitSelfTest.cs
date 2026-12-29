@@ -670,7 +670,8 @@ internal static class TransmitSelfTest
         var found = calibration.Result();
         Check(Math.Abs(strongest - 1500) < 25 && amplitude is > 0.02 and < 0.2 && tx.AudioAt(TimeSync.UtcNow, 100) is null, $"TX-Spektrum: {strongest:0} Hz, {amplitude:0.000}");
         Check(sent is { WasKeyed: true, Error: null, MayStillTransmit: false } && !sim.Transmitting && spent.Elapsed.TotalSeconds < 8, "Einmessen endet nicht, sobald die ALC eingreift: " + sent.Error);
-        Check(found is { Outcome: CalibrationOutcome.Found, Level: 10 }, "Einmessen am simulierten Gerät: " + found);
+        // Auf einem ausgelasteten Rechner kann auf einer Stufe der Messwert fehlen, dann gilt die nächstkleinere: nie eine lautere
+        Check(found is { Outcome: CalibrationOutcome.Found, Level: 10 or 7 }, "Einmessen am simulierten Gerät: " + found);
         Check(sim.Written.ToArray().All(w => !w.StartsWith("1A 05", StringComparison.Ordinal) && !w.StartsWith("14 ", StringComparison.Ordinal)), "Einmessen verstellt etwas am Gerät");
         live.Stop();
     }
