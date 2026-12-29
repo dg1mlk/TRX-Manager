@@ -245,6 +245,19 @@ internal sealed class DigitalTransmitPanel : Panel
 
     /// <summary>Hinweis in der Statuszeile.</summary>
     internal void Say(string value) => ShowStatus(value);
+    /// <summary>Warnung in der Statuszeile; gesendet werden kann trotzdem.</summary>
+    internal void Warn(string value) => ShowStatus(value, true);
+
+    private string notice = "";
+    private long noticeUntil;
+
+    /// <summary>Nebensächliche Meldung für einige Sekunden; Warnungen, Sendung und andere Meldungen haben Vorrang.</summary>
+    internal void Notice(string value)
+    {
+        if (transmitter.Active || !idleShown) return;
+        (notice, noticeUntil) = (value, Environment.TickCount64 + 8000);
+        ShowIdle();
+    }
 
     /// <summary>Für den Selbsttest: Sendetext, Ton und Taktauswahl.</summary>
     internal (string Text, int Tone, int Slot) Prepared => (text.Text, (int)tone.Value, slot.SelectedIndex);
@@ -326,8 +339,8 @@ internal sealed class DigitalTransmitPanel : Panel
         else if (result.Error is not null) ShowStatus(result.Error, true);
         else if (measure is not null && result.WasKeyed) ApplyCalibration(measure.Result());
         else if (power.NoPower) ShowStatus(NoPowerText, true);
-        else if (result.WasKeyed && power.HadHighAlc) ShowStatus(L.F("Senden beendet, Empfang. Gemessene Leistung: bis {0}.", MeterCal.WattsText(power.Max)) + " " + L.T("ALC hoch: Pegel senken"), true);
-        else ShowStatus(result.WasKeyed && power.Max >= 0 ? L.F("Senden beendet, Empfang. Gemessene Leistung: bis {0}.", MeterCal.WattsText(power.Max))
+        else if (result.WasKeyed && power.HadHighAlc) ShowStatus(L.F("Senden beendet, Empfang. Gemessene Leistung: bis {0}.", MeterCal.WattsAbout(power.Max)) + " " + L.T("ALC hoch: Pegel senken"), true);
+        else ShowStatus(result.WasKeyed && power.Max >= 0 ? L.F("Senden beendet, Empfang. Gemessene Leistung: bis {0}.", MeterCal.WattsAbout(power.Max))
             : result.WasKeyed ? L.T("Senden beendet, Empfang.") : L.T("Nicht gesendet (abgebrochen)."));
         if (signal.Mode != "TUNE") Finished?.Invoke(result is { WasKeyed: true, Error: null, MayStillTransmit: false } && !power.NoPower);
     }
@@ -362,7 +375,9 @@ internal sealed class DigitalTransmitPanel : Panel
         powerW = state.PowerW;
         dialHz = state.FrequencyHz;
         dataMod = state.DataMod;
-        if (!changed) return;
+        bool over = notice.Length > 0 && Environment.TickCount64 >= noticeUntil;
+        if (over) notice = "";
+        if (!changed) { if (over && idleShown && !transmitter.Active) ShowIdle(); return; }
         ShowInput();
         if (!transmitter.Active && !(text.Focused && text.TextLength == 0)) RefreshText(); // nicht mitten in eine Eingabe
         if (idleShown && !transmitter.Active) ShowIdle();
@@ -385,7 +400,7 @@ internal sealed class DigitalTransmitPanel : Panel
                 ShowLevel();
                 Save();
                 ShowStatus(LevelSlot == 1 ? L.F("Pegel für PSK31 eingemessen: {0} %, die ALC greift dabei nicht ein.", r.LinearLevel)
-                    : L.F("Pegel eingemessen: {0} % (Leistung {1}, ALC {2} %).", r.Level, MeterCal.WattsText(r.PoRaw), MeterCal.AlcPercent(r.AlcRaw)));
+                    : L.F("Pegel eingemessen: {0} % (Leistung {1}, ALC {2} %).", r.Level, MeterCal.WattsAbout(r.PoRaw), MeterCal.AlcPercent(r.AlcRaw)));
                 idleShown = true; // bei Bandwechsel durch den Hinweis zum Neueinmessen ersetzen
                 break;
             case CalibrationOutcome.NoPower: ShowStatus(NoPowerText, true); break;
@@ -436,7 +451,7 @@ internal sealed class DigitalTransmitPanel : Panel
         if (calibration is not null && LevelCalibration.LevelAt(TimeSync.UtcNow, timing) is > 0 and var step)
             view = view with { Text = view.Text + "  ·  " + L.F("Einmessen: Pegel {0} %", step) };
         if (power.Last < 0) return view;
-        return view with { Text = view.Text + "  ·  " + (power.NoPower ? L.T("keine Ausgangsleistung!") : L.F("Leistung {0}", MeterCal.WattsText(power.Last)) + (calibration is not null && sweepAlc >= 0 ? $"  ·  ALC {MeterCal.AlcPercent(sweepAlc)} %" : power.HighAlc ? "  ·  " + L.T("ALC hoch: Pegel senken") : "")) };
+        return view with { Text = view.Text + "  ·  " + (power.NoPower ? L.T("keine Ausgangsleistung!") : L.F("Leistung {0}", MeterCal.WattsAbout(power.Last)) + (calibration is not null && sweepAlc >= 0 ? $"  ·  ALC {MeterCal.AlcPercent(sweepAlc)} %" : power.HighAlc ? "  ·  " + L.T("ALC hoch: Pegel senken") : "")) };
     }
 
     /// <summary>Beim Einmessen zeigen Regler und Prozentzahl den gerade gesendeten Pegel; danach wieder den gespeicherten.</summary>
@@ -455,7 +470,11 @@ internal sealed class DigitalTransmitPanel : Panel
         ShowLevel();
     }
 
-    private int SetWatts => TxSignal.SetWatts(RigProfiles.Current, dialHz, powerW);
+    /// <summary>Höchste gemessene Leistung der letzten Sendung, "" ohne brauchbaren Messwert.</summary>
+    internal string MeasuredPower => power.Max > 0 || power.NoPower ? MeterCal.WattsAbout(power.Max) : "";
+    internal double MeasuredWatts => power.Max > 0 ? MeterCal.PoWatts(power.Max) : 0;
+    /// <summary>Am Gerät eingestellte Leistung in Watt, 0 oder weniger = unbekannt.</summary>
+    internal int SetWatts => TxSignal.SetWatts(RigProfiles.Current, dialHz, powerW);
 
     /// <summary>Hinweis zur dBm-Zahl im WSPR-Text: vom Gerät, selbst eingetragen oder zu prüfen.</summary>
     private void ShowWsprPower()
@@ -531,6 +550,7 @@ internal sealed class DigitalTransmitPanel : Panel
             : L.F("Der Pegel ist für {0} eingemessen. Bitte neu einmessen.", MeasuredFor.Value.Band));
         else if (selection.Mode == "WSPR") ShowWsprPower();
         else ShowStatus(SetWatts > 0 ? L.F("Bereit zum Senden als {0}, am Gerät sind {1} W eingestellt.", TxGuard.Callsign, SetWatts) : L.F("Bereit zum Senden als {0}.", TxGuard.Callsign));
+        if (!status.Warning && Environment.TickCount64 < noticeUntil) status.ShowNote(notice);
         idleShown = true;
     }
 

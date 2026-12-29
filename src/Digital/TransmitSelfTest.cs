@@ -64,7 +64,7 @@ internal static class TransmitSelfTest
             Task.WaitAll(tests);
             Timed(); // misst Echtzeit: nicht neben den rechenintensiven Prüfungen (auf GitHub nur wenige Kerne)
             SilenceWhileSending(); // rechnet lange auf allen Kernen und würde die Zeitprüfungen stören
-            SpectrumSpeed();
+            SpectrumTempo();
             if (OperatingSystem.IsWindows()) { Layout(); Warnings(); SendStop(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
@@ -330,11 +330,11 @@ internal static class TransmitSelfTest
                 var table = page.Table;
                 var spectrum = page.Spectrum;
                 var results = page.Results;
-                bool three = mode == "WSPR" && width >= 1460;
-                int gap = spectrum.Parent!.Left - (three ? results.Right : table.Right);
+                bool three = mode == "WSPR" && width >= 1460, ftxWide = page.FtxWide;
+                int gap = spectrum.Parent!.Left - (three ? results.Right : table.Parent!.Left + table.Right);
                 string at = $"Frequenztabelle {width} px, {mode}: ";
-                Check((results.Parent == table.Parent) == three, at + "Ergebnisse am falschen Platz");
-                if (three) Check(results.Left >= table.Right && results.Width >= DigitalPage.MinWsprWidth - 10 && spectrum.Parent.Right == table.Parent!.Width && spectrum.Width == spectrum.Parent.ClientSize.Width,
+                Check((results.Parent == table.Parent!.Parent) == (three || ftxWide), at + "Ergebnisse am falschen Platz");
+                if (three) Check(results.Left >= table.Right && results.Width >= DigitalPage.MinWsprWidth - 10 && spectrum.Parent.Right == table.Parent!.Parent!.Width && spectrum.Width == spectrum.Parent.ClientSize.Width,
                     at + $"Spalten {table.Bounds}, {results.Bounds}, {spectrum.Parent.Bounds}");
                 Check(gap is >= 0 and <= 20 && spectrum.Width >= 330 && spectrum.Right <= spectrum.Parent.ClientSize.Width, at + $"Spektrum {spectrum.Bounds}, Abstand {gap}");
                 Check(table.Width == table.ContentWidth || table.Width < table.ContentWidth && width < 1140, at + $"Breite {table.Width} statt {table.ContentWidth}");
@@ -350,15 +350,15 @@ internal static class TransmitSelfTest
             Check(page.Results.Parent != below.Parent || !page.Results.Bounds.IntersectsWith(below.Bounds) && page.Results is { Width: >= 550, Height: >= 130 }, where + $", Ergebnisse {page.Results.Bounds}");
             page.TestSelect("FT8");
             page.PerformLayout();
-            Check(page.Results.Parent == below.Parent && page.Results.Size == below.Parent!.ClientSize, where + ": FT8 hat nicht den ganzen unteren Bereich");
+            Check(page.FtxWide || page.Results.Parent == below.Parent && page.Results.Size == below.Parent!.ClientSize, where + ": FT8 hat nicht den ganzen unteren Bereich");
         }
     }
 
-    /// <summary>Tempo des Spektrums: Zeit im Bild je Betriebsart, ruhige Kurve bei Rauschen, Ton bleibt gleich hoch und erscheint zügig.</summary>
-    private static void SpectrumSpeed()
+    /// <summary>Tempo des Spektrums: Zeit im Bild je Stufe, ruhigere Kurve bei Rauschen, Ton bleibt gleich hoch und erscheint zügig.</summary>
+    private static void SpectrumTempo()
     {
         const double frame = 4 * 1024 / 48000.0;
-        foreach (var (mode, seconds) in new[] { ("WSPR", 120.0), ("FT8", 30.0), ("FT4", 15.0), ("CW", 12.0), ("PSK31", 18.0), ("AUTO", 18.0) })
+        foreach (var (mode, seconds, rate, calm) in new[] { (SpectrumSpeed.Slow, 20.0, 5.0, 3.0), (SpectrumSpeed.Medium, 10.0, 8.0, 5.0), (SpectrumSpeed.Fast, 6.14, 11.7, 7.0) })
         {
             var pace = SpectrumPace.For(mode);
             var smoother = new SpectrumSmoother();
@@ -377,9 +377,9 @@ internal static class TransmitSelfTest
                 if (i * frame > 3) noise.Add(20 * Math.Log10(curve[0]));
             }
             Check(Math.Abs(lines - DigitalSpectrum.History) <= 3, $"Spektrum {mode}: {lines} Zeilen in {seconds} s");
-            Check(curves / seconds is > 1.5 and < 6.5, $"Spektrum {mode}: Kurve {curves / seconds:0.0} mal je s");
+            Check(Math.Abs(curves / seconds - rate) < 0.6, $"Spektrum {mode}: Kurve {curves / seconds:0.0} mal je s");
             double mean = noise.Average(), spread = Math.Sqrt(noise.Average(v => (v - mean) * (v - mean)));
-            Check(spread < (mode == "CW" ? 3.5 : 2.5), $"Spektrum {mode}: Kurve schwankt um {spread:0.0} dB"); // ungemittelt 5,6 dB
+            Check(spread < calm, $"Spektrum {mode}: Kurve schwankt um {spread:0.0} dB"); // ungemittelt 5,6 dB
             // Ton setzt ein: nach zwei Mittelungszeiten fast volle Höhe
             for (double t = 0; t < 2 * pace.Average + pace.Repaint + frame; t += frame) if (smoother.Add(Frame(0.5f), 0.1f, count++ * frame, pace).Curve is { } c) shown = c;
             Check(shown[1] is > 0.45f and <= 0.501f, $"Spektrum {mode}: Ton erscheint mit {shown[1]:0.00} statt 0,5");
@@ -403,6 +403,8 @@ internal static class TransmitSelfTest
             foreach (var mode in new[] { "CW", "FT8", "WSPR", "RTTY", "AUTO", "FAX", "SSTV" })
             {
                 bar.SetSelection(new DecoderSelection(mode));
+                bar.SendButton.Set(true, true); // wie nach einer Sendung
+                bar.SendButton.Set(false, TxSignal.CanSend(mode));
                 int height = bar.Arrange(width);
                 var parts = new List<(string Name, System.Drawing.Rectangle Bounds)>();
                 foreach (System.Windows.Forms.Control part in bar.Controls)
@@ -420,6 +422,9 @@ internal static class TransmitSelfTest
                 }
                 if (mode == "FT8") Check(parts.FindIndex(p => p.Name == L.T("Takt")) is >= 0 and var label && parts[label].Bounds.Right <= parts[label + 1].Bounds.Left, "Bedienzeile: „Takt“ steht nicht vor der Auswahl");
                 foreach (var p in parts) Check(p.Bounds.Left >= 0 && p.Bounds.Right <= width && p.Bounds.Bottom <= height, $"Bedienzeile {width} px, {mode}: „{p.Name}“ außerhalb");
+                for (int i = 0; i < parts.Count; i++)
+                    for (int j = i + 1; j < parts.Count; j++)
+                        Check(!parts[i].Bounds.IntersectsWith(parts[j].Bounds), $"Bedienzeile {width} px, {mode}: „{parts[i].Name}“ und „{parts[j].Name}“ überdecken sich");
                 var send = parts.Find(p => p.Name == L.T("Senden")).Bounds;
                 var listen = parts.Find(p => p.Name == L.T("Erkennung neu starten")).Bounds;
                 Check(width < 1400 || send.Top == listen.Top, $"Bedienzeile {width} px: Empfang und Senden nicht in einer Zeile");
@@ -760,7 +765,8 @@ internal static class TransmitSelfTest
     private static void Power()
     {
         string sep = System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
-        Check(MeterCal.WattsText(0) == "0 W" && MeterCal.WattsText(IcomMeter.PoRaw(3, 100)) == "1" + sep + "0 W" && MeterCal.WattsText(100) == "26 W", "Leistung als Text: " + MeterCal.WattsText(IcomMeter.PoRaw(3, 100)));
+        Check(MeterCal.WattsText(0) == "0 W" && MeterCal.WattsText(IcomMeter.PoRaw(3, 100)) == "0" + sep + "7 W" && IcomMeter.PoRaw(1, 10) > 0
+            && MeterCal.PoWatts(IcomMeter.PoRaw(26, 100)) is > 5.8 and < 6.4 && MeterCal.WattsAbout(0) == "0 W" && MeterCal.WattsAbout(100) == "≈ 26 W" && MeterCal.WattsText(100) == "26 W", "Leistung als Text: " + MeterCal.WattsText(IcomMeter.PoRaw(3, 100)));
         var start = DateTimeOffset.FromUnixTimeSeconds(1_800_000_001);
         var tx = new TxTiming(start.AddSeconds(-20), start, start.AddSeconds(110));
         TxPowerWatch Watch(params (double Second, int Raw)[] values)

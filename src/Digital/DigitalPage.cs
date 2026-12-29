@@ -58,6 +58,8 @@ internal sealed class DigitalPage : Panel
     private readonly QsoPanel qso;
     /// <summary>Meldet vollständige Kontakte für das Logbuch.</summary>
     internal readonly Logbook.ContactTracker Contacts = new();
+    /// <summary>Letzter Kontakt mit einem Rufzeichen auf einem Band in den vergangenen Tagen (aus dem Logbuch), sonst null.</summary>
+    internal Func<string, string, Logbook.QsoRecord?> WorkedBefore = (_, _) => null;
     private readonly QsoRunner runner;
     private long receiveHz;
     private readonly System.Windows.Forms.Timer runnerTimer = new() { Interval = 1000 };
@@ -72,6 +74,12 @@ internal sealed class DigitalPage : Panel
     private readonly WsprReportsPanel heard;
     private bool wsprOnAir;
     private Action? fitLayout;
+    /// <summary>
+    /// FT8/FT4 im großen Fenster (Wunsch DG1MLK 2026-12-29): Bedienzeilen oben, darunter drei Spalten über die ganze Höhe: Tabelle mit
+    /// Kacheln bzw. Kontaktkarte, Spektrum mit eigenem Funkverkehr, Meldungen. underTable und underSpectrum sind die unteren Hälften.
+    /// </summary>
+    private bool ftxWide;
+    private readonly Panel underTable = new() { Dock = DockStyle.Bottom, Visible = false, Padding = new Padding(0, 6, 0, 8) }, underSpectrum = new() { Dock = DockStyle.Bottom, Visible = false };
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 65 };
     /// <summary>Beim Senden: eigenen Ton ins Spektrum.</summary>
     private readonly System.Windows.Forms.Timer txTimer = new() { Interval = 100 };
@@ -98,13 +106,23 @@ internal sealed class DigitalPage : Panel
         this.rig = rig;
         rig.StatusChanged += OnRadioStatus;
         modeBar = new DigitalModeBar(rig);
-        modeBar.ModeChanged += selected => SelectDecoder(new DecoderSelection(selected));
+        modeBar.ModeChanged += selected => { SelectDecoder(new DecoderSelection(selected)); AdaptFilter(); };
         modeBar.PresetTuned += preset =>
         {
-            if (!modeBar.SwitchDecoder) return;
-            if (modeBar.Mode != preset.Mode) modeBar.Mode = preset.Mode;
-            SelectDecoder(DecoderSelection.FromPreset(preset));
+            if (modeBar.SwitchDecoder)
+            {
+                if (modeBar.Mode != preset.Mode) modeBar.Mode = preset.Mode;
+                SelectDecoder(DecoderSelection.FromPreset(preset));
+            }
+            AdaptFilter();
         };
+        modeBar.AutoFilterChanged += on =>
+        {
+            if (on) { AdaptFilter(); return; }
+            (filterWanted, filterWaits) = ("", null);
+            SendFilter();
+        };
+        rig.FilterChanged += OnFilter;
         Dock = DockStyle.Fill;
         Visible = false;
         devices.Margin = new Padding(3, 5, 6, 3);
@@ -129,7 +147,7 @@ internal sealed class DigitalPage : Panel
         qso.CancelClicked += () => StopRunner(L.T("Kontakt abgebrochen."));
         transmit.SendPressed += () => { runner.Arm(); ShowRunner(); };
         transmit.StopPressed += () => StopRunner();
-        transmit.Finished += ok => { runner.Ended(ok, TimeSync.UtcNow); ShowRunner(); };
+        transmit.Finished += ok => { NotePower(); runner.Ended(ok, TimeSync.UtcNow); ShowRunner(); };
         heard = new WsprReportsPanel(() => Automatic) { Dock = DockStyle.Fill };
         WsprBelow.Controls.Add(heard);
         transmit.Finished += ok => { if (ok && wsprOnAir) heard.Sent(TimeSync.UtcNow); wsprOnAir = false; };
@@ -184,7 +202,8 @@ internal sealed class DigitalPage : Panel
         clockHide.Tick += (_, _) => { clockHide.Stop(); clockBar.Visible = false; };
         UpdateResultTabs();
 
-        // Oben: Frequenztabelle, bei WSPR im breiten Fenster die Ergebnisse, ganz rechts das Spektrum mit Wasserfall
+        // Oben: Frequenztabelle, bei WSPR im breiten Fenster die Ergebnisse, ganz rechts das Spektrum mit Wasserfall.
+        // FT8/FT4 im großen Fenster: Tabelle, Spektrum, Meldungen
         var top = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty };
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, modeBar.ContentWidth));
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));
@@ -194,17 +213,27 @@ internal sealed class DigitalPage : Panel
         modeBar.Margin = Padding.Empty;
         spectrum.Dock = DockStyle.None;
         var right = new Panel { Dock = DockStyle.Fill, Margin = new Padding(ColumnGap, 4, 0, 8) };
-        right.Controls.Add(spectrum);
+        right.Controls.AddRange([spectrum, underSpectrum]);
+        var left = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        left.Controls.AddRange([modeBar, underTable]);
         // Tabelle nur so breit wie ihr Inhalt, Spektrum nur bis 3 kHz: 60 % der halben Breite, der Rest rechts bleibt frei
         // (Wünsche DG1MLK 2026-12-29); in schmalen Fenstern das Spektrum lesbar halten
         int SpectrumWidth() => Math.Max(MinSpectrumWidth, (top.Width / 2 - ColumnGap) * 3 / 5);
-        void FitSpectrum() => spectrum.SetBounds(0, 0, Math.Min(right.ClientSize.Width, SpectrumWidth()), right.ClientSize.Height);
+        void FitSpectrum() => spectrum.SetBounds(0, 0, ftxWide ? right.ClientSize.Width : Math.Min(right.ClientSize.Width, SpectrumWidth()),
+            right.ClientSize.Height - (ftxWide ? underSpectrum.Height : 0));
         void FitColumns()
         {
             if (top.Width <= 0) return;
             int table = modeBar.ContentWidth;
             var columns = top.ColumnStyles;
-            if (split.Parent == top)
+            if (ftxWide)
+            {
+                int rest = top.Width - table - 2 * ColumnGap;
+                columns[0].Width = table;
+                (columns[1].SizeType, columns[1].Width) = (SizeType.Absolute, ColumnGap + Math.Clamp(rest * 47 / 100, MinSpectrumWidth, Math.Clamp(rest - MinFtxList, MinSpectrumWidth, MaxFtxMiddle)));
+                (columns[2].SizeType, columns[2].Width) = (SizeType.Percent, 100);
+            }
+            else if (split.Parent == top)
             {
                 columns[0].Width = table;
                 (columns[1].SizeType, columns[1].Width) = (SizeType.Percent, 100);
@@ -220,7 +249,7 @@ internal sealed class DigitalPage : Panel
         }
         right.SizeChanged += (_, _) => FitSpectrum();
         top.SizeChanged += (_, _) => FitColumns();
-        top.Controls.Add(modeBar, 0, 0);
+        top.Controls.Add(left, 0, 0);
         top.Controls.Add(right, 2, 0);
 
         // Unten: Ergebnisse, bei WSPR auch der Platz für die Rapporte
@@ -246,26 +275,65 @@ internal sealed class DigitalPage : Panel
             bool three = wspr && room >= modeBar.ContentWidth + MinWsprWidth + MinSpectrumWidth + 2 * ColumnGap;
             bool stacked = reports && !three && room < 2 * MinWsprWidth;
             layout.SuspendLayout();
-            if (three != (split.Parent == top))
+            top.SuspendLayout();
+            int bars = transmit.Arrange(viewport.ClientSize.Width);
+            bool wide = QsoFlow.IsFtx(selection.Mode) && room >= modeBar.ContentWidth + MinSpectrumWidth + MinFtxList + 2 * ColumnGap
+                && viewport.Height - bars >= MinTopHeight + MinUnderTable;
+            if (wide != ftxWide)
             {
-                split.Margin = three ? new Padding(ColumnGap, 4, 0, 8) : Padding.Empty;
-                if (three) top.Controls.Add(split, 1, 0);
+                ftxWide = wide;
+                layout.SetRow(transmit, wide ? 0 : 1);
+                layout.SetRow(top, wide ? 1 : 0);
+                if (wide)
+                {
+                    top.SetColumn(right, 1);
+                    underTable.Controls.Add(tiles);
+                    underSpectrum.Controls.Add(qso);
+                }
+                else
+                {
+                    split.Panel2.Controls.Add(qso);
+                    ftxView.Controls.Add(tiles); // hinten = nimmt sich seinen Rand vor der Liste
+                    top.SetColumn(right, 2);
+                }
+                tiles.Dock = wide ? DockStyle.Fill : DockStyle.Left;
+                qso.CardHost = wide ? underTable : null;
+                underTable.Visible = underSpectrum.Visible = wide;
+                split.Panel2Collapsed = wide;
+            }
+            if ((three || wide) != (split.Parent == top) || split.Parent == top && top.GetColumn(split) != (wide ? 2 : 1))
+            {
+                split.Margin = three || wide ? new Padding(ColumnGap, 4, 0, 8) : Padding.Empty;
+                if (three || wide) top.Controls.Add(split, wide ? 2 : 1, 0);
                 else { below.Controls.Add(split); split.BringToFront(); } // vorn = bekommt den Rest neben den Rapporten
             }
-            int bars = transmit.Arrange(viewport.ClientSize.Width);
             int minTop = three ? MinTopHeight + 3 * DigitalModeBar.RowHeight : MinTopHeight;
             int minBelow = three && !reports ? 0 : stacked ? 2 * MinResultHeight : MinResultHeight;
             int height = Math.Max(minTop + bars + minBelow, viewport.ClientSize.Height);
-            // drei Spalten ohne Rapporte: der obere Block bekommt die ganze Höhe
-            layout.RowStyles[0].Height = minBelow == 0 ? height - bars : Math.Clamp((height - bars) / 2, minTop, Math.Max(minTop, Math.Min(MaxTopHeight, height - bars - minBelow)));
-            layout.RowStyles[1].Height = bars;
+            if (wide)
+            {
+                height = Math.Max(viewport.ClientSize.Height, bars + MinTopHeight + MinUnderTable);
+                layout.RowStyles[0].Height = bars;
+                layout.RowStyles[1].Height = height - bars;
+                int table = Math.Clamp((height - bars) * 48 / 100, MinTopHeight, Math.Min(MaxTopHeight, height - bars - MinUnderTable));
+                underTable.Height = height - bars - table;
+                underSpectrum.Height = underTable.Height - 8; // der Rand der Spalte kommt dazu
+            }
+            else
+            {
+                // drei Spalten ohne Rapporte: der obere Block bekommt die ganze Höhe
+                layout.RowStyles[0].Height = minBelow == 0 ? height - bars : Math.Clamp((height - bars) / 2, minTop, Math.Max(minTop, Math.Min(MaxTopHeight, height - bars - minBelow)));
+                layout.RowStyles[1].Height = bars;
+            }
             layout.Height = height;
             WsprBelow.Visible = reports;
             WsprBelow.Dock = three ? DockStyle.Fill : stacked ? DockStyle.Bottom : DockStyle.Right;
             if (stacked) WsprBelow.Height = (int)(height - bars - layout.RowStyles[0].Height) / 2;
             else if (!three) WsprBelow.Width = viewport.ClientSize.Width / 2;
+            top.ResumeLayout(true);
             FitColumns();
             layout.ResumeLayout(true);
+            if (QsoFlow.IsFtx(selection.Mode)) ArrangeFtx();
         }
         fitLayout = FitLayout;
         modeBar.ContentWidthChanged += FitLayout;
@@ -511,12 +579,11 @@ internal sealed class DigitalPage : Panel
         engine.SstvLineReady += (row, data) => Report(() => AddImageLine(row, data));
 
         int frames = 0;
-        var pace = SpectrumPace.For(configuration.Mode);
         engine.SpectrumReady += (bins, rms) =>
         {
             if (++frames % 4 != 0) return;
             double time = running.Heard / (double)rate;
-            Report(() => { if (Visible && !spectrum.Transmitting) spectrum.Receive(bins, rms, time, pace); });
+            Report(() => { if (Visible && !spectrum.Transmitting) spectrum.Receive(bins, rms, time); });
         };
         return engine;
     }
@@ -533,10 +600,11 @@ internal sealed class DigitalPage : Panel
     {
         wsprOnAir = signal.Mode == "WSPR";
         var now = TimeSync.UtcNow;
-        if (signal.Mode is "FT8" or "FT4") AddFtxSpot(new FtxSpot(signal.Mode, now, 0, 0, signal.LowHz, SentMark + signal.Text));
+        var spot = new FtxSpot(signal.Mode, now, 0, 0, signal.LowHz, SentMark + signal.Text) { Power = sentPower = new TxPowerNote() };
+        if (signal.Mode is "FT8" or "FT4") AddFtxSpot(spot);
         else if (signal.Mode != "WSPR")
         {
-            qso.Add(new FtxSpot(signal.Mode, now, 0, 0, signal.LowHz, SentMark + signal.Text));
+            qso.Add(spot);
             if (text.TextLength > 0) text.AppendText(Environment.NewLine);
             text.AppendText($"[{SentMark}{now:HH:mm}] {signal.Text}{Environment.NewLine}");
             textFormatter.Reset();
@@ -548,6 +616,16 @@ internal sealed class DigitalPage : Panel
         runner.Sent(signal.Text, flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), transmit.SendStart ?? now);
         flow.Sent(signal.Text, TxGuard.Callsign, ShortwaveInfo.MyLocator);
         ShowRunner();
+    }
+
+    private TxPowerNote? sentPower;
+
+    /// <summary>Sendung zu Ende: Jetzt steht ihre Leistung fest.</summary>
+    private void NotePower()
+    {
+        sentPower?.Set(transmit.MeasuredPower, transmit.MeasuredWatts, transmit.SetWatts);
+        sentPower = null;
+        qso.ShowPower();
     }
 
     // ---------------------------------------------------------------- FT8/FT4: Kontakt läuft nach dem ersten „Senden“ selbst weiter
@@ -603,6 +681,14 @@ internal sealed class DigitalPage : Panel
         if (!QsoFlow.IsFor(spot.Message, TxGuard.Callsign)) transmit.SetFtxTone(spot.AudioHz);
         transmit.SetOppositeSlot(spot);
         PrepareStep(true);
+        WarnWorkedBefore();
+    }
+
+    /// <summary>Vor einem Anruf warnen, wenn die Station vor Kurzem schon auf diesem Band im Logbuch steht. Nur ein Hinweis, „Senden“ bleibt möglich.</summary>
+    private void WarnWorkedBefore()
+    {
+        if (flow.Step != QsoStep.Call || transmit.Active || Logbook.Adif.BandOf(rig.CurrentFrequencyHz) is not { Length: > 0 } band || WorkedBefore(flow.Partner, band) is not { Start: { } at } earlier) return;
+        transmit.Warn(L.F("Schon gearbeitet: {0} am {1} UTC auf {2} in {3}. „Senden“ ruft trotzdem an.", earlier.Call, at.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture), band, earlier.Mode));
     }
 
     /// <summary>CW, RTTY, PSK31: Klick auf ein Rufzeichen im Text.</summary>
@@ -614,7 +700,9 @@ internal sealed class DigitalPage : Panel
         string line = content[from..(to < 0 ? content.Length : to)];
         if (line.Contains(" WSPR ", StringComparison.Ordinal) && line.Contains(" dBm", StringComparison.Ordinal)) { transmit.Say(BeaconHint); return; }
         if (selection.Mode is not ("CW" or "RTTY" or "PSK31")) { transmit.Say(L.T("Zum Antworten oben die Betriebsart der Station wählen (CW, RTTY oder PSK31).")); return; }
-        if (transmit.CheckReady() && flow.ClickText(content, index, TxGuard.Callsign)) PrepareStep(true);
+        if (!transmit.CheckReady() || !flow.ClickText(content, index, TxGuard.Callsign)) return;
+        PrepareStep(true);
+        WarnWorkedBefore();
     }
 
     /// <summary>Text des aktuellen Schritts in das Sendefeld. replace: auch selbst Geschriebenes ersetzen (nach einem Klick).</summary>
@@ -674,7 +762,9 @@ internal sealed class DigitalPage : Panel
             for (n = 1; n < 6; n += 2)
             {
                 string call = transmit.Prepared.Text;
-                AddFtxSpot(S(SentMark + call, 0, 1240));
+                var note = new TxPowerNote();
+                note.Set(n < 5 ? n == 1 ? "4,2 W" : "4,1 W" : "", 4.1, 5);
+                AddFtxSpot(S(SentMark + call, 0, 1240) with { Power = note });
                 runner.Sent(call, flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), t0.AddSeconds(15 * n));
                 flow.Sent(call, TxGuard.Callsign, ShortwaveInfo.MyLocator);
                 n++;
@@ -710,6 +800,8 @@ internal sealed class DigitalPage : Panel
 
     // Höhen: Tabelle mit drei bis zehn Zeilen, Ergebnisse (Betriebsart, Status, Unterreiter und einige Zeilen)
     private const int MinSpectrumWidth = 340, ColumnGap = 10;
+    /// <summary>FT8/FT4 in drei Spalten: Liste mit Entfernung und Richtung, größte Breite der Mitte, Leiter mit Rand.</summary>
+    private const int MinFtxList = 480, MaxFtxMiddle = 620, MinUnderTable = QsoCard.LadderMinHeight + 14;
     /// <summary>WSPR-Ergebnisse mit allen Spalten und Rollbalken.</summary>
     internal const int MinWsprWidth = 600;
     private const int MinTopHeight = DigitalModeBar.FixedHeight + 3 * DigitalModeBar.RowHeight,
@@ -720,6 +812,34 @@ internal sealed class DigitalPage : Panel
 
     /// <summary>Für den Selbsttest: Zeilen mit Empfang und Senden.</summary>
     internal DigitalTransmitPanel TransmitBar => transmit;
+
+    // ---------------------------------------------------------------- Filterbandbreite am Gerät
+
+    /// <summary>Noch nicht abgeschickter Wunsch: Decoder, "" = vorherige Werte zurück, null = nichts.</summary>
+    private string? filterWanted;
+    /// <summary>Decoder, zu dem die Betriebsart des Geräts noch nicht passt; nächster Versuch nach deren Wechsel.</summary>
+    private string? filterWaits;
+
+    internal DigitalModeBar ModeBar => modeBar;
+
+    /// <summary>Einmal beim Wählen der Betriebsart oder Frequenz; nicht laufend, damit man von Hand enger stellen kann.</summary>
+    private void AdaptFilter()
+    {
+        if (!modeBar.AutoFilter.Checked) return;
+        (filterWanted, filterWaits) = (selection.Mode, null);
+        SendFilter();
+    }
+
+    private void SendFilter()
+    {
+        if (filterWanted is { } wanted && rig.FitFilter(wanted)) filterWanted = null; // sonst mit einem der nächsten Statuswerte
+    }
+
+    private void OnFilter(FilterResult result)
+    {
+        if (result.Outcome == FilterOutcome.WrongMode && result.Decoder == selection.Mode) filterWaits = result.Decoder;
+        if (DigitalFilter.Message(result) is { } message) transmit.Notice(message);
+    }
 
     private void OnRadioStatus(RadioStatus state)
     {
@@ -732,6 +852,12 @@ internal sealed class DigitalPage : Panel
             if (receiveHz != 0 && receiveHz != state.FrequencyHz && (runner.Active || runner.Pause is not null)) StopRunner(L.T("Ablauf angehalten: Die Frequenz wurde geändert."));
             receiveHz = state.FrequencyHz;
         }
+        if (lastTuning?.Mode != state.Mode && filterWanted is null)
+        {
+            if (filterWaits is not null) (filterWanted, filterWaits) = (filterWaits, null);
+            else if (modeBar.AutoFilter is { Enabled: true, Checked: false } && rig.Filters.Any) filterWanted = ""; // je Betriebsart gemerkt
+        }
+        if (!state.Transmitting) SendFilter();
         lastTuning = current;
         // RTTY: Mark und Space liegen je nach Seitenband vertauscht
         var adjusted = selection.ForRadioMode(state.Mode);
@@ -906,8 +1032,8 @@ internal sealed class DigitalPage : Panel
         bool img = auto || m is "FAX" or "SSTV";
         bool wspr = auto || m == "WSPR";
         // eigener Funkverkehr nur, wo man Verbindungen führt; Bild und WSPR-Liste behalten die volle Breite
-        split.Panel2Collapsed = !TxSignal.CanSend(m) || m == "WSPR";
         fitLayout?.Invoke();
+        split.Panel2Collapsed = ftxWide || !TxSignal.CanSend(m) || m == "WSPR";
         ArrangeFtx();
         FitSplit();
         resultText.Visible = txt; resultImage.Visible = img; resultWspr.Visible = wspr; resultFtx.Visible = ftx;
@@ -1089,8 +1215,8 @@ internal sealed class DigitalPage : Panel
         resultTabs.Visible = !ftx; // nur ein Unterreiter, seine Anzahl steht im Tabellenkopf
         int row = tiled ? SmallRow : LargeRow;
         if (ftxList.ItemHeight != row) ftxList.ItemHeight = row;
-        int columns = tiled ? CqTiles.ColumnsFor(split.Panel1.ClientSize.Width) : 0;
-        if (columns > 0) { tiles.Width = CqTiles.WidthFor(columns); tiles.SetColumns(columns); }
+        int columns = !tiled ? 0 : ftxWide ? CqTiles.ColumnsIn(underTable.ClientSize.Width) : CqTiles.ColumnsFor(split.Panel1.ClientSize.Width);
+        if (columns > 0) { if (!ftxWide) tiles.Width = CqTiles.WidthFor(columns); tiles.SetColumns(columns); }
         tiles.Visible = columns > 0;
         ftxHead.Invalidate();
         ftxList.Invalidate();
@@ -1098,6 +1224,8 @@ internal sealed class DigitalPage : Panel
 
     /// <summary>Für den Selbsttest.</summary>
     internal CqTiles Tiles => tiles;
+    internal bool FtxWide => ftxWide;
+    internal ListBox Messages => ftxList;
 
     private void ClearWspr()
     {

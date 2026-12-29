@@ -71,6 +71,23 @@ namespace Ft991aBackup
             foreach (var k in keys) l.Enqueue(MenuSwitch.ReadCommand(k), LiveController.Quiet);
         }
 
+        /// <summary>Gemerkte Filterwerte und Haken „Filter automatisch“ des laufenden Geräts, ohne Verbindung die gespeicherten.</summary>
+        public FilterMemory Filters { get { var l = live(); return l != null && l.Running ? l.Filters : SavedFilters; } }
+        /// <summary>Ohne laufende Verbindung (setzt MainForm).</summary>
+        public FilterMemory SavedFilters = new FilterMemory(null, "");
+        /// <summary>Ergebnis von FitFilter und RestoreFilter, im UI-Thread.</summary>
+        public event Action<FilterResult> FilterChanged;
+        public void OnFilter(FilterResult r) { var h = FilterChanged; if (h != null) h(r); }
+
+        /// <summary>Filterbandbreite an den Decoder anpassen; decoder leer = gemerkte Werte zurück. false = geht gerade nicht (nicht verbunden, Senden, Lesen).</summary>
+        public bool FitFilter(string decoder)
+        {
+            var l = live();
+            if (l == null || !l.AcceptsCommands || l.Transmitting) return false;
+            if (decoder.Length > 0) l.FitFilter(decoder); else l.RestoreFilter();
+            return true;
+        }
+
         public RadioStatus LastStatus { get { return last; } }
         public long CurrentFrequencyHz { get { return last != null && last.Valid ? last.FrequencyHz : 0; } }
 

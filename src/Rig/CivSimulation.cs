@@ -33,6 +33,8 @@ namespace Ft991aBackup
         public int MemoryGroup;
 
         private readonly Dictionary<string, byte[]> values = new Dictionary<string, byte[]>();
+        /// <summary>Eingestellter Wert, z. B. „14 07“ = Twin PBT innen.</summary>
+        public byte[] Value(string key) { return values[key]; }
         /// <summary>Speicherkanäle (1A 00): Adresse hex → Datensatz nach der Adresse. Fehlt ein Eintrag, ist der Kanal leer (FF).</summary>
         public readonly Dictionary<string, byte[]> Memories = new Dictionary<string, byte[]>();
         /// <summary>Set-Menü (1A 05): Nummer → Wert.</summary>
@@ -225,6 +227,7 @@ namespace Ft991aBackup
                         int w = Bcd.FromBcd(p, 2, 1);
                         int max = Mode == CivMode.Rtty || Mode == CivMode.RttyR ? 31 : Mode == CivMode.Am ? 49 : 40;
                         if (len != 3 || w < 0 || w > max || Mode == CivMode.Fm) return Ng;
+                        if (w != Width) { values["14 07"] = Bcd.ToBcd(128, 2); values["14 08"] = Bcd.ToBcd(128, 2); } // neue Breite stellt Twin PBT auf Mitte (Handbuch IC-9700, S. 34)
                         Width = w; return Done(p);
                     }
                     if (len >= 2 && p[1] == 0x06)

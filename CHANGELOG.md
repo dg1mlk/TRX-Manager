@@ -9,10 +9,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - FT8/FT4: Der Bereich mit Meldungen und eigenem Funkverkehr ist neu gestaltet, mit größerer Schrift und zwei Ansichten zum Umschalten; die Wahl bleibt gespeichert.
   - „Kontakt“ zeigt neben der Liste die Gegenstation, alle Schritte mit Sendetext, den laufenden Versuch und den Verlauf als Sprechblasen.
   - „CQ-Kacheln“ zeigt die Stationen, die gerade CQ rufen, als Kacheln zum Anklicken. In schmalen Fenstern sind es weniger Spalten, zuletzt bleibt nur die Liste. Rufen mehr Stationen, als Platz haben, wechseln die Kacheln am Taktende durch, neue Rufer zuerst; das Mausrad blättert durch alle.
+  - In einem großen Fenster stehen die Meldungen rechts über die ganze Höhe, Spektrum und eigener Funkverkehr in der Mitte und die Bedienzeilen mit „Senden“ darüber. In kleineren Fenstern bleibt die Anordnung wie bisher.
+  - Bei eigenen Sendungen steht im Verlauf die gemessene Leistung in Watt und dBm, ohne Messwert die eingestellte („einst.“).
   - CQ, Meldungen an das eigene Rufzeichen und eigene Sendungen haben eine Farbmarke, der Absender steht fett. Die Spalte DT erscheint nur noch in sehr breiten Fenstern.
 - Neuer Reiter „Logbuch“: Fertige Kontakte aus dem Reiter Digital werden von selbst eingetragen, FT8 und FT4 nach dem Austausch beider Rapporte mit RR73 oder 73, CW, RTTY und PSK31 nach dem eigenen 73. Andere Kontakte lassen sich von Hand eintragen. Bisher nur mit nachgestellten Meldungen geprüft.
   - Ausgabe als ADIF-Datei, alle Kontakte oder nur die neuen, z. B. zum Einlesen auf der Webseite von QRZ.com. ADIF-Dateien anderer Programme lassen sich übernehmen.
   - Mehrere Fenster schreiben in dasselbe Logbuch.
+  - Warnung beim Anklicken eines CQ-Rufs, wenn mit der Station in den letzten sieben Tagen auf demselben Band schon ein Kontakt im Logbuch steht. Antworten geht trotzdem.
 - Zwei Geräte gleichzeitig: Der Knopf mit dem kleinen Fenster rechts neben dem Gerätenamen öffnet ein weiteres gespeichertes Gerät in einem eigenen Fenster, z. B. IC-7110 und IC-705 nebeneinander. Bisher nur mit simulierten Geräten geprüft.
   - Ein Funkgerät gehört immer nur einem Fenster. Wer es ein zweites Mal öffnen will, bekommt das schon offene Fenster nach vorn oder kann ein anderes Gerät wählen.
   - Das weitere Fenster merkt sich Verbindung, Bandspeicher, Ansichten und Sendepegel je Gerät für sich. Geräteliste, Rufzeichen und Sprache gelten für alle Fenster.
@@ -39,11 +42,17 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Digital, WSPR: Die Liste der selbst empfangenen Stationen zeigt jetzt auch deren Drift. Sie wird wie bei WSJT-X als Änderung in Hz über die ganze Sendung angegeben.
 - Vom Digital-Teil ist bisher nur das Einmessen am IC-7110 ausprobiert, der Rest nur mit simulierten Geräten.
 
+- Digital: Das Programm stellt die Filterbandbreite am Gerät passend zur Betriebsart ein, einmal beim Wechsel der Betriebsart und bei „Einstellen“: FT8/FT4 3000 Hz, WSPR, PSK31, RTTY, Wetterfax und SSTV 2400 Hz, CW 500 Hz. Ein verschobener Durchlass kommt dabei in die Mitte. Danach lässt sich der Filter von Hand ändern.
+  - Wer den Haken „Filter automatisch“ entfernt, bekommt die vorherige Bandbreite zurück. Sie bleibt auch über einen Neustart gemerkt.
+  - Der IC-R8500 hat dafür keinen Befehl, dort steht nur ein Hinweis. Bisher nur mit simulierten Geräten geprüft.
+
 ### Geändert
-- Digital: Audio-Spektrum und Wasserfall laufen beim Empfang langsamer und ruhiger. Der Wasserfall zeigt bei WSPR 2 Minuten, bei FT8 30, FT4 15, CW 12 und sonst 18 Sekunden, bisher überall rund 6. Die Anzeige beim Senden bleibt so schnell wie bisher.
+- Digital: Audio-Spektrum und Wasserfall laufen beim Empfang etwas ruhiger, der Wasserfall zeigt 10 statt rund 6 Sekunden. Oben rechts im Spektrum lässt sich das Tempo wählen: langsam (20 Sekunden), mittel oder schnell (wie bisher). Die Wahl bleibt gespeichert. Die Anzeige beim Senden bleibt so schnell wie bisher.
 - Digital, WSPR: Die Ergebnisse stehen in einem breiten Fenster oben zwischen Frequenztabelle und Spektrum, das Spektrum ganz rechts. In einem schmalen Fenster bleiben sie unten.
 - Digital: Die Frequenztabelle ist nur noch so breit wie ihr Inhalt, das Spektrum steht direkt daneben. Der Platz rechts bleibt frei.
 - Digital: „Senden“ und „Stopp (Esc)“ sind eine Schaltfläche. Während Sendung, Warten auf den Takt, Pegelton, Einmessen und laufendem FT8/FT4-Kontakt steht dort „Stopp (Esc)“. Ein Klick kurz nach dem Ende einer Sendung löst keine neue aus.
+- Icom: Die gemessene Sendeleistung wurde unter 50 W zu hoch angezeigt, z. B. 9,1 W bei eingestellten 7 W. Dazwischen gelten jetzt Messwerte vom IC-7300. Beim IC-7110 und IC-705 bleibt es eine Schätzung, im Reiter Digital steht deshalb „≈“ davor.
+- Digital: „Pegelton 10 s“ lag nach einer Sendung teilweise unter „Senden“, und der Hinweis über der Frequenztabelle war bei größerer Schrift abgeschnitten.
 - Digital: Warnungen in der Meldungszeile sind rot, fett und blinken langsam, z. B. bei falscher Frequenz, falschem DATA MOD oder 0 W. Hinweise und „Sendet …“ bleiben ruhig.
 - Kopf: Das Frequenzfeld ist schmaler. Rechts daneben stehen vier Tasten, oben Stumm und Ton am PC, unten TX und VOX. Sie waren bisher in der Leiste darunter. Ohne WLAN-Ton ist Stumm doppelt breit, beim IC-R8500 (reiner Empfänger) bleibt nur Stumm. „Live“ und Ein/Aus liegen im selben Raster, bündig mit dem Frequenzfeld; die Zeilen rechts daneben sind darauf ausgerichtet.
 - Leiste oben: Regler RF PWR neben MIC GAIN, in jedem Reiter erreichbar. Er reicht bis zur Höchstleistung von Gerät und Band und entfällt dafür unten in der Karte „Senden“.
