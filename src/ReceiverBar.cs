@@ -91,29 +91,114 @@ namespace Ft991aBackup
             LiveFuncStrip.Published += OnValue;
             LiveFuncStrip.ConnectedChanged += OnConnection;
             Disposed += (s, e) => { LiveFuncStrip.Published -= OnValue; LiveFuncStrip.ConnectedChanged -= OnConnection; WlanAudioPlayer.StateChanged -= OnPcAudioChanged; };
+            Measure();
+            Apply(Spacings[0]);
+            foreach (var step in new[] { "DNRL", "NBL" })
+                foreach (var c in strip.ControlsOf(step)) tip.SetToolTip(c, LiveFuncs.ByKey(step).Label);
             Resize += (s, e) => FitHeight();
             strip.Layout += (s, e) => FitHeight();
             txStrip.Layout += (s, e) => FitHeight();
         }
 
-        /// <summary>So schmal wie möglich: kurze Beschriftungen, Knöpfe nur so breit wie ihr Text, kurze Regler.</summary>
-        private void Compact(LiveFuncStrip strip)
+        /// <summary>Abstände der Leiste. Genommen wird die erste Stufe, bei der alles in eine Zeile passt, sonst die engste.</summary>
+        private sealed class Spacing
         {
-            strip.Controls[0].Visible = false; // Beschriftung „Empfänger“
-            foreach (Control c in strip.Controls)
+            public int Slider, ButtonPad, ButtonGap, SymbolGap, CaptionLeft, CaptionRight, ValueRight;
+            /// <summary>Beschriftung der Stufenregler weglassen: Der Knopf davor (NR, NB) trägt denselben Namen.</summary>
+            public bool HideStepCaptions;
+        }
+
+        private static readonly Spacing[] Spacings =
+        {
+            new Spacing { Slider = 56, ButtonPad = 14, ButtonGap = 4, SymbolGap = 12, CaptionLeft = 8, CaptionRight = 4, ValueRight = 6 },
+            new Spacing { Slider = 48, ButtonPad = 8, ButtonGap = 3, SymbolGap = 8, CaptionLeft = 5, CaptionRight = 2, ValueRight = 4 },
+            new Spacing { Slider = 42, ButtonPad = 6, ButtonGap = 2, SymbolGap = 6, CaptionLeft = 4, CaptionRight = 1, ValueRight = 2, HideStepCaptions = true },
+        };
+
+        /// <summary>Was zusammengehört, kommt beim Umbrechen gemeinsam in die nächste Zeile.</summary>
+        private static readonly string[][] Together = { new[] { "ATT", "AMP", "RFIN" }, new[] { "NAR", "WIDTH" }, new[] { "DNR", "DNRL" }, new[] { "NB", "NBL" } };
+
+        /// <summary>Breite ohne Abstände: Text der Knöpfe bzw. breitester Wert. Fest, damit die Leiste nicht springt, wenn der Wert kürzer wird.</summary>
+        private readonly Dictionary<Control, int> textWidth = new Dictionary<Control, int>();
+        private readonly HashSet<Control> stepCaptions = new HashSet<Control>();
+        private readonly Dictionary<Control, object> groupOf = new Dictionary<Control, object>();
+        private Spacing spacing;
+        private bool spacedForPcAudio, fitting;
+
+        /// <summary>Textbreiten messen; nach einem Schriftwechsel (die Leiste übernimmt die Schrift des Fensters) noch einmal.</summary>
+        private void Measure()
+        {
+            foreach (var s in new[] { strip, txStrip })
+                foreach (Control c in s.Controls)
+                {
+                    if (c is ModernButton b) textWidth[c] = s.WidestTextWidth(b);
+                    else if (c is Label l) textWidth[c] = l.AutoSize ? l.PreferredSize.Width : s.WidestValueWidth(l) + 2;
+                }
+            spacing = null; // neu einteilen
+        }
+
+        protected override void OnFontChanged(EventArgs e)
+        {
+            base.OnFontChanged(e);
+            Measure();
+            FitHeight();
+        }
+
+        /// <summary>Kurze Beschriftungen setzen, Zusammengehöriges merken.</summary>
+        private void Compact(LiveFuncStrip s)
+        {
+            s.Controls[0].Visible = false; // Beschriftung „Empfänger“
+            foreach (Control c in s.Controls)
             {
-                if (c is MiniSlider) { c.Width = 56; c.Margin = new Padding(0, 9, 2, 0); }
-                else if (c is ModernButton b)
+                if (!(c is Label l)) continue;
+                if ("muted".Equals(l.Tag)) l.Text = Short(l.Text); else l.AutoSize = false;
+            }
+            foreach (var key in RxKeys)
+            {
+                object group = (object)Together.FirstOrDefault(g => g.Contains(key)) ?? key;
+                foreach (var c in s.ControlsOf(key)) groupOf[c] = group;
+            }
+            foreach (var step in new[] { new[] { "DNRL", "DNR" }, new[] { "NBL", "NB" } })
+                if (s.ControlsOf(step[1]).Any())
+                    foreach (var c in s.ControlsOf(step[0])) if ("muted".Equals(c.Tag)) stepCaptions.Add(c);
+        }
+
+        /// <summary>Gezeigte Elemente. Nicht über Visible: das ist auch false, solange das Fenster noch nicht gezeigt wird.</summary>
+        private IEnumerable<Control> Shown(LiveFuncStrip s, Spacing sp)
+        {
+            return s.Controls.Cast<Control>().Skip(1).Where(c => (c != pcAudio || IcomNetAudio.Selected) && !(sp.HideStepCaptions && stepCaptions.Contains(c)));
+        }
+
+        private int WidthOf(Control c, Spacing sp) { return c is MiniSlider ? sp.Slider : textWidth[c] + (c is ModernButton ? sp.ButtonPad : 0); }
+
+        private Padding MarginOf(Control c, Spacing sp)
+        {
+            if (c is MiniSlider) return new Padding(0, 9, 2, 0);
+            if (c is ModernButton)
+            {
+                bool lastSymbol = c == (IcomNetAudio.Selected ? pcAudio : mute); // Abstand nach dem letzten Symbolknopf
+                return new Padding(c == tx ? sp.SymbolGap : 0, 3, lastSymbol ? sp.SymbolGap : sp.ButtonGap, 0);
+            }
+            return "muted".Equals(c.Tag) ? new Padding(sp.CaptionLeft, 10, sp.CaptionRight, 0) : new Padding(0, 10, sp.ValueRight, 0);
+        }
+
+        private int LineWidth(LiveFuncStrip s, Spacing sp) { return Shown(s, sp).Sum(c => WidthOf(c, sp) + MarginOf(c, sp).Horizontal); }
+
+        private void Apply(Spacing sp)
+        {
+            if (spacing == sp && spacedForPcAudio == IcomNetAudio.Selected) return;
+            spacing = sp; spacedForPcAudio = IcomNetAudio.Selected;
+            foreach (var s in new[] { strip, txStrip })
+            {
+                s.SuspendLayout();
+                foreach (Control c in s.Controls)
                 {
-                    b.Width = strip.WidestTextWidth(b) + 14;
-                    b.Margin = new Padding(b == tx ? 12 : 0, 3, b == pcAudio || b == mute ? 12 : 4, 0); // Abstand nach dem letzten Symbolknopf
+                    if (c == s.Controls[0]) continue;
+                    if (!c.AutoSize) c.Width = WidthOf(c, sp);
+                    c.Margin = MarginOf(c, sp);
+                    if (stepCaptions.Contains(c)) c.Visible = !sp.HideStepCaptions;
                 }
-                else if (c is Label l && "muted".Equals(l.Tag))
-                {
-                    l.Text = Short(l.Text);
-                    l.Margin = new Padding(8, 10, 4, 0);
-                }
-                else if (c is Label v) { v.AutoSize = false; v.Width = strip.WidestValueWidth(v) + 2; v.Margin = new Padding(0, 10, 6, 0); } // feste Breite: Leiste springt nicht, wenn der Wert kürzer wird (z. B. Stumm 32 % → 0 %)
+                s.ResumeLayout(true);
             }
         }
 
@@ -154,34 +239,53 @@ namespace Ft991aBackup
 
         private void FitHeight()
         {
-            int right = FitTxWidth();
-            int w = ClientSize.Width - Padding.Horizontal - right;
-            if (w <= 0) return;
-            KeepTogether(w);
-            int h = strip.GetPreferredSize(new Size(w, 0)).Height;
-            if (strip.Height != h) strip.Height = h;
-            int total = h + Padding.Vertical;
-            if (Height != total) Height = total;
+            int room = ClientSize.Width - Padding.Horizontal;
+            if (fitting || room <= 0) return;
+            fitting = true;
+            try
+            {
+                Apply(Spacings.FirstOrDefault(sp => LineWidth(strip, sp) + (canTransmit ? LineWidth(txStrip, sp) : 0) <= room) ?? Spacings.Last());
+                int w = room - FitTxWidth();
+                if (w <= 0) return;
+                KeepTogether(w);
+                int h = strip.GetPreferredSize(new Size(w, 0)).Height;
+                if (strip.Height != h) strip.Height = h;
+                int total = h + Padding.Vertical;
+                if (Height != total) Height = total;
+            }
+            finally { fitting = false; }
         }
 
-        /// <summary>Beim Umbrechen Beschriftung, Regler und Wert zusammen in die nächste Zeile nehmen.</summary>
+        /// <summary>Umbrechen nur zwischen den Gruppen: Knopf, Beschriftung, Regler und Wert bleiben zusammen.</summary>
         private void KeepTogether(int width)
         {
-            // nicht über Visible: das ist auch false, solange das Fenster noch nicht gezeigt wird
-            var shown = strip.Controls.Cast<Control>().Skip(1).Where(c => c != pcAudio || IcomNetAudio.Selected).ToList();
             var breaks = new HashSet<Control>();
+            Control last = null;
             int x = 0;
-            for (int i = 0; i < shown.Count; i++)
+            foreach (var group in Groups())
             {
-                // zu einer Beschriftung gehören die nächsten zwei Elemente
-                int count = "muted".Equals(shown[i].Tag) ? Math.Min(3, shown.Count - i) : 1;
-                int size = shown.Skip(i).Take(count).Sum(c => c.Width + c.Margin.Horizontal);
-                if (x > 0 && x + size > width) { breaks.Add(shown[i - 1]); x = 0; }
+                int size = group.Sum(c => WidthOf(c, spacing) + MarginOf(c, spacing).Horizontal);
+                if (x > 0 && x + size > width) { breaks.Add(last); x = 0; }
                 x += size;
-                i += count - 1;
+                last = group.Last();
             }
             foreach (Control c in strip.Controls)
                 if (strip.GetFlowBreak(c) != breaks.Contains(c)) strip.SetFlowBreak(c, breaks.Contains(c));
+        }
+
+        /// <summary>Gezeigte Elemente der Empfängerseite in zusammengehörigen Gruppen (Stumm und Ton am PC sind eine).</summary>
+        internal List<List<Control>> Groups()
+        {
+            var groups = new List<List<Control>>();
+            object current = null;
+            foreach (var c in Shown(strip, spacing))
+            {
+                object g; if (!groupOf.TryGetValue(c, out g)) g = mute;
+                if (groups.Count == 0 || !g.Equals(current)) groups.Add(new List<Control>());
+                groups.Last().Add(c);
+                current = g;
+            }
+            return groups;
         }
 
         private void OnValue(string key, string value)
@@ -261,7 +365,7 @@ namespace Ft991aBackup
         {
             if (!IcomNetAudio.Selected && WlanAudioPlayer.Running) WlanAudioPlayer.Stop();
             pcAudio.Visible = IcomNetAudio.Selected;
-            mute.Margin = new Padding(0, 3, pcAudio.Visible ? 4 : 12, 0);
+            FitHeight();
             UpdatePcAudio();
         }
 
