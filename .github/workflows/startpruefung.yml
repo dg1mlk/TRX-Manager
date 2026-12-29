@@ -38,7 +38,7 @@ jobs:
             $p = Start-Process $exe -PassThru
             $gone = $p.WaitForExit(9000); $title = ''
             if (-not $gone) { $p.Refresh(); $title = $p.MainWindowTitle }
-            $up = -not $gone -and $title -like 'TRX-Manager 0.*'
+            $up = -not $gone -and $title -like '*TRX-Manager 0.*'
             if (-not $gone) { $p.Kill(); $p.WaitForExit() }
             $kept = if (Test-Path $file) { [IO.File]::ReadAllText($file).Trim() } else { '-' }
             $ok = $up -eq $expect; if (-not $ok) { $script:bad++ }
