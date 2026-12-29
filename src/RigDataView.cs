@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
@@ -13,6 +14,7 @@ namespace Ft991aBackup
     {
         private readonly RigProfile rig;
         private readonly DataGridViewColumn colValue, colPath, colRaw;
+        private Theme theme;
         private string menuQuery = "", memQuery = "";
 
         public readonly DataGridView Menus, Memories;
@@ -20,6 +22,8 @@ namespace Ft991aBackup
         public readonly Label MenusUnavailable;
         /// <summary>Angezeigte Daten; null = noch nichts geladen.</summary>
         public BackupData Data { get; private set; }
+        /// <summary>Zahl der Menüpunkte mit Wert (ohne die Zeilen „nicht vorhanden“ und „keine Antwort“).</summary>
+        public int MenuCount { get; private set; }
 
         public RigDataView(RigProfile rig, DataGridView menus, DataGridView memories)
         {
@@ -50,6 +54,8 @@ namespace Ft991aBackup
 
         public void ApplyTheme(Theme t)
         {
+            theme = t;
+            foreach (DataGridViewRow r in Menus.Rows) if (r.Tag is MenuGap) r.DefaultCellStyle.ForeColor = r.Cells[colValue.Index].Style.ForeColor = t.Muted;
             colValue.DefaultCellStyle.ForeColor = t.Accent;
             colPath.DefaultCellStyle.ForeColor = colRaw.DefaultCellStyle.ForeColor = t.Muted;
             if (MenusUnavailable != null) { MenusUnavailable.ForeColor = t.Muted; MenusUnavailable.BackColor = t.Surface; }
@@ -68,12 +74,70 @@ namespace Ft991aBackup
         public void Show(BackupData data)
         {
             Data = data;
-            Menus.Rows.Clear(); Memories.Rows.Clear();
-            foreach (var key in data.Menus.Keys.OrderBy(k => k, StringComparer.Ordinal))
-                Menus.Rows.Add(MenuRow(rig, key, data.Menus[key]));
-            foreach (var m in data.Memories)
-                Memories.Rows.Add(m.Label ?? m.Channel, m.Frequency, m.Mode, m.Name, m.Shift);
-            Filter(Menus, menuQuery); Filter(Memories, memQuery);
+            int menuTop = Menus.FirstDisplayedScrollingRowIndex, memTop = Memories.FirstDisplayedScrollingRowIndex;
+            ClearMenus(); ClearMemories();
+            var gaps = ListedGaps(rig, data);
+            foreach (var key in data.Menus.Keys.Concat(gaps.Keys).OrderBy(k => k, StringComparer.Ordinal))
+            {
+                string raw;
+                if (data.Menus.TryGetValue(key, out raw)) AddMenu(key, raw); else AddGap(key, gaps[key]);
+            }
+            foreach (var m in data.Memories) AddMemory(m);
+            ScrollTo(Menus, menuTop); ScrollTo(Memories, memTop);
+        }
+
+        /// <summary>Menüpunkte aus der Handbuchliste, die das Gerät beim Lesen nicht herausgegeben hat. Nummern außerhalb der Liste zählen nicht.</summary>
+        public static Dictionary<string, MenuGap> ListedGaps(RigProfile rig, BackupData data)
+        {
+            return (data.MenuGaps ?? new Dictionary<string, MenuGap>()).Where(g => rig.Menus.Find(g.Key) != null).ToDictionary(g => g.Key, g => g.Value);
+        }
+
+        public static string GapText(MenuGap gap)
+        {
+            return gap == MenuGap.Refused ? L.T("im Gerät nicht vorhanden (Abfrage abgelehnt)") : gap == MenuGap.NoAnswer ? L.T("keine Antwort vom Gerät") : L.T("Gerät nennt keinen Wert");
+        }
+
+        // ------------------------------------------------------------ Anzeige während des Lesens
+
+        public void ClearMenus() { Menus.Rows.Clear(); MenuCount = 0; }
+        public void ClearMemories() { Memories.Rows.Clear(); }
+
+        /// <summary>Neu gelesene Einträge anhängen (kommen aufsteigend); die Suche gilt auch für sie, Auswahl und Bildlauf bleiben.</summary>
+        public void Append(BackupFeedUpdate u)
+        {
+            var gaps = u.Gaps.Where(g => rig.Menus.Find(g.Key) != null).ToDictionary(g => g.Key, g => g.Value);
+            var values = u.Menus.ToDictionary(m => m.Key, m => m.Value);
+            foreach (var key in values.Keys.Concat(gaps.Keys).OrderBy(k => k, StringComparer.Ordinal))
+            {
+                string raw;
+                if (values.TryGetValue(key, out raw)) AddMenu(key, raw); else AddGap(key, gaps[key]);
+            }
+            foreach (var m in u.Memories) AddMemory(m);
+        }
+
+        private void AddMenu(string key, string raw) { Add(Menus, menuQuery, MenuRow(rig, key, raw)); MenuCount++; }
+
+        private void AddGap(string key, MenuGap gap)
+        {
+            var item = rig.Menus.Find(key);
+            var r = Add(Menus, menuQuery, key, item.Path, item.Name, GapText(gap), "");
+            r.Tag = gap;
+            if (theme != null) { r.DefaultCellStyle.ForeColor = theme.Muted; r.Cells[colValue.Index].Style.ForeColor = theme.Muted; }
+        }
+
+        private void AddMemory(MemoryEntry m) { Add(Memories, memQuery, m.Label ?? m.Channel, m.Frequency, m.Mode, m.Name, m.Shift); }
+
+        private static DataGridViewRow Add(DataGridView g, string query, params string[] cells)
+        {
+            var r = g.Rows[g.Rows.Add(cells)];
+            if (!Matches(string.Join(" ", cells), query)) { if (g.CurrentRow == r) g.CurrentCell = null; r.Visible = false; }
+            return r;
+        }
+
+        private static void ScrollTo(DataGridView g, int row)
+        {
+            if (row > 0 && row < g.Rows.Count && g.Rows[row].Visible)
+                try { g.FirstDisplayedScrollingRowIndex = row; } catch (InvalidOperationException) { } // Tabelle zu klein zum Blättern
         }
 
         public void FilterMenus(string q) { menuQuery = q; Filter(Menus, q); }

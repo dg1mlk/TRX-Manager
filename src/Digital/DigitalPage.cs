@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -21,7 +22,6 @@ internal sealed class DigitalPage : Panel
     private readonly DigitalSpectrum spectrum = new();
     private readonly ModernCombo devices = new() { Width = 210, AccessibleName = L.T("Audioeingang") };
     private readonly ModernButton refresh = new(L.T("Aktualisieren"));
-    private readonly ModernButton listen = new(L.T("Empfang starten"), ButtonKind.Primary);
     private readonly ModernButton reset = new(L.T("Erkennung neu starten"));
     private readonly ModernButton saveImage = new(L.T("Bild speichern …"));
     private readonly DigitalTransmitPanel transmit;
@@ -90,7 +90,7 @@ internal sealed class DigitalPage : Panel
         Dock = DockStyle.Fill;
         Visible = false;
         devices.Margin = new Padding(3, 5, 6, 3);
-        transmit = new DigitalTransmitPanel(rig, devices, refresh, listen, reset, saveImage);
+        transmit = new DigitalTransmitPanel(rig, devices, refresh, reset, saveImage);
         qso = new QsoPanel(flow);
         qso.SpotClicked += AnswerSpot;
         qso.StepChosen += step =>
@@ -183,45 +183,112 @@ internal sealed class DigitalPage : Panel
         spectrum.EnableTuning(selection.CanSelectAudio);
         UpdateResultTabs();
         spectrum.FrequencySelected += SelectAudioFrequency;
-        refresh.Click += (_, _) => RefreshDevices();
+        refresh.Click += (_, _) => { retryAt = 0; Watch(); };
         devices.HandleCreated += (_, _) => Theme.ApplyScrollbars(devices, Theme.Current.IsDark);
-        devices.SelectedIndexChanged += (_, _) => UpdateButtons();
-        listen.Click += (_, _) =>
+        devices.SelectedIndexChanged += (_, _) =>
         {
-            if (capture is null) StartReception();
-            else
-            {
-                capture.Stop.Cancel();
-                status.Text = L.T("Empfang wird gestoppt …");
-                UpdateButtons();
-            }
+            if (filling || devices.SelectedItem is not AudioInputDevice device) return;
+            chosen = device.Name;
+            SaveInput(device.Name);
+            retryAt = 0;
+            capture?.Stop.Cancel(); // neuer Eingang: Empfang gleich dort fortsetzen
+            Watch();
         };
+        watch.Tick += (_, _) => Watch();
         reset.Click += (_, _) => ResetRecognition();
         saveImage.Click += (_, _) => SaveImage(this);
         timer.Tick += (_, _) => ReadResults();
         VisibleChanged += (_, _) =>
         {
-            if (Visible && capture is null) RefreshDevices();
+            // Erst mit dem ersten Öffnen des Reiters; danach läuft der Empfang auch in anderen Reitern weiter
+            if (!Visible || FindForm() is null) return;
+            watch.Start();
+            Watch();
         };
         UpdateButtons();
     }
 
+    // ---------------------------------------------------------------- Empfang läuft von selbst
+
+    private readonly System.Windows.Forms.Timer watch = new() { Interval = 1000 };
+    private const int RetryMs = 3000, SilenceMs = 3000;
+    /// <summary>In dieser Sitzung gewählter bzw. früher gespeicherter Eingang; "" = keiner.</summary>
+    private string chosen = "", savedInput = LoadInput();
+    private bool filling, network, noSound;
+    private long retryAt;
+
+    /// <summary>Empfang selbst starten und am Laufen halten; aus nur im Selbsttest und bei der Bildvorschau.</summary>
+    internal bool Automatic = true;
+
+    /// <summary>Jede Sekunde: Eingänge abgleichen, Empfang starten, nach einem Abriss neu versuchen.</summary>
+    private void Watch()
+    {
+        if (!Automatic || !watch.Enabled) return;
+        if (network != IcomNetAudio.Selected) { network = IcomNetAudio.Selected; chosen = ""; retryAt = 0; } // anderer Weg zum Gerät
+        if (!devices.DroppedDown) RefreshDevices();
+        var wanted = devices.SelectedItem as AudioInputDevice;
+        if (capture is { } running)
+        {
+            if (running.Stop.IsCancellationRequested) return;
+            if (wanted?.Name != running.Device.Name) running.Stop.Cancel();
+            else ShowSilence(running);
+        }
+        else if (wanted is not null && Environment.TickCount64 >= retryAt) StartReception(wanted);
+    }
+
+    /// <summary>Der Eingang ist offen, liefert aber nichts (z. B. WLAN-Verbindung weg): einmal melden, danach wieder „aktiv“.</summary>
+    private void ShowSilence(ReceptionSession running)
+    {
+        if (transmit.OnAir) running.LastSamples = Environment.TickCount64; // beim Senden kommt je nach Gerät kein Ton
+        bool silent = Environment.TickCount64 - running.LastSamples > SilenceMs;
+        if (silent == noSound) return;
+        noSound = silent;
+        status.Text = silent ? L.F("Kein Ton von „{0}“. Der Empfang geht von selbst weiter, sobald wieder Ton kommt.", running.Device.Name) : ActiveText(running);
+    }
+
+    private static string ActiveText(ReceptionSession running) => L.F("Audioempfang aktiv  ·  {0}  ·  {1:0.#} kHz", running.Device.Name, running.Rate / 1000d);
+
+    /// <summary>Selbst gewählter Eingang, sonst WLAN, sonst der gespeicherte, sonst der einzige „USB Audio CODEC“. Nie ein beliebiges Mikrofon.</summary>
+    internal static AudioInputDevice? PreferredInput(AudioInputDevice[] all, string chosen, string saved, bool network)
+    {
+        var codecs = all.Where(d => d.Name.Contains("USB Audio CODEC", StringComparison.OrdinalIgnoreCase)).ToArray();
+        return all.FirstOrDefault(d => chosen.Length > 0 && d.Name == chosen)
+            ?? (network ? DigitalAudioInput.NetworkDevice : null)
+            ?? all.FirstOrDefault(d => saved.Length > 0 && d.Name == saved && d.Id != IcomNetAudio.DeviceId)
+            ?? (codecs.Length == 1 ? codecs[0] : null);
+    }
+
+    private static string InputFile => AppPaths.WindowFile("digital-empfang.txt");
+
+    private static string LoadInput()
+    {
+        try { return File.Exists(InputFile) ? File.ReadAllText(InputFile).Trim() : ""; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; }
+    }
+
+    private void SaveInput(string name)
+    {
+        if (name == DigitalAudioInput.NetworkDevice.Name) return; // folgt der Verbindung
+        savedInput = name;
+        try { SafeFile.WriteAllLines(InputFile, [name]); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     private void RefreshDevices()
     {
-        var previous = devices.SelectedItem as AudioInputDevice;
         var entries = DigitalAudioInput.ListDevices();
-        devices.Items.Clear();
-        devices.Items.AddRange(entries);
-        var usbInputs = IcomNetAudio.Selected ? new[] { DigitalAudioInput.NetworkDevice }
-            : entries.Where(d => d.Name.Contains("USB Audio CODEC", StringComparison.OrdinalIgnoreCase)).ToArray();
-        devices.SelectedItem =
-            entries.FirstOrDefault(d => previous?.Id == d.Id && previous.Name == d.Name) ??
-            entries.FirstOrDefault(d => previous?.Name == d.Name) ??
-            (usbInputs.Length == 1 ? entries.FirstOrDefault(d => d.Id == usbInputs[0].Id) : null);
+        var wanted = PreferredInput(entries, chosen, savedInput, IcomNetAudio.Selected);
+        if (!devices.Items.Cast<object>().SequenceEqual(entries) || !Equals(devices.SelectedItem, wanted))
+        {
+            filling = true;
+            devices.Items.Clear();
+            devices.Items.AddRange(entries);
+            devices.SelectedItem = wanted;
+            filling = false;
+        }
+        if (capture is not null || wanted is not null) return;
         status.Text = entries.Length == 0 ? L.T("Windows meldet keine Audioeingänge.")
-            : devices.SelectedItem is null ? RigProfiles.Brand(L.T("Audioeingang auswählen. Der FT-991A heißt in Windows meist „USB Audio CODEC“."))
-            : L.T("Audioeingang ausgewählt. Empfang starten, um das Signal zu analysieren.");
-        UpdateButtons();
+            : RigProfiles.Brand(L.T("Audioeingang auswählen. Der FT-991A heißt in Windows meist „USB Audio CODEC“."));
     }
 
     /// <summary>Empfang läuft und wird nicht gerade beendet.</summary>
@@ -229,27 +296,19 @@ internal sealed class DigitalPage : Panel
     /// <summary>Für den Selbsttest.</summary>
     internal DigitalSpectrum Spectrum => spectrum;
 
-    internal void StartReception()
+    /// <summary>Bisherige Ergebnisse bleiben stehen, auch nach einem Abriss.</summary>
+    private void StartReception(AudioInputDevice device)
     {
-        if (devices.SelectedItem is not AudioInputDevice device) return;
         CheckClock();
-        var running = new ReceptionSession(selection);
+        var running = new ReceptionSession(selection, device);
         capture = running;
         textFormatter.Reset();
-        pendingText.Clear();
-        ClearWspr();
-        ClearFtx();
-        text.Clear();
-        spectrum.Reset();
+        if (text.TextLength > 0) text.AppendText(Environment.NewLine);
         ShowSelectedAudio();
         detection = null;
-        ReplaceImage(null);
-        imageRows = 0;
-        resultImage.Text = L.T("Bild");
-        ShowImageTitle();
-        ShowResult(false);
+        noSound = false;
         UpdateModeLabel();
-        status.Text = L.T("Audioeingang wird geöffnet …");
+        if (retryAt == 0) status.Text = L.T("Audioeingang wird geöffnet …"); // bei neuen Versuchen die Ursache stehen lassen
 
         running.Work = Task.Factory.StartNew(() => Receive(device, running), CancellationToken.None,
             TaskCreationOptions.LongRunning, TaskScheduler.Default);
@@ -268,9 +327,12 @@ internal sealed class DigitalPage : Panel
             rate = sampleRate;
             current = running.Selection;
             engine = CreateDecoder(rate, running, current);
-            running.Results.Enqueue(() => status.Text = L.F("Audioempfang aktiv  ·  {0}  ·  {1:0.#} kHz", device.Name, sampleRate / 1000d));
+            running.Rate = sampleRate;
+            running.LastSamples = Environment.TickCount64;
+            running.Results.Enqueue(() => { retryAt = 0; status.Text = ActiveText(running); });
         }, samples =>
         {
+            running.LastSamples = Environment.TickCount64;
             var next = running.Selection;
             if (!ReferenceEquals(next, current))
             {
@@ -292,7 +354,7 @@ internal sealed class DigitalPage : Panel
         if (transmit.SentAudio(8192) is not { } audio)
         {
             txTimer.Stop();
-            spectrum.SetTransmitting(false, Receiving);
+            spectrum.SetTransmitting(false);
             return;
         }
         if (txSpectrum is null || txRate != audio.Rate) { txSpectrum = new DisplaySpectrum(audio.Rate); txRate = audio.Rate; }
@@ -351,7 +413,7 @@ internal sealed class DigitalPage : Panel
         int frames = 0;
         engine.SpectrumReady += (bins, rms) =>
         {
-            if (++frames % 4 == 0) Report(() => { if (!spectrum.Transmitting) spectrum.UpdateData(bins, rms); });
+            if (++frames % 4 == 0) Report(() => { if (Visible && !spectrum.Transmitting) spectrum.UpdateData(bins, rms); });
         };
         return engine;
     }
@@ -612,19 +674,17 @@ internal sealed class DigitalPage : Panel
         if (running.Work.IsCompleted && (stopping || running.Results.IsEmpty))
         {
             timer.Stop();
-            try
-            {
-                running.Work.GetAwaiter().GetResult();
-                status.Text = L.T("Empfang gestoppt.");
-            }
+            try { running.Work.GetAwaiter().GetResult(); }
             catch (Exception ex)
             {
-                status.Text = ex.Message;
+                if (!stopping) status.Text = L.F("Kein Empfang: {0} Neuer Versuch läuft von selbst.", ex.Message.TrimEnd('.') + ".");
             }
+            retryAt = stopping ? 0 : Environment.TickCount64 + RetryMs;
             running.Stop.Dispose();
             capture = null;
             UpdateModeLabel();
             UpdateButtons();
+            Watch();
         }
     }
 
@@ -689,6 +749,7 @@ internal sealed class DigitalPage : Panel
     /// <summary>Für Bildschirmfotos: einige WSPR-Meldungen in der Liste.</summary>
     public void Demo()
     {
+        Automatic = false;
         clockText.Text = L.F("Die PC-Uhr geht {0:0.0} s nach.", 2.3);
         clockBar.Visible = true;
         var t = new DateTimeOffset(2026, 12, 13, 14, 2, 0, TimeSpan.Zero);
@@ -957,11 +1018,7 @@ internal sealed class DigitalPage : Panel
 
     private void UpdateButtons()
     {
-        bool idle = capture is null;
-        devices.Enabled = refresh.Enabled = idle;
-        listen.Enabled = idle ? devices.SelectedItem is not null : !capture!.Stop.IsCancellationRequested;
-        reset.Enabled = !idle && listen.Enabled && DigitalPresets.IsDecodable(selection.Mode);
-        listen.Text = idle ? L.T("Empfang starten") : L.T("Empfang stoppen");
+        reset.Enabled = capture is { Stop.IsCancellationRequested: false } && DigitalPresets.IsDecodable(selection.Mode);
     }
 
     public void ApplyTheme()
@@ -995,6 +1052,7 @@ internal sealed class DigitalPage : Panel
         if (disposing)
         {
             rig.StatusChanged -= OnRadioStatus;
+            watch.Dispose();
             timer.Dispose();
             txTimer.Dispose();
             if (capture is { } running)
@@ -1021,8 +1079,12 @@ internal sealed class DigitalPage : Panel
         base.Dispose(disposing);
     }
 
-    private sealed class ReceptionSession(DecoderSelection initialSelection)
+    private sealed class ReceptionSession(DecoderSelection initialSelection, AudioInputDevice device)
     {
+        public readonly AudioInputDevice Device = device;
+        public volatile int Rate;
+        private long lastSamples = Environment.TickCount64;
+        public long LastSamples { get => Volatile.Read(ref lastSamples); set => Volatile.Write(ref lastSamples, value); }
         public readonly CancellationTokenSource Stop = new();
         public readonly ConcurrentQueue<Action> Results = new();
         public Task Work = Task.CompletedTask;

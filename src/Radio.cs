@@ -170,6 +170,36 @@ namespace Ft991aBackup
         [System.Text.Json.Serialization.JsonIgnore]
         public int NoAnswer { get; set; }
 
+        /// <summary>Beim Lesen: abgefragte Menüpunkte ohne Wert, mit Grund. null = unbekannt (Datei). Wird nicht gespeichert.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public Dictionary<string, MenuGap> MenuGaps { get; set; }
+
+        /// <summary>Lesen abgebrochen: Der Bereich enthält nur einen Teil. Lässt sich weder speichern noch zurückschreiben.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool MenusIncomplete { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool MemoriesIncomplete { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool Incomplete { get { return MenusIncomplete || MemoriesIncomplete; } }
+
+        /// <summary>InvalidOperationException, wenn das Lesen abgebrochen wurde.</summary>
+        public void RequireFullyRead()
+        {
+            if (Incomplete) throw new InvalidOperationException(L.T("Das Lesen wurde abgebrochen, die Daten sind unvollständig. Bitte erst vollständig aus dem Gerät lesen."));
+        }
+
+        /// <summary>Menüs bzw. Kanäle (samt Kennzeichnung) aus einem früheren Stand übernehmen.</summary>
+        public void KeepMenus(BackupData before)
+        {
+            if (before == null) return;
+            Menus = before.Menus; MenuGaps = before.MenuGaps; MenusIncomplete = before.MenusIncomplete;
+        }
+        public void KeepMemories(BackupData before)
+        {
+            if (before == null) return;
+            Memories = before.Memories; MemoriesIncomplete = before.MemoriesIncomplete;
+        }
+
         public const string FormatName = "FT991A-CAT-Backup";
         /// <summary>Höchste Formatversion, die dieses Programm kennt.</summary>
         public const int CurrentVersion = 1;
@@ -455,6 +485,8 @@ namespace Ft991aBackup
 
         // ---------------------------------------------------------------- Sicherung
 
+        public BackupFeed Feed { get; set; }
+
         public BackupData Backup(bool menus, bool memories, Action<int, int> progress)
         {
             var data = new BackupData();
@@ -462,21 +494,28 @@ namespace Ft991aBackup
             data.RadioId = RadioId;
             int total = (menus ? MenuLast - MenuFirst + 1 : 0) + (memories ? MemLast - MemFirst + 1 : 0);
             int done = 0;
+            var feed = Feed ?? new BackupFeed();
+            feed.Start(data.RadioId, data.Created);
 
             if (menus)
             {
+                data.MenuGaps = new Dictionary<string, MenuGap>();
+                feed.StepMenus(0, MenuLast - MenuFirst + 1);
                 log(L.T("Lese Menü-Einstellungen ..."));
                 for (int i = MenuFirst; i <= MenuLast; i++)
                 {
                     CheckCancel();
                     string key = i.ToString("D3");
                     string a = Query("EX" + key + ";", "EX" + key);
-                    if (a == null) { data.NoAnswer++; log(L.T("  Lese Menü ") + MenuText(key) + L.T(" … keine Antwort")); }
+                    if (a == null) { data.NoAnswer++; data.MenuGaps[key] = MenuGap.NoAnswer; feed.Gap(key, MenuGap.NoAnswer); log(L.T("  Lese Menü ") + MenuText(key) + L.T(" … keine Antwort")); }
                     else if (a != "?;")
                     {
                         data.Menus[key] = a.Substring(5, a.Length - 6);
+                        feed.Menu(key, data.Menus[key]);
                         log(L.T("  Lese Menü ") + MenuText(key) + " = " + data.Menus[key]);
                     }
+                    else { data.MenuGaps[key] = MenuGap.Refused; feed.Gap(key, MenuGap.Refused); }
+                    feed.StepMenus(i - MenuFirst + 1, MenuLast - MenuFirst + 1);
                     progress(++done, total);
                 }
                 log(data.Menus.Count + L.T(" Menüpunkte gelesen."));
@@ -485,6 +524,7 @@ namespace Ft991aBackup
             if (memories)
             {
                 log(L.T("Lese Speicherkanäle ..."));
+                feed.StepMemories(0, MemLast - MemFirst + 1);
                 for (int i = MemFirst; i <= MemLast; i++)
                 {
                     CheckCancel();
@@ -494,11 +534,13 @@ namespace Ft991aBackup
                     if (m != null)
                     {
                         data.Memories.Add(m);
+                        feed.Memory(m);
                         log(L.T("  Lese Kanal ") + Describe(m));
                     }
                     else if (a == null) { data.NoAnswer++; log(L.T("  Lese Kanal ") + ChannelLabel(i) + L.T(" … keine Antwort")); }
                     else if (a == "?;" || IsEmptyAnswer(a)) log(L.T("  Lese Kanal ") + ChannelLabel(i) + L.T(" … leer"));
                     else log(L.T("  Lese Kanal ") + ChannelLabel(i) + L.T(" … Antwort nicht erkannt: ") + a);
+                    feed.StepMemories(i - MemFirst + 1, MemLast - MemFirst + 1);
                     progress(++done, total);
                 }
                 log(data.Memories.Count + L.T(" belegte Speicherkanäle gelesen."));

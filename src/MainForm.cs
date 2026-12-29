@@ -484,8 +484,9 @@ namespace Ft991aBackup
             memTop.Controls.Add(Muted(L.T("Suchen"), new Padding(0, 7, 8, 0)));
             memTop.Controls.Add(txtMemSearch);
             if (rigView == null) memTop.Controls.Add(chkOnlyUsed);
-            memTop.Controls.Add(Muted(rigView != null ? L.T("Nur Anzeige   ·   Zurückschreiben über eine gespeicherte Sicherung") : L.T("Gelb = geändert   ·   Rot = ungültig   ·   Rechtsklick für Kopieren/Einfügen/Leeren   ·   CTCSS-Ton/DCS-Code nur am Gerät"),
-                new Padding(20, 7, 0, 0)));
+            lblMemHint = Muted(rigView != null ? L.T("Nur Anzeige   ·   Zurückschreiben über eine gespeicherte Sicherung") : L.T("Gelb = geändert   ·   Rot = ungültig   ·   Rechtsklick für Kopieren/Einfügen/Leeren   ·   CTCSS-Ton/DCS-Code nur am Gerät"),
+                new Padding(20, 7, 0, 0));
+            memTop.Controls.Add(lblMemHint);
             if (MemoryTransfer.IsTarget(RigProfiles.Current) || MemoryTransfer.IsSource(RigProfiles.Current))
             {
                 bool to = MemoryTransfer.IsTarget(RigProfiles.Current);
@@ -501,8 +502,10 @@ namespace Ft991aBackup
             menuTop.Controls.Add(Muted(L.T("Suchen"), new Padding(0, 7, 8, 0)));
             menuTop.Controls.Add(txtMenuSearch);
             if (rigView == null) menuTop.Controls.Add(chkOnlyChanged);
-            menuTop.Controls.Add(Muted(rigView != null ? L.T("Nur Anzeige   ·   Zurückschreiben über eine gespeicherte Sicherung") : L.T("Werte im CAT-Format (Befehl EX)   ·   Länge bleibt gleich   ·   031–033 werden nie geschrieben"),
-                new Padding(20, 7, 0, 0)));
+            lblMenuHint = Muted(rigView != null ? L.T("Nur Anzeige   ·   Zurückschreiben über eine gespeicherte Sicherung") : L.T("Werte im CAT-Format (Befehl EX)   ·   Länge bleibt gleich   ·   031–033 werden nie geschrieben"),
+                new Padding(20, 7, 0, 0));
+            menuTop.Controls.Add(lblMenuHint);
+            memHint = lblMemHint.Text; menuHint = lblMenuHint.Text;
             if (RigProfiles.Current.MenuSwitches.Count > 0)
             {
                 var reset = new ModernButton(L.T("Änderungen zurücksetzen …")) { Height = 30, Margin = new Padding(20, 1, 0, 0) };
@@ -587,6 +590,7 @@ namespace Ft991aBackup
             btnUpdate.Click += (s, e) => { if (pendingUpdate != null) ShowUpdate(pendingUpdate); };
             livePage.Info += s => Log(s);
 
+            feedTimer.Tick += (s, e) => PumpFeed();
             gridMem.CellValueChanged += MemCellChanged;
             gridMenu.CellValueChanged += MenuCellChanged;
             foreach (var g in new[] { gridMem, gridMenu })
@@ -779,6 +783,7 @@ namespace Ft991aBackup
             lblStatus.ForeColor = t.Muted;
             lblChanges.ForeColor = t.Warn;
             foreach (var l in mutedLabels) l.ForeColor = t.Muted;
+            UpdateHints();
             lblBy.ForeColor = t.Accent;
             txtLog.BackColor = t.LogBg;
             txtLog.ForeColor = t.IsDark ? Color.FromArgb(200, 205, 212) : Color.FromArgb(55, 60, 68);
@@ -887,13 +892,19 @@ namespace Ft991aBackup
 
         private const int TabGap = 4;
 
-        /// <summary>Schriftgröße der Reiter: so groß, dass alle in eine Zeile passen (11 bis 9,5 Punkt).</summary>
-        internal static float TabFontSize(IEnumerable<string> texts, int room)
+        /// <summary>
+        /// Schriftgröße der Reiter (11 bis 9,5 Punkt) und Platz neben der Schrift, sodass alle in eine Zeile passen.
+        /// Im schmalen Fenster rücken sie zuerst zusammen, erst dann wird die Schrift kleiner.
+        /// </summary>
+        internal static (float Size, int Padding) TabFit(IEnumerable<string> texts, int room)
         {
             for (float size = 11f; size > 9.5f; size -= 0.5f)
                 using (var f = new Font("Segoe UI", size))
-                    if (texts.Sum(s => TextRenderer.MeasureText(s, f).Width + ModernButton.TabPadding + TabGap) <= room) return size;
-            return 9.5f;
+                {
+                    int count = texts.Count(), spare = room - texts.Sum(s => TextRenderer.MeasureText(s, f).Width + TabGap);
+                    if (spare >= count * 8) return (size, Math.Min(ModernButton.TabPadding, spare / count));
+                }
+            return (9.5f, 8);
         }
 
         private void FitTabs()
@@ -901,11 +912,10 @@ namespace Ft991aBackup
             var tabs = tabBar.Controls.OfType<ModernButton>().ToList();
             int room = tabBar.ClientSize.Width - tabBar.Padding.Horizontal;
             if (tabs.Count == 0 || room <= 0) return;
-            float size = TabFontSize(tabs.Select(b => b.Text), room);
-            if (tabs[0].Font.Size == size) return;
-            var font = new Font("Segoe UI", size);
+            var (size, padding) = TabFit(tabs.Select(b => b.Text), room);
+            var font = tabs[0].Font.Size == size ? tabs[0].Font : new Font("Segoe UI", size);
             tabBar.SuspendLayout();
-            foreach (var b in tabs) { b.Font = font; b.FitWidth(); }
+            foreach (var b in tabs) { b.Font = font; b.Width = TextRenderer.MeasureText(b.Text, font).Width + padding; }
             tabBar.ResumeLayout(true);
         }
 
@@ -1048,6 +1058,7 @@ namespace Ft991aBackup
 
         private void LoadDocument(BackupData data, string source, string file)
         {
+            menusIncomplete = data.MenusIncomplete; memoriesIncomplete = data.MemoriesIncomplete; menuGaps = data.MenuGaps;
             if (rigView != null)
             {
                 rigView.Show(data);
@@ -1064,27 +1075,13 @@ namespace Ft991aBackup
             }
             for (int ch = Ft991a.MemFirst; ch <= Ft991a.MemLast; ch++)
             {
-                var row = gridMem.Rows[ch - Ft991a.MemFirst];
                 MemoryFields f;
                 byChannel.TryGetValue(ch, out f);
-                var info = new MemRowInfo();
-                if (f != null) { info.BaseRaw = f.ToRaw(); info.VfoMem = f.VfoMem; info.Reserved = f.Reserved; info.Fixed = f.Fixed; }
-                row.Tag = info;
-                SetMemRow(row, f);
+                FillMemRow(gridMem.Rows[ch - Ft991a.MemFirst], f);
             }
 
             gridMenu.Rows.Clear();
-            foreach (var key in data.Menus.Keys.OrderBy(k => k))
-            {
-                int i = gridMenu.Rows.Add(key, MenuNames.Get(key), data.Menus[key], MenuNames.Meaning(key, data.Menus[key]),
-                                          data.Menus[key], MenuNames.Range(key));
-                gridMenu.Rows[i].Tag = new MenuRowInfo { Key = key, BaseValue = data.Menus[key] };
-                if (Ft991a.DefaultSkipMenus.Contains(key))
-                {
-                    gridMenu.Rows[i].Cells[mValue.Index].ReadOnly = true;
-                    gridMenu.Rows[i].Cells[mName.Index].Value = MenuNames.Get(key) + L.T("  (nur lesen)");
-                }
-            }
+            foreach (var key in data.Menus.Keys.OrderBy(k => k)) AddMenuRow(key, data.Menus[key]);
             loading = false;
 
             livePage.SetMemories(byChannel.Values.Where(f => f.FrequencyHz > 0).Select(f => new MemItem
@@ -1102,6 +1099,150 @@ namespace Ft991aBackup
             ApplyMemFilter();
             ApplyMenuFilter();
             UpdateUi();
+        }
+
+        /// <summary>Kanal vom Gerät bzw. aus der Datei samt Ausgangswert in die Zeile setzen (null = leer).</summary>
+        private void FillMemRow(DataGridViewRow row, MemoryFields f)
+        {
+            var info = new MemRowInfo();
+            if (f != null) { info.BaseRaw = f.ToRaw(); info.VfoMem = f.VfoMem; info.Reserved = f.Reserved; info.Fixed = f.Fixed; }
+            row.Tag = info;
+            SetMemRow(row, f);
+        }
+
+        private void AddMenuRow(string key, string value)
+        {
+            var row = gridMenu.Rows[gridMenu.Rows.Add(key, MenuNames.Get(key), value, MenuNames.Meaning(key, value), value, MenuNames.Range(key))];
+            row.Tag = new MenuRowInfo { Key = key, BaseValue = value };
+            if (Ft991a.DefaultSkipMenus.Contains(key))
+            {
+                row.Cells[mValue.Index].ReadOnly = true;
+                row.Cells[mName.Index].Value = MenuNames.Get(key) + L.T("  (nur lesen)");
+            }
+        }
+
+        // ================================================================ Anzeige während des Lesens
+
+        private Label lblMemHint, lblMenuHint;
+        private string memHint, menuHint;
+        private BackupFeed feed;
+        private BackupFeedUpdate feedState;
+        private readonly Timer feedTimer = new Timer { Interval = 200 };
+        /// <summary>Kennzeichen des angezeigten Stands: Lesen abgebrochen, Menüpunkte ohne Wert.</summary>
+        private bool menusIncomplete, memoriesIncomplete;
+        private Dictionary<string, MenuGap> menuGaps;
+
+        /// <summary>Aus dem Gerät lesen und jede Zeile sofort zeigen. Bei Abbruch bleibt das Gelesene stehen, gekennzeichnet als unvollständig.</summary>
+        private void StartReading(bool menus, bool mems)
+        {
+            BackupData result = null;
+            var before = BuildDocument(new List<string>());
+            var service = Backups();
+            var req = new BackupRequest { Menus = menus, Memories = mems };
+            var f = new BackupFeed();
+            RunRadio("Lesen", radio =>
+            {
+                Ui(() => { feed = f; feedState = new BackupFeedUpdate(); feedTimer.Start(); });
+                result = service.Read(radio, req, f).Data;
+            }, () =>
+            {
+                EndFeed();
+                if (result == null) return;
+                WarnIncomplete(result);
+                if (mems && rigView != null) RememberDeviceMemories(result.NoAnswer == 0 ? result : null);
+                if (!menus) result.KeepMenus(before);
+                if (!mems) result.KeepMemories(before);
+                LoadDocument(result, "Gerät", null);
+                dirty = !result.Incomplete;
+                UpdateUi();
+                Log(L.T("Daten aus dem Gerät übernommen. Mit „Speichern“ als Datei sichern."));
+            }, false, () =>
+            {
+                EndFeed();
+                var part = f.Partial(before);
+                if (part == null) return; // vor dem ersten Eintrag gescheitert: Die Tabellen sind unverändert
+                LoadDocument(part, "Gerät", null);
+                dirty = !part.Incomplete;
+                UpdateUi();
+                if (part.Incomplete) Log(L.F("Lesen nicht beendet: {0} Menüpunkte und {1} Kanäle stehen in den Tabellen. Der Stand ist unvollständig und lässt sich nicht speichern oder zurückschreiben.", part.Menus.Count, part.Memories.Count));
+            });
+        }
+
+        private void EndFeed() { feedTimer.Stop(); feed = null; feedState = null; }
+
+        /// <summary>Neu Gelesenes in die Tabellen übernehmen (gebündelt, 5× je Sekunde). Ein Bereich wird erst geleert, wenn er an der Reihe ist.</summary>
+        private void PumpFeed()
+        {
+            if (feed == null) return;
+            var old = feedState;
+            var u = feedState = feed.Take();
+            bool menusBegin = !old.MenusStarted && u.MenusStarted, memsBegin = !old.MemoriesStarted && u.MemoriesStarted;
+            if (menusBegin) { menuGaps = new Dictionary<string, MenuGap>(); menusIncomplete = false; }
+            if (memsBegin) memoriesIncomplete = false;
+            foreach (var g in u.Gaps) menuGaps[g.Key] = g.Value;
+            if (rigView != null)
+            {
+                if (menusBegin) rigView.ClearMenus();
+                if (memsBegin) rigView.ClearMemories();
+                rigView.Append(u);
+            }
+            else
+            {
+                loading = true;
+                if (menusBegin) gridMenu.Rows.Clear();
+                if (memsBegin) foreach (DataGridViewRow r in gridMem.Rows) FillMemRow(r, null);
+                foreach (var m in u.Menus) AddMenuRow(m.Key, m.Value);
+                var rows = new List<DataGridViewRow>();
+                foreach (var m in u.Memories)
+                {
+                    var f = MemoryFields.Parse(m.Raw);
+                    if (f == null || f.Channel < Ft991a.MemFirst || f.Channel > Ft991a.MemLast) continue;
+                    var row = gridMem.Rows[f.Channel - Ft991a.MemFirst];
+                    FillMemRow(row, f); rows.Add(row);
+                }
+                loading = false;
+                foreach (DataGridViewRow row in memsBegin ? gridMem.Rows.Cast<DataGridViewRow>() : rows) UpdateMemRowState(row);
+                if ((memsBegin || rows.Count > 0) && (chkOnlyUsed.Checked || txtMemSearch.Text.Length > 0)) ApplyMemFilter();
+                if (u.Menus.Count > 0 && (chkOnlyChanged.Checked || txtMenuSearch.Text.Length > 0)) ApplyMenuFilter();
+            }
+            UpdateUi();
+        }
+
+        /// <summary>Zeile neben dem Suchfeld: Fortschritt beim Lesen, danach Lücken bzw. Abbruch, sonst der übliche Hinweis.</summary>
+        private void UpdateHints()
+        {
+            if (lblMemHint == null || lblMenuHint == null) return;
+            var s = feedState;
+            string mem = memHint, menu = menuHint;
+            bool warnMem = false, warnMenu = false;
+            string broken = L.T("Unvollständig: Lesen abgebrochen   ·   Speichern und Zurückschreiben gesperrt, bitte neu lesen");
+            if (memoriesIncomplete) { mem = broken; warnMem = true; }
+            if (menusIncomplete) { menu = broken; warnMenu = true; }
+            else if (menuGaps != null)
+            {
+                var gaps = rigView != null ? RigDataView.ListedGaps(RigProfiles.Current, new BackupData { MenuGaps = menuGaps }) : menuGaps;
+                int refused = gaps.Values.Count(g => g == MenuGap.Refused), other = gaps.Count - refused;
+                if (other > 0 || (refused > 0 && rigView != null)) // FT-991A: abgelehnte Nummern sind normal, dort bleibt der Hinweis zum Bearbeiten
+                {
+                    menu = L.F("{0} Menüpunkte gelesen", rigView != null ? rigView.MenuCount : gridMenu.Rows.Count)
+                        + (refused > 0 ? "   ·   " + L.F("{0} gibt es in diesem Gerät nicht", refused) : "") + (other > 0 ? "   ·   " + L.F("{0} ohne Antwort", other) : "");
+                    warnMenu = other > 0;
+                }
+            }
+            if (s != null)
+            {
+                bool inMems = s.MemoryTotal > 0, inMenus = s.MenuTotal > 0 && !inMems;
+                string menuStep = L.F("Lese Menü-Einstellungen: {0} von {1} abgefragt", s.MenuDone, s.MenuTotal);
+                if (inMenus) { menu = menuStep; mem = menuStep; warnMenu = warnMem = false; }
+                if (inMems) { mem = L.F("Lese Speicherkanäle: {0} von {1} Plätzen abgefragt, {2} belegt", s.MemoryDone, s.MemoryTotal, s.MemoryCount); warnMem = false; }
+            }
+            SetHint(lblMemHint, mem, warnMem); SetHint(lblMenuHint, menu, warnMenu);
+        }
+
+        private static void SetHint(Label l, string text, bool warn)
+        {
+            if (l.Text != text) l.Text = text;
+            l.ForeColor = warn ? Theme.Current.Warn : Theme.Current.Muted;
         }
 
         private void SetMemRow(DataGridViewRow row, MemoryFields f)
@@ -1228,7 +1369,7 @@ namespace Ft991aBackup
             var data = new BackupData
             {
                 Created = createdText ?? DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
-                RadioId = Ft991a.Ft991aId
+                RadioId = Ft991a.Ft991aId, MenusIncomplete = menusIncomplete, MemoriesIncomplete = memoriesIncomplete, MenuGaps = menuGaps
             };
             foreach (DataGridViewRow row in gridMenu.Rows)
             {
@@ -1400,6 +1541,8 @@ namespace Ft991aBackup
             if (errors.Count > 0) { ShowErrors(errors, L.T("Speichern nicht möglich")); return false; }
             if (rigView != null && data.Menus.Count == 0 && data.Memories.Count == 0) { MessageBox.Show(this, L.T("Es sind keine Daten geladen.")); return false; }
 
+            if (data.Incomplete) { ShowIncomplete(); return false; }
+
             string file = currentFile;
             if (askName || file == null)
             {
@@ -1440,13 +1583,18 @@ namespace Ft991aBackup
             using (var dlg = new SaveFileDialog
             {
                 Filter = L.T("CSV für Excel (*.csv)|*.csv"), InitialDirectory = DefaultFolder,
-                FileName = currentFile != null ? Path.GetFileNameWithoutExtension(currentFile) + ".csv" : RigProfiles.Current.Name + "_Kanalliste.csv"
+                FileName = currentFile != null ? Path.GetFileNameWithoutExtension(currentFile) + ".csv" : RigProfiles.Current.Name + (data.MemoriesIncomplete ? L.T("_Kanalliste_unvollständig") : "_Kanalliste") + ".csv"
             })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
                 backupFiles.SaveCsv(data, dlg.FileName);
                 Log(L.T("Kanalliste exportiert: ") + dlg.FileName);
             }
+        }
+
+        private void ShowIncomplete()
+        {
+            MessageBox.Show(this, L.T("Das Lesen wurde abgebrochen, die Daten sind unvollständig. Bitte erst vollständig aus dem Gerät lesen."), L.T("Unvollständig gelesen"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         private void ShowErrors(List<string> errors, string title)
@@ -1483,22 +1631,7 @@ namespace Ft991aBackup
             bool menus, mems, noMenus = rigView.MenusUnavailable != null;
             if (!AskAreas(L.T("Aus Gerät lesen"), L.F("Was soll aus dem Gerät {0} gelesen werden?\nAlle Speicherkanäle zu lesen kann mehrere Minuten dauern.", RigProfiles.Current.Name),
                           "Lesen", out menus, out mems, noMenus ? 0 : -1, -1, currentPage != 3, currentPage == 3 || noMenus)) return;
-            BackupData result = null;
-            var service = Backups();
-            var req = new BackupRequest { Menus = menus, Memories = mems };
-            RunRadio("Lesen", radio => { result = service.Read(radio, req).Data; }, () =>
-            {
-                if (result == null) return;
-                WarnIncomplete(result);
-                if (mems) RememberDeviceMemories(result.NoAnswer == 0 ? result : null);
-                var keep = rigView.Data;
-                if (keep != null && !menus) result.Menus = keep.Menus;
-                if (keep != null && !mems) result.Memories = keep.Memories;
-                LoadDocument(result, "Gerät", null);
-                dirty = true;
-                UpdateUi();
-                Log(L.T("Daten aus dem Gerät übernommen. Mit „Speichern“ als Datei sichern."));
-            });
+            StartReading(menus, mems);
         }
 
         // ---------------------------------------------------------------- Speicherkanäle zwischen Geräten übertragen
@@ -1535,9 +1668,9 @@ namespace Ft991aBackup
                 // Tabelle nachführen, außer der Benutzer sieht sich gerade eine Datei an
                 if (!d.Wrote || currentFile != null) return;
                 var show = new BackupData { RadioId = deviceMemories.RadioId, Created = deviceMemories.Created, Memories = deviceMemories.Memories };
-                if (rigView.Data != null) show.Menus = rigView.Data.Menus;
+                show.KeepMenus(rigView.Data);
                 LoadDocument(show, "Gerät", null);
-                dirty = true;
+                dirty = !show.Incomplete;
                 UpdateUi();
             }
         }
@@ -1546,7 +1679,7 @@ namespace Ft991aBackup
         private async void TransferToOtherRig()
         {
             if (busy) return;
-            if (rigView.Data == null || rigView.Data.Memories.Count == 0)
+            if (rigView.Data == null || rigView.Data.Memories.Count == 0 || rigView.Data.Incomplete)
             {
                 if (MessageBox.Show(this, L.F("Zuerst werden die Speicherkanäle des {0} gelesen und gesichert. Das kann mehrere Minuten dauern. Jetzt lesen?", RigProfiles.Current.Name),
                         btnTransfer.Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
@@ -1555,7 +1688,7 @@ namespace Ft991aBackup
                 if (!await RunRadioAsync("Lesen", radio => { read = service.Read(radio, new BackupRequest { Memories = true }).Data; }) || read == null) return;
                 WarnIncomplete(read);
                 if (read.Memories.Count == 0) { MessageBox.Show(this, L.T("Das Gerät hat keine belegten Speicherkanäle."), btnTransfer.Text); return; }
-                if (rigView.Data != null) read.Menus = rigView.Data.Menus;
+                if (rigView.Data != null && !rigView.Data.MenusIncomplete) read.KeepMenus(rigView.Data); // Unvollständiges ließe sich nicht sichern
                 LoadDocument(read, "Gerät", null);
                 dirty = true;
                 UpdateUi();
@@ -1642,24 +1775,7 @@ namespace Ft991aBackup
             bool menus, mems;
             if (!AskAreas(L.T("Aus Gerät lesen"), L.T("Was soll aus dem FT-991A gelesen werden?\nDauer: etwa 1–2 Minuten."),
                           "Lesen", out menus, out mems)) return;
-            BackupData result = null;
-            var service = Backups();
-            var req = new BackupRequest { Menus = menus, Memories = mems };
-            RunRadio("Lesen", radio => { result = service.Read(radio, req).Data; }, () =>
-            {
-                if (result == null) return;
-                WarnIncomplete(result);
-                if (!menus || !mems)
-                {
-                    var keep = BuildDocument(new List<string>());
-                    if (!menus) result.Menus = keep.Menus;
-                    if (!mems) result.Memories = keep.Memories;
-                }
-                LoadDocument(result, "Gerät", null);
-                dirty = true;
-                UpdateUi();
-                Log(L.T("Daten aus dem Gerät übernommen. Mit „Speichern“ als Datei sichern."));
-            });
+            StartReading(menus, mems);
         }
 
         private void WriteToRadio()
@@ -1670,6 +1786,7 @@ namespace Ft991aBackup
             var errors = new List<string>();
             var data = BuildDocument(errors);
             if (errors.Count > 0) { ShowErrors(errors, L.T("Schreiben nicht möglich")); return; }
+            if (data.Incomplete) { ShowIncomplete(); return; }
             if (data.Menus.Count == 0 && data.Memories.Count == 0) { MessageBox.Show(this, L.T("Es sind keine Daten geladen.")); return; }
 
             bool menus, mems;
@@ -1986,10 +2103,10 @@ namespace Ft991aBackup
         /// Sitzung (Polling ruht, danach geht Live weiter); sonst öffnet ein eigener Controller die Verbindung nur für die Operation.
         /// Das Fenster öffnet keinen Port und hat keinen eigenen Geräte-Thread.
         /// </summary>
-        private async void RunRadio(string title, Action<Ft991a> work, Action onSuccessUi = null, bool quiet = false) { await RunRadioAsync(title, work, onSuccessUi, quiet); }
+        private async void RunRadio(string title, Action<Ft991a> work, Action onSuccessUi = null, bool quiet = false, Action onFailedUi = null) { await RunRadioAsync(title, work, onSuccessUi, quiet, onFailedUi); }
 
         /// <summary>Wie <see cref="RunRadio"/>, zum Warten auf das Ende: true = ohne Fehler und ohne Abbruch beendet.</summary>
-        private async Task<bool> RunRadioAsync(string title, Action<Ft991a> work, Action onSuccessUi = null, bool quiet = false)
+        private async Task<bool> RunRadioAsync(string title, Action<Ft991a> work, Action onSuccessUi = null, bool quiet = false, Action onFailedUi = null)
         {
             if (busy || liveStopping) return false;
             bool inLive = live != null && live.Running;
@@ -2067,6 +2184,7 @@ namespace Ft991aBackup
                     // Live läuft weiter: wieder die Live-Verbindung anzeigen (wie nach dem bisherigen Neustart des Live-Betriebs)
                     if (ok && inLive && live == lc && live.Running) SetConn(true, simulate ? L.T("Simulation live") : liveConnText ?? RigProfiles.Brand("FT-991A live"));
                     if ((ok || silent) && onSuccessUi != null) onSuccessUi();
+                    if (!ok && !silent && onFailedUi != null) onFailedUi();
                 }
             }
             return ok;
@@ -2182,13 +2300,14 @@ namespace Ft991aBackup
 
         private void UpdateUi()
         {
+            UpdateHints();
             int memChanged = gridMem.Rows.Cast<DataGridViewRow>().Count(r => r.DefaultCellStyle.BackColor != Color.Empty);
             int menuChanged = gridMenu.Rows.Cast<DataGridViewRow>().Count(r => r.DefaultCellStyle.BackColor != Color.Empty);
             int used = gridMem.Rows.Cast<DataGridViewRow>().Count(r => Convert.ToString(r.Cells[cFreq.Index].Value).Length > 0);
             int menuRows = gridMenu.Rows.Count;
-            if (rigView != null) { used = rigView.Memories.Rows.Count; menuRows = rigView.Menus.Rows.Count; }
+            if (rigView != null) { used = rigView.Memories.Rows.Count; menuRows = rigView.MenuCount; }
 
-            string where = currentFile != null ? Path.GetFileName(currentFile) : sourceText == "Gerät" ? L.T("aus dem Gerät gelesen (noch nicht gespeichert)") : L.T("neu");
+            string where = currentFile != null ? Path.GetFileName(currentFile) : menusIncomplete || memoriesIncomplete ? L.T("Unvollständig gelesen") : sourceText == "Gerät" ? L.T("aus dem Gerät gelesen (noch nicht gespeichert)") : L.T("neu");
             if (!busy)
                 lblStatus.Text = menuRows == 0 && used == 0 ? L.T("Keine Daten geladen – „Aus Gerät lesen“ oder „Öffnen“")
                     : where + "   ·   " + L.F("{0} belegte Kanäle", used) + "   ·   " + L.F("{0} Menüpunkte", menuRows);

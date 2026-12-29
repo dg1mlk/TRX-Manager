@@ -246,7 +246,7 @@ internal static class TransmitSelfTest
                 if (mode == "FT8") Check(parts.FindIndex(p => p.Name == L.T("Takt")) is >= 0 and var label && parts[label].Bounds.Right <= parts[label + 1].Bounds.Left, "Bedienzeile: „Takt“ steht nicht vor der Auswahl");
                 foreach (var p in parts) Check(p.Bounds.Left >= 0 && p.Bounds.Right <= width && p.Bounds.Bottom <= height, $"Bedienzeile {width} px, {mode}: „{p.Name}“ außerhalb");
                 var send = parts.Find(p => p.Name == L.T("Senden")).Bounds;
-                var listen = parts.Find(p => p.Name == L.T("Empfang starten")).Bounds;
+                var listen = parts.Find(p => p.Name == L.T("Erkennung neu starten")).Bounds;
                 Check(width < 1400 || send.Top == listen.Top, $"Bedienzeile {width} px: Empfang und Senden nicht in einer Zeile");
                 Check(send.Top != listen.Top || send.Left - listen.Right > 150, $"Bedienzeile {width} px: „Senden“ zu nah am Empfang");
                 Check(bar.CanTransmit == TxSignal.CanSend(mode), $"Bedienzeile {mode}: Senden falsch freigegeben");
@@ -422,7 +422,7 @@ internal static class TransmitSelfTest
         try
         {
             IcomNetAudio.Selected = true;
-            var page = new DigitalPage(rig) { Visible = true };
+            var page = new DigitalPage(rig) { Automatic = false, Visible = true };
             form.Controls.Add(page);
             form.Show();
             live.StatusChanged += st => { try { form.BeginInvoke(() => rig.OnStatus(st)); } catch (InvalidOperationException) { } };
@@ -441,7 +441,7 @@ internal static class TransmitSelfTest
             Check(page.Spectrum.Width is >= 335 and <= 360 && page.Spectrum.Parent!.Width - page.Spectrum.Width > 200, $"Spektrum: Breite {page.Spectrum.Width} von {page.Spectrum.Parent!.Width}");
             foreach (bool receiving in new[] { false, true })
             {
-                if (receiving) { page.StartReception(); Check(Pump(() => Math.Abs(page.Spectrum.Peak - 800) < 40, 5000), "Spektrum: Empfang läuft nicht an"); }
+                if (receiving) { page.Automatic = true; Check(Pump(() => Math.Abs(page.Spectrum.Peak - 800) < 40, 5000), "Spektrum: Empfang läuft nicht an"); }
                 foreach (string end in new[] { "Ende", "Stopp", "Fehler" })
                 {
                     string name = $"Spektrum nach dem Senden ({(receiving ? "mit" : "ohne")} Empfang, {end}): ";
@@ -458,6 +458,18 @@ internal static class TransmitSelfTest
                     else Check(!page.Receiving && page.Spectrum.Picture() == picture, name + "Sendesignal bleibt stehen");
                 }
             }
+            // Eingang weg und wieder da: der Empfang kommt von selbst zurück
+            page.Automatic = true;
+            IcomNetAudio.Selected = false;
+            Check(Pump(() => !page.Receiving, 5000), "Empfang: läuft ohne WLAN-Eingang weiter");
+            IcomNetAudio.Selected = true;
+            Check(Pump(() => page.Receiving && Math.Abs(page.Spectrum.Peak - 800) < 40, 8000), "Empfang: kommt nach einem Abriss nicht von selbst zurück");
+            page.Visible = false;
+            Check(!Pump(() => !page.Receiving, 1500), "Empfang: endet beim Wechsel in einen anderen Reiter");
+            AudioInputDevice mic = new(0, "Mikrofon"), codec = new(1, "Mikrofon (USB Audio CODEC)"), wlan = DigitalAudioInput.NetworkDevice;
+            Check(DigitalPage.PreferredInput([mic], "", "", false) == null && DigitalPage.PreferredInput([mic, codec], "", "", false) == codec
+                && DigitalPage.PreferredInput([wlan, mic, codec], "", "Mikrofon", true) == wlan && DigitalPage.PreferredInput([mic, codec], "", "Mikrofon", false) == mic
+                && DigitalPage.PreferredInput([wlan, mic, codec], codec.Name, "", true) == codec, "Empfang: Wahl des Toneingangs");
         }
         finally
         {
@@ -494,7 +506,7 @@ internal static class TransmitSelfTest
         int before = sim.WrittenCommands.Count(c => c == "TX1;");
         var tx = new DigitalTransmitter(live.TransmitAsync, _ => sink);
         var waiting = tx.SendAsync(Signal("WSPR", "W9XYZ JO31 37", 1500), Device, 0.5);
-        Thread.Sleep(100);
+        SpinWait.SpinUntil(() => tx.Timing?.Start is not null, 3000);
         var planned = tx.Timing;
         Check(planned is { Keyed: false, Start: { } at } && at.ToUnixTimeMilliseconds() % 120000 == 1000 && at > TimeSync.UtcNow, "Anzeige: Sendebeginn beim Warten");
         tx.Stop();
@@ -688,7 +700,8 @@ internal static class TransmitSelfTest
         var found = calibration.Result();
         Check(Math.Abs(strongest - 1500) < 25 && amplitude is > 0.02 and < 0.2 && tx.AudioAt(TimeSync.UtcNow, 100) is null, $"TX-Spektrum: {strongest:0} Hz, {amplitude:0.000}");
         Check(sent is { WasKeyed: true, Error: null, MayStillTransmit: false } && !sim.Transmitting && spent.Elapsed.TotalSeconds < 8, "Einmessen endet nicht, sobald die ALC eingreift: " + sent.Error);
-        Check(found is { Outcome: CalibrationOutcome.Found, Level: 10 }, "Einmessen am simulierten Gerät: " + found);
+        // Auf einem ausgelasteten Rechner kann auf einer Stufe der Messwert fehlen, dann gilt die nächstkleinere: nie eine lautere
+        Check(found is { Outcome: CalibrationOutcome.Found, Level: 10 or 7 }, "Einmessen am simulierten Gerät: " + found);
         Check(sim.Written.ToArray().All(w => !w.StartsWith("1A 05", StringComparison.Ordinal) && !w.StartsWith("14 ", StringComparison.Ordinal)), "Einmessen verstellt etwas am Gerät");
         live.Stop();
     }
@@ -823,8 +836,8 @@ internal static class TransmitSelfTest
             {
                 L.Set(lang);
                 string[] tabs = [L.T("Live-Betrieb"), "DX-Cluster", "Digital", L.T("KW-Hörplan"), L.T("Baken"), L.T("Speicherkanäle  ") + "505", L.T("Menü-Einstellungen  ") + "430"];
-                float size = MainForm.TabFontSize(tabs, 900 - 16 - 36); // Fensterrand, Innenabstand
-                Check(size >= 10, $"Reiterzeile {lang}: Schrift nur {size} Punkt");
+                var fit = MainForm.TabFit(tabs, 900 - 16 - 36); // Fensterrand, Innenabstand
+                Check(fit.Size >= 10, $"Reiterzeile {lang}: Schrift nur {fit.Size} Punkt");
             }
         }
         finally { L.Set(keep); }

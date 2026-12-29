@@ -35,10 +35,10 @@ internal sealed class DigitalSpectrum : Control
     private (Bitmap Waterfall, float[] Levels, float Rms, int Row)? before;
 
     /// <summary>
-    /// Umschalten zwischen Empfang und eigenem Sendeton. Läuft am Ende der Empfang, geht es mit ihm weiter und der Sendeton wandert im
-    /// Wasserfall hinaus; sonst (receiving = false) steht wieder das Bild von vor dem Senden da.
+    /// Umschalten zwischen Empfang und eigenem Sendeton. Am Ende steht wieder das Bild von vor dem Senden da; der Empfang setzt es fort.
+    /// So bleibt das Sendesignal auch dann nicht stehen, wenn danach kein Ton mehr hereinkommt.
     /// </summary>
-    internal void SetTransmitting(bool on, bool receiving = true)
+    internal void SetTransmitting(bool on)
     {
         if (Transmitting == on) return;
         Transmitting = on;
@@ -47,9 +47,8 @@ internal sealed class DigitalSpectrum : Control
         rms = 0;
         if (!on)
         {
-            if (!receiving)
+            using (var graphics = Graphics.FromImage(waterfall))
             {
-                using var graphics = Graphics.FromImage(waterfall);
                 graphics.Clear(BackColor);
                 if (before is { } old)
                 {

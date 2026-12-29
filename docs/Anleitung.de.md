@@ -175,10 +175,10 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
 - Darunter links die Tabelle mit üblichen Frequenzen für die gewählte Betriebsart, wahlweise für ein Band, rechts Spektrum und Wasserfall. Die Ergebnisse stehen darunter: links alle Meldungen, rechts der eigene Funkverkehr (nur CW, RTTY, PSK31, FT8 und FT4, sonst volle Breite). Die Trennlinie lässt sich mit der Maus verschieben. In einem niedrigen Fenster wird die Tabelle kleiner und rollt in sich.
 - **„Einstellen“** setzt Frequenz und Betriebsart am Gerät. Mit „Decoder mitschalten“ wechselt auch der Decoder.
 
-**Vorbereitung:**
-1. **Audioeingang** wählen. Der FT-991A heißt in Windows meist „USB Audio CODEC“. „Aktualisieren“ liest die Liste neu.
-2. **„Empfang starten“**.
-3. In der Empfängerleiste oben lassen sich AF GAIN und Rauschsperre (SQL) einstellen, „Stumm“ neben der Frequenz schaltet den Lautsprecher ab.
+**Empfang:**
+- Der Empfang startet von selbst, sobald der Reiter zum ersten Mal geöffnet wird, und läuft danach auch in anderen Reitern weiter. Reißt der Ton ab, versucht das Programm es von selbst weiter und nennt in der Statuszeile, was fehlt. Bisherige Ergebnisse bleiben stehen.
+- **Audioeingang:** Bei WLAN und beim „USB Audio CODEC“ des Geräts wählt ihn das Programm selbst, sonst bitte einmal auswählen; die Wahl bleibt gespeichert. Andere Programme können denselben Eingang gleichzeitig benutzen, solange keines ihn in Windows exklusiv belegt.
+- In der Empfängerleiste oben lassen sich AF GAIN und Rauschsperre (SQL) einstellen, „Stumm“ neben der Frequenz schaltet den Lautsprecher ab.
 
 **Anzeige:**
 - **Spektrum und Wasserfall** des Empfangstons. Ein **Klick ins Spektrum** übernimmt die angeklickte Tonfrequenz für den Decoder (CW-Ton, RTTY-Mitte, PSK31-Ton, in der Automatik als Suchhilfe). Die gelbe Linie zeigt die Stelle.
@@ -209,7 +209,7 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
 - **Rufe beantworten (CW, RTTY, PSK31):** Ein Klick auf ein Rufzeichen im empfangenen Text (der Mauszeiger wird zur Hand) setzt einen Anruf in das Sendefeld. Rechts lassen sich Anruf, Rapport, 73 oder CQ wählen. Der Rapport 599 ist nur ein Vorschlag, bitte anpassen.
 - **WSPR** ist Bakenbetrieb, dort gibt es keine Antworten.
 - **Live-Anzeige** unter den Sendeelementen: beim Empfang die Restzeit des laufenden Zyklus (WSPR, FT8, FT4), nach „Senden“ in Orange die Zeit bis zum Sendebeginn, beim Senden in Rot die Restzeit der Sendung und die gemessene Leistung. CW, RTTY, PSK31 und der Pegelton haben keinen Zyklus.
-- **Audio-Spektrum beim Senden:** Es zeigt in Rot unter „TX-Audio“ den Ton, den das Programm an das Gerät schickt, danach wieder den Empfang (oder ohne laufenden Empfang das Bild von vorher). Was das Gerät daraus macht und abstrahlt, zeigt es nicht. Der Decoder wertet während der eigenen Sendung nichts aus.
+- **Audio-Spektrum beim Senden:** Es zeigt in Rot unter „TX-Audio“ den Ton, den das Programm an das Gerät schickt, danach wieder das Bild von vorher, das der Empfang fortsetzt. Was das Gerät daraus macht und abstrahlt, zeigt es nicht. Der Decoder wertet während der eigenen Sendung nichts aus.
 - **WSPR:** beginnt mit der nächsten geraden Minute und dauert 111 Sekunden.
 - **CW:** wird als Ton im Datenmodus gesendet, nicht über die Taste. Steht das Gerät in CW, liegt der Ton genau auf der angezeigten Frequenz.
 - Das Programm schaltet zum Senden selbst auf DATA-USB bzw. DATA-LSB und danach zurück. Außerhalb der Amateurfunkbänder und bei Durchgängen über 125 Sekunden (mit 3 Sekunden Reserve) sendet es nicht. Während des Sendens nimmt das Gerät keine anderen Befehle an.
@@ -320,6 +320,7 @@ Der Reiter zeigt alle 153 Menüpunkte des FT-991A.
 **IC-7110, IC-705, IC-7300, TS-590S:** Nach „Aus Gerät lesen“ (Menüs) zeigt der Reiter alle Menüpunkte, die das Gerät meldet.
 - Spalten: Nummer, Menüpfad, Bezeichnung wie im Handbuch (englisch), Wert im Klartext und Rohwert. IC-7300 und TS-590S haben keinen Menüpfad, weil ihre Befehlstabelle keinen nennt.
 - Das Suchfeld findet auch mehrere Wörter, z. B. `mod usb`.
+- Graue Zeilen sind Menüpunkte aus dem Handbuch ohne Wert vom Gerät. „im Gerät nicht vorhanden“ heißt, dass das Gerät die Abfrage ablehnt; bei „keine Antwort vom Gerät“ hilft erneutes Lesen. Der Zähler im Reiter zählt nur Punkte mit Wert.
 - Nur Anzeige: Geändert wird am Gerät. Leerer Klartext heißt, dass das Handbuch den Wert nicht eindeutig erklärt; der Rohwert steht daneben.
 - Die Liste des TS-590S gilt nicht für den TS-590SG, der andere Nummern hat.
 
@@ -334,7 +335,10 @@ Der Reiter zeigt alle 153 Menüpunkte des FT-991A.
 ## Sichern und zurückschreiben
 Der Ablauf für Speicherkanäle und Menü-Einstellungen:
 
-1. **Aus Gerät lesen** (⬇). Holt Menüs und/oder Kanäle (etwa 1–2 Minuten). Das Protokoll zeigt jeden Punkt einzeln.
+1. **Aus Gerät lesen** (⬇). Holt Menüs und/oder Kanäle (FT-991A: etwa 1–2 Minuten; IC-7110 und IC-705 mit Kanälen: mehrere Minuten).
+   - Jede gelesene Zeile erscheint sofort in der Tabelle. Neben dem Suchfeld steht der Fortschritt, z. B. „2400 von 10004 Plätzen abgefragt, 37 belegt“.
+   - **Abbrechen** behält das bis dahin Gelesene zur Ansicht. Es ist als unvollständig gekennzeichnet und lässt sich weder speichern noch zurückschreiben.
+   - IC-7110 und IC-705 verteilen 500 Kanäle frei auf 100 Gruppen mit je 100 Nummern und melden nicht, welche belegt sind. Das Programm muss deshalb alle Nummern abfragen; erst wenn 500 gefunden sind, hört es früher auf.
 2. **Ansehen und bearbeiten** in den Tabellen.
 3. **Speichern** (💾, Strg+S) als `.json`-Datei. **Öffnen** mit Strg+O oder die Datei einfach auf das Fenster ziehen.
 4. **Ins Gerät schreiben** (⬆):
@@ -377,7 +381,7 @@ Für ein vollständiges Abbild gibt es die SD-Karten-Sicherung am Gerät.
 
 **WSJT-X oder fldigi findet den COM-Port nicht:** Im Live-Betrieb „Live pausieren“ drücken.
 
-**Digital bleibt stumm:** Audioeingang „USB Audio CODEC“ gewählt? „Empfang starten“ gedrückt? USB-Pegel am Gerät (DATA OUT LEVEL bzw. USB OUT LEVEL) zu niedrig?
+**Digital bleibt stumm:** Audioeingang „USB Audio CODEC“ gewählt? Was steht in der Statuszeile unter den Knöpfen? USB-Pegel am Gerät (DATA OUT LEVEL bzw. USB OUT LEVEL) zu niedrig?
 
 **Klick auf DX-Meldung oder Sendung tut nichts:** Der Live-Betrieb muss laufen.
 
