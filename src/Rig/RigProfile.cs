@@ -64,6 +64,8 @@ namespace Ft991aBackup
         // ---- Senden
         /// <summary>false = reiner Empfänger: kein Knopf „TX“, keine Sendedurchgänge.</summary>
         public virtual bool CanTransmit { get { return true; } }
+        /// <summary>Höchste Sendeleistung auf der Frequenz in Watt (Ende der Watt-Skala im S-Meter); 0 = Frequenz unbekannt.</summary>
+        public virtual double MaxPowerWattsAt(long hz) { return 100; }
         /// <summary>Befehl der Zwischensprache zum Tasten von Hand (Knopf „TX“); zurück auf Empfang immer mit TX0.</summary>
         public virtual string ManualKeyCommand { get { return "TX1;"; } }
 
@@ -207,6 +209,8 @@ namespace Ft991aBackup
 
         public override string Id { get { return "FT-991A"; } }
         public override RigProtocol Protocol { get { return RigProtocol.YaesuCat; } }
+        /// <summary>KW/50 MHz 100 W, 144/430 MHz 50 W.</summary>
+        public override double MaxPowerWattsAt(long hz) { return hz >= 60000000 ? 50 : 100; }
 
         /// <summary>Empfangsbereiche des FT-991A: 30 kHz–56 MHz, 118–164 MHz, 420–470 MHz.</summary>
         public override bool InRxRange(long hz)
@@ -278,7 +282,7 @@ namespace Ft991aBackup
         /// Höchste Sendeleistung auf der Frequenz: IC-7110 KW/50 MHz 100 W, 70/144/430 MHz 50 W; sonst wie MaxPowerWatts.
         /// 14 0A und 15 11 sind Prozent der Höchstleistung des Bands. // ungeprüft am Gerät (IC-7110)
         /// </summary>
-        public double MaxPowerWattsAt(long hz) { return IsIc7110 && hz >= 60000000 ? 50 : MaxPowerWatts; }
+        public override double MaxPowerWattsAt(long hz) { return IsIc7110 && hz >= 60000000 ? 50 : MaxPowerWatts; }
         /// <summary>
         /// Wert für „Abschwächer ein“ (11 xx): 20 dB; IC-7110 auf VHF/UHF nur 10 dB (CI-V Reference Guide: 10 = VHF/UHF, 20 = KW/50/70 MHz).
         /// </summary>

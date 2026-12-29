@@ -178,6 +178,10 @@ namespace Ft991aBackup
                 && Math.Abs(MeterCal.SPos(130) - 0.6) < 1e-9 && Math.Abs(MeterCal.SPos(255) - 1) < 1e-9
                 && Math.Abs(MeterCal.PoWatts(100) - 26) < 1e-9 && Math.Abs(MeterCal.SwrValue(65) - 1.5) < 1e-9
                 // dBm: Bezug −73 dBm bis 30 MHz, −93 dBm darüber; ohne Korrektur für Vorverstärker/Abschwächer
+                // Watt-Skala: 1 W von 100 W noch deutlich über null, Ende je Gerät und Band
+                && Math.Abs(MeterCal.PoPos(1, 100) - 0.1) < 1e-9 && MeterCal.PoPos(100, 100) == 1 && MeterCal.PoPos(50, 50) == 1 && MeterCal.PoPos(-1, 100) == 0
+                && RigProfiles.All.All(r => { double w = r.MaxPowerWattsAt(14100000); return MeterCal.PoMarks(w).Last() == w; })
+                && RigProfiles.Ft991a.MaxPowerWattsAt(145000000) == 50 && RigProfiles.Ic705.MaxPowerWattsAt(14100000) == 10 && RigProfiles.Ic7110.MaxPowerWattsAt(145000000) == 50
                 && MeterCal.Dbm(95, 7100000) == -85 && MeterCal.Dbm(172, 14200000) == -53 && MeterCal.Dbm(65, 145000000) == -117 && MeterCal.Dbm(130, 50100000) == -93
                 && MeterCal.DbmText(-95.2) == "≈ −95 dBm" && MeterCal.DbmText(3) == "≈ 3 dBm"
                 && MeterCal.GainMark(1, 1) == "AMP1 · ATT" && MeterCal.GainMark(0, 0) == "" && MeterCal.GainMark(-1, 1) == "ATT";

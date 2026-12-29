@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Geändert
+- S-Meter: Beim Senden erscheint unter der S-Skala eine Watt-Skala, und der Zeiger zeigt die Ausgangsleistung. Darunter stehen Leistung und SWR als Zahl. Das Skalenende richtet sich nach Gerät und Band (10, 50 oder 100 W), kleine Leistungen sind gespreizt.
+
 ### Entfernt
 - Live-Reiter: Favoriten-Kacheln samt Rechtsklick-Menü. Alle Funktionen stehen in der Leiste oben oder in den Karten, RF PWR in der Karte „Senden“. Gespeicherte Favoriten werden übergangen.
 

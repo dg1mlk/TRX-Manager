@@ -24,6 +24,16 @@ namespace Ft991aBackup
         /// <summary>dB relativ zu S9 (S9 = 0, S0 = −54, S9+60 = 60).</summary>
         public static double SDb(int raw) { return Interp(raw, i => Str[i, 0], i => Str[i, 1], Str.GetLength(0)); }
         public static double PoWatts(int raw) { return Interp(raw, i => Po[i, 0], i => Po[i, 1], Po.GetLength(0)); }
+        /// <summary>
+        /// Zeigerstellung 0…1 auf der Watt-Skala bis max. Wurzelteilung wie bei Leistungsmessern üblich: unten gespreizt,
+        /// damit auch 1 W von 100 W ablesbar ist.
+        /// </summary>
+        public static double PoPos(double watts, double max) { return Math.Min(1.03, Math.Sqrt(Math.Max(0, watts) / max)); }
+        /// <summary>Beschriftete Werte der Watt-Skala.</summary>
+        public static double[] PoMarks(double max)
+        {
+            return max <= 10 ? new[] { 0.5, 1, 2, 5, 10 } : max <= 50 ? new double[] { 1, 5, 10, 25, 50 } : new double[] { 1, 5, 10, 25, 50, 100 };
+        }
         /// <summary>ALC: Rohwert am oberen Ende des ALC-Bereichs (FT-991A-Skala). Icom und Kenwood rechnen ihr Skalenende hierauf um.</summary>
         public const int AlcFull = 64;
         /// <summary>ALC in Prozent des ALC-Bereichs, 0–100.</summary>
