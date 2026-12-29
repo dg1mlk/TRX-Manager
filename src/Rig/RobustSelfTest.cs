@@ -821,6 +821,27 @@ namespace Ft991aBackup
                 var back = File.ReadAllLines(Path.Combine(dir, "settings.txt"));
                 Check(back.SequenceEqual(full), "Einstellungen: Lesen–Schreiben ändert das Format");
                 Check(store.Load().ToLines().SequenceEqual(full), "Einstellungen: Lesen–Schreiben–Lesen nicht gleich");
+                // Protokoll: ohne 13. Zeile zu, aufgeklappt bleibt gemerkt, die Gerätezeilen verrutschen nicht
+                Check(!s.LogOpen && AppSettings.Parse(full.Append("1").ToArray()).LogOpen, "Einstellungen: Zustand des Protokolls falsch gelesen");
+                s.LogOpen = true;
+                Check(s.ToLines().SequenceEqual(full.Append("1")), "Einstellungen: aufgeklapptes Protokoll falsch geschrieben");
+                var noRig = AppSettings.Parse(new AppSettings { LogOpen = true }.ToLines());
+                Check(noRig.LogOpen && noRig.RigLines.All(x => x == ""), "Einstellungen: aufgeklapptes Protokoll ohne Gerätezeilen falsch");
+                // Überschrift: nur Störungen melden, Verbindungsstörung nach Rückkehr des Geräts wieder löschen
+                using (var h = new LogHeader())
+                {
+                    h.Report("12:00:00", "✓ " + L.T("Gerät bestätigt") + "   (7,040 MHz)", false);
+                    Check(h.Problem == "", "Protokoll: normale Meldung als Störung gezeigt");
+                    h.Report("12:00:01", L.T("Live-Betrieb beendet: ") + "x", false);
+                    Check(h.Problem.StartsWith("12:00:01"), "Protokoll: Verbindungsabbruch nicht gezeigt");
+                    h.Report("12:00:02", L.T("Gerät antwortet wieder – Live-Betrieb läuft."), false);
+                    Check(h.Problem == "", "Protokoll: erledigte Verbindungsstörung bleibt stehen");
+                    h.Report("12:00:03", "⚠ " + L.T("Gerät meldet andere Werte"), false);
+                    h.Report("12:00:04", L.T("Gerät antwortet wieder – Live-Betrieb läuft."), false);
+                    Check(h.Problem.StartsWith("12:00:03"), "Protokoll: Warnung ging verloren");
+                    h.Open = true;
+                    Check(h.Problem == "", "Protokoll: Hinweis bleibt nach dem Aufklappen stehen");
+                }
                 // alte, kurze Datei: nur Verbindung; alles andere „nicht vorhanden“
                 var old = AppSettings.Parse(new[] { "COM4", "4800", "2" });
                 Check(old.HasConnection && old.Stop == "2" && old.DisplayColor == null && old.MeterStyle == null && old.Favorites == null && !old.WaterfallOff && old.RigLines.Length == 0,

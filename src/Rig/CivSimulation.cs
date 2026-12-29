@@ -72,6 +72,7 @@ namespace Ft991aBackup
             {
                 // MOD Input wie ab Werk: DATA MOD = USB, Pegel 50 %
                 Menus[Ic7110 ? 128 : 119] = new byte[] { 0x01 };
+                Menus[Ic7110 ? 196 : 178] = new byte[] { 0x00 }; // Averaging
                 foreach (int n in Ic7110 ? new[] { 124, 126 } : new[] { 116, 117 }) Menus[n] = Bcd.ToBcd(128, 2);
             }
             values["14 01"] = Bcd.ToBcd(80, 2);

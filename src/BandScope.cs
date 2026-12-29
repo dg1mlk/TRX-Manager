@@ -30,7 +30,11 @@ namespace Ft991aBackup
         private readonly ModernButton btnSpeed = new ModernButton("MID") { Width = 58, Height = 28, Margin = new Padding(0, 2, 4, 0) };
         private readonly ModernButton btnVbw = new ModernButton("VBW") { Width = 74, Height = 28, Margin = new Padding(0, 2, 4, 0) };
         private readonly ModernButton btnHold = new ModernButton("HOLD") { Width = 62, Height = 28, Margin = new Padding(0, 2, 12, 0) };
+        // Mittelung (Menüeinstellung am Gerät): nur, wenn die Menünummer für das Gerät belegt ist
+        private readonly ModernButton btnAvg = new ModernButton("AVG –") { Width = 74, Height = 28, Margin = new Padding(0, 2, 4, 0) };
+        private readonly ModernButton btnReset = new ModernButton("↺") { Width = 30, Height = 28, Margin = new Padding(0, 2, 4, 0) };
         private int refHalfDb = int.MinValue, speed = -1, vbw = -1, hold = -1;
+        private string averaging;
         private readonly ConcurrentQueue<ScopeLine> lines = new ConcurrentQueue<ScopeLine>();
         private readonly Func<LiveController> live;
         private readonly Timer repaint = new Timer { Interval = 30 };
@@ -41,6 +45,8 @@ namespace Ft991aBackup
         public bool UserOn = true;
         /// <summary>Klick ins Scope: diese Frequenz einstellen.</summary>
         public event Action<long> TuneRequested;
+        /// <summary>„↺“: vom Programm geänderte Menüeinstellungen zeigen und zurücksetzen.</summary>
+        public event Action MenuChangesRequested;
 
         public BandScopePanel(Func<LiveController> live)
         {
@@ -59,18 +65,28 @@ namespace Ft991aBackup
                 spanButtons[i] = b;
                 bar.Controls.Add(b);
             }
-            bar.Controls.AddRange(new Control[] { refLabel, btnRefDown, btnRefUp, btnSpeed, btnVbw, btnHold });
+            bar.Controls.AddRange(new Control[] { refLabel, btnRefDown, btnRefUp, btnSpeed, btnVbw, btnAvg, btnReset, btnHold });
+            btnAvg.Visible = btnReset.Visible = LiveFuncs.ByKey("SAVG") != null;
             bar.Controls.Add(info);
             btnRefDown.Click += (o, e) => SetFunc("SREF", (refHalfDb == int.MinValue ? 0 : Math.Max(-40, refHalfDb - 1)).ToString("+0;-0;+0"));
             btnRefUp.Click += (o, e) => SetFunc("SREF", (refHalfDb == int.MinValue ? 0 : Math.Min(40, refHalfDb + 1)).ToString("+0;-0;+0"));
             btnSpeed.Click += (o, e) => SetFunc("SSPD", ((Math.Max(0, speed) + 1) % 3).ToString());
             btnVbw.Click += (o, e) => SetFunc("SVBW", vbw == 1 ? "0" : "1");
+            btnAvg.Click += (o, e) =>
+            {
+                var f = LiveFuncs.ByKey("SAVG");
+                int i = f == null ? -1 : Array.FindIndex(f.Options, x => x[0] == averaging);
+                if (i >= 0) SetFunc("SAVG", f.Options[(i + 1) % f.Options.Length][0]); // erst nach dem Lesen: ohne bekannten Wert nichts ändern
+            };
+            btnReset.Click += (o, e) => { var h = MenuChangesRequested; if (h != null) h(); };
             btnHold.Click += (o, e) => SetFunc("SHLD", hold == 1 ? "0" : "1");
             var tip = new ToolTip();
             tip.SetToolTip(btnRefDown, L.T("Referenzpegel des Band-Scopes"));
             tip.SetToolTip(btnRefUp, L.T("Referenzpegel des Band-Scopes"));
             tip.SetToolTip(btnSpeed, L.T("Geschwindigkeit des Band-Scopes"));
             tip.SetToolTip(btnVbw, L.T("Videobandbreite des Band-Scopes"));
+            tip.SetToolTip(btnAvg, L.T("Averaging: Das Gerät mittelt das Spektrum über 2 bis 4 Durchläufe. OFF zeigt die meisten Einzelheiten. Ändert die Menüeinstellung am Gerät."));
+            tip.SetToolTip(btnReset, L.T("Vom TRX Manager geänderte Geräteeinstellungen ansehen und zurücksetzen"));
             tip.SetToolTip(btnHold, L.T("Band-Scope anhalten"));
             Controls.Add(view);
             Controls.Add(bar);
@@ -117,6 +133,7 @@ namespace Ft991aBackup
         public void ShowValue(string key, string value)
         {
             int v;
+            if (key == "SAVG") { averaging = value; UpdateButtons(); return; }
             if (value == null || !int.TryParse(value.TrimStart('+'), System.Globalization.NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out v)) return;
             if (key == "SREF") refHalfDb = v;
             else if (key == "SSPD") speed = v;
@@ -163,7 +180,7 @@ namespace Ft991aBackup
         /// <summary>Verbindung weg: Anzeige leeren.</summary>
         public void SetConnected(bool on)
         {
-            if (!on) { view.Clear(); info.Text = ""; ScopeLine x; while (lines.TryDequeue(out x)) { } if (WlanAudioPlayer.Running) WlanAudioPlayer.Stop(); }
+            if (!on) { averaging = null; view.Clear(); info.Text = ""; ScopeLine x; while (lines.TryDequeue(out x)) { } if (WlanAudioPlayer.Running) WlanAudioPlayer.Stop(); }
             UpdateButtons();
             view.Message = on ? (UserOn ? L.T("warte auf Scope-Daten …") : L.T("Band-Scope aus"))
                               : L.T("„Live starten“ – dann zeigt das Gerät hier sein Band-Scope.");
@@ -175,6 +192,8 @@ namespace Ft991aBackup
             refLabel.Text = "REF " + (refHalfDb == int.MinValue ? "–" : (refHalfDb > 0 ? "+" : "") + (refHalfDb / 2.0).ToString("0.0", CultureInfo.CurrentCulture) + " dB");
             btnSpeed.Text = speed == 0 ? "FAST" : speed == 2 ? "SLOW" : "MID";
             btnVbw.Text = vbw == 1 ? "VBW W" : "VBW N";
+            var avg = LiveFuncs.ByKey("SAVG");
+            btnAvg.Text = "AVG " + (avg == null || averaging == null ? "–" : avg.Display(averaging));
             btnHold.Kind = hold == 1 ? ButtonKind.Primary : ButtonKind.Normal;
             foreach (var b in new[] { btnSpeed, btnVbw, btnHold }) b.Invalidate();
             btnOn.Kind = UserOn ? ButtonKind.Primary : ButtonKind.Normal;

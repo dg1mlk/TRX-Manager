@@ -780,18 +780,47 @@ namespace Ft991aBackup
             {
                 var parts = item.Split('\u0001');
                 var sent = parts[0].Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+                if (sent.Length == 1 && sent[0].StartsWith(MenuSwitch.Prefix, StringComparison.Ordinal)) { SwitchMenu(s, radio, sent[0], parts[1]); continue; }
                 foreach (var cmd in sent) radio.SendCommand(cmd + ";");
                 if (parts[1].StartsWith(Quiet, StringComparison.Ordinal)) continue;
                 log("→ " + parts[1] + "   (" + parts[0] + ")");
-                if (sent.Length == 1 && sent[0].StartsWith("ZQ", StringComparison.Ordinal))
-                {
-                    dataMod = ReadDataMod(radio); // sofort zurücklesen
-                    bool taken = dataMod != null && DataMod.Parse(rig, sent[0] + "---;")?.Name == dataMod.Name;
-                    log(taken ? "✓ " + L.T("Gerät bestätigt") + "   (" + dataMod.Text + ")" : "⚠ " + L.F("Das Gerät hat {0} nicht übernommen.", "DATA MOD"));
-                    continue;
-                }
                 Verify(s, radio, sent);
             }
+        }
+
+        /// <summary>Vom Programm geänderte Menüeinstellungen (zum Zurücksetzen). MainForm setzt hier den dauerhaften Speicher ein.</summary>
+        public MenuChanges MenuChanges = new MenuChanges(null, "");
+
+        private static string ReadMenu(Ft991a radio, string key)
+        {
+            string a = radio.QueryFast(MenuSwitch.ReadCommand(key), MenuSwitch.Prefix + key);
+            return a != null && a.Length == 9 ? a.Substring(6, 2) : null;
+        }
+
+        /// <summary>
+        /// Menüeinstellung lesen („ZXnnnn“) oder ändern („ZXnnnnww“). Vor jeder Änderung wird der alte Wert gelesen und gemerkt, danach
+        /// zurückgelesen. Lässt sich der alte Wert nicht lesen, wird nichts geändert – sonst ginge er verloren.
+        /// </summary>
+        private void SwitchMenu(Session s, Ft991a radio, string cmd, string text)
+        {
+            if (cmd.Length < 6) return;
+            string key = cmd.Substring(2, 4), wanted = cmd.Substring(6), name = MenuSwitch.Name(rig, key);
+            string now = ReadMenu(radio, key);
+            if (wanted.Length == 0) { if (now != null) MenuChanges.Observe(key, now); return; }
+            if (!MenuSwitch.Valid(rig, key, wanted)) return;
+            if (now == null) log("⚠ " + L.F("{0} lässt sich nicht lesen und bleibt deshalb unverändert.", name));
+            else
+            {
+                MenuChanges.Record(key, now, wanted);
+                radio.SendCommand(cmd + ";");
+                log("→ " + text + "   (" + cmd + ";)");
+                string after = ReadMenu(radio, key);
+                if (after != null) MenuChanges.Observe(key, now = after);
+                log(after == wanted ? "✓ " + L.T("Gerät bestätigt") + "   (" + name + " " + MenuSwitch.Text(rig, key, after) + ")" : "⚠ " + L.F("Das Gerät hat {0} nicht übernommen.", name));
+            }
+            nextDataMod = DateTime.MinValue; // Anzeige DATA MOD sofort auffrischen
+            var f = rig.LiveFuncs.FirstOrDefault(x => x.Prefix == MenuSwitch.Prefix + key);
+            if (f != null && s == session) { var h = ValueChanged; if (h != null) h(f.Key, now ?? "?"); }
         }
 
         /// <summary>Fehler, wie sie ein verschwundener USB-COM-Port auslöst.</summary>
@@ -915,6 +944,7 @@ namespace Ft991aBackup
                         string a = radio.QueryFast(f.ReadCmd + ";", f.Prefix);
                         string v = a == null ? null : a == "?;" ? "?" : a.Substring(f.Prefix.Length).TrimEnd(';');
                         if (v == null) continue;
+                        if (v != "?" && f.Prefix.StartsWith(MenuSwitch.Prefix, StringComparison.Ordinal)) MenuChanges.Observe(f.Prefix.Substring(2), v);
                         if (f.Normalize != null) v = f.Normalize(v);
                         if (f == pcFunc) { int p; if (int.TryParse(v, out p)) lastPower = p; }
                         if (s == session) { var vh = ValueChanged; if (vh != null) vh(f.Key, v); }
