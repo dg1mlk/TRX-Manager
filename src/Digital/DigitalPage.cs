@@ -19,12 +19,11 @@ internal sealed class DigitalPage : Panel
     private readonly RigControl rig;
     private readonly DigitalModeBar modeBar;
     private readonly DigitalSpectrum spectrum = new();
-    private readonly ModernCombo devices = new() { Width = 235, AccessibleName = L.T("Audioeingang") };
+    private readonly ModernCombo devices = new() { Width = 210, AccessibleName = L.T("Audioeingang") };
     private readonly ModernButton refresh = new(L.T("Aktualisieren"));
     private readonly ModernButton listen = new(L.T("Empfang starten"), ButtonKind.Primary);
     private readonly ModernButton reset = new(L.T("Erkennung neu starten"));
     private readonly ModernButton saveImage = new(L.T("Bild speichern …"));
-    private readonly ModernButton transmitToggle = new("");
     private readonly DigitalTransmitPanel transmit;
     private readonly Label status = new() { Dock = DockStyle.Top, Height = 22, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly Label mode = new() { Dock = DockStyle.Top, Height = 22, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
@@ -64,7 +63,6 @@ internal sealed class DigitalPage : Panel
     {
         this.rig = rig;
         rig.StatusChanged += OnRadioStatus;
-        transmit = new DigitalTransmitPanel(rig) { Visible = false };
         modeBar = new DigitalModeBar(rig);
         modeBar.ModeChanged += selected => SelectDecoder(new DecoderSelection(selected));
         modeBar.PresetTuned += preset =>
@@ -75,9 +73,8 @@ internal sealed class DigitalPage : Panel
         };
         Dock = DockStyle.Fill;
         Visible = false;
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty };
         devices.Margin = new Padding(3, 5, 6, 3);
-        actions.Controls.AddRange([devices, refresh, listen, reset, saveImage, transmitToggle]);
+        transmit = new DigitalTransmitPanel(rig, devices, refresh, listen, reset, saveImage);
         var resultTabs = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 28, WrapContents = false };
         resultTabs.Controls.AddRange([resultText, resultImage, resultWspr, resultFtx]);
         resultFtx.Width = TextRenderer.MeasureText(resultFtx.Text, resultFtx.Font).Width + 24;
@@ -113,41 +110,28 @@ internal sealed class DigitalPage : Panel
         top.Controls.Add(modeBar, 0, 0);
         top.Controls.Add(spectrum, 1, 0);
 
-        var layout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, RowCount = 4, Margin = Padding.Empty };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, MinTopHeight));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, ActionsHeight));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 0)); // Sendeleiste, anfangs eingeklappt
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 0)); // Empfang und Senden, Höhe je nach Breite
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.Controls.Add(top, 0, 0);
-        layout.Controls.Add(actions, 0, 1);
-        layout.Controls.Add(transmit, 0, 2);
-        layout.Controls.Add(resultPanel, 0, 3);
+        layout.Controls.Add(transmit, 0, 1);
+        layout.Controls.Add(resultPanel, 0, 2);
         var viewport = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
         viewport.Controls.Add(layout);
         // Bei wenig Höhe schrumpfen Tabelle (rollt in sich) und Ergebnisse gemeinsam; erst darunter rollt der Bereich
         void FitLayout()
         {
-            // schmales Fenster: Knopfzeile bricht um
-            int buttons = Math.Max(ActionsHeight, actions.GetPreferredSize(new Size(viewport.ClientSize.Width, 0)).Height + 4);
-            int bars = buttons + (transmitShown ? DigitalTransmitPanel.ShownHeight : 0);
+            int bars = transmit.Arrange(viewport.ClientSize.Width);
             int height = Math.Max(MinTopHeight + bars + MinResultHeight, viewport.ClientSize.Height);
             layout.RowStyles[0].Height = Math.Clamp((height - bars) / 2, MinTopHeight, Math.Min(MaxTopHeight, height - bars - MinResultHeight));
-            layout.RowStyles[1].Height = buttons;
-            layout.RowStyles[2].Height = transmitShown ? DigitalTransmitPanel.ShownHeight : 0;
+            layout.RowStyles[1].Height = bars;
             layout.Height = height;
         }
         viewport.SizeChanged += (_, _) => FitLayout();
-        void ShowTransmit(bool shown)
-        {
-            transmitShown = transmit.Visible = shown;
-            transmitToggle.Text = shown ? L.T("▴  Senden ausblenden") : L.T("▾  Senden");
-            FitLayout();
-        }
-        transmitToggle.Click += (_, _) => ShowTransmit(!transmitShown);
-        ShowTransmit(false);
         transmit.Transmitted += OnTransmitted;
-        ftxList.SelectedIndexChanged += (_, _) => { if (transmitShown && ftxList.SelectedItem is FtxSpot spot) transmit.PrepareReply(spot); };
+        ftxList.SelectedIndexChanged += (_, _) => { if (ftxList.SelectedItem is FtxSpot spot) transmit.PrepareReply(spot); };
         Controls.Add(viewport);
         Controls.Add(modeBar.TopRow); // außerhalb des rollenden Bereichs: Betriebsart bleibt immer sichtbar
         UpdateModeLabel();
@@ -318,14 +302,16 @@ internal sealed class DigitalPage : Panel
 
     /// <summary>Kennzeichen eigener Sendungen in der Meldungsliste.</summary>
     private const string SentMark = "▲ ";
-    private bool transmitShown;
 
-    // Höhen: Tabelle mit drei bis zehn Zeilen, Knopfzeile, Ergebnisse (Betriebsart, Status, Unterreiter und einige Zeilen)
+    // Höhen: Tabelle mit drei bis zehn Zeilen, Ergebnisse (Betriebsart, Status, Unterreiter und einige Zeilen)
     private const int MinTopHeight = DigitalModeBar.FixedHeight + 3 * DigitalModeBar.RowHeight,
-        MaxTopHeight = DigitalModeBar.FixedHeight + 10 * DigitalModeBar.RowHeight, ActionsHeight = 45, MinResultHeight = 140;
+        MaxTopHeight = DigitalModeBar.FixedHeight + 10 * DigitalModeBar.RowHeight, MinResultHeight = 140;
 
     /// <summary>Für den Selbsttest: Zeile mit Betriebsart, Band und Decoder-Haken.</summary>
     internal Control TopRow => modeBar.TopRow;
+
+    /// <summary>Für den Selbsttest: Zeilen mit Empfang und Senden.</summary>
+    internal DigitalTransmitPanel TransmitBar => transmit;
 
     private void OnRadioStatus(RadioStatus state)
     {

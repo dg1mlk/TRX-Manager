@@ -158,19 +158,43 @@ internal static class TransmitSelfTest
         Check(TxSignal.SlotIndex(t, 15) % 2 == 0 && TxSignal.SlotIndex(t.AddSeconds(15), 15) % 2 == 1, "gerader und ungerader Takt");
     }
 
-    /// <summary>Sendeleiste: alle Elemente passen beim kleinsten Fenster (900 px) in die Zeile. Es werden keine Einstellungen geschrieben.</summary>
+    /// <summary>
+    /// Bedienzeile: Empfang und Senden bei genügend Breite in einer Zeile, sonst untereinander; nichts abgeschnitten oder überdeckt.
+    /// Ohne sendbare Betriebsart ist alles zum Senden gesperrt. Es werden keine Einstellungen geschrieben.
+    /// </summary>
     private static void Layout()
     {
-        using var panel = new DigitalTransmitPanel(new RigControl(() => null)) { Dock = System.Windows.Forms.DockStyle.None, Width = 850, Height = DigitalTransmitPanel.ShownHeight };
-        panel.ApplyTheme();
-        foreach (var mode in new[] { "CW", "FT8", "WSPR", "RTTY", "AUTO" })
+        foreach (int width in new[] { 1460, 1140, 860 })
         {
-            panel.SetSelection(new DecoderSelection(mode));
-            foreach (System.Windows.Forms.Control row in panel.Controls)
+            using var page = new DigitalPage(new RigControl(() => null)) { Dock = System.Windows.Forms.DockStyle.None, Width = width, Height = 560, Visible = true };
+            page.ApplyTheme();
+            page.PerformLayout();
+            var bar = page.TransmitBar;
+            foreach (var mode in new[] { "CW", "FT8", "WSPR", "RTTY", "AUTO", "FAX", "SSTV" })
             {
-                int width = 0;
-                foreach (System.Windows.Forms.Control c in row.Controls) if (c.Visible) width += c.Margin.Horizontal + (c is System.Windows.Forms.Label ? c.PreferredSize.Width : c.Width);
-                Check(width <= 850, $"Sendeleiste {mode}: {width} px breit");
+                bar.SetSelection(new DecoderSelection(mode));
+                int height = bar.Arrange(width);
+                var parts = new List<(string Name, System.Drawing.Rectangle Bounds)>();
+                foreach (System.Windows.Forms.Control part in bar.Controls)
+                {
+                    if (part.Controls.Count == 0) { if (part.Width > 1) parts.Add((part.GetType().Name, part.Bounds)); continue; }
+                    part.PerformLayout();
+                    foreach (System.Windows.Forms.Control c in part.Controls)
+                    {
+                        if (!c.Visible) continue;
+                        var bounds = c.Bounds;
+                        Check(bounds.Right <= part.Width && bounds.Bottom <= part.Height, $"Bedienzeile {width} px, {mode}: „{c.Text}“ abgeschnitten");
+                        bounds.Offset(part.Location);
+                        parts.Add((c.Text.Length > 0 ? c.Text : c.GetType().Name, bounds));
+                    }
+                }
+                if (mode == "FT8") Check(parts.FindIndex(p => p.Name == L.T("Takt")) is >= 0 and var label && parts[label].Bounds.Right <= parts[label + 1].Bounds.Left, "Bedienzeile: „Takt“ steht nicht vor der Auswahl");
+                foreach (var p in parts) Check(p.Bounds.Left >= 0 && p.Bounds.Right <= width && p.Bounds.Bottom <= height, $"Bedienzeile {width} px, {mode}: „{p.Name}“ außerhalb");
+                var send = parts.Find(p => p.Name == L.T("Senden")).Bounds;
+                var listen = parts.Find(p => p.Name == L.T("Empfang starten")).Bounds;
+                Check(width < 1400 || send.Top == listen.Top, $"Bedienzeile {width} px: Empfang und Senden nicht in einer Zeile");
+                Check(send.Top != listen.Top || send.Left - listen.Right > 150, $"Bedienzeile {width} px: „Senden“ zu nah am Empfang");
+                Check(bar.CanTransmit == TxSignal.CanSend(mode), $"Bedienzeile {mode}: Senden falsch freigegeben");
             }
         }
         // Betriebsart, Band und Haken: immer oben fest (nicht im rollenden Bereich) und auch in schmalen Fenstern nicht abgeschnitten

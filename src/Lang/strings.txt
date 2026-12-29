@@ -863,8 +863,6 @@ WLAN ist nicht eingerichtet.¦Wi-Fi is not set up.¦Le Wi-Fi n'est pas configur�
 Live-Betrieb läuft nicht.¦Live operation is not running.¦Le mode direct n'est pas actif.¦El modo en directo no está activo.¦Il funzionamento live non è attivo.
 Live-Betrieb läuft noch.¦Live operation is still running.¦Le mode direct est encore actif.¦El modo en directo sigue activo.¦Il funzionamento live è ancora attivo.
 # ---------- Senden in digitalen Betriebsarten
-▾  Senden¦▾  Transmit¦▾  Émettre¦▾  Transmitir¦▾  Trasmetti
-▴  Senden ausblenden¦▴  Hide transmit¦▴  Masquer l'émission¦▴  Ocultar transmisión¦▴  Nascondi trasmissione
 Sendetext¦Transmit text¦Texte à émettre¦Texto a transmitir¦Testo da trasmettere
 Vorlage¦Template¦Modèle¦Plantilla¦Modello
 Stopp (Esc)¦Stop (Esc)¦Arrêt (Échap)¦Parar (Esc)¦Stop (Esc)

@@ -1,4 +1,4 @@
-// Sendeleiste im Reiter „Digital“: Text, Vorlage, Tonlage, Takt, Pegel, Tonausgabe, Senden/Stopp. Anfangs eingeklappt.
+// Bedienzeile im Reiter „Digital“: links Empfang, rechts Senden (Text, Vorlage, Senden/Stopp, Pegelton); darunter Tonlage, Takt, Pegel, Tonausgabe, Status.
 #nullable enable
 using System;
 using System.Drawing;
@@ -10,10 +10,15 @@ namespace Ft991aBackup.Digital;
 
 internal sealed class DigitalTransmitPanel : Panel
 {
-    internal const int ShownHeight = 112;
+    private const int RowHeight = 42, StatusHeight = 24, GroupGap = 24, MinTextWidth = 120, MinStatusWidth = 420;
+    private readonly FlowLayoutPanel receive;
+    private readonly FlowLayoutPanel buttons = new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
+    private readonly FlowLayoutPanel settings = new() { WrapContents = true, Margin = Padding.Empty };
+    private readonly Control[] settingsOrder;
+    private readonly Panel separator = new() { Width = 1 };
     private readonly RigControl rig;
     private readonly DigitalTransmitter transmitter;
-    private readonly TextBox text = new() { Width = 370, MaxLength = 1000, Font = new Font("Segoe UI", 10.5f), Margin = new Padding(3, 7, 10, 0), AccessibleName = L.T("Sendetext") };
+    private readonly TextBox text = new() { MaxLength = 1000, Font = new Font("Segoe UI", 10.5f), AccessibleName = L.T("Sendetext") };
     private readonly ModernButton template = new(L.T("Vorlage"));
     private readonly ModernButton send = new(L.T("Senden"), ButtonKind.Warn);
     private readonly ModernButton stop = new(L.T("Stopp (Esc)"));
@@ -25,8 +30,8 @@ internal sealed class DigitalTransmitPanel : Panel
     private readonly ModernCombo slot = new() { Width = 110 };
     private readonly MiniSlider level = new() { Min = 1, Max = 100, Width = 110, Margin = new Padding(0, 9, 4, 0) };
     private readonly Label levelText = Caption("");
-    private readonly ModernCombo output = new() { Width = 210, AccessibleName = L.T("Tonausgabe") };
-    private readonly Label status = new() { Dock = DockStyle.Top, Height = 24, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Padding = new Padding(3, 0, 0, 0) };
+    private readonly ModernCombo output = new() { Width = 170, AccessibleName = L.T("Tonausgabe") };
+    private readonly Label status = new() { TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Padding = new Padding(3, 0, 0, 0) };
     private DecoderSelection selection = new("AUTO");
     private string savedOutput = "", lastTemplate = "";
     private bool loading, warning, closed;
@@ -34,8 +39,11 @@ internal sealed class DigitalTransmitPanel : Panel
     /// <summary>Ein Durchgang wird gesendet (Oberflächen-Thread).</summary>
     internal event Action<TxSignal>? Transmitted;
 
-    internal DigitalTransmitPanel(RigControl rig)
+    /// <param name="receiveControls">Bedienelemente des Empfangs, sie stehen links in derselben Zeile.</param>
+    internal DigitalTransmitPanel(RigControl rig, params Control[] receiveControls)
     {
+        receive = new FlowLayoutPanel { WrapContents = true, Margin = Padding.Empty };
+        receive.Controls.AddRange(receiveControls);
         this.rig = rig;
         transmitter = new DigitalTransmitter(rig.TransmitAsync, TxAudioOutput.Open);
         transmitter.StatusChanged += value => OnUi(() => ShowStatus(value));
@@ -46,11 +54,11 @@ internal sealed class DigitalTransmitPanel : Panel
         });
         Dock = DockStyle.Fill;
         Margin = Padding.Empty;
-        var first = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, WrapContents = false, Margin = Padding.Empty };
-        var second = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, WrapContents = false, Margin = Padding.Empty };
-        first.Controls.AddRange([text, template, send, stop, tune]);
-        second.Controls.AddRange([Caption(L.T("Ton (Hz)")), tone, speedLabel, speed, slotLabel, slot, Caption(L.T("Pegel")), level, levelText, Caption(L.T("Tonausgabe")), output]);
-        Controls.AddRange([status, second, first]);
+        buttons.Controls.AddRange([template, send, stop, tune]);
+        settingsOrder = [Caption(L.T("Ton (Hz)")), tone, speedLabel, speed, slotLabel, slot, Caption(L.T("Pegel")), level, levelText, Caption(L.T("Tonausgabe")), output];
+        settings.Controls.AddRange(settingsOrder);
+        Controls.AddRange([receive, separator, text, buttons, settings, status]);
+        SizeChanged += (_, _) => Arrange(ClientSize.Width);
         slot.Items.AddRange([L.T("nächster"), L.T("gerade"), L.T("ungerade")]);
         slot.SelectedIndex = 0;
 
@@ -77,6 +85,37 @@ internal sealed class DigitalTransmitPanel : Panel
         ShowIdle();
     }
 
+    /// <summary>
+    /// Ordnet alles für die Breite an und liefert die nötige Höhe. Empfang und Senden stehen in einer Zeile, getrennt durch eine Linie
+    /// und das Textfeld; reicht die Breite nicht, rückt das Senden als Ganzes in die nächste Zeile.
+    /// </summary>
+    internal int Arrange(int width)
+    {
+        if (width <= 0) return RowHeight * 2;
+        int receiveWidth = receive.GetPreferredSize(Size.Empty).Width, buttonsWidth = buttons.GetPreferredSize(Size.Empty).Width;
+        bool oneRow = receiveWidth + GroupGap + MinTextWidth + 10 + buttonsWidth <= width;
+        int receiveHeight = oneRow ? RowHeight : Math.Max(RowHeight, receive.GetPreferredSize(new Size(width, 0)).Height);
+        receive.SetBounds(0, 0, oneRow ? receiveWidth : width, receiveHeight);
+        int left = oneRow ? receiveWidth + GroupGap : 3, top = oneRow ? 0 : receiveHeight;
+        separator.Visible = oneRow;
+        separator.SetBounds(receiveWidth + GroupGap / 2 - 1, 5, 1, RowHeight - 12);
+        buttons.Location = new Point(width - buttonsWidth, top);
+        text.SetBounds(left, top + 7, Math.Max(40, width - buttonsWidth - 10 - left), text.Height);
+        top += RowHeight;
+
+        // Breite mit Takt-Auswahl rechnen, damit die Anordnung beim Wechsel der Betriebsart nicht springt
+        int settingsWidth = 0;
+        foreach (Control c in settings.Controls)
+            if (c != speed && c != speedLabel) settingsWidth += c.Margin.Horizontal + (c is Label ? c.PreferredSize.Width : c.Width);
+        bool statusBeside = settingsWidth + MinStatusWidth <= width;
+        int settingsHeight = settingsWidth <= width ? RowHeight : 2 * RowHeight;
+        settings.SetBounds(0, top, statusBeside ? settingsWidth : width, settingsHeight);
+        // neben den Einstellungen zweizeilig, damit Warnungen vollständig zu lesen sind
+        if (statusBeside) status.SetBounds(settingsWidth + 10, top, width - settingsWidth - 10, RowHeight - 2);
+        else status.SetBounds(0, top + settingsHeight, width, StatusHeight);
+        return top + settingsHeight + (statusBeside ? 0 : StatusHeight) + 4;
+    }
+
     /// <summary>Betriebsart, RTTY-Daten und angeklickte Tonlage vom Empfänger übernehmen.</summary>
     internal void SetSelection(DecoderSelection next)
     {
@@ -86,6 +125,8 @@ internal sealed class DigitalTransmitPanel : Panel
         else if (modeChanged) SetTone(next.Mode switch { "CW" => 700, "RTTY" => next.AudioCenterHz > 0 ? next.AudioCenterHz : 2040, "PSK31" => 1000, _ => 1500 });
         speed.Visible = speedLabel.Visible = next.Mode == "CW";
         slot.Visible = slotLabel.Visible = next.Mode is "FT8" or "FT4";
+        // Erst jetzt sichtbar gewordene Elemente können sonst vor ihrer Beschriftung landen
+        for (int i = 0; i < settingsOrder.Length; i++) settings.Controls.SetChildIndex(settingsOrder[i], i);
         // Vorlage der alten Betriebsart nicht stehen lassen; selbst Geschriebenes bleibt
         if (modeChanged && text.Text == lastTemplate) text.Text = lastTemplate = "";
         UpdateButtons();
@@ -154,11 +195,15 @@ internal sealed class DigitalTransmitPanel : Panel
 
     private void UpdateButtons()
     {
-        bool active = transmitter.Active;
-        send.Enabled = !active && TxSignal.CanSend(selection.Mode);
-        tune.Enabled = output.Enabled = level.Enabled = !active;
+        bool active = transmitter.Active, possible = TxSignal.CanSend(selection.Mode);
+        // Automatik, Wetterfax, SSTV: nichts zu senden
+        text.Enabled = template.Enabled = tone.Enabled = speed.Enabled = slot.Enabled = possible;
+        send.Enabled = tune.Enabled = output.Enabled = level.Enabled = possible && !active;
         stop.Enabled = active;
     }
+
+    /// <summary>Für den Selbsttest: Mindestens ein Knopf, der sendet, ist bedienbar.</summary>
+    internal bool CanTransmit => send.Enabled || tune.Enabled;
 
     private void OnTxEnabled(bool on, string call) => OnUi(() => { if (!transmitter.Active) ShowIdle(); });
 
@@ -222,13 +267,10 @@ internal sealed class DigitalTransmitPanel : Panel
     {
         var t = Theme.Current;
         BackColor = t.Bg;
-        foreach (Control row in Controls)
-        {
-            row.BackColor = t.Bg;
-            foreach (Control c in row.Controls)
-                if (c is TextBox or NumericUpDown) { c.BackColor = t.Surface2; c.ForeColor = t.Text; }
-                else if (c is Label) c.ForeColor = t.Muted;
-        }
+        foreach (Control row in new Control[] { receive, buttons, settings, status }) row.BackColor = t.Bg;
+        separator.BackColor = t.Border;
+        foreach (Control c in settings.Controls) if (c is Label) c.ForeColor = t.Muted;
+        foreach (var c in new Control[] { text, tone, speed }) { c.BackColor = t.Surface2; c.ForeColor = t.Text; }
         output.BackColor = slot.BackColor = t.Surface2;
         output.ForeColor = slot.ForeColor = t.Text;
         status.ForeColor = warning ? t.Warn : t.Muted;

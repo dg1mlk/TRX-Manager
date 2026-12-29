@@ -5,7 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ## [Unveröffentlicht]
 
 ### Neu
-- Digital: Senden in CW, RTTY, PSK31, FT8, FT4 und WSPR, bisher nur mit simulierten Geräten geprüft. „▾ Senden“ blendet die Sendeleiste ein; jeder Klick auf „Senden“ ist genau ein Durchgang, „Stopp“ oder Esc bricht ab. Bei FT8/FT4 bereitet ein Klick auf eine Meldung die übliche Antwort vor und wählt den Gegentakt. SSTV und Wetterfax lassen sich nicht senden.
+- Digital: Senden in CW, RTTY, PSK31, FT8, FT4 und WSPR, bisher nur mit simulierten Geräten geprüft. Die Sendeelemente stehen neben den Empfangsknöpfen; jeder Klick auf „Senden“ ist genau ein Durchgang, „Stopp“ oder Esc bricht ab. Bei FT8/FT4 bereitet ein Klick auf eine Meldung die übliche Antwort vor und wählt den Gegentakt. SSTV und Wetterfax lassen sich nicht senden.
   - Gesendet wird nur mit eingetragenem Rufzeichen, innerhalb der Amateurfunkbänder und mit Zeitgrenze (höchstens 125 s). Danach schaltet das Programm auf Empfang zurück und kontrolliert das am Gerät.
   - Reißt die Verbindung oder stürzt der PC ab, kann nur das Gerät selbst das Senden beenden: Sendezeitbegrenzung am Gerät einschalten (siehe Anleitung).
 - Neues Gerät Icom IC-R8500 (nur Empfang), bisher nur mit simuliertem Gerät geprüft: Frequenz 0,1 bis 2000 MHz, Betriebsarten, Filter, S-Meter und Empfangsfunktionen, Speicherbänke 00 bis 19 aufrufen, sichern und zurückschreiben. Lautstärke, Squelch, IF-Shift, APF, AGC, NB, ATT und Bank kann das Gerät nur setzen, nicht melden; angezeigt wird der zuletzt vom Programm gesetzte Wert.
@@ -23,7 +23,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
   - Wetterfax: Bild bei schwachem Empfang rauschärmer.
 
 ### Behoben
-- Digital: Mit offener Sendeleiste konnten die Betriebsart-Knöpfe oben aus dem Bild rollen.
+- Digital: In niedrigen Fenstern konnten die Betriebsart-Knöpfe oben aus dem Bild rollen.
 - FT4: Sender, die später als etwa 0,9 s nach Taktbeginn anfingen, wurden nie dekodiert.
 - RTTY, CW und PSK31 schreiben bei reinem Rauschen keine Zufallszeichen mehr.
 - RTTY fest gewählt: Mark und Space waren bei Amateurfunk in LSB und beim DWD in USB vertauscht (nur Zeichensalat). Die Lage richtet sich jetzt nach dem Seitenband am Gerät und der Art des Signals (450 Hz Shift = DWD, sonst Amateurfunk).
