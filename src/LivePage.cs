@@ -49,6 +49,21 @@ namespace Ft991aBackup
     /// <summary>Schieberegler im Theme-Stil. Committed wird beim Loslassen bzw. kurz nach dem Mausrad ausgelöst.</summary>
     public sealed class MiniSlider : Control
     {
+        /// <summary>Breite einer Taste und Abstand zur Bahn.</summary>
+        public const int KeyGap = 2;
+        /// <summary>Tasten − und + an den Enden (Wunsch DG1MLK 2026-12-29: an jedem Regler).</summary>
+        public int KeyWidth { get { return keyWidth; } set { if (keyWidth == value) return; keyWidth = value; Invalidate(); } }
+        private int keyWidth = 20;
+        /// <summary>Nächster Wert der Tasten: (Wert, Richtung ±1) → Wert. Ohne Angabe eine Stufe (<see cref="Step"/>).</summary>
+        public Func<int, int, int> NextValue;
+        /// <summary>false = Wert am Gerät noch unbekannt: Die Tasten tun nichts, sonst spränge der Wert vom Anfang des Reglers los.</summary>
+        public bool Known { get { return known; } set { if (known == value) return; known = value; if (!known) ReleaseKey(); Invalidate(); } }
+        private bool known = true;
+        private int pressed, hover; // −1 = Taste −, +1 = Taste +, 0 = keine
+        private readonly Timer repeat = new Timer();
+        private const int FirstDelay = 400, RepeatDelay = 100;
+        /// <summary>Text für den Hinweis am Regler.</summary>
+        public static string KeyHint { get { return L.T("− und +: ein Schritt je Klick, gedrückt halten läuft weiter"); } }
         public int Min, Max = 100, Step = 1;
         private int value;
         private bool drag;
@@ -61,6 +76,35 @@ namespace Ft991aBackup
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
             Height = 22; Cursor = Cursors.Hand;
             wheelTimer.Tick += (s, e) => { wheelTimer.Stop(); var h = Committed; if (h != null) h(value); };
+            repeat.Tick += (s, e) => { repeat.Interval = RepeatDelay; StepKey(pressed); };
+            Disposed += (s, e) => { wheelTimer.Dispose(); repeat.Dispose(); };
+        }
+
+        /// <summary>Linker und rechter Rand der Bahn (ohne die Tasten).</summary>
+        private int TrackLeft { get { return keyWidth + KeyGap; } }
+        private int TrackRight { get { return Width - keyWidth - KeyGap; } }
+
+        /// <summary>Taste an der Stelle x: −1, +1 oder 0 (Bahn).</summary>
+        internal int KeyAt(int x) { return x < TrackLeft ? -1 : x >= TrackRight ? 1 : 0; }
+
+        /// <summary>Ein Schritt wie mit den Tasten − und +.</summary>
+        internal void StepKey(int direction)
+        {
+            if (!Enabled || !known || direction == 0) { ReleaseKey(); return; }
+            int next = Math.Max(Min, Math.Min(Max, NextValue != null ? NextValue(value, direction) : value + direction * Step));
+            if (next != value) MoveTo(next);
+        }
+
+        private void ReleaseKey() { repeat.Stop(); if (pressed == 0) return; pressed = 0; Invalidate(); }
+
+        private void Hover(int key) { if (hover == key) return; hover = key; Invalidate(); }
+
+        /// <summary>Verstellen ohne Ziehen: läuft sofort mit und gilt als bestätigt, sobald kurz nichts mehr kommt.</summary>
+        private void MoveTo(int v)
+        {
+            Value = v;
+            var h = Changing; if (h != null) h(value);
+            wheelTimer.Stop(); wheelTimer.Start();
         }
 
         public int Value { get { return value; } set { this.value = Math.Max(Min, Math.Min(Max, value)); Invalidate(); } }
@@ -71,38 +115,75 @@ namespace Ft991aBackup
 
         private void SetFromX(int x)
         {
-            double f = Math.Max(0, Math.Min(1, (x - 6) / (double)Math.Max(1, Width - 12)));
+            double f = Math.Max(0, Math.Min(1, (x - TrackLeft - 6) / (double)Math.Max(1, TrackRight - TrackLeft - 12)));
             int v = Min + (int)Math.Round(f * (Max - Min) / Step) * Step;
             if (v != value) { Value = v; var h = Changing; if (h != null) h(v); }
         }
 
-        protected override void OnMouseDown(MouseEventArgs e) { if (!Enabled) return; drag = true; Focus(); SetFromX(e.X); base.OnMouseDown(e); }
-        protected override void OnMouseMove(MouseEventArgs e) { if (drag) SetFromX(e.X); base.OnMouseMove(e); }
-        protected override void OnMouseUp(MouseEventArgs e) { if (drag) { drag = false; var h = Committed; if (h != null) h(value); } base.OnMouseUp(e); }
-        protected override void OnMouseWheel(MouseEventArgs e) { Nudge(e.Delta > 0 ? 1 : -1); }
-
-        /// <summary>Um so viele Stufen verstellen (Mausrad, Tasten − und +). Der Wert läuft sofort mit und gilt als bestätigt, sobald kurz nichts mehr kommt.</summary>
-        public void Nudge(int steps)
+        protected override void OnMouseDown(MouseEventArgs e)
         {
             if (!Enabled) return;
-            Value = value + steps * Step;
-            var h = Changing; if (h != null) h(value);
-            wheelTimer.Stop(); wheelTimer.Start();
+            int key = KeyAt(e.X);
+            if (key != 0)
+            {
+                if (e.Button != MouseButtons.Left || !known) return;
+                pressed = key;
+                Invalidate();
+                StepKey(key);
+                repeat.Interval = FirstDelay;
+                repeat.Start();
+                return;
+            }
+            drag = true; Focus(); SetFromX(e.X); base.OnMouseDown(e);
         }
-        protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+        protected override void OnMouseMove(MouseEventArgs e) 
+        {
+            if (drag) SetFromX(e.X);
+            else if (pressed != 0) { if (!ClientRectangle.Contains(e.Location) || KeyAt(e.X) != pressed) ReleaseKey(); } // von der Taste gerutscht
+            else Hover(KeyAt(e.X));
+            base.OnMouseMove(e);
+        }
+        protected override void OnMouseLeave(EventArgs e) { Hover(0); base.OnMouseLeave(e); }
+        protected override void OnMouseCaptureChanged(EventArgs e) { if (!Capture) ReleaseKey(); base.OnMouseCaptureChanged(e); }
+        protected override void OnVisibleChanged(EventArgs e) { if (!Visible) ReleaseKey(); base.OnVisibleChanged(e); }
+        protected override void OnMouseUp(MouseEventArgs e) { ReleaseKey(); if (drag) { drag = false; var h = Committed; if (h != null) h(value); } base.OnMouseUp(e); }
+        protected override void OnMouseWheel(MouseEventArgs e) { if (Enabled) MoveTo(value + (e.Delta > 0 ? Step : -Step)); }
+        protected override void OnEnabledChanged(EventArgs e) { if (!Enabled) ReleaseKey(); Invalidate(); base.OnEnabledChanged(e); }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             var t = Theme.Current;
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Parent != null ? Parent.BackColor : t.Bg);
+            BarSurface.PaintBehind(g, this);
             float y = Height / 2f;
             float f = Max > Min ? (value - Min) / (float)(Max - Min) : 0;
-            float x = 6 + f * (Width - 12);
-            using (var p = new Pen(t.Surface2, 4) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(p, 6, y, Width - 6, y);
-            using (var p = new Pen(showsLive ? t.Danger : Enabled ? t.Accent : t.Muted, 4) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(p, 6, y, x, y);
+            float left = TrackLeft + 6, right = TrackRight - 6, x = left + f * (right - left);
+            PaintKey(g, t, -1);
+            PaintKey(g, t, 1);
+            using (var p = new Pen(BarSurface.On(this) ? BarSurface.Line : t.Surface2, 4) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(p, left, y, right, y);
+            using (var p = new Pen(showsLive ? t.Danger : Enabled ? t.Accent : t.Muted, 4) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(p, left, y, x, y);
             using (var b = new SolidBrush(Enabled || showsLive ? t.Text : t.Muted)) g.FillEllipse(b, x - 6, y - 6, 12, 12);
+        }
+
+        private void PaintKey(Graphics g, Theme t, int key)
+        {
+            bool usable = Enabled && known;
+            var r = new Rectangle(key < 0 ? 0 : Width - keyWidth, 0, keyWidth, Height);
+            bool lit = usable && hover == key;
+            Color back = BarSurface.Behind(this), face = BarSurface.On(this) ? BarSurface.Face(lit) : lit ? t.Hover : t.Surface2;
+            if (!usable) face = Theme.Mix(face, back, 0.55f);
+            else if (pressed == key) face = Theme.Mix(face, Color.Black, 0.15f);
+            ModernButton.PaintFace(g, t, r, face, 4);
+            int cx = r.Left + (r.Width - 1) / 2, cy = r.Top + (r.Height - 1) / 2;
+            var keep = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.None; // scharfe Striche
+            using (var b = new SolidBrush(usable ? t.Text : t.Muted))
+            {
+                g.FillRectangle(b, cx - 3, cy, 7, 1);
+                if (key > 0) g.FillRectangle(b, cx, cy - 3, 1, 7);
+            }
+            g.SmoothingMode = keep;
         }
     }
 
@@ -305,7 +386,7 @@ namespace Ft991aBackup
             }
             else if (f.Kind == LiveKind.Level)
             {
-                r.Slider = new MiniSlider { Min = f.Min, Max = f.Max, Step = f.Step, Width = 100, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+                r.Slider = new MiniSlider { Min = f.Min, Max = f.Max, Step = f.Step, NextValue = f.Next, Known = false, AccessibleName = f.Label, Width = 100, Anchor = AnchorStyles.Top | AnchorStyles.Right };
                 r.Value = new Label { AutoSize = false, Width = 52, Height = 32, TextAlign = ContentAlignment.MiddleRight, Text = "…", Font = new Font("Segoe UI Semibold", 9f) };
                 r.Slider.Changing += v =>
                 {
@@ -313,6 +394,7 @@ namespace Ft991aBackup
                     if (Controller != null && liveOn) Controller.SetLive(f, v.ToString(CultureInfo.InvariantCulture)); // beim Ziehen sofort hören
                 };
                 r.Slider.Committed += v => SetValue(f, v.ToString(CultureInfo.InvariantCulture));
+                tip.SetToolTip(r.Slider, MiniSlider.KeyHint);
                 r.Panel.Controls.Add(r.Slider);
                 r.Panel.Controls.Add(r.Value);
                 r.Panel.Resize += (s, e) =>
@@ -489,7 +571,9 @@ namespace Ft991aBackup
                 {
                     r.Value.Text = r.Func.Display(value);
                     int v;
-                    if (value != null && !r.Slider.Dragging && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out v)) r.Slider.Value = v;
+                    bool number = int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out v);
+                    if (number && !r.Slider.Dragging) r.Slider.Value = v;
+                    r.Slider.Known = number;
                     r.Slider.Enabled = value != "?";
                 }
             }

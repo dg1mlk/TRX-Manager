@@ -54,6 +54,27 @@ namespace Ft991aBackup
             return value;
         }
 
+        /// <summary>
+        /// Nächster Wert der Tasten − und + am Regler (direction ±1): so weit, dass sich die Anzeige um einen Schritt ändert.
+        /// Gehören mehrere Gerätewerte zum selben Text (0–255 als Prozent), der mittlere davon, damit das Gerät beim Runden nicht zurückfällt.
+        /// </summary>
+        public int Next(int value, int direction)
+        {
+            if (Key == "WIDTH") return FilterWidth.Next(value, direction);
+            int step = direction * Math.Max(1, Step);
+            Func<int, string> text = v => Display(v.ToString(CultureInfo.InvariantCulture));
+            string now = text(value);
+            int first = value;
+            do first += step; while (first >= Min && first <= Max && text(first) == now);
+            if (first < Min) return Min;
+            if (first > Max) return Max;
+            int last = first;
+            while (last + step >= Min && last + step <= Max && text(last + step) == text(first)) last += step;
+            if (last + step < Min) return Min;
+            if (last + step > Max) return Max;
+            return first + (last - first) / step / 2 * step;
+        }
+
         public string SetCommand(string value)
         {
             if (Kind == LiveKind.Level)

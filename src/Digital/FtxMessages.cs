@@ -21,8 +21,10 @@ internal static class FtxLook
     private const TextFormatFlags Flat = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter;
 
     // Nur vom Oberflächen-Thread benutzt, bleiben bis zum Programmende
+    /// <summary>Zeilenhöhe der Meldungslisten.</summary>
+    internal const int ListRow = 20;
     internal static readonly Font Small = new("Segoe UI", 8.5f), SmallBold = new("Segoe UI Semibold", 8.5f), Normal = new("Segoe UI", 10.5f), Bold = new("Segoe UI Semibold", 10.5f),
-        Large = new("Segoe UI", 11.25f), LargeBold = new("Segoe UI Semibold", 11.25f), Title = new("Segoe UI Semibold", 14f), Partner = new("Segoe UI Semibold", 19f);
+        List = DigitalModeBar.TableFont, ListBold = new("Segoe UI Semibold", DigitalModeBar.TableFont.Size), LargeBold = new("Segoe UI Semibold", 11.25f), Title = new("Segoe UI Semibold", 14f), Partner = new("Segoe UI Semibold", 19f);
 
     /// <summary>Eigene Sendungen: im Design „radio“ ist Warn rot wie Meldungen an mich, deshalb dort Bernstein.</summary>
     internal static Color Own => Theme.Current is { RadioStyle: true } ? Color.FromArgb(0xE0, 0xA0, 0x2B) : Theme.Current.IsDark ? Theme.Current.Warn : Theme.Current.WarnHover;
@@ -38,7 +40,36 @@ internal static class FtxLook
     /// <summary>Kennfarbe: eigene Sendung, an mich, CQ; null = Meldung zwischen anderen.</summary>
     internal static Color? Mark(FtxSpot s) => IsSent(s) ? Own : IsMine(s) ? Theme.Current.Danger : IsCq(s) ? Theme.Current.Success : null;
 
-    internal static Color Tint(Color color, float share) => Theme.Mix(Theme.Current.Surface, color, share);
+    private static readonly Dictionary<string, Country?> countries = [];
+
+    /// <summary>Land des Absenders aus dem Rufzeichen; null bei eigenen Sendungen und wenn es sich nicht sicher bestimmen lässt.</summary>
+    internal static Country? Land(FtxSpot s)
+    {
+        if (IsSent(s) || QsoFlow.Parse(s.Message) is not { } m) return null;
+        if (countries.TryGetValue(m.From, out var known)) return known;
+        if (countries.Count > 5000) countries.Clear();
+        return countries[m.From] = Countries.Of(m.From);
+    }
+
+    internal static readonly Size FlagSize = new(22, 16);
+    private static readonly Lazy<Bitmap> flags = new(() =>
+    {
+        using var stream = typeof(FtxLook).Assembly.GetManifestResourceStream("Ft991aBackup.flaggen.png") ?? throw new InvalidOperationException("flaggen.png");
+        using var image = Image.FromStream(stream);
+        return new Bitmap(image); // unabhängig vom Datenstrom
+    });
+
+    /// <summary>Feld der Flagge im Bild (Zeile = erster, Spalte = zweiter Buchstabe des Ländercodes); null = keine Flagge.</summary>
+    internal static Rectangle? FlagAt(Country? country)
+    {
+        if (country?.FlagCode is not { Length: 2 } code) return null;
+        var r = new Rectangle(new Point((code[1] - 'A') * FlagSize.Width, (code[0] - 'A') * FlagSize.Height), FlagSize);
+        return flags.Value.GetPixel(r.X + r.Width / 2, r.Y + r.Height / 2).A > 0 ? r : null;
+    }
+
+    internal static void Flag(Graphics g, Rectangle source, int x, int y) => g.DrawImage(flags.Value, new Rectangle(new Point(x, y), FlagSize), source, GraphicsUnit.Pixel);
+
+    internal static Color Tint(Color color, float share) => Theme.Mix(Relief.Field, color, share);
 
     internal static void Text(Graphics g, string text, Font font, Rectangle r, Color color, TextFormatFlags align = TextFormatFlags.Left) =>
         TextRenderer.DrawText(g, text, font, r, color, Flat | align | TextFormatFlags.EndEllipsis);
@@ -50,7 +81,7 @@ internal static class FtxLook
     {
         var t = Theme.Current;
         var mark = Mark(s);
-        var back = IsMine(s) ? Tint(t.Danger, 0.35f) : IsSent(s) ? Tint(Own, 0.12f) : tintCq && IsCq(s) ? Tint(t.Success, 0.12f) : t.Surface;
+        var back = IsMine(s) ? Tint(t.Danger, 0.35f) : IsSent(s) ? Tint(Own, 0.12f) : tintCq && IsCq(s) ? Tint(t.Success, 0.12f) : Relief.Field;
         if ((e.State & DrawItemState.Selected) != 0) back = Theme.Mix(back, t.Selection, IsMine(s) ? 0.3f : 0.8f);
         using (var brush = new SolidBrush(back)) e.Graphics.FillRectangle(brush, e.Bounds);
         if (mark is { } color) using (var brush = new SolidBrush(color)) e.Graphics.FillRectangle(brush, e.Bounds.X, e.Bounds.Y, 4, e.Bounds.Height);
@@ -118,18 +149,21 @@ internal static class FtxLook
     }
 }
 
-/// <summary>Spalten der Meldungstabelle, je nach Breite: Entfernung, Richtung, Hz und DT weichen zuerst dem Text.</summary>
-internal readonly record struct FtxColumns(int SnrRight, int Dt, int Hz, int Text, int TextRight, int Distance, int Bearing)
+/// <summary>Spalten der Meldungstabelle, je nach Breite: Land, Entfernung, Richtung, Hz und DT weichen zuerst dem Text.</summary>
+internal readonly record struct FtxColumns(int SnrRight, int Dt, int Hz, int Text, int TextRight, int Land, int LandRight, int Distance, int Bearing)
 {
+    private const int MinText = 160, MinLand = 80, MaxLand = 170;
+
     /// <summary>−1 = Spalte entfällt.</summary>
     internal static FtxColumns For(int width)
     {
-        bool dt = width >= 900, hz = width >= 400, far = width >= 480;
-        int x = 126, dtAt = -1, hzAt = -1;
-        if (dt) { dtAt = x; x += 48; }
-        if (hz) { hzAt = x; x += 52; }
-        int bearing = far ? width - 46 : -1, distance = far ? width - 136 : -1;
-        return new(110, dtAt, hzAt, x, far ? distance - 6 : width - 6, distance, bearing);
+        bool dt = width >= 900, hz = width >= 360, far = width >= 460;
+        int x = 112, dtAt = -1, hzAt = -1;
+        if (dt) { dtAt = x; x += 42; }
+        if (hz) { hzAt = x; x += 44; }
+        int bearing = far ? width - 44 : -1, distance = far ? width - 130 : -1;
+        int end = far ? distance - 6 : width - 6, room = end - x, land = far ? Math.Min(Math.Clamp(room * 42 / 100, MinLand, MaxLand), room - 6 - MinText) : 0;
+        return land >= MinLand ? new(98, dtAt, hzAt, x, end - land - 6, end - land, end, distance, bearing) : new(98, dtAt, hzAt, x, end, -1, -1, distance, bearing);
     }
 }
 
@@ -226,7 +260,7 @@ internal sealed class CqCallers
 internal sealed class CqTiles : Control
 {
     /// <summary>Übliche Breite einer Kachel; die wirkliche folgt aus der Breite des Bereichs.</summary>
-    private const int TileWidth = 220, MinTileWidth = 196, Gap = 6, HeadHeight = 22, MinTile = 48, MaxTile = 72, ThreeLines = 66, BackAfterMs = 30000;
+    private const int TileWidth = 220, MinTileWidth = 196, Gap = 6, MinTile = 46, MaxTile = 72, ThreeLines = 66, BackAfterMs = 30000;
     private readonly CqCallers callers = new();
     private readonly Func<string> partner;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
@@ -237,6 +271,9 @@ internal sealed class CqTiles : Control
     private bool overMore;
 
     internal event Action<FtxSpot>? SpotClicked;
+    /// <summary>Doppelklick: Rufzeichen, das schon der erste Klick getroffen hat.</summary>
+    internal event Action<string>? CallDoubleClicked;
+    private string clicked = "";
 
     internal CqTiles(Func<string> partner)
     {
@@ -245,7 +282,7 @@ internal sealed class CqTiles : Control
         ResizeRedraw = true;
         TabStop = false; // mit der Tastatur geht dasselbe in der Liste daneben
         AccessibleName = L.T("Rufen CQ");
-        tip.SetToolTip(this, L.T("Klick bereitet die Antwort vor. Mausrad blättert durch alle Rufer."));
+        tip.SetToolTip(this, L.T("Klick bereitet die Antwort vor, Doppelklick ruft sofort an. Mausrad blättert durch alle Rufer."));
         timer.Tick += (_, _) => Renew();
         VisibleChanged += (_, _) => { timer.Enabled = Visible; Renew(); };
         SizeChanged += (_, _) => Renew();
@@ -262,8 +299,14 @@ internal sealed class CqTiles : Control
     internal void Add(FtxSpot spot) { callers.Add(spot, TxGuard.Callsign); Renew(); }
     internal void Clear() { callers.Clear(); page = 0; browsing = []; Invalidate(); }
 
-    private int Rows => Math.Max(1, (Height - HeadHeight + Gap) / (MinTile + Gap));
-    private int TileHeight => Math.Clamp((Height - HeadHeight + Gap) / Rows - Gap, MinTile, MaxTile);
+    /// <summary>Allein in einem Bereich mit Rahmen; neben der Liste stehen die Kacheln schon in deren Rahmen.</summary>
+    private bool Framed => !Relief.Flat && Dock == DockStyle.Fill;
+    private int Inset => Framed ? 6 : 0;
+    private int HeadHeight => Framed ? 25 : 22;
+    private int Start => HeadHeight + (Framed ? 4 : 0);
+
+    private int Rows => Math.Max(1, (Height - Start - Inset + Gap) / (MinTile + Gap));
+    private int TileHeight => Math.Clamp((Height - Start - Inset + Gap) / Rows - Gap, MinTile, MaxTile);
     private int PerPage => columns * Rows;
     private int Pages => Math.Max(1, ((page > 0 ? browsing.Length : callers.Count) + PerPage - 1) / PerPage);
 
@@ -271,6 +314,8 @@ internal sealed class CqTiles : Control
     internal CqCallers.Caller? Shown(int i) => page == 0 ? (i < callers.Places.Count ? callers.Places[i] : null)
         : i < PerPage && page * PerPage + i < browsing.Length ? browsing[page * PerPage + i] : null;
     internal int Page => page;
+    /// <summary>Für den Selbsttest: Kacheln je Seite.</summary>
+    internal int Places => PerPage;
 
     internal void Renew()
     {
@@ -302,9 +347,9 @@ internal sealed class CqTiles : Control
         if (e.Delta != 0) Turn(e.Delta < 0 ? 1 : -1);
     }
 
-    private int Pitch => Math.Max(80, (Width - 2) / columns);
-    private Rectangle Tile(int i) => new(i % columns * Pitch, HeadHeight + i / columns * (TileHeight + Gap), Pitch - Gap, TileHeight);
-    private Rectangle More => new(columns * Pitch - Gap - 130, 0, 130, HeadHeight);
+    private int Pitch => Math.Max(80, (Framed ? Width - 2 * Inset + Gap : Width - 2) / columns);
+    private Rectangle Tile(int i) => new(Inset + i % columns * Pitch, Start + i / columns * (TileHeight + Gap), Pitch - Gap, TileHeight);
+    private Rectangle More => new(Inset + columns * Pitch - Gap - 130, 0, 130, HeadHeight);
 
     private int At(Point p)
     {
@@ -329,25 +374,53 @@ internal sealed class CqTiles : Control
     protected override void OnMouseClick(MouseEventArgs e)
     {
         base.OnMouseClick(e);
+        clicked = "";
         if (e.Button != MouseButtons.Left) return;
         if (Pages > 1 && More.Contains(e.Location)) Turn(1);
-        else if (At(e.Location) is >= 0 and var i) SpotClicked?.Invoke(Shown(i)!.Spot);
+        else if (At(e.Location) is >= 0 and var i) Pick(i);
     }
+
+    /// <summary>Kommt statt des zweiten einfachen Klicks. Steht inzwischen eine andere Station auf dem Platz, geschieht nichts.</summary>
+    protected override void OnMouseDoubleClick(MouseEventArgs e)
+    {
+        base.OnMouseDoubleClick(e);
+        if (e.Button != MouseButtons.Left) return;
+        if (Pages > 1 && More.Contains(e.Location)) Turn(1); // zügiges Blättern
+        else if (At(e.Location) is >= 0 and var i) CallNow(i);
+    }
+
+    private void Pick(int i)
+    {
+        var caller = Shown(i)!;
+        clicked = caller.Call;
+        SpotClicked?.Invoke(caller.Spot);
+    }
+
+    private void CallNow(int i)
+    {
+        string first = clicked;
+        clicked = "";
+        if (Shown(i)?.Call == first && first.Length > 0) CallDoubleClicked?.Invoke(first);
+    }
+
+    /// <summary>Für den Selbsttest.</summary>
+    internal void TestClick(int i, bool twice) { if (twice) CallNow(i); else Pick(i); }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var t = Theme.Current;
         var g = e.Graphics;
-        g.Clear(t.Bg);
+        g.Clear(Relief.Inside);
+        if (Framed) Relief.Head(g, Width, HeadHeight);
         string head = L.T("Rufen CQ");
-        FtxLook.Text(g, head, FtxLook.Bold, new Rectangle(2, 0, Width - 8, HeadHeight - 2), t.Text);
+        FtxLook.Text(g, head, FtxLook.Bold, new Rectangle(2 + Inset, 0, Width - 8, HeadHeight - 2), t.Text);
         if (Pages > 1)
         {
             string more = page > 0 ? L.F("Seite {0} von {1}", page + 1, Pages) : L.F("+{0} weitere", Math.Max(0, callers.Count - callers.Places.Count(p => p is not null)));
             FtxLook.Text(g, more + "  ›", FtxLook.Small, new Rectangle(More.X, 0, More.Width - 4, HeadHeight - 2), overMore ? t.Text : t.Accent, TextFormatFlags.Right);
         }
         if (callers.Count == 0)
-            FtxLook.Text(g, L.T("Zurzeit ruft niemand CQ."), FtxLook.Small, new Rectangle(2, HeadHeight + 4, Width - 8, 20), t.Muted);
+            FtxLook.Text(g, L.T("Zurzeit ruft niemand CQ."), FtxLook.Small, new Rectangle(2 + Inset, Start + 4, Width - 8, 20), t.Muted);
         for (int i = 0; i < PerPage; i++) if (Shown(i) is { } caller) Draw(g, caller, Tile(i), i == hover);
     }
 
@@ -356,13 +429,15 @@ internal sealed class CqTiles : Control
         var t = Theme.Current;
         bool contact = caller.Call == partner();
         var color = contact ? FtxLook.Own : caller.With.Length > 0 ? t.Muted : t.Success;
-        FtxLook.Box(g, r, hot ? t.Surface2 : t.Surface, contact ? color : t.Border);
+        FtxLook.Box(g, r, hot ? t.Surface2 : Relief.Tile, contact ? color : t.Border);
         using (var brush = new SolidBrush(color)) g.FillRectangle(brush, r.X + 1, r.Y + 5, 4, r.Height - 10);
         string snr = FtxLook.Snr(caller.Spot);
         int right = r.Right - 12, snrWidth = FtxLook.Width(g, snr, FtxLook.Bold);
         FtxLook.Text(g, snr, FtxLook.Bold, new Rectangle(right - snrWidth, r.Y + 5, snrWidth + 1, 22), t.Text);
         FtxLook.Bars(g, caller.Spot.Snr, right - snrWidth - 32, r.Y + 22);
-        FtxLook.Text(g, caller.Call, FtxLook.Title, new Rectangle(r.X + 16, r.Y + 3, right - snrWidth - 40 - r.X - 16, 26), color);
+        int left = r.X + 16;
+        if (FtxLook.FlagAt(FtxLook.Land(caller.Spot)) is { } flag) { FtxLook.Flag(g, flag, left, r.Y + 8); left += FtxLook.FlagSize.Width + 7; }
+        FtxLook.Text(g, caller.Call, FtxLook.Title, new Rectangle(left, r.Y + 3, right - snrWidth - 38 - left, 26), color);
         string locator = DigitalPage.FtxLocator(caller.Spot.Message);
         string place = locator.Length == 0 ? L.T("ohne Locator") : DigitalPage.Distance(locator, out var km, out var bearing) ? $"{locator}  ·  {km}  ·  {bearing}" : locator;
         int age = Math.Max(0, (int)(TimeSync.UtcNow - caller.Spot.Time).TotalSeconds);

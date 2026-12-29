@@ -17,8 +17,8 @@ namespace Ft991aBackup
 {
     public static class AppInfo
     {
-        /// <summary>Programmversion – Schema 0.0.01, 0.0.02, … – beim Release hier und im Git-Tag (v0.0.02) anheben.</summary>
-        public const string Version = "0.0.18";
+        /// <summary>Programmversion – bis 0.0.18 dreistellig, ab 0.19 zweistellig (danach 0.20, nicht 0.2) – beim Release hier und im Git-Tag (v0.19) anheben.</summary>
+        public const string Version = "0.19";
         public const string Name = "TRX-Manager";
         public const string GitHubOwner = "dg1mlk";
         public const string GitHubRepo = "TRX-Manager";

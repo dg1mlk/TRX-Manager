@@ -44,8 +44,9 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
 ## Git
 
 - Das Repo heißt **dg1mlk/TRX-Manager** (bis 0.0.10 dg1mlk/FT991A-Manager).
-- Zu jeder veröffentlichten Version gehört ein Tag `vX.Y.Z` auf dem Commit des Releases; der Workflow `release.yml` baut
+- Zu jeder veröffentlichten Version gehört ein Tag `v<Version>` auf dem Commit des Releases; der Workflow `release.yml` baut
   daraus das GitHub-Release mit Setup, ZIP und SHA256SUMS.txt.
+- Versionsnummern sind ab 0.19 zweistellig (Entscheidung DG1MLK 2026-12-29): auf 0.0.18 folgt 0.19, dann 0.20 (nicht 0.2).
 - Tags pushen aus der Cloud-Sitzung wird abgelehnt (Commits gehen durch). Tags werden vom PC des Projektinhabers gepusht:
   `bin\tags-pushen.cmd` auf Version und Commit anpassen, DG1MLK startet sie per Doppelklick (Ergebnis in `bin\tags.txt`).
 - **Committen und Pushen macht nur Claude**, Pushen nur nach Freigabe durch DG1MLK.

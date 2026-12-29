@@ -1,8 +1,31 @@
 # Änderungen
 
-Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … aufsteigend.
+Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … bis 0.0.18, ab dann zweistellig: 0.19, 0.20, …
 
 ## [Unveröffentlicht]
+
+## [0.19] – 2026-12-29
+
+### Hinweis
+- Die Versionsnummer hat ab jetzt zwei Stellen: Auf 0.0.18 folgt 0.19. Es fehlt keine Version dazwischen.
+- Die Neuerungen dieser Version sind bisher nur mit simulierten Geräten geprüft, nicht am Funkgerät.
+
+### Neu
+- KW-Hörplan: Umschalter „Rundfunk / Zahlensender“. Die neue Ansicht zeigt die Zahlensender des laufenden Monats samt „The Buzzer“ und „The Pip“, dazu die nächste Sendung. Ein Klick stellt Frequenz und Betriebsart ein. Quelle ist wie bisher EiBi, „Aktualisieren“ lädt beides. In der Ansicht „Rundfunk“ stehen Zahlensender nicht mehr.
+- Reiter Digital: Die Bereiche sind plastisch voneinander abgesetzt. „Darstellung“ in der oberen Zeile schaltet um zwischen Kopfzeilen im Stil der Bedienzeile (Voreinstellung), erhabenen Feldern, versenkten Feldern und der bisherigen flachen Darstellung. Die Wahl gilt sofort und bleibt gespeichert.
+
+### Geändert
+- Reiter Digital: Die Bedienzeile mit Ton, Pegel und Senden ist etwas heller und leicht plastisch wie die Reiterzeile, die Eingabefelder heben sich davon ab.
+- Reiter Digital: Die Erklärung über der Frequenztabelle beginnt nach dem ersten Satz eine neue Zeile, soweit die Tabelle dadurch nicht breiter wird.
+- Alle Regler haben jetzt die kleinen Tasten − und +, wie bisher nur RF PWR: in der Leiste oben, in den Karten im Live-Betrieb, bei IF-Shift und beim Pegel im Reiter Digital. Ein Klick ändert die Anzeige um einen Schritt (z. B. 1 %, 1 W oder die nächste Bandbreite, die das Gerät kennt), gedrückt halten läuft weiter.
+- FT8/FT4: Die Meldungen haben dieselbe Schriftgröße wie die Frequenztabelle, die Zeilen sind niedriger und die Spalten schmaler. So sind mehr Meldungen zu sehen.
+- FT8/FT4: Die Meldungsliste zeigt das Land des Absenders. Es kommt aus dem Rufzeichen; lässt es sich nicht sicher bestimmen, bleibt das Feld leer. In schmalen Listen entfällt die Spalte.
+- FT8/FT4: Die CQ-Kacheln zeigen die Flagge des Landes vor dem Rufzeichen. Ohne sichere Zuordnung bleibt sie weg.
+- FT8/FT4: Ein Doppelklick auf eine CQ-Kachel ruft die Station sofort an, ohne „Senden“. Steht sie nach dem Logbuch schon auf diesem Band, erscheint wie bisher die Warnung, und gesendet wird erst mit „Senden“.
+- FT4: Der Bereich ist jetzt genauso angeordnet wie bei FT8. Bisher war die Frequenztabelle breiter, dadurch blieb weniger Platz für Spektrum und Meldungen.
+
+### Behoben
+- KW-Hörplan: Tagesangaben mit Komma (z. B. Montag und Mittwoch) werden richtig ausgewertet; bisher galt so eine Sendung an jedem Tag als „auf Sendung“.
 
 ## [0.0.18] – 2026-12-29
 

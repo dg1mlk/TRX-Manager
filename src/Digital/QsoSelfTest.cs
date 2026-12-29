@@ -225,6 +225,31 @@ internal static class QsoSelfTest
             Check(page.StopTransmission() && !bar.SendButton.Stops && !page.Runner.Active && !page.StopTransmission(), "Automatik im Reiter: Stopp zwischen den Sendungen");
             page.TestSlot(SlotStart(theirs + 2));
             Check(!Pump(() => bar.Active, 300) && Keyed() == 2, "Automatik im Reiter: sendet nach Stopp");
+
+            // Doppelklick auf eine Kachel ruft an; nicht bei gewechselter Station, nicht nach einer Warnung
+            page.SetFtxView(FtxView.Tiles);
+            foreach (var cq in new[] { "CQ OH8XYZ KP34", "CQ G4ABC IO91" }) page.TestReceive(new FtxSpot("FT4", TimeSync.UtcNow, -5, 0, 1500, cq));
+            var tiles = page.Tiles;
+            int Place(string who) => Enumerable.Range(0, 40).First(i => tiles.Shown(i)?.Call == who);
+            tiles.TestClick(Place("OH8XYZ"), true);
+            Check(!bar.Active, "Kachel: Doppelklick ohne ersten Klick sendet");
+            tiles.TestClick(Place("OH8XYZ"), false);
+            Check(!bar.Active && bar.Prepared.Text.StartsWith("OH8XYZ W9XYZ", StringComparison.Ordinal), "Kachel: einfacher Klick bereitet nur vor");
+            tiles.TestClick(Place("G4ABC"), true);
+            Check(!bar.Active, "Kachel: Station zwischen den Klicks gewechselt");
+            tiles.TestClick(Place("OH8XYZ"), false);
+            bar.TestType("TNX BOB 73");
+            tiles.TestClick(Place("OH8XYZ"), true);
+            Check(!bar.Active, "Kachel: Doppelklick sendet einen anderen Text");
+            page.WorkedBefore = (who, _) => new Logbook.QsoRecord { Call = who, Start = DateTime.UtcNow, Mode = "FT4" };
+            tiles.TestClick(Place("OH8XYZ"), false);
+            tiles.TestClick(Place("OH8XYZ"), true);
+            Check(!bar.Active && bar.StatusText.Contains("OH8XYZ", StringComparison.Ordinal), "Kachel: Doppelklick trotz Warnung, " + bar.StatusText);
+            page.WorkedBefore = (_, _) => null;
+            tiles.TestClick(Place("OH8XYZ"), false);
+            tiles.TestClick(Place("OH8XYZ"), true);
+            Check(bar.Active && page.StopTransmission(), "Kachel: Doppelklick sendet nicht, " + bar.StatusText);
+            Pump(() => !bar.Active, 5000);
         }
         finally
         {
@@ -271,7 +296,10 @@ internal static class QsoSelfTest
         Views(page);
         page.TestSelect("WSPR");
         Check(page.Results.Panel2Collapsed, "WSPR: volle Breite");
-        WideView(page);
+        var look = Relief.Style;
+        foreach (var style in Enum.GetValues<ReliefStyle>()) { page.SetRelief(style); WideView(page); }
+        Frames(page);
+        page.SetRelief(look);
     }
 
     /// <summary>FT8/FT4 im großen Fenster: Meldungen rechts über die ganze Höhe, Spektrum und Funkverkehr in der Mitte; hin und zurück.</summary>
@@ -299,16 +327,36 @@ internal static class QsoSelfTest
                 page.PerformLayout();
                 var qso = page.Contact;
                 var (list, own, table, spectrum, bar, card) = (At(page.Messages), At(qso), At(page.Table), At(page.Spectrum), At(page.TransmitBar), At(qso.Card));
-                string where = $"FT8 groß {width}×{height}, {view}: Liste {list}, Funkverkehr {own}, Spektrum {spectrum}, Tabelle {table}, Karte {card}";
+                string where = $"FT8 groß {width}×{height}, {view}, {Relief.Style}: Liste {list}, Funkverkehr {own}, Spektrum {spectrum}, Tabelle {table}, Karte {card}";
                 Check(page.FtxWide && qso.BubblesShown == (view == FtxView.Contact) && page.Tiles.Visible == (view == FtxView.Tiles), where);
-                Check(bar.Bottom <= table.Top && table.Right <= spectrum.Left && spectrum.Right <= list.Left && spectrum.Bottom <= own.Top && Math.Abs(own.X - spectrum.X) < 3, where + ", Anordnung");
+                Check(bar.Bottom <= table.Top && table.Right <= spectrum.Left && spectrum.Right <= list.Left && spectrum.Bottom <= own.Top && Math.Abs(own.X - spectrum.X) <= 3, where + ", Anordnung");
                 // ganze Spalte, nicht nur die Liste: über ihr kann die Uhrzeitwarnung stehen
                 var column = At(page.Results);
-                Check(column.Top <= spectrum.Top && column.Bottom >= own.Bottom && list.Bottom == column.Bottom && list.Top < own.Top && list.Width >= 460 && list.Right <= page.Width && list.Bottom <= page.Height, where + ", Liste");
+                Check(column.Top <= spectrum.Top && column.Bottom >= own.Bottom && list.Bottom == column.Bottom - Relief.Edge - Relief.Shadow && list.Top < own.Top && list.Width >= 460 && list.Right <= page.Width && list.Bottom <= page.Height, where + ", Liste");
                 var under = view == FtxView.Tiles ? At(page.Tiles) : card;
                 Check(under.Top >= table.Bottom && under.Right <= spectrum.Left && under.Width > 400 && under.Height >= QsoCard.LadderMinHeight, where + $", links unten {under}");
             }
         }
+        // FT4 sieht genauso aus wie FT8
+        foreach (var (width, height) in new[] { (1514, 760), (1300, 760), (1000, 620) })
+        {
+            (page.Width, page.Height) = (width, height);
+            foreach (var view in new[] { FtxView.Contact, FtxView.Tiles })
+            {
+                string Layout(string mode)
+                {
+                    page.Table.Mode = mode;
+                    page.TestSelect(mode);
+                    page.SetFtxView(view);
+                    page.PerformLayout();
+                    return $"{page.FtxWide} {page.Tiles.Visible} {page.Contact.BubblesShown} " + string.Join(" ", new System.Windows.Forms.Control[] { page.TransmitBar, page.Table, page.Spectrum, page.Messages, page.Contact, page.Contact.Card }.Select(c => At(c)));
+                }
+                string ft8 = Layout("FT8"), ft4 = Layout("FT4");
+                Check(ft8 == ft4, $"FT4 anders angeordnet als FT8, {width}×{height}, {view}: {ft4} statt {ft8}");
+            }
+        }
+        (page.Width, page.Height) = (1514, 760);
+        page.Table.Mode = "FT8";
         // andere Betriebsarten und das kleine Fenster bekommen ihre Anordnung zurück
         page.TestSelect("PSK31");
         page.PerformLayout();
@@ -319,6 +367,32 @@ internal static class QsoSelfTest
         page.Width = 1000;
         page.PerformLayout();
         Check(!page.FtxWide && page.Tiles.Parent == page.Messages.Parent && page.Contact.Parent == page.Results.Panel2 && !page.Results.Panel2Collapsed, "schmaler gezogen: Anordnung wie bisher");
+    }
+
+    /// <summary>Darstellungen der Bereiche: Rahmen und Schatten überdecken keinen Nachbarn, und es geht kaum Platz verloren.</summary>
+    private static void Frames(DigitalPage page)
+    {
+        (page.Width, page.Height) = (1514, 640);
+        page.Table.Mode = "FT8";
+        page.TestSelect("FT8");
+        page.SetFtxView(FtxView.Tiles);
+        int flatRows = 0, flatTiles = 0;
+        foreach (var style in new[] { ReliefStyle.Flat, ReliefStyle.Header, ReliefStyle.Raised, ReliefStyle.Sunken })
+        {
+            page.SetRelief(style);
+            page.PerformLayout();
+            System.Drawing.Rectangle At(System.Windows.Forms.Control c) => page.RectangleToClient(c.Parent!.RectangleToScreen(c.Bounds));
+            var tiles = At(page.Tiles);
+            var card = At(page.Contact.Card);
+            var spectrum = At(page.Spectrum);
+            var list = At(page.Messages);
+            string where = $"Darstellung {style}: Kacheln {tiles}, Karte {card}, Spektrum {spectrum}, Liste {list}";
+            int edge = Relief.Edge, below = edge + Relief.Shadow, rows = list.Height / page.Messages.ItemHeight, shown = page.Tiles.Places;
+            Check(card.Top - edge >= spectrum.Bottom + below && card.Left - edge >= tiles.Right + edge && list.Left - edge >= card.Right + edge && tiles.Bottom + below <= page.Height, where);
+            if (style == ReliefStyle.Flat) (flatRows, flatTiles) = (rows, shown);
+            Check(rows >= flatRows - 1 && shown == flatTiles, where + $", {rows} statt {flatRows} Zeilen, {shown} statt {flatTiles} Kacheln");
+            Check(Relief.Parse(style switch { ReliefStyle.Flat => "flach", ReliefStyle.Raised => "erhaben", ReliefStyle.Sunken => "versenkt", _ => "kopfzeilen" }) == style && Relief.Parse("unbekannt") == ReliefStyle.Header, "Darstellung gespeichert: " + style);
+        }
     }
 
     /// <summary>Ansichten „Kontakt“ und „CQ-Kacheln“: Umschalten, Klick auf einen Schritt, schmales Fenster, andere Betriebsarten.</summary>
@@ -358,7 +432,7 @@ internal static class QsoSelfTest
         for (int w = 200; w < 1200; w += 50)
         {
             var c = FtxColumns.For(w);
-            Check(c.TextRight - c.Text >= (w >= 350 ? 160 : 60) && (c.Distance < 0 || c.Distance >= c.TextRight), $"Spalten bei Breite {w}");
+            Check(c.TextRight - c.Text >= (w >= 350 ? 160 : 60) && (c.Distance < 0 || c.Distance >= c.TextRight) && (c.Land < 0 ? w < 560 : c.Land >= c.TextRight && c.LandRight - c.Land >= 80 && c.LandRight <= c.Distance), $"Spalten bei Breite {w}");
         }
     }
 
@@ -414,6 +488,10 @@ internal static class QsoSelfTest
         Check(!Shown(list).Contains(leaving) && Shown(list).Contains("OH8XYZ"), "CQ-Rufer: beschäftigte macht dem neuen Platz, " + Shown(list));
         Check(list.Everyone("").Length == list.Count && list.Everyone("").Distinct().Count() == list.Count, "CQ-Rufer: Blättern zeigt alle");
 
+        foreach (var (message, iso) in new[] { ("CQ DX G4ABC IO91", "GB"), ("K1ABC DL1XYZ -12", "DE"), ("CQ QQ1ABC JO31", ""), (QsoPanel.SentMark + "K1ABC DL1XYZ 73", "") })
+            Check((FtxLook.Land(S(message, 0, 0))?.Iso ?? "") == iso, "Land des Absenders: " + message + " " + FtxLook.Land(S(message, 0, 0))?.Iso);
+        foreach (var (who, flag) in new[] { ("DL1ABC", true), ("OZ7XYZ", true), ("4U1UN", true), ("4U1ITU", false), ("1A0KM", false), ("KH3ABC", false) })
+            Check(FtxLook.FlagAt(Countries.Of(who)) is not null == flag, "Flagge für " + who);
         var note = new TxPowerNote();
         Check(note.Text == "", "Leistung während der Sendung");
         note.Set("4,2 W", 4.2, 10);
