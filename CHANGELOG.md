@@ -11,6 +11,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ### Neu
 - Frequenzanzeige oben: Ist am Gerät eine Ablage oder Split eingeschaltet, steht klein über der Frequenz DUP−, DUP+ oder SPLIT und dahinter die Sendefrequenz.
+- Während des Sendens lassen sich verstellen: „Pegel“ im Reiter Digital sowie RF PWR und MIC GAIN in der Leiste oben, auch bei digitalen Sendungen. Der Pegel wirkt sofort auf die laufende Sendung. Leistung und Mic Gain werden vom Gerät zurückgelesen; nimmt es einen Wert nicht an, steht das im Protokoll. Beim Einmessen bleiben alle drei gesperrt.
 
 ### Geändert
 - Neues, ruhigeres Aussehen im ganzen Fenster, dunkel und hell: Die Bereiche sind leicht hellere, runde Flächen auf einem Grundton, ohne Verläufe, Schatten und Rahmen. Der gewählte Reiter ist farbig hinterlegt, Tasten, Tabellenköpfe und CQ-Kacheln sind schlichter. Das Design „FT-991A“ behält seine Akzentfarbe und sieht sonst aus wie „Dunkel“.

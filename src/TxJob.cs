@@ -33,6 +33,8 @@ namespace Ft991aBackup
         public bool UsbOnly;
         /// <summary>Der Ton kommt über WLAN: Meldet das Gerät einen anderen Modulationseingang, wird nicht getastet.</summary>
         public bool NetworkAudio;
+        /// <summary>Einmessen: Leistung und Mic Gain bleiben bis zum Ende gleich, sonst passt der gefundene Pegel nicht.</summary>
+        public bool FixedPower;
         /// <summary>CW: Tonhöhe. Steht das Gerät in CW, wird so umgestellt, dass der Ton genau auf der angezeigten Frequenz liegt.</summary>
         public int CwToneHz;
         /// <summary>Frühester Zeitpunkt zum Tasten (PC-Uhr, UTC); DateTime.MinValue = sofort.</summary>

@@ -60,7 +60,7 @@ internal static class TransmitSelfTest
             Cycle();
             Power();
             // Signale und Geräteabläufe sind unabhängig voneinander: gleichzeitig prüfen
-            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio), Task.Run(Shifted)];
+            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio), Task.Run(Shifted), Task.Run(LevelWhileSending), Task.Run(PowerWhileSending)];
             Task.WaitAll(tests);
             Timed(); // misst Echtzeit: nicht neben den rechenintensiven Prüfungen (auf GitHub nur wenige Kerne)
             ChannelShift(); // wechselt das gemeinsame Gerät: allein
@@ -68,7 +68,7 @@ internal static class TransmitSelfTest
             SpectrumTempo();
             Pairs();
             SliderSteps();
-            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); ShiftWarning(); ShiftDisplay(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
+            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); LevelSlider(); ShiftWarning(); ShiftDisplay(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
@@ -89,11 +89,15 @@ internal static class TransmitSelfTest
         public DateTimeOffset PlayedAt;
         public int SampleRate => 48000;
         public double LatencySeconds => 0;
-        public void Play(short[] pcm, CancellationToken cancel)
+        public TxStream? Audio;
+        /// <summary>Nicht alles auf einmal holen: Der Test liest in OnPlay selbst.</summary>
+        public bool Blockwise;
+        public void Play(TxStream audio, CancellationToken cancel)
         {
             PlayedAt = TimeSync.UtcNow;
             KeyedWhilePlaying = Keyed?.Invoke() ?? false;
-            Played = pcm;
+            Audio = audio;
+            if (!Blockwise) audio.Read(Played = new short[audio.Length]);
             OnPlay?.Invoke(cancel);
         }
         public void Dispose() { }
@@ -208,8 +212,8 @@ internal static class TransmitSelfTest
         double late = 1 - Signal("FT8", "CQ W9XYZ", 1500).MaxLateSeconds;
         string L8(double at, int parity) => TxSignal.NextStart(t.AddSeconds(at), 15, 0.5, parity, late).ToString("mm:ss.f", System.Globalization.CultureInfo.InvariantCulture);
         Check(L8(14.5, 1) == "00:15.5" && L8(16.9, 1) == "00:15.5" && L8(17.1, 1) == "00:45.5" && L8(16, 0) == "00:30.5" && Signal("WSPR", "W9XYZ JO31 37", 1500).MaxLateSeconds == 0, "verspäteter Sendebeginn");
-        var cut = TxSignal.CutStart(Enumerable.Repeat((short)1000, 1000).ToArray(), 1000, 0.25);
-        Check(cut.Length == 750 && cut[0] == 0 && cut[10] == 1000 && TxSignal.CutStart(new short[10], 1000, 5).Length == 0, "Anfang weglassen");
+        var cut = TxSignal.CutStart(Enumerable.Repeat(1000f, 1000).ToArray(), 1000, 0.25);
+        Check(cut.Length == 750 && cut[0] == 0 && cut[10] == 1000 && TxSignal.CutStart(new float[10], 1000, 5).Length == 0, "Anfang weglassen");
         Check(TxSignal.SlotIndex(t, 15) % 2 == 0 && TxSignal.SlotIndex(t.AddSeconds(15), 15) % 2 == 1, "gerader und ungerader Takt");
     }
 
@@ -1555,6 +1559,149 @@ internal static class TransmitSelfTest
         Check(Try("Gerät bleibt auf Senden", f => f.NeverRelease = true, out on, out warned) is { MayStillTransmit: true } && on && warned, "hängendes Senden: keine Warnung");
     }
 
+    /// <summary>Pegel mitten in der Sendung: wirkt mit dem nächsten Block, gleitet ohne Sprung; beim Einmessen bleibt der Prüfton.</summary>
+    private static void LevelWhileSending()
+    {
+        const int rate = 48000;
+        var tone = Enumerable.Range(0, rate).Select(i => (float)Math.Sin(2 * Math.PI * 1500 * i / rate)).ToArray();
+        var audio = new TxStream(TxSignal.SoftEdges(tone, rate), rate, 0.2);
+        var all = new List<short>();
+        var block = new short[960];
+        for (int n; (n = audio.Read(block)) > 0;)
+        {
+            all.AddRange(block.Take(n));
+            if (all.Count == 960 * 20) audio.Level = 0.6;
+            if (all.Count == 960 * 35) audio.Level = 0.1;
+        }
+        double Peak(int from, int count) => all.Skip(from).Take(count).Max(v => Math.Abs((int)v)) / 32767.0;
+        Check(all.Count == rate && Math.Abs(Peak(5000, 9000) - 0.2) < 0.002 && Math.Abs(Peak(960 * 26, 5000) - 0.6) < 0.005 && Math.Abs(Peak(960 * 41, 5000) - 0.1) < 0.002, "Pegel mitten im Ton");
+        // Steilster Schritt eines 1500-Hz-Tons mit 60 %: 0,6 · 2π · 1500 / 48000 = 0,118; ein Knackser läge darüber
+        double steepest = all.Zip(all.Skip(1), (a, b) => Math.Abs(b - a)).Max() / 32767.0;
+        Check(steepest < 0.125, $"Pegeländerung knackt: {steepest:0.000}");
+        Check(audio.Sent(960 * 21, 960).SequenceEqual(all.Skip(960 * 20).Take(960).ToArray()) && audio.Sent(-5, 10).All(v => v == 0), "Spektrum zeigt nicht den gesendeten Pegel");
+
+        foreach (bool sweep in new[] { false, true })
+        {
+            var sim = new SimulatedRadio { SimVfo = true };
+            var live = Live(sim, RigProfiles.Ft991a);
+            var sink = new FakeSink { Blockwise = true };
+            var tx = new DigitalTransmitter(live.TransmitAsync, _ => sink);
+            double first = 0, second = 0;
+            sink.OnPlay = _ =>
+            {
+                var part = new short[9600];
+                sink.Audio!.Read(part); first = part.Max(v => (int)v) / 32767.0;
+                tx.SetLevel(0.5);
+                sink.Audio.Read(part); sink.Audio.Read(part); second = part.Max(v => (int)v) / 32767.0;
+            };
+            var sent = tx.SendAsync(sweep ? TxSignal.LevelSweep(1500) : TxSignal.LevelTone(1500), Device, sweep ? 1 : 0.1, sweep: sweep).GetAwaiter().GetResult();
+            Check(sent.Error == null && (sweep ? second < 0.1 : Math.Abs(first - 0.1) < 0.002 && Math.Abs(second - 0.5) < 0.005), $"Pegel beim Senden (Einmessen {sweep}): {first:0.000}, {second:0.000}, {sent.Error}");
+            tx.SetLevel(0.9); // ohne Sendung wirkungslos
+            live.Stop();
+        }
+    }
+
+    /// <summary>RF PWR und MIC GAIN beim digitalen Senden: kommen an, werden zurückgelesen; Ablehnung steht im Protokoll; beim Einmessen gesperrt.</summary>
+    private static void PowerWhileSending()
+    {
+        void Rig(string name, ICatTransport transport, RigProfile rig, Func<bool> keyed, Action<bool>? refuse)
+        {
+            var said = new List<string>();
+            var values = new List<(string Key, string Value)>();
+            var live = Live(transport, rig, x => { lock (said) said.Add(x); });
+            live.ValueChanged += (key, value) => { lock (values) values.Add((key, value)); };
+            string? Last(string key) { lock (values) return values.LastOrDefault(v => v.Key == key).Value; }
+            bool Said(string part) { lock (said) return said.Any(x => x.Contains(part)); }
+            var pwr = rig.LiveFuncs.First(f => f.Key == "PWR");
+            var micg = rig.LiveFuncs.First(f => f.Key == "MICG");
+            Check(SpinWait.SpinUntil(() => Last("PWR") != null && Last("MICG") != null, 15000), name + ": Leistung nicht gelesen");
+            RadioStatus? shown = null;
+            live.StatusChanged += st => { if (st.Transmitting) shown = st; };
+            (TxJob Job, Task<TxResult> Task) Key(bool fixedPower)
+            {
+                using var on = new ManualResetEventSlim();
+                var job = new TxJob { Name = "Test", LowHz = 1500, HighHz = 1510, FixedPower = fixedPower, Prepare = _ => 20.0 };
+                job.Keyed = on.Set;
+                var task = live.TransmitAsync(job);
+                Check(on.Wait(5000), name + ": tastet nicht");
+                return (job, task);
+            }
+            string wanted = pwr.Max >= 100 ? "20" : (pwr.Max / 2).ToString();
+            var (job, task) = Key(false);
+            live.SetLive(pwr, "10");
+            live.Set(pwr, wanted);
+            live.Set(micg, "40");
+            Check(SpinWait.SpinUntil(() => shown?.PowerW is { } w && Math.Abs(w - int.Parse(wanted)) <= 1, 4000) && keyed(), $"{name}: RF PWR beim Senden: {shown?.PowerW} W statt {wanted}");
+            Check(SpinWait.SpinUntil(() => int.TryParse(Last("MICG"), out int m) && Math.Abs(m - 40) <= 1, 4000) && !task.IsCompleted && !Said("nicht übernommen"), name + ": MIC GAIN beim Senden: " + Last("MICG"));
+            var width = rig.LiveFuncs.First(f => f.Key == "WIDTH");
+            live.Set(width, width.Min.ToString());
+            Check(Said(L.F("{0} lässt sich beim Senden nicht verstellen.", width.Label)), name + ": Sperre beim Senden ohne Meldung");
+            if (refuse != null)
+            {
+                refuse(true);
+                live.Set(pwr, "10");
+                string expected = L.F("{0}: Das Gerät hat den Wert beim Senden nicht übernommen, eingestellt ist {1}.", pwr.Label, "|").Split('|')[0];
+                Check(SpinWait.SpinUntil(() => Said(expected), 4000) && Math.Abs(int.Parse(Last("PWR") ?? "0") - int.Parse(wanted)) <= 1, name + ": abgelehnte Leistung nicht gemeldet: " + Last("PWR"));
+                refuse(false);
+            }
+            job.Release();
+            Check(task.Wait(5000) && task.Result is { Error: null, MayStillTransmit: false } && !keyed(), name + ": Ende nach dem Verstellen: " + task.Result.Error);
+
+            (job, task) = Key(true);
+            live.SetLive(pwr, "5");
+            live.Set(pwr, "5");
+            Thread.Sleep(700);
+            Check(Said(L.F("{0} bleibt während des Einmessens gleich.", pwr.Label)) && shown?.PowerW is { } still && Math.Abs(still - int.Parse(wanted)) <= 1 && Math.Abs(int.Parse(Last("PWR") ?? "0") - int.Parse(wanted)) <= 1, $"{name}: Leistung beim Einmessen verstellt: {Last("PWR")}, {shown?.PowerW}");
+            job.Release();
+            Check(task.Wait(5000), name + ": Einmessen endet nicht");
+            live.Stop();
+        }
+        var yaesu = new SimulatedRadio { SimVfo = true };
+        var icom = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 14074000 };
+        var kenwood = new SimulatedKenwoodRadio { FrequencyHz = 14074000, Mode = '2', Data = true };
+        Task.WaitAll(
+            Task.Run(() => Rig("FT-991A", yaesu, RigProfiles.Ft991a, () => yaesu.Transmitting, null)),
+            Task.Run(() => Rig("IC-7110", new CivCatBridge(icom, RigProfiles.Ic7110), RigProfiles.Ic7110, () => icom.Transmitting, on => icom.RefuseWhileSending = on ? "14 0A" : null)),
+            Task.Run(() => Rig("TS-590S", new KenwoodCatBridge(kenwood, RigProfiles.Ts590s), RigProfiles.Ts590s, () => kenwood.Transmitting, null)));
+    }
+
+    /// <summary>Regler „Pegel“ im Reiter Digital: beim Senden bedienbar, beim Einmessen nicht.</summary>
+    private static void LevelSlider()
+    {
+        using var context = new UiContext();
+        var sim = new SimulatedRadio { SimVfo = true };
+        LiveController? live = null;
+        var rig = new RigControl(() => live);
+        using var form = new System.Windows.Forms.Form { ClientSize = new System.Drawing.Size(1400, 700), ShowInTaskbar = false };
+        using var page = new DigitalPage(rig) { Visible = true };
+        form.Controls.Add(page);
+        form.Show();
+        live = Live(sim, RigProfiles.Ft991a);
+        bool Until(Func<bool> done) { var clock = Stopwatch.StartNew(); while (!done() && clock.ElapsedMilliseconds < 8000) { System.Windows.Forms.Application.DoEvents(); Thread.Sleep(10); } return done(); }
+        var bar = page.TransmitBar;
+        bar.SetSelection(new DecoderSelection("PSK31"));
+        IEnumerable<System.Windows.Forms.Control> All(System.Windows.Forms.Control c) => c.Controls.Cast<System.Windows.Forms.Control>().SelectMany(x => new[] { x }.Concat(All(x)));
+        var slider = All(bar).OfType<MiniSlider>().First();
+        var sink = new FakeSink { Blockwise = true, OnPlay = cancel => cancel.WaitHandle.WaitOne(15000) };
+        bar.OpenSink = _ => sink;
+        bar.TestOutput(Device);
+        int before = slider.Value;
+        bar.Transmit(TxSignal.LevelTone(1500));
+        Check(Until(() => sink.Audio != null) && slider.Enabled && Math.Abs(sink.Audio!.Level - before / 100.0) < 0.001, "Pegel beim Senden gesperrt");
+        slider.StepKey(1);
+        Check(slider.Value == before + 1 && Math.Abs(sink.Audio!.Level - slider.Value / 100.0) < 0.001, $"Pegel wirkt nicht beim Senden: {sink.Audio?.Level}");
+        slider.StepKey(-1);
+        bar.StopTransmission();
+        Check(Until(() => !bar.Active), "Senden endet nicht");
+        sink.Audio = null;
+        All(bar).OfType<ModernButton>().First(b => b.Text == L.T("Einmessen")).PerformClick();
+        Check(Until(() => sink.Audio != null) && !slider.Enabled, "Pegel beim Einmessen bedienbar");
+        bar.StopTransmission();
+        Check(Until(() => !bar.Active) && Until(() => slider.Enabled) && slider.Value == before, "Pegel nach dem Einmessen");
+        live.Stop();
+        form.Close();
+    }
+
     /// <summary>WLAN: Sendeton kommt vollständig und in der richtigen Reihenfolge beim simulierten Gerät an.</summary>
     private static void Network()
     {
@@ -1566,7 +1713,7 @@ internal static class TransmitSelfTest
         using var sink = new WlanTxSink();
         var pcm = Enumerable.Range(0, 48000 / 2 + 100).Select(i => (short)(i % 20011)).ToArray();
         var clock = Stopwatch.StartNew();
-        sink.Play(pcm, CancellationToken.None);
+        sink.Play(new TxStream(pcm.Select(v => v / 32767f).ToArray(), 48000, 1), CancellationToken.None);
         double seconds = clock.Elapsed.TotalSeconds;
         Thread.Sleep(200);
         short[] got;

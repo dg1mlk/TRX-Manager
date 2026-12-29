@@ -29,6 +29,8 @@ namespace Ft991aBackup
         /// <summary>Messwerte beim Senden je Unterbefehl (0x11 Po, 0x12 SWR, 0x13 ALC) selbst bestimmen; null = feste Werte.</summary>
         public Func<byte, int> TxMeter;
         public bool MemoryMode;
+        /// <summary>Befehle, die das Gerät beim Senden mit NG ablehnt (Anfang der Payload als Hex).</summary>
+        public string RefuseWhileSending;
         /// <summary>Antwort auf 0F: 00 = aus, 01 = Split, 11 = DUP−, 12 = DUP+; -1 = kennt den Befehl nicht.</summary>
         public int Shift;
         /// <summary>Ablage, die ein aufgerufener Speicherkanal einschaltet; bleibt danach im VFO-Betrieb stehen (IC-7110, DG1MLK 2026-12-30). 0 = keine.</summary>
@@ -156,6 +158,7 @@ namespace Ft991aBackup
         {
             byte cmd = p[0];
             int len = p.Length;
+            if (Transmitting && len > 2 && RefuseWhileSending != null && CivFrame.Hex(p).StartsWith(RefuseWhileSending, StringComparison.Ordinal)) return Ng;
             switch (cmd)
             {
                 case 0x03: return len == 1 ? Join(p, Bcd.FrequencyToBcd(Transmitting ? SentHz : FrequencyHz)) : Ng; // beim Senden die Sendefrequenz wie im Display

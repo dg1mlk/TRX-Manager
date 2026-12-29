@@ -193,8 +193,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         text.TextChanged += (_, _) => { if (idleShown && selection.Mode == "WSPR" && !transmitter.Active) ShowIdle(); };
         text.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; if (send.MaySend()) Send(); } };
         switchInput.Click += (_, _) => { if (transmitter.Active) return; if (shift is { Active: true }) rig.ClearShift(); else if (output.SelectedItem is AudioOutputDevice d) rig.SetDataMod(IsNetwork(d)); };
-        level.Changing += _ => ShowLevel();
-        level.Committed += _ => { if (level.ShowsLive) return; levels[LevelSlot] = level.Value; measured[LevelSlot] = null; ShowLevel(); Save(); if (idleShown) ShowIdle(); };
+        level.Changing += _ => { ShowLevel(); ApplyLevel(); };
+        level.Committed += _ => { if (level.ShowsLive) return; levels[LevelSlot] = level.Value; measured[LevelSlot] = null; ShowLevel(); ApplyLevel(); Save(); if (idleShown) ShowIdle(); };
         speed.ValueChanged += (_, _) => Save();
         output.SelectedIndexChanged += (_, _) => { if (!loading && output.SelectedItem is AudioOutputDevice d) { savedOutput = d.Name; Save(); ShowInput(); if (idleShown) ShowIdle(); OutputChanged?.Invoke(); } };
         output.DropDown += (_, _) => { if (!transmitter.Active) RefreshOutputs(); };
@@ -489,7 +489,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
             if (levels[LevelSlot] != level.Value) { levels[LevelSlot] = level.Value; measured[LevelSlot] = null; Save(); }
             SetSweep(true);
         }
-        var task = transmitter.SendAsync(signal, device, measure is null ? level.Value / 100.0 : 1, parity);
+        sentSlot = LevelSlot;
+        var task = transmitter.SendAsync(signal, device, measure is null ? level.Value / 100.0 : 1, parity, measure is not null);
         unconfirmed = false;
         UpdateButtons();
         cycle.ShowNow();
@@ -533,6 +534,15 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
                 if (state.Transmitting) sweepSwr = state.PoRaw == 0 ? -1 : state.SwrRaw;
                 if (state.Transmitting) power.Feed(TimeSync.UtcNow, timing, state.PoRaw); // nur für die Anzeige
                 return;
+            }
+            if (state.PowerW > 0 && state.PowerW != powerW)
+            {
+                int old = SetWatts;
+                powerW = state.PowerW;
+                power.Changed();
+                // Der Text der laufenden Sendung ist schon unterwegs; für die nächste setzt RefreshText die neue Zahl ein
+                if (selection.Mode == "WSPR" && old > 0 && SetWatts > 0 && TxSignal.Dbm(old) != TxSignal.Dbm(SetWatts))
+                    ShowStatus(L.F("Leistung geändert: Die laufende WSPR-Sendung nennt noch die alte Leistung ({0} dBm), die nächste {1} dBm.", TxSignal.Dbm(old), TxSignal.Dbm(SetWatts)), true);
             }
             bool before = power.NoPower;
             if (state.Transmitting) power.Feed(TimeSync.UtcNow, timing, state.PoRaw, state.AlcRaw);
@@ -705,7 +715,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         bool active = transmitter.Active, possible = TxSignal.CanSend(selection.Mode);
         // Automatik, Wetterfax, SSTV: nichts zu senden
         text.Enabled = template.Enabled = tone.Enabled = speed.Enabled = slot.Enabled = possible;
-        tune.Enabled = calibrate.Enabled = output.Enabled = level.Enabled = possible && !active;
+        tune.Enabled = calibrate.Enabled = output.Enabled = possible && !active;
+        level.Enabled = possible && !level.ShowsLive; // auch beim Senden; beim Einmessen stellt ihn das Programm
         switchInput.Enabled = !active;
         foreach (var combo in receiveCombos) if (combo.Tag is "pair") combo.Enabled = !active; // bestimmt auch die Tonausgabe
         send.Set(active || following, possible);
@@ -739,6 +750,17 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         if (warn) status.ShowWarning(value);
         else if (sending) status.ShowActive(value);
         else status.ShowNote(value);
+    }
+
+    /// <summary>Pegel der laufenden Sendung, siehe <see cref="LevelSlot"/>: nach einem Wechsel der Betriebsart gehört der Regler nicht mehr zu ihr.</summary>
+    private int sentSlot;
+
+    /// <summary>Verstellten Pegel sofort in die laufende Sendung übernehmen (Wunsch DG1MLK 2026-12-30).</summary>
+    private void ApplyLevel()
+    {
+        if (!transmitter.Active || level.ShowsLive || sentSlot != LevelSlot) return;
+        transmitter.SetLevel(level.Value / 100.0);
+        power.Changed();
     }
 
     private void SetTone(double hz) => tone.Value = Math.Clamp((decimal)Math.Round(hz), tone.Minimum, tone.Maximum);

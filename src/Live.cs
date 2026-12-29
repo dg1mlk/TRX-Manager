@@ -298,6 +298,7 @@ namespace Ft991aBackup
             open = opener;
             log = logger;
             this.rig = rig ?? RigProfiles.Current.Freeze();
+            ValueChanged += (key, value) => { lock (known) known[key] = value; };
         }
 
         private readonly RigProfile rig;
@@ -388,21 +389,48 @@ namespace Ft991aBackup
         /// <summary>Beim Senden mit dem Knopf „TX“ weiter einstellbar (alles andere wartet auf Empfang).</summary>
         private static readonly HashSet<string> WhileManualTx = new HashSet<string> { "MICG", "VOX", "PWR", "PROC", "MONI", "MONIL", "AF", "SQL" };
 
-        /// <summary>Sitzung, wenn gerade mit dem Knopf „TX“ gesendet wird und f dabei einstellbar ist; sonst null.</summary>
-        private Session ManualTxSession(LiveFunc f)
+        /// <summary>Beim digitalen Senden einstellbar (Wunsch DG1MLK 2026-12-30).</summary>
+        private static readonly HashSet<string> WhileDigitalTx = new HashSet<string> { "MICG", "PWR" };
+
+        /// <summary>Sitzung, wenn gerade gesendet wird und f dabei einstellbar ist; sonst null.</summary>
+        private Session TxSession(LiveFunc f)
         {
             var s = session;
             if (s == null || s.Ended || s.Stop || !s.ExclusiveActive) return null;
             var job = Volatile.Read(ref s.Tx);
-            return job != null && job.Manual && WhileManualTx.Contains(f.Key) ? s : null;
+            return job != null && !job.FixedPower && (job.Manual ? WhileManualTx : WhileDigitalTx).Contains(f.Key) ? s : null;
         }
 
-        /// <summary>Beim Senden eingestellte Werte (z. B. Mic Gain) ans Gerät geben.</summary>
-        private static void SendLiveValues(Session s, Ft991a radio)
+        /// <summary>
+        /// Beim Senden eingestellte Werte (z. B. RF PWR, Mic Gain) ans Gerät geben. Kommt kurz danach nichts Neues mehr, wird zurückgelesen: Die Anzeige
+        /// zeigt dann, was wirklich eingestellt ist, und ein abgelehnter Wert steht im Protokoll.
+        /// </summary>
+        private void SendLiveValues(Session s, Ft991a radio, Dictionary<string, string> sent, ref DateTime checkAt, ref int powerW)
         {
-            List<string> values;
-            lock (s.LiveLatest) { if (s.LiveLatest.Count == 0) return; values = s.LiveLatest.Values.ToList(); s.LiveLatest.Clear(); }
-            foreach (var cmd in values) radio.SendCommand(cmd);
+            KeyValuePair<string, string>[] values;
+            lock (s.LiveLatest) { values = s.LiveLatest.ToArray(); s.LiveLatest.Clear(); }
+            foreach (var v in values)
+            {
+                radio.SendCommand(v.Value);
+                sent[v.Key] = v.Value;
+                checkAt = DateTime.UtcNow.AddMilliseconds(500);
+            }
+            if (sent.Count == 0 || DateTime.UtcNow < checkAt) return;
+            foreach (var v in sent)
+            {
+                var f = FuncByKey(v.Key);
+                string a = f == null ? null : radio.QueryFast(f.ReadCmd + ";", f.Prefix);
+                if (a == null || !a.StartsWith(f.Prefix, StringComparison.Ordinal)) continue; // keine Auskunft beim Senden: nach dem Durchgang liest die Abfrage weiter
+                string got = a.Substring(f.Prefix.Length).TrimEnd(';'), wanted = v.Value.Substring(f.Prefix.Length).TrimEnd(';');
+                int g, w;
+                bool numbers = int.TryParse(got, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out g) & int.TryParse(wanted, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out w);
+                if (numbers && f.Key == "PWR") powerW = g;
+                if (f.Normalize != null) got = f.Normalize(got);
+                bool taken = numbers && f.Kind == LiveKind.Level ? Math.Abs(g - w) <= 1 : got == (f.Normalize != null ? f.Normalize(wanted) : wanted);
+                if (!taken) log("⚠ " + L.F("{0}: Das Gerät hat den Wert beim Senden nicht übernommen, eingestellt ist {1}.", f.Label, f.Display(got)));
+                if (s == session) { var h = ValueChanged; if (h != null) h(f.Key, got); }
+            }
+            sent.Clear();
         }
 
         /// <summary>Ein Sendedurchgang ist angefordert oder läuft; Befehle aus den Reitern werden dann nicht angenommen.</summary>
@@ -470,8 +498,11 @@ namespace Ft991aBackup
         /// Sendedurchgang auf dem Thread der Verbindung. Was auch passiert (Fehler, Stop, Zeitablauf, Rufzeichen gelöscht,
         /// Programmende): Sobald getastet wurde, folgt der Befehl zurück auf Empfang.
         /// </summary>
-        private void RunTransmit(Session s, Ft991a radio, bool connected, TxJob job, int powerW)
+        /// <returns>zuletzt gelesene Sendeleistung in W</returns>
+        private int RunTransmit(Session s, Ft991a radio, bool connected, TxJob job, int powerW)
         {
+            var adjusted = new Dictionary<string, string>();
+            var checkAt = DateTime.MinValue;
             s.ExclusiveActive = true;
             var result = new TxResult();
             RadioStatus before = null;
@@ -538,7 +569,7 @@ namespace Ft991aBackup
                             if (left <= 0) { result.TimedOut = true; break; }
                             WaitForEnd(s, job, (int)Math.Min(left + 1, 200));
                             if (Ending(s, job)) break;
-                            if (job.Manual) SendLiveValues(s, radio);
+                            SendLiveValues(s, radio, adjusted, ref checkAt, ref powerW);
                             string keyed = radio.QueryFast("TX;", "TX");
                             if (job.Manual)
                             {
@@ -579,6 +610,7 @@ namespace Ft991aBackup
                 Volatile.Write(ref s.Tx, null);
                 job.Complete(result);
             }
+            return powerW;
         }
 
         /// <summary>
@@ -727,18 +759,35 @@ namespace Ft991aBackup
         /// </summary>
         public void SetLive(LiveFunc f, string value)
         {
-            var s = Active ?? ManualTxSession(f);
+            var s = Active ?? TxSession(f);
             if (s == null) return;
             lock (s.HoldUntil) s.HoldUntil[f.Key] = DateTime.Now.AddMilliseconds(1500);
             lock (s.LiveLatest) s.LiveLatest[f.Key] = f.SetCommand(value);
             s.Wake.Set();
         }
 
+        /// <summary>Es wird gesendet und f ist dabei nicht einstellbar: sagen statt still verwerfen, die Anzeige geht auf den Gerätewert zurück.</summary>
+        private bool RefusedWhileSending(LiveFunc f)
+        {
+            var s = session;
+            if (s == null || s.Ended || !s.ExclusiveActive) return false;
+            var job = Volatile.Read(ref s.Tx);
+            if (job == null) return false;
+            log(job.FixedPower && WhileDigitalTx.Contains(f.Key) ? L.F("{0} bleibt während des Einmessens gleich.", f.Label) : L.F("{0} lässt sich beim Senden nicht verstellen.", f.Label));
+            string old;
+            lock (known) known.TryGetValue(f.Key, out old);
+            var h = ValueChanged; if (h != null && old != null) h(f.Key, old);
+            return true;
+        }
+
+        /// <summary>Zuletzt gemeldete Werte, zum Zurückstellen der Anzeige.</summary>
+        private readonly Dictionary<string, string> known = new Dictionary<string, string>();
+
         public void Set(LiveFunc f, string value)
         {
             // VOX schaltet das Gerät von selbst auf Senden: Einschalten nur mit Rufzeichen (gesperrt wird es außerdem in TxGuard)
             if (f.Key == "VOX" && f.IsOn(value) && !TxGuard.TxEnabled) { log(L.T("Senden gesperrt – kein gültiges Rufzeichen eingegeben.")); return; }
-            var tx = ManualTxSession(f);
+            var tx = TxSession(f);
             if (tx != null)
             {
                 lock (tx.HoldUntil) tx.HoldUntil[f.Key] = DateTime.Now.AddMilliseconds(1500);
@@ -748,6 +797,7 @@ namespace Ft991aBackup
                 var changed = ValueChanged; if (changed != null) changed(f.Key, value);
                 return;
             }
+            if (RefusedWhileSending(f)) return;
             var s = Active;
             if (s != null)
             {
@@ -987,7 +1037,7 @@ namespace Ft991aBackup
                     Exclusive ex1;
                     if (s.Exclusives.TryDequeue(out ex1)) { RunExclusive(s, radio, ref connected, ex1); if (connected) { misses = 0; SetPower(s, true); } continue; }
                     var txJob = Volatile.Read(ref s.Tx);
-                    if (txJob != null) { RunTransmit(s, radio, connected, txJob, lastPower); continue; }
+                    if (txJob != null) { lastPower = RunTransmit(s, radio, connected, txJob, lastPower); continue; }
                     if (s.PowerOffRequested)
                     {
                         s.PowerOffRequested = false;
