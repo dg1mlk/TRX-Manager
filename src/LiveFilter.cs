@@ -56,6 +56,23 @@ namespace Ft991aBackup
             return index < lo ? lo : index > hi ? hi : steps.OrderBy(s => Math.Abs(s - index)).First();
         }
 
+        /// <summary>Nächste Stufe, die das Gerät in der aktuellen Betriebsart kennt (direction ±1); unverändert, wenn es keine gibt.</summary>
+        public static int Next(int index, int direction)
+        {
+            if (Group(Mode) == null || !NarrowKnown) return index;
+            var steps = Steps(Mode, NarrowValue);
+            int pos = Array.IndexOf(steps, index);
+            if (pos < 0)
+            {
+                // Grundeinstellung: von ihrer Breite aus weiter
+                int hz = Hz(Mode, NarrowValue, index);
+                pos = Array.FindIndex(steps, i => Hz(Mode, NarrowValue, i) >= hz);
+                if (pos < 0) pos = steps.Length - 1;
+            }
+            int next = pos + direction;
+            return next >= 0 && next < steps.Length ? steps[next] : index;
+        }
+
         /// <summary>Bereich als Text, z. B. "1800 – 3200 Hz".</summary>
         public static string RangeText(char mode, bool narrow)
         {
@@ -110,7 +127,7 @@ namespace Ft991aBackup
             tip.SetToolTip(narrower, L.T("Schmaler (nächste Stufe des Geräts)"));
             tip.SetToolTip(wider, L.T("Breiter (nächste Stufe des Geräts)"));
             tip.SetToolTip(standard, L.T("Grundeinstellung der Betriebsart"));
-            tip.SetToolTip(shift, L.T("Durchlassbereich verschieben, ±1200 Hz in 20-Hz-Schritten"));
+            tip.SetToolTip(shift, L.T("Durchlassbereich verschieben, ±1200 Hz in 20-Hz-Schritten") + "\n" + MiniSlider.KeyHint);
             tip.SetToolTip(shiftZero, L.T("IF-Shift auf 0"));
 
             narrower.Click += (s, e) => StepWidth(-1);
@@ -165,14 +182,9 @@ namespace Ft991aBackup
         {
             if (FilterWidth.Group(FilterWidth.Mode) == null || !FilterWidth.NarrowKnown) return;
             bool narrow = FilterWidth.NarrowValue;
-            var steps = FilterWidth.Steps(FilterWidth.Mode, narrow);
             int cur; int.TryParse(widthValue, out cur);
-            int hz = FilterWidth.Hz(FilterWidth.Mode, narrow, cur);
-            int pos = Array.IndexOf(steps, cur);
-            if (pos < 0) pos = Array.FindIndex(steps, i => FilterWidth.Hz(FilterWidth.Mode, narrow, i) >= hz);
-            if (pos < 0) pos = steps.Length - 1;
-            int next = pos + dir;
-            if (next >= 0 && next < steps.Length) { Send("WIDTH", steps[next].ToString("00", CultureInfo.InvariantCulture)); return; }
+            int next = FilterWidth.Next(cur, dir);
+            if (next != cur) { Send("WIDTH", next.ToString("00", CultureInfo.InvariantCulture)); return; }
             if (!FilterWidth.UsesNarrow) return;
             if (dir > 0 && narrow) Send("NAR", "0");
             else if (dir < 0 && !narrow) Send("NAR", "1");

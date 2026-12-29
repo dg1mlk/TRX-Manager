@@ -87,11 +87,12 @@ Oben im Fenster zeigt das Programm laufend den Zustand des Geräts:
 - **NF-Spektrum mit Wasserfall** (0–3 kHz aus dem USB-Audio). Ein Klick schaltet es ein oder aus.
 - **Audio-Scope** rechts daneben: Oszilloskop, NF-Kurve, NF-Pegel mit Spitzenwert oder Equalizer (LED-Balken). In AM und FM reichen Spektrum, Kurve und Equalizer bis 5 kHz, sonst bis 3 kHz. Ein **Doppelklick** schaltet weiter, die Wahl bleibt gespeichert. Im Oszilloskop stellt das **Mausrad** die Zeitbasis ein (von wenigen bis über 100 ms, je nach Breite der Anzeige); die Zeitspanne steht in der Beschriftung.
 - **Empfängerleiste** darunter: AF GAIN, Rauschsperre (SQL), AGC, ATT, IPO/AMP, NAR, Bandbreite (BW), NOTCH, DNF, DNR und NB mit ihren Stufen – in jedem Reiter erreichbar. Schalter sind blau, wenn sie eingeschaltet sind; IPO/AMP zeigt die aktive Stufe. **AGC** zeigt den Wert (z. B. „AGC MID“), ein Klick öffnet die Auswahl.
+- **− und + an jedem Regler**, auch in den anderen Reitern: Ein Klick ändert die Anzeige um einen Schritt, z. B. 1 %, 1 W oder die nächste Bandbreite, die das Gerät kennt. Gedrückt halten läuft weiter. Grau sind sie, solange der Wert vom Gerät noch nicht bekannt ist.
 - **Tasten neben der Frequenz:** oben **Stumm** (durchgestrichener Lautsprecher) und, bei Verbindung über WLAN, **Ton am PC** (Laptop mit Lautsprecher), unten **TX** und **VOX**. Beim IC-R8500 gibt es nur Stumm.
 - **Senden** (nicht beim IC-R8500), TX und VOX neben der Frequenz, RF PWR und MIC GAIN am rechten Rand der Empfängerleiste:
   - **TX** schaltet das Gerät auf Senden, nochmal klicken oder **Esc** zurück auf Empfang. Solange gesendet wird, ist der Knopf rot. Betriebsart und Frequenz bleiben, der Ton kommt vom Mikrofon bzw. dem am Gerät eingestellten Modulationseingang. Gesendet wird nur mit eigenem Rufzeichen (Reiter DX-Cluster), nur in Amateurfunkbändern und höchstens 3 Minuten am Stück. Geprüft wird die angezeigte Frequenz; bei Split oder Relaisablage bitte selbst auf die Sendefrequenz achten.
   - **VOX** (blau = ein): Das Gerät sendet von selbst, sobald es Ton hört, auch den eigenen Lautsprecher oder PC-Ton. Band und Sendezeit prüft das Programm dabei nicht. Einschalten geht nur mit Rufzeichen. VOX bleibt am Gerät eingeschaltet, auch wenn das Programm endet. Beim TS-590S schaltet derselbe Befehl in CW das Break-in.
-  - **RF PWR**: Sendeleistung in Watt, bis zur Höchstleistung von Gerät und Band. **−** und **+** ändern sie um 1 W je Klick, gedrückt halten läuft weiter.
+  - **RF PWR**: Sendeleistung in Watt, bis zur Höchstleistung von Gerät und Band.
   - **MIC GAIN**: Mikrofonverstärkung. Beide Regler lassen sich auch während des Sendens verstellen.
 
 **Frequenz und Betriebsart direkt in der Anzeige:**

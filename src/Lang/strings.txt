@@ -380,9 +380,7 @@ Senden¦Transmit¦Émission¦Transmisión¦Trasmissione
 Empfang und Filter¦Receive and filters¦Réception et filtres¦Recepción y filtros¦Ricezione e filtri
 FM, Relais und Anzeige¦FM, repeater and display¦FM, relais et affichage¦FM, repetidor y pantalla¦FM, ponti e display
 Sendeleistung¦Transmit power¦Puissance d'émission¦Potencia de transmisión¦Potenza di trasmissione
-Leistung verringern¦Decrease power¦Diminuer la puissance¦Reducir la potencia¦Riduci la potenza
-Leistung erhöhen¦Increase power¦Augmenter la puissance¦Aumentar la potencia¦Aumenta la potenza
-1 W je Klick, gedrückt halten läuft weiter¦1 W per click, hold to continue¦1 W par clic, maintenir pour continuer¦1 W por clic, mantener pulsado para continuar¦1 W per clic, tenere premuto per continuare
+− und +: ein Schritt je Klick, gedrückt halten läuft weiter¦− and +: one step per click, hold to continue¦− et + : un pas par clic, maintenir pour continuer¦− y +: un paso por clic, mantener pulsado para continuar¦− e +: un passo per clic, tenere premuto per continuare
 Mikrofonverstärkung¦Microphone gain¦Gain micro¦Ganancia del micrófono¦Guadagno microfono
 Sprachprozessor¦Speech processor¦Processeur de parole¦Procesador de voz¦Processore vocale
 Mikrofon-Equalizer¦Microphone equalizer¦Égaliseur micro¦Ecualizador de micrófono¦Equalizzatore microfono

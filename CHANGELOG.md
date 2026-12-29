@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Geändert
+- Alle Regler haben jetzt die kleinen Tasten − und +, wie bisher nur RF PWR: in der Leiste oben, in den Karten im Live-Betrieb, bei IF-Shift und beim Pegel im Reiter Digital. Ein Klick ändert die Anzeige um einen Schritt (z. B. 1 %, 1 W oder die nächste Bandbreite, die das Gerät kennt), gedrückt halten läuft weiter.
+
 ## [0.0.18] – 2026-12-29
 
 ### Hinweis

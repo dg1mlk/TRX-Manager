@@ -85,11 +85,12 @@ namespace Ft991aBackup
                 tip.SetToolTip(voxButton, L.T("VOX: Das Gerät sendet von selbst, sobald es Ton hört, auch Lautsprecher und PC-Ton. Ohne Zeitbegrenzung durch das Programm."));
                 voxButton.Click += (s, e) => { if (!TxGuard.TxEnabled) Hint(voxButton, LockedText); };
             }
-            foreach (var c in txStrip.ControlsOf("PWR")) tip.SetToolTip(c, c is StepButton ? c.AccessibleName + ": " + L.T("1 W je Klick, gedrückt halten läuft weiter") : L.T("Sendeleistung"));
-            foreach (var c in txStrip.ControlsOf("MICG")) tip.SetToolTip(c, L.T("Mikrofonverstärkung"));
+            foreach (var slider in strip.Controls.OfType<MiniSlider>().Concat(txStrip.Controls.OfType<MiniSlider>())) tip.SetToolTip(slider, MiniSlider.KeyHint);
+            foreach (var c in txStrip.ControlsOf("PWR")) tip.SetToolTip(c, WithKeys(c, L.T("Sendeleistung")));
+            foreach (var c in txStrip.ControlsOf("MICG")) tip.SetToolTip(c, WithKeys(c, L.T("Mikrofonverstärkung")));
             foreach (var c in strip.ControlsOf("AGC")) tip.SetToolTip(c, L.T("Regelzeit"));
             // Der gültige Bereich hängt von Betriebsart und NAR ab: erst beim Zeigen ermitteln
-            foreach (var c in strip.ControlsOf("WIDTH")) c.MouseEnter += (s, e) => tip.SetToolTip(c, WidthHint);
+            foreach (var c in strip.ControlsOf("WIDTH")) c.MouseEnter += (s, e) => tip.SetToolTip(c, WithKeys(c, WidthHint));
             mute.Click += (s, e) => ToggleMute();
             tip.SetToolTip(mute, L.T("Stumm"));
             mute.AccessibleName = L.T("Stumm");
@@ -103,7 +104,7 @@ namespace Ft991aBackup
             Measure();
             Apply(Spacings[0]);
             foreach (var step in new[] { "DNRL", "NBL" })
-                foreach (var c in strip.ControlsOf(step)) tip.SetToolTip(c, LiveFuncs.ByKey(step).Label);
+                foreach (var c in strip.ControlsOf(step)) tip.SetToolTip(c, WithKeys(c, LiveFuncs.ByKey(step).Label));
             Resize += (s, e) => FitHeight();
             strip.Layout += (s, e) => FitHeight();
             txStrip.Layout += (s, e) => FitHeight();
@@ -112,16 +113,18 @@ namespace Ft991aBackup
         /// <summary>Abstände der Leiste. Genommen wird die erste Stufe, bei der alles in eine Zeile passt, sonst die engste.</summary>
         private sealed class Spacing
         {
-            public int Slider, ButtonPad, ButtonGap, CaptionLeft, CaptionRight, ValueRight;
+            /// <summary>Bahn des Reglers und Breite seiner Tasten − und +.</summary>
+            public int Slider, Key;
+            public int ButtonPad, ButtonGap, CaptionLeft, CaptionRight, ValueRight;
             /// <summary>Beschriftung der Stufenregler weglassen: Der Knopf davor (NR, NB) trägt denselben Namen.</summary>
             public bool HideStepCaptions;
         }
 
         private static readonly Spacing[] Spacings =
         {
-            new Spacing { Slider = 56, ButtonPad = 14, ButtonGap = 4, CaptionLeft = 8, CaptionRight = 4, ValueRight = 6 },
-            new Spacing { Slider = 48, ButtonPad = 8, ButtonGap = 3, CaptionLeft = 5, CaptionRight = 2, ValueRight = 4 },
-            new Spacing { Slider = 42, ButtonPad = 6, ButtonGap = 2, CaptionLeft = 4, CaptionRight = 1, ValueRight = 2, HideStepCaptions = true },
+            new Spacing { Slider = 56, Key = 20, ButtonPad = 14, ButtonGap = 4, CaptionLeft = 8, CaptionRight = 4, ValueRight = 6 },
+            new Spacing { Slider = 44, Key = 18, ButtonPad = 8, ButtonGap = 3, CaptionLeft = 5, CaptionRight = 2, ValueRight = 4 },
+            new Spacing { Slider = 32, Key = 16, ButtonPad = 6, ButtonGap = 2, CaptionLeft = 4, CaptionRight = 1, ValueRight = 2, HideStepCaptions = true },
         };
 
         /// <summary>Was zusammengehört, kommt beim Umbrechen gemeinsam in die nächste Zeile.</summary>
@@ -132,6 +135,8 @@ namespace Ft991aBackup
         private readonly HashSet<Control> stepCaptions = new HashSet<Control>();
         private readonly Dictionary<Control, object> groupOf = new Dictionary<Control, object>();
         private Spacing spacing;
+        /// <summary>Verlängerung der Reglerbahnen, wenn in der Zeile noch Platz ist.</summary>
+        private int longer;
         private bool fitting;
 
         /// <summary>Textbreiten messen; nach einem Schriftwechsel (die Leiste übernimmt die Schrift des Fensters) noch einmal.</summary>
@@ -178,12 +183,11 @@ namespace Ft991aBackup
             return s.Controls.Cast<Control>().Skip(1).Where(c => !(sp.HideStepCaptions && stepCaptions.Contains(c)));
         }
 
-        private int WidthOf(Control c, Spacing sp) { return c is StepButton ? c.Width : c is MiniSlider ? sp.Slider : textWidth[c] + (c is ModernButton ? sp.ButtonPad : 0); }
+        private int WidthOf(Control c, Spacing sp) { return c is MiniSlider ? sp.Slider + longer + 2 * (sp.Key + MiniSlider.KeyGap) : textWidth[c] + (c is ModernButton ? sp.ButtonPad : 0); }
 
         private Padding MarginOf(Control c, Spacing sp)
         {
             if (c is MiniSlider) return new Padding(0, 9, 2, 0);
-            if (c is StepButton) return new Padding(1, 8, 2, 0);
             if (c is ModernButton) return new Padding(0, 3, sp.ButtonGap, 0);
             return "muted".Equals(c.Tag) ? new Padding(sp.CaptionLeft, 10, sp.CaptionRight, 0) : new Padding(0, 10, sp.ValueRight, 0);
         }
@@ -200,6 +204,7 @@ namespace Ft991aBackup
                 foreach (Control c in s.Controls)
                 {
                     if (c == s.Controls[0]) continue;
+                    if (c is MiniSlider slider) slider.KeyWidth = sp.Key;
                     if (!c.AutoSize) c.Width = WidthOf(c, sp);
                     c.Margin = MarginOf(c, sp);
                     if (stepCaptions.Contains(c)) c.Visible = !sp.HideStepCaptions;
@@ -207,6 +212,9 @@ namespace Ft991aBackup
                 s.ResumeLayout(true);
             }
         }
+
+        /// <summary>Hinweis zu den Tasten − und + anhängen, wenn es der Regler selbst ist.</summary>
+        private static string WithKeys(Control c, string text) { return c is MiniSlider ? text + "\n" + MiniSlider.KeyHint : text; }
 
         private static string WidthHint
         {
@@ -248,9 +256,11 @@ namespace Ft991aBackup
             int room = ClientSize.Width - Padding.Horizontal;
             if (fitting || room <= 0) return;
             fitting = true;
+            longer = 0;
             try
             {
                 Apply(Spacings.FirstOrDefault(sp => LineWidth(strip, sp) + (canTransmit ? LineWidth(txStrip, sp) : 0) <= room) ?? Spacings.Last());
+                Lengthen(room);
                 int w = room - FitTxWidth();
                 if (w <= 0) return;
                 KeepTogether(w);
@@ -260,6 +270,17 @@ namespace Ft991aBackup
                 if (Height != total) Height = total;
             }
             finally { fitting = false; }
+        }
+
+        /// <summary>Übrigen Platz der Zeile auf die Reglerbahnen verteilen, höchstens bis zur Länge der weitesten Stufe.</summary>
+        private void Lengthen(int room)
+        {
+            const int apart = 16; // so viel bleibt zwischen Empfänger- und Sendeseite frei
+            var sliders = new[] { strip, txStrip }.Where(s => s == strip || canTransmit).SelectMany(s => s.Controls.OfType<MiniSlider>()).ToArray();
+            longer = 0;
+            int free = room - apart - LineWidth(strip, spacing) - (canTransmit ? LineWidth(txStrip, spacing) : 0);
+            if (free > 0 && sliders.Length > 0) longer = Math.Min(free / sliders.Length, Spacings[0].Slider - spacing.Slider);
+            foreach (var s in sliders) s.Width = WidthOf(s, spacing);
         }
 
         /// <summary>Umbrechen nur zwischen den Gruppen: Knopf, Beschriftung, Regler und Wert bleiben zusammen.</summary>
