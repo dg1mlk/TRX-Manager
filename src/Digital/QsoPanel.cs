@@ -158,7 +158,7 @@ internal sealed class QsoPanel : Panel
         bool shown = bubbles.Visible;
         bubbles.Visible = BubblesShown;
         list.Visible = !BubblesShown;
-        list.ItemHeight = ftx ? 24 : 22;
+        list.ItemHeight = ftx ? FtxLook.ListRow : 22;
         ResumeLayout(true);
         if (BubblesShown && !shown) ShowLatest();
     }
@@ -217,9 +217,9 @@ internal sealed class QsoPanel : Panel
         {
             FtxLook.Row(e, s, null, false);
             var row = e.Bounds;
-            FtxLook.Text(e.Graphics, FtxLook.Clock(s), FtxLook.Normal, new Rectangle(row.X + 14, row.Y, 66, row.Height), t.Muted);
-            FtxLook.Text(e.Graphics, own ? "TX" : FtxLook.Snr(s), FtxLook.Normal, new Rectangle(row.X + 82, row.Y, 32, row.Height), own ? FtxLook.Own : t.Text, TextFormatFlags.Right);
-            FtxLook.Message(e.Graphics, s, FtxLook.Normal, FtxLook.Bold, Rectangle.FromLTRB(row.X + 130, row.Y, DrawPower(e.Graphics, s, row), row.Bottom));
+            FtxLook.Text(e.Graphics, FtxLook.Clock(s), FtxLook.List, new Rectangle(row.X + 14, row.Y, 54, row.Height), t.Muted);
+            FtxLook.Text(e.Graphics, own ? "TX" : FtxLook.Snr(s), FtxLook.List, new Rectangle(row.X + 66, row.Y, 32, row.Height), own ? FtxLook.Own : t.Text, TextFormatFlags.Right);
+            FtxLook.Message(e.Graphics, s, FtxLook.List, FtxLook.ListBold, Rectangle.FromLTRB(row.X + 112, row.Y, DrawPower(e.Graphics, s, row), row.Bottom));
             return;
         }
         FillRow(e, s, list.BackColor);

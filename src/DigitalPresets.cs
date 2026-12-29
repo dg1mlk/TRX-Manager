@@ -54,7 +54,7 @@ namespace Ft991aBackup
                 case "SSTV": return "Anruffrequenzen; unter 10 MHz LSB, darüber USB.";
                 case "WSPR": return "Dial-Frequenzen in USB, Signale bei 1,4–1,6 kHz.";
                 case "FT8": return "FT8-Decoder im 15-Sekunden-Takt, ganzer Bereich 200–3000 Hz.";
-                case "FT4": return "FT4-Decoder im 7,5-Sekunden-Takt (Contest-Betriebsart), ganzer Bereich 200–3000 Hz.";
+                case "FT4": return "FT4-Decoder im 7,5-Sekunden-Takt, ganzer Bereich 200–3000 Hz.";
                 case "PSK31": return "PSK31-Decoder mit Frequenznachführung. Signal im Spektrum anklicken; Signale meist bei 1 kHz ± 1 kHz.";
                 default: return "";
             }

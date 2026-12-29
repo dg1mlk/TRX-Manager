@@ -4,6 +4,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Geändert
+- FT8/FT4: Die Meldungen haben dieselbe Schriftgröße wie die Frequenztabelle, die Zeilen sind niedriger und die Spalten schmaler. So sind mehr Meldungen zu sehen.
+- FT4: Der Bereich ist jetzt genauso angeordnet wie bei FT8. Bisher war die Frequenztabelle breiter, dadurch blieb weniger Platz für Spektrum und Meldungen.
+
 ## [0.0.18] – 2026-12-29
 
 ### Hinweis

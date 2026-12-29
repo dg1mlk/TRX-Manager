@@ -27,7 +27,7 @@ namespace Ft991aBackup
         // zweizeilig; was dann noch zu lang ist, zeigt Windows beim Darüberfahren
         private readonly Label info = new Label { AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
         private readonly Panel infoRow = new Panel { Dock = DockStyle.Top, Height = 34 };
-        private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 26, BorderStyle = BorderStyle.None, IntegralHeight = false, Font = new Font("Segoe UI", 9.5f) };
+        private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 26, BorderStyle = BorderStyle.None, IntegralHeight = false, Font = TableFont };
         private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = 24 };
         private readonly Panel card = new Panel { Dock = DockStyle.Fill, Padding = new Padding(1) };
 
@@ -38,6 +38,8 @@ namespace Ft991aBackup
         public Control TopRow { get { return topRow; } }
 
         /// <summary>Höhe ohne Listenzeilen und Höhe einer Zeile (für das Layout des Digital-Reiters).</summary>
+        /// <summary>Schrift der Frequenztabelle; die Meldungen bei FT8/FT4 benutzen dieselbe (Wunsch DG1MLK 2026-12-29).</summary>
+        internal static readonly Font TableFont = new Font("Segoe UI", 9.5f);
         public const int FixedHeight = 34 + 24 + 2 + 8, RowHeight = 26;
 
         /// <summary>So breit, dass Hinweise und Erklärung der gewählten Betriebsart vollständig zu lesen sind (auch mit senkrechtem Rollbalken).</summary>
@@ -173,13 +175,16 @@ namespace Ft991aBackup
         private void MeasureContent()
         {
             // ohne Bandfilter gerechnet, damit die Breite nur mit der Betriebsart wechselt
-            int note = DigitalPresets.For(mode).Select(p => p.NoteText).Append(L.T("Hinweis"))
+            // FT8 und FT4 zusammen, damit beim Wechsel zwischen beiden nichts springt
+            var alike = mode == "FT8" || mode == "FT4" ? new[] { "FT8", "FT4" } : new[] { mode };
+            int note = alike.SelectMany(m => DigitalPresets.For(m)).Select(p => p.NoteText).Append(L.T("Hinweis"))
                 .Max(text => TextRenderer.MeasureText(text, list.Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width);
             int width = ColX[ColX.Length - 1] + note + 12 + ButtonWidth + SystemInformation.VerticalScrollBarWidth + card.Padding.Horizontal;
             // Erklärung neben dem grünen Feld: höchstens zwei Zeilen
             int line = TextRenderer.MeasureText("X", info.Font).Height, text2 = 120;
             infoRow.Height = Math.Max(34, 2 * line + 6); // je nach Schrift, sonst fehlt die zweite Zeile
-            while (text2 < 700 && TextRenderer.MeasureText(info.Text, info.Font, new Size(text2, 0), TextFormatFlags.WordBreak).Height > 2 * line) text2 += 10;
+            foreach (string hint in alike.Select(m => L.T(DigitalPresets.Info(m))))
+                while (text2 < 700 && TextRenderer.MeasureText(hint, info.Font, new Size(text2, 0), TextFormatFlags.WordBreak).Height > 2 * line) text2 += 10;
             width = Math.Max(width, badge.PreferredSize.Width + 10 + text2 + 12);
             if (width == ContentWidth) return;
             ContentWidth = width;

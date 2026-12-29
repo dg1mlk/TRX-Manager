@@ -224,7 +224,9 @@ internal sealed class QsoCard : Control
             var c = Center(i);
             bool current = Current(step);
             Dot(g, step, c.X, y, 8);
-            FtxLook.Text(g, QsoPanel.StepName(step), current ? FtxLook.Bold : FtxLook.Small, new Rectangle(c.X - StepBounds(i).Width / 2, y + 12, StepBounds(i).Width, 20),
+            string name = QsoPanel.StepName(step);
+            var font = !current ? FtxLook.Small : FtxLook.Width(g, name, FtxLook.Bold) <= StepBounds(i).Width ? FtxLook.Bold : FtxLook.SmallBold;
+            FtxLook.Text(g, name, font, new Rectangle(c.X - StepBounds(i).Width / 2, y + 12, StepBounds(i).Width, 20),
                 current || i == hover || flow.SentSteps.Contains(step) ? t.Text : t.Muted, TextFormatFlags.HorizontalCenter);
         }
         var strip = new Rectangle(8, 86, Width - 16, 28);
