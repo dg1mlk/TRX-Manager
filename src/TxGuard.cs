@@ -7,14 +7,14 @@ namespace Ft991aBackup
 {
     /// <summary>
     /// Zentrale Sendesperre: Jeder CAT-Befehl läuft hier durch, bevor er zum Gerät geht (echte Schnittstelle und Simulation).
-    /// Befehle, die auf Senden schalten (TX1, TX2, MX1), werden verworfen, solange kein gültiges Rufzeichen eingegeben ist.
-    /// Zurück auf Empfang (TX0, MX0) und Abfragen (TX;, MX;) gehen immer.
+    /// Befehle, die auf Senden schalten (TX1, TX2, MX1) oder das Gerät von selbst senden lassen (VX1 = VOX ein), werden verworfen, solange kein gültiges Rufzeichen eingegeben ist.
+    /// Zurück auf Empfang (TX0, MX0, VX0) und Abfragen (TX;, MX;, VX;) gehen immer.
     /// Entscheidung DG1MLK (2026-12-13): Die Sendesperre ist aufgehoben, sobald ein gültiges Rufzeichen eingegeben ist
     /// (Eingabe im Reiter DX-Cluster, SetCallsign). Speicher-Schreibbefehle beim Abstimmen bleiben immer gesperrt.
     /// </summary>
     public static class TxGuard
     {
-        private static readonly Regex KeyDown = new Regex(@"^(TX[12]|MX1)$", RegexOptions.CultureInvariant);
+        private static readonly Regex KeyDown = new Regex(@"^(TX[12]|MX1|VX1)$", RegexOptions.CultureInvariant);
 
         /// <summary>Wird gemeldet, wenn ein Sendebefehl verworfen wurde (Text für das Protokoll).</summary>
         public static event Action<string> Blocked;
@@ -57,7 +57,8 @@ namespace Ft991aBackup
         public static string Filter(string command)
         {
             if (TxEnabled) return command;
-            if (string.IsNullOrEmpty(command) || command.IndexOf("TX", StringComparison.Ordinal) < 0 && command.IndexOf("MX", StringComparison.Ordinal) < 0)
+            if (string.IsNullOrEmpty(command) || command.IndexOf("TX", StringComparison.Ordinal) < 0 && command.IndexOf("MX", StringComparison.Ordinal) < 0
+                && command.IndexOf("VX", StringComparison.Ordinal) < 0)
                 return command;
             var parts = command.Split(';');
             var kept = new System.Text.StringBuilder();
@@ -134,6 +135,7 @@ namespace Ft991aBackup
             if (cmd == 0x1A && sub == 0x05 && len > 4)                                        // Menüeinstellung setzen
             {
                 int item = Bcd.FromBcd(p, 2, 2);
+                if (len == 5 && dataModWrite is { } w && w.Menu == item && w.Value == p[4]) return null; // DATA MOD: nur genau dieser Wert
                 if (restoreDepth == 0) return "mem";
                 return restoreDenied != null && restoreDenied.Contains(item) ? "mem" : null;   // USB SEND/Keying, CI-V … nie (auch nicht mit Rufzeichen)
             }
@@ -200,7 +202,7 @@ namespace Ft991aBackup
         }
 
         private static readonly Regex KenwoodAllowed = new Regex(
-            @"^(ID|FV|AI0?|IF|FA(\d{11})?|FB|FR[012]?|FT|MD[1-79]?|DA[01]?|SM0?|RM[123]?|AG0(\d{3})?|RG(\d{3})?|SQ0(\d{3})?|PC(\d{3})?" +
+            @"^(ID|FV|AI0?|IF|FA(\d{11})?|FB|FR[012]?|FT|MD[1-79]?|DA[01]?|SM0?|RM[123]?|AG0(\d{3})?|RG(\d{3})?|SQ0(\d{3})?|PC(\d{3})?|MG(\d{3})?" +
             @"|GC[0-3]?|GT(\d{2})?|NB[0-2]?|NL(\d{3})?|NR[0-2]?|RL(\d{2})?|BC[0-2]?|NT([0-2][01])?|BP(\d{3})?|RA(0[01])?|PA[01]?|FL[12]?" +
             @"|FW(\d{4})?|SH(\d{2})?|SL(\d{2})?|IS( \d{4})?|MC([0-9 ]\d{2})?|MR[01][0-9 ]\d{2}|PS[01]?|RX|PB0?|VX0?|KY|AC|EX\d{3}0000)$",
             RegexOptions.CultureInvariant);
@@ -232,6 +234,19 @@ namespace Ft991aBackup
 
             // (3) Freigabeliste – nur was Live-Betrieb und Sicherung brauchen
             return KenwoodAllowed.IsMatch(c) ? null : "unbekannt";
+        }
+
+        [ThreadStatic] private static (int Menu, byte Value)? dataModWrite;
+
+        /// <summary>
+        /// Einzige Menüeinstellung, die außerhalb des Wiederherstellens geschrieben wird: DATA MOD (Icom), nur nach Klick auf den Knopf im
+        /// Reiter Digital (Entscheidung DG1MLK 2026-12-29). Freigegeben ist nur genau dieser Wert, nur während write läuft.
+        /// </summary>
+        internal static bool WithDataModWrite(int menu, byte value, Func<bool> write)
+        {
+            dataModWrite = (menu, value);
+            try { return write(); }
+            finally { dataModWrite = null; }
         }
 
         private static int restoreDepth;

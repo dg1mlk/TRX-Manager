@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace Ft991aBackup
 {
     /// <summary>
-    /// Ein einzelner Sendedurchgang (digitale Betriebsarten). Er läuft auf dem Thread des LiveControllers, dem die Verbindung gehört:
+    /// Ein einzelner Sendedurchgang (digitale Betriebsarten oder Knopf „TX“, siehe Voice). Er läuft auf dem Thread des LiveControllers, dem die Verbindung gehört:
     /// Betriebsart/Frequenz vorbereiten, tasten, auf das Ende warten, zurück auf Empfang, Betriebsart wiederherstellen.
     /// Der Ton kommt von außen (Keyed → Ton abspielen → Release). Unabhängig davon endet das Senden spätestens nach der in
     /// Prepare genannten Dauer; diese Grenze überwacht der Thread der Verbindung selbst.
@@ -15,6 +15,15 @@ namespace Ft991aBackup
     {
         /// <summary>Längste erlaubte Sendezeit eines Durchgangs (WSPR braucht 111 s).</summary>
         public const double HardLimitSeconds = 125;
+        /// <summary>Knopf „TX“: Nach dieser Zeit geht das Gerät von selbst zurück auf Empfang.</summary>
+        public const double VoiceLimitSeconds = 180;
+
+        /// <summary>Von Hand getastet: Betriebsart und Frequenz bleiben, der Ton kommt vom Mikrofon bzw. dem am Gerät gewählten Eingang.</summary>
+        public bool Manual;
+        internal double MaxSeconds { get { return Manual ? VoiceLimitSeconds : HardLimitSeconds; } }
+
+        /// <summary>Durchgang für den Knopf „TX“: sendet bis Release, höchstens VoiceLimitSeconds.</summary>
+        public static TxJob Voice() { return new TxJob { Name = "TX", Manual = true, Prepare = _ => VoiceLimitSeconds }; }
 
         /// <summary>Kurzname für das Protokoll, z. B. „FT8“.</summary>
         public string Name = "";
@@ -22,6 +31,8 @@ namespace Ft991aBackup
         public double LowHz, HighHz;
         /// <summary>Nur oberes Seitenband zulassen (FT8, FT4, WSPR).</summary>
         public bool UsbOnly;
+        /// <summary>Der Ton kommt über WLAN: Meldet das Gerät einen anderen Modulationseingang, wird nicht getastet.</summary>
+        public bool NetworkAudio;
         /// <summary>CW: Tonhöhe. Steht das Gerät in CW, wird so umgestellt, dass der Ton genau auf der angezeigten Frequenz liegt.</summary>
         public int CwToneHz;
         /// <summary>Frühester Zeitpunkt zum Tasten (PC-Uhr, UTC); DateTime.MinValue = sofort.</summary>
@@ -56,7 +67,7 @@ namespace Ft991aBackup
         public bool TimedOut;
     }
 
-    /// <summary>Was vor dem Senden am Gerät einzustellen ist. Gesendet wird nur im Datenmodus: sonst käme der Ton vom Mikrofon.</summary>
+    /// <summary>Was vor dem Senden am Gerät einzustellen ist. Digital wird nur im Datenmodus gesendet: sonst käme der Ton vom Mikrofon.</summary>
     public sealed class TxPlan
     {
         public char Mode;
@@ -79,9 +90,35 @@ namespace Ft991aBackup
             return false;
         }
 
+        /// <summary>
+        /// Knopf „TX“: nichts umstellen, nur prüfen, ob das Signal in dieser Betriebsart ganz in einem Amateurfunkband liegt.
+        /// Geprüft wird die angezeigte Frequenz; Ablage und Split meldet das Gerät hier nicht. Speicherkanäle (Relais) sind erlaubt.
+        /// </summary>
+        private static TxPlan ForManual(RadioStatus st)
+        {
+            var p = new TxPlan { DialHz = st.FrequencyHz, Mode = st.Mode };
+            double below, above;
+            switch (st.Mode)
+            {
+                case '1': case '6': case '8': below = 3000; above = 0; break;    // LSB, RTTY-LSB, DATA-LSB
+                case '2': case '9': case 'C': below = 0; above = 3000; break;    // USB, RTTY-USB, DATA-USB
+                case '3': case '7': below = above = 250; break;                  // CW
+                case '5': case 'D': below = above = 3000; break;                 // AM
+                case '4': case 'A': below = above = 8000; break;                 // FM, DATA-FM
+                case 'B': case 'E': below = above = 6250; break;                 // FM-N, C4FM
+                default:
+                    p.Error = L.F("Nicht gesendet: Betriebsart {0}.", MemoryFields.ModeText(st.Mode));
+                    return p;
+            }
+            if (!InHamBand(st.FrequencyHz - below, st.FrequencyHz + above))
+                p.Error = L.F("Nicht gesendet: {0} MHz liegt nicht vollständig in einem Amateurfunkband.", RigControl.FormatMHz(st.FrequencyHz));
+            return p;
+        }
+
         /// <summary>Aus dem Stand des Geräts (Betriebsart, Frequenz) den Sendezustand bestimmen.</summary>
         public static TxPlan For(RadioStatus st, TxJob job)
         {
+            if (job.Manual) return ForManual(st);
             var p = new TxPlan { DialHz = st.FrequencyHz };
             if (st.State != '0') { p.Error = L.T("Zum Senden bitte in den VFO-Betrieb wechseln (das Gerät steht auf einem Speicherkanal)."); return p; }
             switch (st.Mode)

@@ -189,6 +189,8 @@ namespace Ft991aBackup
             // Senden (nur mit Rufzeichen, siehe TxGuard). Achtung: Beim Kenwood schaltet jede Form von „TX“ auf Senden, auch „TX;“ und
             // „TX0;“. Zurück auf Empfang geht es nur mit „RX;“. TX1 = Senden mit dem Ton vom Dateneingang (USB) statt vom Mikrofon.
             if (c == "TX1") { transmitting = true; return Set("TX1") ? null : "?;"; }
+            // TX2 (nur vom Knopf „TX“) = Senden mit dem Mikrofon: beim Kenwood „TX0;“. // ungeprüft am Gerät
+            if (c == "TX2") { transmitting = true; return Set("TX0") ? null : "?;"; }
             if (c == "TX0") { if (!Set("RX")) return "?;"; transmitting = false; return null; }
             if (c == "TX")
             {
@@ -386,6 +388,8 @@ namespace Ft991aBackup
             Number("RG0", "RG", 3, 0, 255),             // RF-Pegel
             Number("SQ0", "SQ0", 3, 0, 255),            // Squelch
             Number("PC", "PC", 3, 5, 100),              // Sendeleistung in Watt (AM 5–25 W, das Gerät begrenzt selbst)
+            Number("MG", "MG", 3, 0, 100),              // Mikrofonverstärkung // ungeprüft am Gerät
+            Digit("VX", "VX", "01"),                    // VOX, in CW Break-in (ein nur mit Rufzeichen, siehe TxGuard) // ungeprüft am Gerät
             Number("RL0", "RL", 2, 0, 10),              // NR-Stufe (NR1 01–10, NR2 00–09) // ungeprüft am Gerät
             Number("NL0", "NL", 3, 1, 10),              // NB-Stufe 001–010
             Number("BP0", "BP", 3, 0, 127),             // Frequenz des manuellen Notch

@@ -19,7 +19,9 @@ namespace Ft991aBackup
         private readonly byte[] ctlId = { 0x11, 0x22, 0x33, 0x44 }, serId = { 0x55, 0x66, 0x77, 0x88 }, audId = { 0x99, 0xAA, 0xBB, 0xCC };
         private byte[] ctlPeer = new byte[4], serPeer = new byte[4], audPeer = new byte[4];
         private ushort audSeq = 1;
-        private IPEndPoint ctlClient, serClient;
+        private IPEndPoint ctlClient, serClient, audClient;
+        /// <summary>false: auf Ping kein Tonpaket schicken (für Prüfungen mit SendRadioAudio).</summary>
+        public volatile bool AudioOnPing = true;
         private ushort ctlSeq = 1, serSeq = 1, civSeq;
         private volatile bool closing;
         private readonly Thread t1, t2, t3;
@@ -73,6 +75,14 @@ namespace Ft991aBackup
                 if (r.Length < 16) continue;
                 lock (this)
                 {
+                    audClient = ep;
+                    if (r.Length == 16 && IcomNet.Type(r) == IcomNet.TRetransmit)
+                    {
+                        AudioRequests++;
+                        byte[] again;
+                        if (AnswerAudioRequests && audSent.TryGetValue(IcomNet.Seq(r), out again)) Send(aud, ep, again);
+                        continue;
+                    }
                     bool ping = r.Length == 21 && IcomNet.Type(r) == IcomNet.TPing && r[16] == 0;
                     if (r.Length > 24 && IcomNet.Type(r) == IcomNet.TData)
                     {
@@ -83,12 +93,36 @@ namespace Ft991aBackup
                         continue;
                     }
                     Handshake(aud, r, ep, audId, ref audPeer);
-                    if (!ping) continue;
+                    if (!ping || !AudioOnPing) continue;
                     var p = IcomNet.Header(24 + 480, IcomNet.TData, audSeq++, audId, audPeer);
                     p[16] = 0x80; p[22] = 480 >> 8; p[23] = 480 & 0xFF;
                     for (int i = 0; i < 240; i++) { p[24 + 2 * i] = unchecked((byte)AudioValue); p[25 + 2 * i] = (byte)(AudioValue >> 8); }
                     Send(aud, ep, p);
                 }
+            }
+        }
+
+        private readonly Dictionary<ushort, byte[]> audSent = new Dictionary<ushort, byte[]>();
+        /// <summary>Nachgeforderte Tonpakete: Anzahl der Anfragen, und ob das Gerät sie beantwortet.</summary>
+        public int AudioRequests;
+        public volatile bool AnswerAudioRequests = true;
+
+        /// <summary>Ton in Paketen wie am Gerät (682 und 278 Werte im Wechsel) schicken; lost: diese Pakete (ab 0 gezählt) gehen unterwegs verloren.</summary>
+        public void SendRadioAudio(short[] pcm, ICollection<int> lost)
+        {
+            for (int at = 0, k = 0; at < pcm.Length; k++)
+            {
+                int n = Math.Min(k % 2 == 0 ? 682 : 278, pcm.Length - at);
+                lock (this)
+                {
+                    var p = IcomNet.Header(24 + 2 * n, IcomNet.TData, audSeq, audId, audPeer);
+                    p[16] = 0x80; p[22] = (byte)(2 * n >> 8); p[23] = (byte)(2 * n);
+                    Buffer.BlockCopy(pcm, 2 * at, p, 24, 2 * n);
+                    audSent[audSeq++] = p;
+                    if (!lost.Contains(k)) Send(aud, audClient, p);
+                }
+                at += n;
+                Thread.Sleep(k % 2 == 0 ? 14 : 6);
             }
         }
 

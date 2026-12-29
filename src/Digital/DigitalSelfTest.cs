@@ -27,7 +27,7 @@ internal static class DigitalSelfTest
         bool sharedInput = TestSharedAudioInput(log);
         bool modeSelection = TestModeSelection(log);
         bool weakCw = TestWeakCw(log);
-        bool spectrumTuning = TestSpectrumTuning(log);
+        bool spectrumTuning = TestSpectrumTuning(log) & TestDisplaySpectrum(log);
         bool defaultRate = TestSignalPath(DigitalAudioInput.DefaultSampleRate, log);
         bool alternateRate = TestSignalPath(DigitalAudioInput.AlternateSampleRate, log);
         bool psk = TestPsk31(log);
@@ -351,6 +351,38 @@ internal static class DigitalSelfTest
             rtty.SelectAudio(0).AudioMarkers().Second == 20 && rtty.SelectAudio(DigitalSpectrum.MaxHz).AudioMarkers().First == DigitalSpectrum.MaxHz;
         log.WriteLine($"Digital Spektrum-Klick: CW: {cwTone}; RTTY-Mitte und Dekodierung: {rttyTones}; Automatik: {hint}; Bereichsgrenzen: {edges}");
         return cwTone && rttyTones && hint && edges;
+    }
+
+    /// <summary>Anzeige: Ein reiner Ton ist eine schmale Spitze ohne Bögen daneben, zwei Töne im Abstand von 100 Hz bleiben getrennt.</summary>
+    private static bool TestDisplaySpectrum(TextWriter log)
+    {
+        var errors = new List<string>();
+        foreach (int rate in new[] { 12000, 44100, 48000 })
+        {
+            float[] Show(params double[] tones)
+            {
+                var engine = new DecoderEngine(new DecoderSelection("CW").Settings(rate));
+                float[] shown = [];
+                engine.SpectrumReady += (bins, _) => shown = bins;
+                var signal = Enumerable.Range(0, rate / 2)
+                    .Select(i => (short)(8000 * tones.Sum(hz => Math.Sin(2 * Math.PI * hz * i / rate)))).ToArray();
+                for (int i = 0; i + 1024 <= signal.Length; i += 1024) engine.Process(signal[i..(i + 1024)]);
+                return shown;
+            }
+            static double Hz(int bin) => (bin + 1) * 5000.0 / 256;
+            static double Db(float value) => 20 * Math.Log10(Math.Max(1e-6, value));
+
+            var one = Show(599);
+            int peak = Array.IndexOf(one, one.Max());
+            double beside = Enumerable.Range(0, one.Length).Where(i => Math.Abs(Hz(i) - 599) > 80).Max(i => Db(one[i]));
+            if (Math.Abs(Hz(peak) - 599) > 20 || Math.Abs(Db(one[peak]) - Db(8000f / short.MaxValue)) > 2 || beside > Db(one[peak]) - 45)
+                errors.Add($"{rate} Hz: Spitze {Hz(peak):0} Hz {Db(one[peak]):0} dB, daneben {beside:0} dB");
+            var two = Show(1000, 1100);
+            double gap = Enumerable.Range(0, two.Length).Where(i => Math.Abs(Hz(i) - 1050) < 15).Min(i => Db(two[i]));
+            if (gap > Db(two.Max()) - 15) errors.Add($"{rate} Hz: zwei Töne nicht getrennt ({gap:0} dB)");
+        }
+        log.WriteLine($"Digital Spektrum-Anzeige: {(errors.Count == 0 ? "OK" : "FEHLER: " + string.Join("; ", errors))}");
+        return errors.Count == 0;
     }
 
     private static bool TestWeakCw(TextWriter log)

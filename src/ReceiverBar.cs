@@ -1,21 +1,49 @@
+using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace Ft991aBackup
 {
     /// <summary>
     /// Leiste zwischen Kopfbereich und Reitern: Lautstärke (AF), Rauschsperre (SQL), Stumm, ATT, IPO/AMP und DNR – aus jedem Reiter erreichbar.
-    /// Werte laufen wie alle Leisten über den LiveController.
+    /// Ganz rechts Senden: TX (tasten), VOX und Mic Gain. Werte laufen wie alle Leisten über den LiveController.
     /// </summary>
     public sealed class ReceiverBar : Panel
     {
-        private readonly LiveFuncStrip strip = new LiveFuncStrip("AF", "SQL", "ATT", "AMP", "RFIN", "NAR", "WIDTH", "NOTCH", "DNF", "DNR", "DNRL", "NB", "NBL");
+        private static readonly string[] RxKeys = { "AF", "SQL", "AGC", "ATT", "AMP", "RFIN", "NAR", "WIDTH", "NOTCH", "DNF", "DNR", "DNRL", "NB", "NBL" };
+        private static readonly string[] TxKeys = { "VOX", "MICG" };
+        private readonly LiveFuncStrip strip = new LiveFuncStrip(RxKeys);
         // durchgestrichener Lautsprecher (Windows-Symbolschrift Segoe MDL2 Assets, U+E74F); blau = stumm
         private readonly ModernButton mute = new ModernButton("\uE74F") { Enabled = false, Margin = new Padding(0, 3, 12, 0), AutoSize = false, Font = new Font("Segoe MDL2 Assets", 11f) };
         // Laptop + Lautsprecher (Segoe MDL2 Assets U+E7F8, U+E767): WLAN-Empfangston am PC hören; blau = an. Nur bei Port WLAN sichtbar.
         private readonly ModernButton pcAudio = new ModernButton("\uE7F8\uE767") { Visible = false, Margin = new Padding(0, 3, 4, 0), AutoSize = false, Font = new Font("Segoe MDL2 Assets", 11f) };
         private readonly ToolTip tip = new ToolTip();
+        // Senden, immer am rechten Rand; fehlt bei reinen Empfängern (IC-R8500)
+        private readonly LiveFuncStrip txStrip = new LiveFuncStrip(TxKeys);
+        private readonly bool canTransmit = RigProfiles.Current.CanTransmit;
+        // rot = Gerät ist auf Senden. Kein Tabulator-Halt und nur Mausklick: Leertaste oder Enter dürfen den Sender nicht tasten.
+        private readonly ModernButton tx = new ModernButton("TX") { Enabled = false, AutoSize = false, TabStop = false, Margin = new Padding(12, 3, 4, 0) };
+        private readonly ToolTip hint = new ToolTip();
+        private TxJob txJob;
+        /// <summary>Das Gerät hat die Rückkehr auf Empfang nicht bestätigt: Knopf bleibt rot, Klick oder Esc schickt den Befehl noch einmal.</summary>
+        private bool txUnconfirmed;
+
+        /// <summary>
+        /// Hat die Leiste beim aktiven Gerät diese Funktion? Dann zeigen die Karten im Live-Reiter sie nicht noch einmal.
+        /// MOX steht für das Tasten des Senders: das macht oben der Knopf TX.
+        /// </summary>
+        public static bool Shows(string key)
+        {
+            if (LiveFuncs.ByKey(key) == null) return false;
+            return System.Array.IndexOf(RxKeys, key) >= 0
+                || RigProfiles.Current.CanTransmit && (key == "MOX" || System.Array.IndexOf(TxKeys, key) >= 0);
+        }
+
+        /// <summary>Meldungen für das Protokoll.</summary>
+        public event System.Action<string> Info;
         private int? audioLevel, previousAudioLevel;
 
         public ReceiverBar()
@@ -31,8 +59,28 @@ namespace Ft991aBackup
             strip.Controls.SetChildIndex(mute, 7);
             strip.Controls.Add(pcAudio);
             strip.Controls.SetChildIndex(pcAudio, 8); // zwischen Stumm und ATT / AMP
-            Compact();
+            Compact(strip);
             Controls.Add(strip);
+            txStrip.Dock = DockStyle.Right;
+            txStrip.Controls.Add(tx);
+            txStrip.Controls.SetChildIndex(tx, 1); // hinter der (ausgeblendeten) Beschriftung
+            Compact(txStrip);
+            txStrip.Visible = canTransmit;
+            Controls.Add(txStrip); // zuletzt: wird zuerst angedockt, die Empfängerleiste bekommt den Rest
+            tx.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ToggleTx(); };
+            tx.AccessibleName = L.T("Senden");
+            tip.SetToolTip(tx, L.F("Senden ein/aus, Ton vom Mikrofon am Gerät. Nur mit Rufzeichen und in Amateurfunkbändern, höchstens {0:0} Minuten. Esc beendet das Senden.", TxJob.VoiceLimitSeconds / 60));
+            foreach (Control c in txStrip.Controls)
+                if (c is ModernButton vox && vox != tx)
+                {
+                    vox.TabStop = false;
+                    tip.SetToolTip(vox, L.T("VOX: Das Gerät sendet von selbst, sobald es Ton hört, auch Lautsprecher und PC-Ton. Ohne Zeitbegrenzung durch das Programm."));
+                    vox.Click += (s, e) => { if (!TxGuard.TxEnabled) Hint(vox, LockedText); };
+                }
+                else if (c is MiniSlider) tip.SetToolTip(c, L.T("Mikrofonverstärkung"));
+            foreach (var c in strip.ControlsOf("AGC")) tip.SetToolTip(c, L.T("Regelzeit"));
+            // Der gültige Bereich hängt von Betriebsart und NAR ab: erst beim Zeigen ermitteln
+            foreach (var c in strip.ControlsOf("WIDTH")) c.MouseEnter += (s, e) => tip.SetToolTip(c, WidthHint);
             mute.Click += (s, e) => ToggleMute();
             tip.SetToolTip(mute, L.T("Stumm"));
             mute.AccessibleName = L.T("Stumm");
@@ -43,30 +91,124 @@ namespace Ft991aBackup
             LiveFuncStrip.Published += OnValue;
             LiveFuncStrip.ConnectedChanged += OnConnection;
             Disposed += (s, e) => { LiveFuncStrip.Published -= OnValue; LiveFuncStrip.ConnectedChanged -= OnConnection; WlanAudioPlayer.StateChanged -= OnPcAudioChanged; };
+            Measure();
+            Apply(Spacings[0]);
+            foreach (var step in new[] { "DNRL", "NBL" })
+                foreach (var c in strip.ControlsOf(step)) tip.SetToolTip(c, LiveFuncs.ByKey(step).Label);
             Resize += (s, e) => FitHeight();
             strip.Layout += (s, e) => FitHeight();
+            txStrip.Layout += (s, e) => FitHeight();
         }
 
-        /// <summary>So schmal wie möglich: kurze Beschriftungen, Knöpfe nur so breit wie ihr Text, kurze Regler.</summary>
-        private void Compact()
+        /// <summary>Abstände der Leiste. Genommen wird die erste Stufe, bei der alles in eine Zeile passt, sonst die engste.</summary>
+        private sealed class Spacing
         {
-            strip.Controls[0].Visible = false; // Beschriftung „Empfänger“
-            foreach (Control c in strip.Controls)
+            public int Slider, ButtonPad, ButtonGap, SymbolGap, CaptionLeft, CaptionRight, ValueRight;
+            /// <summary>Beschriftung der Stufenregler weglassen: Der Knopf davor (NR, NB) trägt denselben Namen.</summary>
+            public bool HideStepCaptions;
+        }
+
+        private static readonly Spacing[] Spacings =
+        {
+            new Spacing { Slider = 56, ButtonPad = 14, ButtonGap = 4, SymbolGap = 12, CaptionLeft = 8, CaptionRight = 4, ValueRight = 6 },
+            new Spacing { Slider = 48, ButtonPad = 8, ButtonGap = 3, SymbolGap = 8, CaptionLeft = 5, CaptionRight = 2, ValueRight = 4 },
+            new Spacing { Slider = 42, ButtonPad = 6, ButtonGap = 2, SymbolGap = 6, CaptionLeft = 4, CaptionRight = 1, ValueRight = 2, HideStepCaptions = true },
+        };
+
+        /// <summary>Was zusammengehört, kommt beim Umbrechen gemeinsam in die nächste Zeile.</summary>
+        private static readonly string[][] Together = { new[] { "ATT", "AMP", "RFIN" }, new[] { "NAR", "WIDTH" }, new[] { "DNR", "DNRL" }, new[] { "NB", "NBL" } };
+
+        /// <summary>Breite ohne Abstände: Text der Knöpfe bzw. breitester Wert. Fest, damit die Leiste nicht springt, wenn der Wert kürzer wird.</summary>
+        private readonly Dictionary<Control, int> textWidth = new Dictionary<Control, int>();
+        private readonly HashSet<Control> stepCaptions = new HashSet<Control>();
+        private readonly Dictionary<Control, object> groupOf = new Dictionary<Control, object>();
+        private Spacing spacing;
+        private bool spacedForPcAudio, fitting;
+
+        /// <summary>Textbreiten messen; nach einem Schriftwechsel (die Leiste übernimmt die Schrift des Fensters) noch einmal.</summary>
+        private void Measure()
+        {
+            foreach (var s in new[] { strip, txStrip })
+                foreach (Control c in s.Controls)
+                {
+                    if (c is ModernButton b) textWidth[c] = s.WidestTextWidth(b);
+                    else if (c is Label l) textWidth[c] = l.AutoSize ? l.PreferredSize.Width : s.WidestValueWidth(l) + 2;
+                }
+            spacing = null; // neu einteilen
+        }
+
+        protected override void OnFontChanged(EventArgs e)
+        {
+            base.OnFontChanged(e);
+            Measure();
+            FitHeight();
+        }
+
+        /// <summary>Kurze Beschriftungen setzen, Zusammengehöriges merken.</summary>
+        private void Compact(LiveFuncStrip s)
+        {
+            s.Controls[0].Visible = false; // Beschriftung „Empfänger“
+            foreach (Control c in s.Controls)
             {
-                if (c is MiniSlider) { c.Width = 56; c.Margin = new Padding(0, 9, 2, 0); }
-                else if (c is ModernButton b)
+                if (!(c is Label l)) continue;
+                if ("muted".Equals(l.Tag)) l.Text = Short(l.Text); else l.AutoSize = false;
+            }
+            foreach (var key in RxKeys)
+            {
+                object group = (object)Together.FirstOrDefault(g => g.Contains(key)) ?? key;
+                foreach (var c in s.ControlsOf(key)) groupOf[c] = group;
+            }
+            foreach (var step in new[] { new[] { "DNRL", "DNR" }, new[] { "NBL", "NB" } })
+                if (s.ControlsOf(step[1]).Any())
+                    foreach (var c in s.ControlsOf(step[0])) if ("muted".Equals(c.Tag)) stepCaptions.Add(c);
+        }
+
+        /// <summary>Gezeigte Elemente. Nicht über Visible: das ist auch false, solange das Fenster noch nicht gezeigt wird.</summary>
+        private IEnumerable<Control> Shown(LiveFuncStrip s, Spacing sp)
+        {
+            return s.Controls.Cast<Control>().Skip(1).Where(c => (c != pcAudio || IcomNetAudio.Selected) && !(sp.HideStepCaptions && stepCaptions.Contains(c)));
+        }
+
+        private int WidthOf(Control c, Spacing sp) { return c is MiniSlider ? sp.Slider : textWidth[c] + (c is ModernButton ? sp.ButtonPad : 0); }
+
+        private Padding MarginOf(Control c, Spacing sp)
+        {
+            if (c is MiniSlider) return new Padding(0, 9, 2, 0);
+            if (c is ModernButton)
+            {
+                bool lastSymbol = c == (IcomNetAudio.Selected ? pcAudio : mute); // Abstand nach dem letzten Symbolknopf
+                return new Padding(c == tx ? sp.SymbolGap : 0, 3, lastSymbol ? sp.SymbolGap : sp.ButtonGap, 0);
+            }
+            return "muted".Equals(c.Tag) ? new Padding(sp.CaptionLeft, 10, sp.CaptionRight, 0) : new Padding(0, 10, sp.ValueRight, 0);
+        }
+
+        private int LineWidth(LiveFuncStrip s, Spacing sp) { return Shown(s, sp).Sum(c => WidthOf(c, sp) + MarginOf(c, sp).Horizontal); }
+
+        private void Apply(Spacing sp)
+        {
+            if (spacing == sp && spacedForPcAudio == IcomNetAudio.Selected) return;
+            spacing = sp; spacedForPcAudio = IcomNetAudio.Selected;
+            foreach (var s in new[] { strip, txStrip })
+            {
+                s.SuspendLayout();
+                foreach (Control c in s.Controls)
                 {
-                    // breitester möglicher Text (IPO/AMP: „AMP2“)
-                    string widest = b.Text.StartsWith("IPO") ? "AMP2" : b.Text;
-                    b.Width = TextRenderer.MeasureText(widest, b.Font).Width + 14;
-                    b.Margin = new Padding(0, 3, b == pcAudio || b == mute ? 12 : 4, 0); // Abstand nach dem letzten Symbolknopf
+                    if (c == s.Controls[0]) continue;
+                    if (!c.AutoSize) c.Width = WidthOf(c, sp);
+                    c.Margin = MarginOf(c, sp);
+                    if (stepCaptions.Contains(c)) c.Visible = !sp.HideStepCaptions;
                 }
-                else if (c is Label l && "muted".Equals(l.Tag))
-                {
-                    l.Text = Short(l.Text);
-                    l.Margin = new Padding(8, 10, 4, 0);
-                }
-                else if (c is Label v) { v.AutoSize = false; v.Width = strip.WidestValueWidth(v) + 2; v.Margin = new Padding(0, 10, 6, 0); } // feste Breite: Leiste springt nicht, wenn der Wert kürzer wird (z. B. Stumm 32 % → 0 %)
+                s.ResumeLayout(true);
+            }
+        }
+
+        private static string WidthHint
+        {
+            get
+            {
+                string range = FilterWidth.CurrentRange;
+                string text = L.T("Bandbreite") + (range == "" ? "" : ": " + range) + "\n" + L.T("Mausrad: eine Stufe schmaler oder breiter");
+                return FilterWidth.HasDefault ? text + "\n" + L.T("Regler ganz links: Grundeinstellung der Betriebsart") : text;
             }
         }
 
@@ -80,14 +222,70 @@ namespace Ft991aBackup
             }
         }
 
+        /// <summary>Breite der Sendeseite vor dem Andocken festlegen: Ändert sie sich erst dabei, bleibt der linke Rand stehen und sie ragt rechts hinaus.</summary>
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            FitTxWidth();
+            base.OnLayout(e);
+        }
+
+        private int FitTxWidth()
+        {
+            if (!canTransmit) return 0;
+            int right = txStrip.GetPreferredSize(Size.Empty).Width;
+            if (txStrip.Width != right) txStrip.Width = right;
+            return right;
+        }
+
         private void FitHeight()
         {
-            int w = ClientSize.Width - Padding.Horizontal;
-            if (w <= 0) return;
-            int h = strip.GetPreferredSize(new Size(w, 0)).Height;
-            if (strip.Height != h) strip.Height = h;
-            int total = h + Padding.Vertical;
-            if (Height != total) Height = total;
+            int room = ClientSize.Width - Padding.Horizontal;
+            if (fitting || room <= 0) return;
+            fitting = true;
+            try
+            {
+                Apply(Spacings.FirstOrDefault(sp => LineWidth(strip, sp) + (canTransmit ? LineWidth(txStrip, sp) : 0) <= room) ?? Spacings.Last());
+                int w = room - FitTxWidth();
+                if (w <= 0) return;
+                KeepTogether(w);
+                int h = strip.GetPreferredSize(new Size(w, 0)).Height;
+                if (strip.Height != h) strip.Height = h;
+                int total = h + Padding.Vertical;
+                if (Height != total) Height = total;
+            }
+            finally { fitting = false; }
+        }
+
+        /// <summary>Umbrechen nur zwischen den Gruppen: Knopf, Beschriftung, Regler und Wert bleiben zusammen.</summary>
+        private void KeepTogether(int width)
+        {
+            var breaks = new HashSet<Control>();
+            Control last = null;
+            int x = 0;
+            foreach (var group in Groups())
+            {
+                int size = group.Sum(c => WidthOf(c, spacing) + MarginOf(c, spacing).Horizontal);
+                if (x > 0 && x + size > width) { breaks.Add(last); x = 0; }
+                x += size;
+                last = group.Last();
+            }
+            foreach (Control c in strip.Controls)
+                if (strip.GetFlowBreak(c) != breaks.Contains(c)) strip.SetFlowBreak(c, breaks.Contains(c));
+        }
+
+        /// <summary>Gezeigte Elemente der Empfängerseite in zusammengehörigen Gruppen (Stumm und Ton am PC sind eine).</summary>
+        internal List<List<Control>> Groups()
+        {
+            var groups = new List<List<Control>>();
+            object current = null;
+            foreach (var c in Shown(strip, spacing))
+            {
+                object g; if (!groupOf.TryGetValue(c, out g)) g = mute;
+                if (groups.Count == 0 || !g.Equals(current)) groups.Add(new List<Control>());
+                groups.Last().Add(c);
+                current = g;
+            }
+            return groups;
         }
 
         private void OnValue(string key, string value)
@@ -103,7 +301,54 @@ namespace Ft991aBackup
         {
             if (!connected) audioLevel = previousAudioLevel = null;
             UpdateMute();
+            UpdateTx();
         }
+
+        private static string LockedText { get { return L.T("Senden gesperrt: Bitte zuerst im Reiter DX-Cluster das eigene Rufzeichen eingeben."); } }
+
+        /// <summary>Knopf TX: Senden ein, nochmal: zurück auf Empfang. Prüfungen, Zeitgrenze und Rückkehr auf Empfang macht der LiveController.</summary>
+        private async void ToggleTx()
+        {
+            if (StopTransmission()) return;
+            var c = LiveFuncStrip.Controller();
+            if (c == null || !c.Running) return;
+            if (!TxGuard.TxEnabled) { Hint(tx, LockedText); return; }
+            var job = txJob = TxJob.Voice();
+            UpdateTx();
+            var r = await c.TransmitAsync(job);
+            txJob = null;
+            txUnconfirmed = r.MayStillTransmit;
+            if (IsDisposed) return;
+            UpdateTx();
+            string text = r.MayStillTransmit ? L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!")
+                : r.Error ?? (r.TimedOut ? L.T("Senden durch die Zeitbegrenzung beendet.") : null);
+            if (text == null) return;
+            Hint(tx, text);
+            var h = Info; if (h != null && !r.MayStillTransmit) h(text); // die Warnung protokolliert schon der LiveController
+        }
+
+        /// <summary>Mit dem Knopf TX begonnenes Senden beenden (Knopf oder Esc). true = es gab etwas zu beenden.</summary>
+        public bool StopTransmission()
+        {
+            var job = txJob;
+            if (job != null) { job.Release(); return true; }
+            var c = LiveFuncStrip.Controller();
+            if (!txUnconfirmed || c == null || !c.Running) return false;
+            txUnconfirmed = false;
+            c.Enqueue("TX0;", L.T("Empfang"));
+            UpdateTx();
+            return true;
+        }
+
+        private void UpdateTx()
+        {
+            var c = LiveFuncStrip.Controller();
+            tx.Enabled = txJob != null || c != null && c.Running && c.RadioOn == true;
+            tx.Kind = txJob != null || txUnconfirmed ? ButtonKind.Warn : ButtonKind.Normal;
+            tx.Invalidate();
+        }
+
+        private void Hint(Control at, string text) { hint.Show(text, at, 0, at.Height + 4, 6000); }
 
         /// <summary>Stumm: AF auf 0, nochmal: vorheriger Wert.</summary>
         private void ToggleMute()
@@ -120,7 +365,7 @@ namespace Ft991aBackup
         {
             if (!IcomNetAudio.Selected && WlanAudioPlayer.Running) WlanAudioPlayer.Stop();
             pcAudio.Visible = IcomNetAudio.Selected;
-            mute.Margin = new Padding(0, 3, pcAudio.Visible ? 4 : 12, 0);
+            FitHeight();
             UpdatePcAudio();
         }
 
@@ -149,15 +394,21 @@ namespace Ft991aBackup
 
         public void ApplyTheme(Color back)
         {
-            strip.ApplyTheme();
-            BackColor = strip.BackColor = back;
-            foreach (Control c in strip.Controls) if (!(c is ModernButton)) c.BackColor = back;
+            BackColor = back;
+            foreach (var s in new[] { strip, txStrip })
+            {
+                s.ApplyTheme();
+                s.BackColor = back;
+                foreach (Control c in s.Controls) if (!(c is ModernButton)) c.BackColor = back;
+            }
         }
 
         /// <summary>Für Bildschirmfotos: Beispielwerte zeigen.</summary>
         public void Demo()
         {
             strip.Demo();
+            txStrip.Demo();
+            tx.Enabled = true;
             mute.Enabled = true;
         }
     }

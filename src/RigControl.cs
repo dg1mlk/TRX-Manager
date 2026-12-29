@@ -38,6 +38,16 @@ namespace Ft991aBackup
             return job.Completion;
         }
 
+        /// <summary>Icom: DATA MOD auf den Netzwerk-Eingang bzw. USB stellen – nur auf Knopfdruck. Das Ergebnis kommt mit dem nächsten Status (DataMod).</summary>
+        public bool SetDataMod(bool network)
+        {
+            var l = live();
+            string cmd = DataMod.SetCommand(RigProfiles.Current, network);
+            if (l == null || !l.Running || l.Transmitting || cmd == null) return false;
+            l.Enqueue(cmd, "DATA MOD");
+            return true;
+        }
+
         public RadioStatus LastStatus { get { return last; } }
         public long CurrentFrequencyHz { get { return last != null && last.Valid ? last.FrequencyHz : 0; } }
 
