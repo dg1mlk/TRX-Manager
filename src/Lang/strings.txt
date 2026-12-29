@@ -127,6 +127,122 @@ MENÜ¦MENU¦MENU¦MENÚ¦MENU
 ROHWERT¦RAW VALUE¦VALEUR BRUTE¦VALOR BRUTO¦VALORE GREZZO
 (im Handbuch nicht genannt)¦(not listed in the manual)¦(non mentionné dans le manuel)¦(no figura en el manual)¦(non indicato nel manuale)
 Nur Anzeige   ·   Zurückschreiben über eine gespeicherte Sicherung¦Display only   ·   Write back from a saved backup¦Affichage seul   ·   Réécriture à partir d'une sauvegarde enregistrée¦Solo visualización   ·   Reescritura desde una copia guardada¦Sola visualizzazione   ·   Riscrittura da un backup salvato
+# ---------- Speicherkanäle zwischen Geräten übertragen
+Von anderem Gerät übernehmen …¦Copy from another radio …¦Reprendre d'un autre appareil …¦Copiar de otro equipo …¦Copia da un altro apparato …
+Auf den IC-7110 übertragen …¦Transfer to the IC-7110 …¦Transférer vers l'IC-7110 …¦Transferir al IC-7110 …¦Trasferisci all'IC-7110 …
+Zuerst werden die Speicherkanäle des {0} gelesen und gesichert. Das kann mehrere Minuten dauern. Jetzt lesen?¦First the memory channels of the {0} are read and backed up. This can take several minutes. Read now?¦Les canaux mémoire de l'appareil {0} sont d'abord lus et sauvegardés. Cela peut prendre plusieurs minutes. Lire maintenant ?¦Primero se leen y guardan los canales de memoria del {0}. Puede tardar varios minutos. ¿Leer ahora?¦Prima vengono letti e salvati i canali di memoria dell'apparato {0}. Può richiedere alcuni minuti. Leggere ora?
+Das Gerät hat keine belegten Speicherkanäle.¦The radio has no used memory channels.¦L'appareil n'a aucun canal mémoire occupé.¦El equipo no tiene canales de memoria ocupados.¦L'apparato non ha canali di memoria occupati.
+Kanäle¦Channels¦Canaux¦Canales¦Canali
+{0} Kanäle sind gesichert. Wechsle jetzt zum IC-7110 und klicke dort im Reiter Speicherkanäle auf „Von anderem Gerät übernehmen …“.¦{0} channels are backed up. Now switch to the IC-7110 and click “Copy from another radio …” in its memory channels tab.¦{0} canaux sont sauvegardés. Passez maintenant à l'IC-7110 et cliquez sur « Reprendre d'un autre appareil … » dans l'onglet des canaux mémoire.¦{0} canales guardados. Cambie ahora al IC-7110 y pulse allí «Copiar de otro equipo …» en la pestaña de canales de memoria.¦{0} canali salvati. Passa ora all'IC-7110 e fai clic su «Copia da un altro apparato …» nella scheda dei canali di memoria.
+{0} Kanäle sind gesichert. Jetzt zum {1} wechseln und dort weitermachen? Das Programm startet dafür neu.¦{0} channels are backed up. Switch to {1} now and continue there? The program restarts for this.¦{0} canaux sont sauvegardés. Passer maintenant à {1} et continuer ? Le programme redémarre pour cela.¦{0} canales guardados. ¿Cambiar ahora a {1} y continuar allí? El programa se reinicia para ello.¦{0} canali salvati. Passare ora a {1} e continuare lì? Il programma verrà riavviato.
+Zurück¦Back¦Retour¦Atrás¦Indietro
+Weiter¦Next¦Suivant¦Siguiente¦Avanti
+Übertragen¦Transfer¦Transfert¦Transferencia¦Trasferimento
+Zurücknehmen¦Undo¦Annulation¦Deshacer¦Annullamento
+Der Reihe nach ab Gruppe¦In sequence from group¦À la suite à partir du groupe¦En orden desde el grupo¦In sequenza dal gruppo
+nächster freier Platz¦next free place¦prochaine place libre¦siguiente lugar libre¦prossimo posto libero
+überschreiben¦overwrite¦écraser¦sobrescribir¦sovrascrivi
+überspringen¦skip¦ignorer¦omitir¦salta
+Alle auf freie Plätze¦All to free places¦Tous vers places libres¦Todos a lugares libres¦Tutti su posti liberi
+Alle überschreiben¦Overwrite all¦Tout écraser¦Sobrescribir todos¦Sovrascrivi tutti
+Alle überspringen¦Skip all¦Tout ignorer¦Omitir todos¦Salta tutti
+Alle übertragen¦Transfer all¦Tout transférer¦Transferir todos¦Trasferisci tutti
+Neu lesen¦Read again¦Relire¦Leer de nuevo¦Rileggi
+Neu lesen (Stand {0})¦Read again (as of {0})¦Relire (état de {0})¦Leer de nuevo (estado {0})¦Rileggi (stato {0})
+Zurücknehmen …¦Undo …¦Annuler le transfert …¦Deshacer …¦Annulla il trasferimento …
+Speicherkanäle auf den {0} übertragen¦Transfer memory channels to the {0}¦Transférer des canaux mémoire vers l'appareil {0}¦Transferir canales de memoria al {0}¦Trasferisci canali di memoria all'apparato {0}
+GERÄT¦RADIO¦APPAREIL¦EQUIPO¦APPARATO
+GELESEN AM¦READ ON¦LU LE¦LEÍDO EL¦LETTO IL
+KANÄLE¦CHANNELS¦CANAUX¦CANALES¦CANALI
+DATEI¦FILE¦FICHIER¦ARCHIVO¦FILE
+Andere Datei …¦Other file …¦Autre fichier …¦Otro archivo …¦Altro file …
+ABLAGE, TON, SPLIT¦SHIFT, TONE, SPLIT¦DÉCALAGE, TONALITÉ, SPLIT¦DESPLAZAMIENTO, TONO, SPLIT¦SHIFT, TONO, SPLIT
+Keine¦None¦Aucun¦Ninguno¦Nessuno
+PLATZ¦PLACE¦PLACE¦LUGAR¦POSTO
+BISHER¦BEFORE¦AVANT¦ANTES¦PRIMA
+NEU¦NEW¦NOUVEAU¦NUEVO¦NUOVO
+VON¦FROM¦DE¦DE¦DA
+WENN BELEGT¦IF IN USE¦SI OCCUPÉ¦SI OCUPADO¦SE OCCUPATO
+HINWEIS¦NOTE¦REMARQUE¦NOTA¦NOTA
+Kanal¦Channel¦Canal¦Canal¦Canale
+LÖSCHEN¦DELETE¦EFFACER¦BORRAR¦CANCELLA
+JETZT¦NOW¦ACTUEL¦AHORA¦ORA
+NACH DER RÜCKNAHME¦AFTER UNDO¦APRÈS ANNULATION¦TRAS DESHACER¦DOPO L'ANNULLAMENTO
+Alle neuen löschen¦Delete all new ones¦Effacer tous les nouveaux¦Borrar todos los nuevos¦Cancella tutti i nuovi
+Alle neuen behalten¦Keep all new ones¦Garder tous les nouveaux¦Conservar todos los nuevos¦Mantieni tutti i nuovi
+1  Woher kommen die Kanäle?¦1  Where do the channels come from?¦1  D'où viennent les canaux ?¦1  ¿De dónde vienen los canales?¦1  Da dove vengono i canali?
+Wähle eine Sicherung. Das andere Gerät muss dafür nicht verbunden sein.¦Choose a backup. The other radio does not have to be connected.¦Choisissez une sauvegarde. L'autre appareil n'a pas besoin d'être connecté.¦Elija una copia de seguridad. El otro equipo no necesita estar conectado.¦Scegli un backup. L'altro apparato non deve essere collegato.
+Noch keine Sicherung mit Kanälen des IC-705 gefunden. Wähle zuerst den IC-705 als Gerät und klicke dort im Reiter Speicherkanäle auf „Auf den IC-7110 übertragen …“.¦No backup with IC-705 channels found yet. First select the IC-705 as the radio and click “Transfer to the IC-7110 …” in its memory channels tab.¦Aucune sauvegarde avec des canaux de l'IC-705. Choisissez d'abord l'IC-705 comme appareil et cliquez sur « Transférer vers l'IC-7110 … » dans l'onglet des canaux mémoire.¦Aún no hay ninguna copia con canales del IC-705. Seleccione primero el IC-705 como equipo y pulse «Transferir al IC-7110 …» en la pestaña de canales de memoria.¦Nessun backup con canali dell'IC-705. Seleziona prima l'IC-705 come apparato e fai clic su «Trasferisci all'IC-7110 …» nella scheda dei canali di memoria.
+2  Welche Kanäle?¦2  Which channels?¦2  Quels canaux ?¦2  ¿Qué canales?¦2  Quali canali?
+3  Wohin im {0}?¦3  Where in the {0}?¦3  Où dans l'appareil {0} ?¦3  ¿A qué lugar del {0}?¦3  Dove nell'apparato {0}?
+Grün: passt.  Gelb: bitte ansehen, etwas wird angepasst oder der Platz ist belegt.  Rot: geht nicht und bleibt weg.\nGeschrieben wird erst mit „Übertragen“, vorher wird der jetzige Stand gesichert.¦Green: fits.  Yellow: please check, something is adjusted or the place is in use.  Red: not possible, left out.\nNothing is written until you click “Transfer”; the current state is backed up first.¦Vert : convient.  Jaune : à vérifier, une valeur est adaptée ou la place est occupée.  Rouge : impossible, laissé de côté.\nRien n'est écrit avant « Transférer » ; l'état actuel est d'abord sauvegardé.¦Verde: correcto.  Amarillo: revisar, algo se adapta o el lugar está ocupado.  Rojo: no es posible, se omite.\nSolo se escribe con «Transferir»; antes se guarda el estado actual.¦Verde: va bene.  Giallo: da controllare, qualcosa viene adattato o il posto è occupato.  Rosso: impossibile, viene escluso.\nSi scrive solo con «Trasferisci»; prima viene salvato lo stato attuale.
+4  Ergebnis¦4  Result¦4  Résultat¦4  Resultado¦4  Risultato
+Übertragung zurücknehmen¦Undo the transfer¦Annuler le transfert¦Deshacer la transferencia¦Annulla il trasferimento
+Überschriebene Kanäle bekommen ihren alten Inhalt zurück. Kanäle auf vorher leeren Plätzen bleiben stehen, außer du hakst sie zum Löschen an.\nWas du inzwischen am Gerät geändert hast, wird nicht angefasst.¦Overwritten channels get their old content back. Channels in previously empty places stay unless you tick them for deletion.\nAnything you have changed on the radio in the meantime is left alone.¦Les canaux écrasés retrouvent leur ancien contenu. Les canaux placés à des emplacements auparavant vides restent, sauf si vous les cochez pour les effacer.\nCe que vous avez modifié entre-temps sur l'appareil n'est pas touché.¦Los canales sobrescritos recuperan su contenido anterior. Los canales en lugares antes vacíos se quedan, salvo que los marque para borrar.\nLo que haya cambiado mientras tanto en el equipo no se toca.¦I canali sovrascritti riprendono il vecchio contenuto. I canali in posti prima vuoti restano, a meno che tu non li selezioni per la cancellazione.\nCiò che hai modificato nel frattempo sull'apparato non viene toccato.
+Übertragen ({0})¦Transfer ({0})¦Transférer ({0})¦Transferir ({0})¦Trasferisci ({0})
+Jetzt zurücknehmen¦Undo now¦Annuler maintenant¦Deshacer ahora¦Annulla ora
+{0} nicht vollständig gelesen, siehe Protokoll.¦{0} not read completely, see log.¦{0} : lecture incomplète, voir le journal.¦{0}: lectura incompleta, vea el registro.¦{0}: lettura incompleta, vedi registro.
+Die Datei ist eine Sicherung von „{0}“. Übertragen lassen sich zurzeit Kanäle des IC-705.¦The file is a backup of “{0}”. Currently only IC-705 channels can be transferred.¦Le fichier est une sauvegarde de « {0} ». Seuls les canaux de l'IC-705 peuvent être transférés pour l'instant.¦El archivo es una copia de «{0}». Por ahora solo se pueden transferir canales del IC-705.¦Il file è un backup di «{0}». Per ora si possono trasferire solo i canali dell'IC-705.
+Die Sicherung enthält keine Speicherkanäle.¦The backup contains no memory channels.¦La sauvegarde ne contient aucun canal mémoire.¦La copia no contiene canales de memoria.¦Il backup non contiene canali di memoria.
+Datensatz nicht lesbar¦Record not readable¦Enregistrement illisible¦Registro no legible¦Record non leggibile
+Gleiche Gruppe und Kanalnummer wie im {0}¦Same group and channel number as in the {0}¦Même groupe et numéro de canal que dans l'appareil {0}¦Mismo grupo y número de canal que en el {0}¦Stesso gruppo e numero di canale dell'apparato {0}
+{0} von {1} ausgewählt¦{0} of {1} selected¦{0} sur {1} sélectionnés¦{0} de {1} seleccionados¦{0} di {1} selezionati
+Lese die Speicherkanäle des {0} …¦Reading the memory channels of the {0} …¦Lecture des canaux mémoire de l'appareil {0} …¦Leyendo los canales de memoria del {0} …¦Lettura dei canali di memoria dell'apparato {0} …
+Platz belegt: {0}¦Place in use: {0}¦Place occupée : {0}¦Lugar ocupado: {0}¦Posto occupato: {0}
+Angepasst: {0}¦Adjusted: {0}¦Adaptés : {0}¦Adaptados: {0}¦Adattati: {0}
+{0} werden geschrieben, {1} schon vorhanden, {2} übersprungen, {3} nicht möglich¦{0} to be written, {1} already there, {2} skipped, {3} not possible¦{0} à écrire, {1} déjà présents, {2} ignorés, {3} impossibles¦{0} se escribirán, {1} ya existen, {2} omitidos, {3} no posibles¦{0} da scrivere, {1} già presenti, {2} saltati, {3} impossibili
+{0} überschreiben belegte Plätze¦{0} overwrite places in use¦{0} écrasent des places occupées¦{0} sobrescriben lugares ocupados¦{0} sovrascrivono posti occupati
+{0} Kanäle in den {1} schreiben?¦Write {0} channels to the {1}?¦Écrire {0} canaux dans l'appareil {1} ?¦¿Escribir {0} canales en el {1}?¦Scrivere {0} canali nell'apparato {1}?
+Achtung: {0} belegte Kanäle werden überschrieben.¦Caution: {0} used channels will be overwritten.¦Attention : {0} canaux occupés seront écrasés.¦Atención: se sobrescribirán {0} canales ocupados.¦Attenzione: {0} canali occupati verranno sovrascritti.
+Schreibe {0} Kanäle …¦Writing {0} channels …¦Écriture de {0} canaux …¦Escribiendo {0} canales …¦Scrittura di {0} canali …
+{0} Kanäle übertragen und zurückgelesen.¦{0} channels transferred and read back.¦{0} canaux transférés et relus.¦{0} canales transferidos y releídos.¦{0} canali trasferiti e riletti.
+{0} Kanäle nicht übertragen. Die Gründe stehen im Protokoll.¦{0} channels not transferred. See the log for the reasons.¦{0} canaux non transférés. Les raisons figurent dans le journal.¦{0} canales no transferidos. Los motivos están en el registro.¦{0} canali non trasferiti. I motivi sono nel registro.
+Vorzeitig abgebrochen, der Rest wurde nicht geschrieben.¦Canceled early, the rest was not written.¦Interrompu, le reste n'a pas été écrit.¦Cancelado antes de tiempo, el resto no se escribió.¦Interrotto, il resto non è stato scritto.
+Wegen eines Fehlers angehalten, der Rest wurde nicht geschrieben.¦Stopped because of an error, the rest was not written.¦Arrêté à cause d'une erreur, le reste n'a pas été écrit.¦Detenido por un error, el resto no se escribió.¦Fermato per un errore, il resto non è stato scritto.
+Nicht möglich (rot) und deshalb ausgelassen: {0}¦Not possible (red) and therefore left out: {0}¦Impossibles (rouge) et donc laissés de côté : {0}¦No posibles (rojo) y por eso omitidos: {0}¦Impossibili (rosso) e quindi esclusi: {0}
+Der Stand davor ist gesichert:¦The previous state is backed up:¦L'état précédent est sauvegardé :¦El estado anterior está guardado:¦Lo stato precedente è salvato:
+Gefällt dir das Ergebnis nicht, stellt „Zurücknehmen …“ den alten Stand wieder her. Das geht, solange dieses Fenster offen ist.¦If you don't like the result, “Undo …” restores the previous state. This works as long as this window is open.¦Si le résultat ne vous convient pas, « Annuler le transfert … » rétablit l'état précédent. C'est possible tant que cette fenêtre est ouverte.¦Si no le gusta el resultado, «Deshacer …» restablece el estado anterior. Es posible mientras esta ventana esté abierta.¦Se il risultato non ti piace, «Annulla il trasferimento …» ripristina lo stato precedente. È possibile finché questa finestra è aperta.
+leer¦empty¦vide¦vacío¦vuoto
+bleibt stehen¦stays¦reste¦se queda¦resta
+{0} bekommen den alten Inhalt zurück, {1} werden gelöscht, {2} bleiben stehen¦{0} get their old content back, {1} are deleted, {2} stay¦{0} retrouvent leur ancien contenu, {1} sont effacés, {2} restent¦{0} recuperan el contenido anterior, {1} se borran, {2} se quedan¦{0} riprendono il vecchio contenuto, {1} vengono cancellati, {2} restano
+{0} Kanäle bekommen den alten Inhalt zurück, {1} werden gelöscht. Fortfahren?¦{0} channels get their old content back, {1} are deleted. Continue?¦{0} canaux retrouvent leur ancien contenu, {1} sont effacés. Continuer ?¦{0} canales recuperan el contenido anterior, {1} se borran. ¿Continuar?¦{0} canali riprendono il vecchio contenuto, {1} vengono cancellati. Continuare?
+Stelle den alten Stand wieder her …¦Restoring the previous state …¦Rétablissement de l'état précédent …¦Restableciendo el estado anterior …¦Ripristino dello stato precedente …
+{0} Kanäle haben ihren alten Inhalt zurück, {1} sind wieder leer, {2} bleiben stehen.¦{0} channels have their old content back, {1} are empty again, {2} stay.¦{0} canaux ont retrouvé leur ancien contenu, {1} sont de nouveau vides, {2} restent.¦{0} canales han recuperado su contenido anterior, {1} vuelven a estar vacíos, {2} se quedan.¦{0} canali hanno ripreso il vecchio contenuto, {1} sono di nuovo vuoti, {2} restano.
+Am Gerät inzwischen geändert und deshalb nicht angefasst: {0}¦Changed on the radio in the meantime and therefore left alone: {0}¦Modifiés entre-temps sur l'appareil et donc non touchés : {0}¦Cambiados mientras tanto en el equipo y por eso no tocados: {0}¦Modificati nel frattempo sull'apparato e quindi non toccati: {0}
+Die Rücknahme ist nicht vollständig. Die Gründe stehen im Protokoll.¦The undo is incomplete. See the log for the reasons.¦L'annulation est incomplète. Les raisons figurent dans le journal.¦No se ha deshecho todo. Los motivos están en el registro.¦L'annullamento è incompleto. I motivi sono nel registro.
+{0} von {1}¦{0} of {1}¦{0} sur {1}¦{0} de {1}¦{0} di {1}
+noch etwa {0} s¦about {0} s left¦encore {0} s environ¦quedan unos {0} s¦ancora circa {0} s
+noch etwa {0} min¦about {0} min left¦encore {0} min environ¦quedan unos {0} min¦ancora circa {0} min
+Ton-Einstellung nicht im Handbuch erklärt, wird ohne Ton übertragen¦Tone setting not explained in the manual, transferred without tone¦Réglage de tonalité non expliqué dans le manuel, transféré sans tonalité¦Ajuste de tono no explicado en el manual, se transfiere sin tono¦Impostazione del tono non spiegata nel manuale, trasferito senza tono
+Name: unbekannte Zeichen ersetzt¦Name: unknown characters replaced¦Nom : caractères inconnus remplacés¦Nombre: caracteres desconocidos sustituidos¦Nome: caratteri sconosciuti sostituiti
+Name auf {0} Zeichen gekürzt¦Name shortened to {0} characters¦Nom raccourci à {0} caractères¦Nombre acortado a {0} caracteres¦Nome accorciato a {0} caratteri
+Frequenz kann der {0} nicht¦Frequency not supported by the {0}¦Fréquence non prise en charge par l'appareil {0}¦Frecuencia no admitida por el {0}¦Frequenza non supportata dall'apparato {0}
+Betriebsart kennt der {0} nicht¦Mode not supported by the {0}¦Mode non pris en charge par l'appareil {0}¦Modo no admitido por el {0}¦Modo non supportato dall'apparato {0}
+Filter auf FIL1 gesetzt¦Filter set to FIL1¦Filtre réglé sur FIL1¦Filtro ajustado a FIL1¦Filtro impostato su FIL1
+Datenmodus gibt es in dieser Betriebsart nicht¦No data mode in this operating mode¦Pas de mode données dans ce mode¦No hay modo de datos en este modo¦Nessun modo dati in questo modo
+Relais-Ablage nicht lesbar¦Repeater shift not readable¦Décalage relais illisible¦Desplazamiento de repetidor no legible¦Shift del ripetitore non leggibile
+Tonfrequenz nicht lesbar¦Tone frequency not readable¦Fréquence de tonalité illisible¦Frecuencia de tono no legible¦Frequenza del tono non leggibile
+DTCS-Code nicht lesbar¦DTCS code not readable¦Code DTCS illisible¦Código DTCS no legible¦Codice DTCS non leggibile
+DV-Squelch ausgeschaltet¦DV squelch switched off¦Squelch DV désactivé¦Silenciador DV desactivado¦Squelch DV disattivato
+Der {0} meldet Kanal {1} mit {2} statt {3} Byte. Der Aufbau weicht vom Handbuch ab, deshalb wird nichts geschrieben.¦The {0} reports channel {1} with {2} instead of {3} bytes. The layout differs from the manual, so nothing is written.¦L'appareil {0} renvoie le canal {1} avec {2} octets au lieu de {3}. La structure diffère du manuel, rien n'est donc écrit.¦El {0} informa el canal {1} con {2} bytes en lugar de {3}. La estructura difiere del manual, por eso no se escribe nada.¦L'apparato {0} riporta il canale {1} con {2} byte invece di {3}. La struttura differisce dal manuale, quindi non viene scritto nulla.
+belegt¦in use¦occupé¦ocupado¦occupato
+übersprungen¦skipped¦ignoré¦omitido¦saltato
+schon vorhanden, wird nicht geschrieben¦already there, not written¦déjà présent, non écrit¦ya existe, no se escribe¦già presente, non viene scritto
+Platz {0} ist belegt, weicht aus¦Place {0} is in use, moved¦Place {0} occupée, déplacé¦Lugar {0} ocupado, se desplaza¦Posto {0} occupato, spostato
+kein freier Platz¦no free place¦aucune place libre¦ningún lugar libre¦nessun posto libero
+{0} ist voll ({1} Kanäle)¦{0} is full ({1} channels)¦{0} est plein ({1} canaux)¦{0} está lleno ({1} canales)¦{0} è pieno ({1} canali)
+Platz belegt, übersprungen¦Place in use, skipped¦Place occupée, ignoré¦Lugar ocupado, omitido¦Posto occupato, saltato
+überschreibt den bisherigen Kanal¦overwrites the existing channel¦écrase le canal existant¦sobrescribe el canal existente¦sovrascrive il canale esistente
+  Kanal {0}: keine Antwort, Übertragung angehalten¦  Channel {0}: no answer, transfer stopped¦  Canal {0} : pas de réponse, transfert arrêté¦  Canal {0}: sin respuesta, transferencia detenida¦  Canale {0}: nessuna risposta, trasferimento fermato
+  Kanal {0}: am Gerät inzwischen geändert, nicht überschrieben¦  Channel {0}: changed on the radio in the meantime, not overwritten¦  Canal {0} : modifié entre-temps sur l'appareil, non écrasé¦  Canal {0}: cambiado mientras tanto en el equipo, no sobrescrito¦  Canale {0}: modificato nel frattempo sull'apparato, non sovrascritto
+  Kanal {0}: {1} ✓¦  Channel {0}: {1} ✓¦  Canal {0} : {1} ✓¦  Canal {0}: {1} ✓¦  Canale {0}: {1} ✓
+  Kanal {0}: FEHLER, Gerät meldet {1}¦  Channel {0}: ERROR, radio reports {1}¦  Canal {0} : ERREUR, l'appareil renvoie {1}¦  Canal {0}: ERROR, el equipo informa {1}¦  Canale {0}: ERRORE, l'apparato riporta {1}
+  Kanal {0}: keine Antwort, Rücknahme angehalten¦  Channel {0}: no answer, undo stopped¦  Canal {0} : pas de réponse, annulation arrêtée¦  Canal {0}: sin respuesta, se detuvo la operación de deshacer¦  Canale {0}: nessuna risposta, annullamento fermato
+  Kanal {0}: am Gerät inzwischen geändert, bleibt so¦  Channel {0}: changed on the radio in the meantime, left as is¦  Canal {0} : modifié entre-temps sur l'appareil, laissé tel quel¦  Canal {0}: cambiado mientras tanto en el equipo, se deja así¦  Canale {0}: modificato nel frattempo sull'apparato, resta così
+  Kanal {0}: Inhalt nicht sicher bekannt, bleibt so¦  Channel {0}: content not known for certain, left as is¦  Canal {0} : contenu incertain, laissé tel quel¦  Canal {0}: contenido no seguro, se deja así¦  Canale {0}: contenuto non certo, resta così
+  Kanal {0}: wieder geleert ✓¦  Channel {0}: empty again ✓¦  Canal {0} : de nouveau vide ✓¦  Canal {0}: vacío de nuevo ✓¦  Canale {0}: di nuovo vuoto ✓
+  Kanal {0}: FEHLER bei der Rücknahme¦  Channel {0}: ERROR during undo¦  Canal {0} : ERREUR lors de l'annulation¦  Canal {0}: ERROR al deshacer¦  Canale {0}: ERRORE durante l'annullamento
+  Kanal {0}: alter Inhalt zurück ✓¦  Channel {0}: old content restored ✓¦  Canal {0} : ancien contenu rétabli ✓¦  Canal {0}: contenido anterior restaurado ✓¦  Canale {0}: vecchio contenuto ripristinato ✓
 Der IC-R8500 gibt seine Menü-Einstellungen über CI-V nicht heraus. Auslesen lassen sich die Speicherkanäle (Reiter „Speicherkanäle“).¦The IC-R8500 does not provide its menu settings via CI-V. The memory channels can be read (memory channels tab).¦L'IC-R8500 ne fournit pas ses réglages de menu par CI-V. Les canaux mémoire peuvent être lus (onglet des canaux mémoire).¦El IC-R8500 no entrega sus ajustes de menú por CI-V. Se pueden leer los canales de memoria (pestaña de canales de memoria).¦L'IC-R8500 non fornisce le impostazioni di menu via CI-V. Si possono leggere i canali di memoria (scheda dei canali di memoria).
 Was soll aus dem Gerät {0} gelesen werden?\nAlle Speicherkanäle zu lesen kann mehrere Minuten dauern.¦What should be read from the {0}?\nReading all memory channels can take several minutes.¦Que faut-il lire depuis l'appareil {0} ?\nLa lecture de tous les canaux mémoire peut prendre plusieurs minutes.¦¿Qué se debe leer del equipo {0}?\nLeer todos los canales de memoria puede tardar varios minutos.¦Cosa leggere dall'apparato {0}?\nLa lettura di tutti i canali di memoria può richiedere alcuni minuti.
 Gelb = geändert   ·   Rot = ungültig   ·   Rechtsklick für Kopieren/Einfügen/Leeren   ·   CTCSS-Ton/DCS-Code nur am Gerät¦Yellow = changed   ·   Red = invalid   ·   Right-click to copy/paste/clear   ·   CTCSS tone/DCS code only on the radio¦Jaune = modifié   ·   Rouge = invalide   ·   Clic droit pour copier/coller/vider   ·   Tonalité CTCSS/code DCS uniquement sur la radio¦Amarillo = modificado   ·   Rojo = no válido   ·   Clic derecho para copiar/pegar/vaciar   ·   Tono CTCSS/código DCS solo en la radio¦Giallo = modificato   ·   Rosso = non valido   ·   Clic destro per copia/incolla/svuota   ·   Tono CTCSS/codice DCS solo sulla radio

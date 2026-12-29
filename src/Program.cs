@@ -65,6 +65,7 @@ namespace Ft991aBackup
                 Application.Run(f);
                 return 0;
             }
+            if (args.Length > 2 && args[0] == "--snapshot-transfer") return MemoryTransferSelfTest.Snapshot(args[1], int.Parse(args[2])); // Entwickler: Bild des Assistenten (Schritt 1–5)
             LoadRigSelection(); // Gerät aus settings.txt (fehlt die Zeile: FT-991A); Selbsttest und Snapshot bleiben beim FT-991A
             Application.Run(new MainForm(args.Length > 0 ? args[0] : null));
             return 0;
@@ -463,6 +464,7 @@ namespace Ft991aBackup
             // Menülisten aller Geräte (Bezeichnungen und Klartextwerte im Reiter Menü-Einstellungen)
             ok &= RigMenuSelfTest.Run(Console.Out);
             ok &= MenuChangesSelfTest.Run(Console.Out);
+            ok &= MemoryTransferSelfTest.Run(Console.Out);
             ok &= RobustSelfTest.Run(Console.Out);
             // Senden in digitalen Betriebsarten: nur simulierte Geräte, nichts geht auf Sendung
             ok &= Digital.TransmitSelfTest.Run(Console.Out);

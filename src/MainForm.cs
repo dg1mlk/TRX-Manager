@@ -109,6 +109,8 @@ namespace Ft991aBackup
         /// <summary>Alle Geräte außer dem FT-991A: Anzeige der gelesenen Menüs und Kanäle in denselben Reitern (null beim FT-991A).</summary>
         private readonly RigDataView rigView = RigProfiles.Current.Protocol == RigProtocol.YaesuCat ? null : new RigDataView(RigProfiles.Current, NewGrid(), NewGrid());
         private readonly TextBox txtMemSearch = NewSearchBox();
+        /// <summary>Speicherkanäle zwischen Geräten übertragen (nur bei IC-705 und IC-7110 sichtbar).</summary>
+        private readonly ModernButton btnTransfer = new ModernButton("") { Height = 30, Margin = new Padding(20, 1, 0, 0) };
         private readonly CheckBox chkOnlyUsed = new CheckBox { Text = L.T("Nur belegte Kanäle"), AutoSize = true, Margin = new Padding(16, 6, 3, 3), FlatStyle = FlatStyle.Flat };
         private readonly TextBox txtMenuSearch = NewSearchBox();
         private readonly CheckBox chkOnlyChanged = new CheckBox { Text = L.T("Nur geänderte"), AutoSize = true, Margin = new Padding(16, 6, 3, 3), FlatStyle = FlatStyle.Flat };
@@ -268,13 +270,14 @@ namespace Ft991aBackup
                     };
                     updateTimer.Start();
                 }
-                if (p != null && !chkSim.Checked && !NoAutoConnect && AutoConnectPossible(p)) RunRadio("Verbindungsprüfung", r => { }, StartLive, true);
+                if (p != null && !chkSim.Checked && !NoAutoConnect && AutoConnectPossible(p)) RunRadio("Verbindungsprüfung", r => { }, () => { StartLive(); BeginInvoke(new Action(ResumeTransfer)); }, true);
+                else if (!NoAutoConnect) ResumeTransfer();
             };
         }
 
         // ================================================================ Aufbau
 
-        private static DataGridView NewGrid()
+        internal static DataGridView NewGrid()
         {
             var g = new DataGridView
             {
@@ -467,6 +470,13 @@ namespace Ft991aBackup
             if (rigView == null) memTop.Controls.Add(chkOnlyUsed);
             memTop.Controls.Add(Muted(rigView != null ? L.T("Nur Anzeige   ·   Zurückschreiben über eine gespeicherte Sicherung") : L.T("Gelb = geändert   ·   Rot = ungültig   ·   Rechtsklick für Kopieren/Einfügen/Leeren   ·   CTCSS-Ton/DCS-Code nur am Gerät"),
                 new Padding(20, 7, 0, 0)));
+            if (MemoryTransfer.IsTarget(RigProfiles.Current) || MemoryTransfer.IsSource(RigProfiles.Current))
+            {
+                bool to = MemoryTransfer.IsTarget(RigProfiles.Current);
+                btnTransfer.Text = to ? L.T("Von anderem Gerät übernehmen …") : L.T("Auf den IC-7110 übertragen …");
+                btnTransfer.Click += (s, e) => { if (to) TransferFromFile(null); else TransferToOtherRig(); };
+                memTop.Controls.Add(btnTransfer);
+            }
             memPage.Controls.Add(Card(rigView != null ? rigView.Memories : gridMem));
             memPage.Controls.Add(memTop);
 
@@ -796,7 +806,7 @@ namespace Ft991aBackup
             Invalidate(true);
         }
 
-        private static void StyleGrid(DataGridView g, Theme t)
+        internal static void StyleGrid(DataGridView g, Theme t)
         {
             g.BackgroundColor = t.Surface;
             g.GridColor = t.GridLine;
@@ -1431,6 +1441,7 @@ namespace Ft991aBackup
             {
                 if (result == null) return;
                 WarnIncomplete(result);
+                if (mems) RememberDeviceMemories(result.NoAnswer == 0 ? result : null);
                 var keep = rigView.Data;
                 if (keep != null && !menus) result.Menus = keep.Menus;
                 if (keep != null && !mems) result.Memories = keep.Memories;
@@ -1439,6 +1450,105 @@ namespace Ft991aBackup
                 UpdateUi();
                 Log(L.T("Daten aus dem Gerät übernommen. Mit „Speichern“ als Datei sichern."));
             });
+        }
+
+        // ---------------------------------------------------------------- Speicherkanäle zwischen Geräten übertragen
+
+        /// <summary>Zuletzt vollständig gelesene Kanäle des verbundenen Geräts (spart dem Assistenten das erneute Lesen); null = keine.</summary>
+        private BackupData deviceMemories;
+        /// <summary>Verbindung, über die deviceMemories gelesen wurde: gilt nie für ein anderes Gerät oder die Simulation.</summary>
+        private string deviceMemoriesFrom;
+
+        private string ConnectionKey()
+        {
+            var p = cbPort.SelectedItem as PortItem;
+            return string.Join("|", chkSim.Checked, p == null ? "" : p.Name, Stations.ActiveId, txtCiv.Text);
+        }
+
+        private void RememberDeviceMemories(BackupData data) { deviceMemories = data; deviceMemoriesFrom = ConnectionKey(); }
+
+        /// <summary>Merker für den Neustart beim Gerätewechsel: Datei, mit der der Assistent am Zielgerät weitermacht.</summary>
+        private static string TransferNote { get { return AppPaths.DataFile("uebertragung.txt"); } }
+
+        /// <summary>Assistent am Zielgerät: Kanäle aus der Sicherung eines anderen Geräts übernehmen.</summary>
+        private void TransferFromFile(string preselect)
+        {
+            if (busy) return;
+            var host = new MemoryTransferDialog.Host
+            {
+                Run = (title, work) => RunRadioAsync(title, work), Log = Log, Files = backupFiles, TargetState = deviceMemoriesFrom == ConnectionKey() ? deviceMemories : null,
+                Cancel = () => { var c = opController; if (c != null) c.CancelExclusive(); }
+            };
+            using (var d = new MemoryTransferDialog((IcomProfile)RigProfiles.Current, host, preselect))
+            {
+                d.ShowDialog(this);
+                RememberDeviceMemories(d.TargetState);
+                // Tabelle nachführen, außer der Benutzer sieht sich gerade eine Datei an
+                if (!d.Wrote || currentFile != null) return;
+                var show = new BackupData { RadioId = deviceMemories.RadioId, Created = deviceMemories.Created, Memories = deviceMemories.Memories };
+                if (rigView.Data != null) show.Menus = rigView.Data.Menus;
+                LoadDocument(show, "Gerät", null);
+                dirty = true;
+                UpdateUi();
+            }
+        }
+
+        /// <summary>Am Quellgerät: Kanäle lesen (falls noch nicht geschehen), sichern und zum Zielgerät wechseln.</summary>
+        private async void TransferToOtherRig()
+        {
+            if (busy) return;
+            if (rigView.Data == null || rigView.Data.Memories.Count == 0)
+            {
+                if (MessageBox.Show(this, L.F("Zuerst werden die Speicherkanäle des {0} gelesen und gesichert. Das kann mehrere Minuten dauern. Jetzt lesen?", RigProfiles.Current.Name),
+                        btnTransfer.Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+                BackupData read = null;
+                var service = Backups();
+                if (!await RunRadioAsync("Lesen", radio => { read = service.Read(radio, new BackupRequest { Memories = true }).Data; }) || read == null) return;
+                WarnIncomplete(read);
+                if (read.Memories.Count == 0) { MessageBox.Show(this, L.T("Das Gerät hat keine belegten Speicherkanäle."), btnTransfer.Text); return; }
+                if (rigView.Data != null) read.Menus = rigView.Data.Menus;
+                LoadDocument(read, "Gerät", null);
+                dirty = true;
+                UpdateUi();
+            }
+            string file = currentFile;
+            if (file == null || dirty)
+            {
+                file = Path.Combine(DefaultFolder, RigProfiles.Current.Name + "_" + L.T("Kanäle") + "_" + DateTime.Now.ToString("yyyy-MM-dd_HHmmss") + ".json");
+                try { backupFiles.Save(rigView.Data, file); }
+                catch (Exception ex) { MessageBox.Show(this, ex.Message, L.T("Fehler beim Speichern"), MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
+                currentFile = file; dirty = false;
+                UpdateUi();
+                Log(L.T("Gespeichert: ") + file);
+            }
+            int n = rigView.Data.Memories.Count;
+            var targets = Stations.Loaded ? Stations.All.Where(x => MemoryTransfer.IsTarget(x.Rig)).ToList() : new List<Station>();
+            if (targets.Count != 1)
+            {
+                MessageBox.Show(this, L.F("{0} Kanäle sind gesichert. Wechsle jetzt zum IC-7110 und klicke dort im Reiter Speicherkanäle auf „Von anderem Gerät übernehmen …“.", n), btnTransfer.Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (MessageBox.Show(this, L.F("{0} Kanäle sind gesichert. Jetzt zum {1} wechseln und dort weitermachen? Das Programm startet dafür neu.", n, targets[0].Title), btnTransfer.Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            try { SafeFile.WriteAllText(TransferNote, file, new System.Text.UTF8Encoding(false)); } catch (IOException) { } // dann geht es dort mit dem Knopf weiter
+            SwitchStation(targets[0]);
+        }
+
+        /// <summary>Nach dem Wechsel vom Quellgerät: Reiter Speicherkanäle zeigen und den Assistenten mit der Sicherung öffnen.</summary>
+        private void ResumeTransfer()
+        {
+            string file;
+            try
+            {
+                if (!File.Exists(TransferNote)) return;
+                file = File.ReadAllText(TransferNote).Trim();
+                bool fresh = DateTime.Now - File.GetLastWriteTime(TransferNote) < TimeSpan.FromMinutes(5);
+                File.Delete(TransferNote);
+                if (!fresh || !File.Exists(file)) return;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { return; }
+            if (!MemoryTransfer.IsTarget(RigProfiles.Current)) return;
+            ShowPage(3);
+            TransferFromFile(file);
         }
 
         private void WarnIncomplete(BackupData result)
@@ -1819,9 +1929,12 @@ namespace Ft991aBackup
         /// Sitzung (Polling ruht, danach geht Live weiter); sonst öffnet ein eigener Controller die Verbindung nur für die Operation.
         /// Das Fenster öffnet keinen Port und hat keinen eigenen Geräte-Thread.
         /// </summary>
-        private async void RunRadio(string title, Action<Ft991a> work, Action onSuccessUi = null, bool quiet = false)
+        private async void RunRadio(string title, Action<Ft991a> work, Action onSuccessUi = null, bool quiet = false) { await RunRadioAsync(title, work, onSuccessUi, quiet); }
+
+        /// <summary>Wie <see cref="RunRadio"/>, zum Warten auf das Ende: true = ohne Fehler und ohne Abbruch beendet.</summary>
+        private async Task<bool> RunRadioAsync(string title, Action<Ft991a> work, Action onSuccessUi = null, bool quiet = false)
         {
-            if (busy || liveStopping) return;
+            if (busy || liveStopping) return false;
             bool inLive = live != null && live.Running;
             SaveSettings();
             var pi = cbPort.SelectedItem as PortItem;
@@ -1829,15 +1942,15 @@ namespace Ft991aBackup
             bool simulate = chkSim.Checked;
             if (!inLive)
             {
-                if (!simulate && pi != null && pi.IsNetwork && !NetworkReady()) return;
+                if (!simulate && pi != null && pi.IsNetwork && !NetworkReady()) return false;
                 if (!simulate && string.IsNullOrEmpty(port))
                 {
                     MessageBox.Show(this, RigProfiles.Brand(L.T("Kein COM-Port gefunden. Ist der FT-991A per USB angeschlossen und eingeschaltet? (Oder „Simulation“ einschalten.)")));
-                    return;
+                    return false;
                 }
                 if (!simulate && pi.IsStandard &&
                     MessageBox.Show(this, L.F("{0} ist der „Standard COM Port“ (PTT/Tastung) – CAT läuft über den „Enhanced COM Port“.\nTrotzdem verwenden?", port),
-                        L.T("Falscher Port?"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                        L.T("Falscher Port?"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return false;
             }
             var opts = ConnectionSnapshot();
             int baud = opts.Baud;
@@ -1898,6 +2011,7 @@ namespace Ft991aBackup
                     if ((ok || silent) && onSuccessUi != null) onSuccessUi();
                 }
             }
+            return ok;
         }
 
         // ================================================================ UI-Hilfen
@@ -1947,7 +2061,7 @@ namespace Ft991aBackup
         private void SetBusy(bool b)
         {
             busy = b;
-            foreach (var btn in new Control[] { btnOpen, btnSave, btnSaveAs, btnRead, btnWrite, btnCsv, btnRefresh, btnNet, btnTest, chkSim, btnLive, btnStation }) btn.Enabled = !b;
+            foreach (var btn in new Control[] { btnOpen, btnSave, btnSaveAs, btnRead, btnWrite, btnCsv, btnTransfer, btnRefresh, btnNet, btnTest, chkSim, btnLive, btnStation }) btn.Enabled = !b;
             cbPort.Enabled = cbBaud.Enabled = cbStop.Enabled = !b && !chkSim.Checked;
             UpdatePortFields();
             cbRig.Enabled = txtCiv.Enabled = !b;

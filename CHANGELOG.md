@@ -4,6 +4,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Neu
+- Speicherkanäle vom IC-705 auf den IC-7110 übertragen, bisher nur mit simulierten Geräten geprüft. Im Reiter Speicherkanäle beim IC-705 „Auf den IC-7110 übertragen …“, beim IC-7110 „Von anderem Gerät übernehmen …“. Beide Geräte müssen nicht gleichzeitig verbunden sein.
+  - Kanäle auswählen, dann zeigt eine Vorschau je Kanal alt und neu mit Ampel. Übertragen werden Frequenz, Betriebsart, Filter, Relais-Ablage, Töne, Split, D-STAR-Rufzeichen und Name.
+  - Ist ein Platz belegt, geht der Kanal auf den nächsten freien Platz, überschreibt oder wird übersprungen, einzeln wählbar oder für alle.
+  - Vor dem Schreiben wird der Stand des IC-7110 gesichert, danach jeder Kanal zurückgelesen und verglichen.
+  - „Zurücknehmen …“ stellt überschriebene Kanäle wieder her. Neu belegte Kanäle bleiben stehen, außer du wählst sie zum Löschen aus, einzeln oder alle. Sonst löscht das Programm nie einen Speicherkanal.
+
 ## [0.0.17] – 2026-12-29
 
 ### Hinweis

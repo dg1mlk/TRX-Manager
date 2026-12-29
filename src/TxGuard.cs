@@ -83,7 +83,8 @@ namespace Ft991aBackup
         /// Sendesperre für CI-V: true, wenn der Rahmen zum Gerät darf. Verworfen werden
         /// (1) alles, was Senden auslöst: 1C 00 01 (TX ein), 1C 01 02 (Tuner-Abstimmung, sendet einen Träger),
         ///     17 (CW-Text senden), 28 (Sprachspeicher senden; nur 28 00 00 = Stopp geht durch), 16 46 01 (VOX ein);
-        /// (2) Speicher-/Menü-Schreibbefehle: 09 (VFO → Speicher), 0B (Speicher löschen), Schreiben mit 1A 00/1A 01/1A 02/1A 05;
+        /// (2) Speicher-/Menü-Schreibbefehle: 09 (VFO → Speicher), 0B (Speicher löschen), Schreiben mit 1A 00/1A 01/1A 02/1A 05
+        ///     (Ausnahmen: BeginCivRestore, WithMenuWrite, WithMemoryClear);
         /// (3) jeder Befehl, der nicht ausdrücklich freigegeben ist (Liste unten) – unbekannte Befehle gehen nie raus.
         /// Ein Vorsatz 29 (bei anderen Icom-Geräten: Befehl für Haupt-/Neben-Empfänger; IC-7300/IC-705/IC-7110 kennen ihn laut
         /// Reference Guide nicht) wird vorsorglich ausgepackt und der innere Befehl ebenso geprüft.
@@ -130,7 +131,10 @@ namespace Ft991aBackup
             if (cmd == 0x1A && sub == 0x01 && len == 5 && r8500ReadDepth > 0) return null;    // IC-R8500: 1A 01 bb cccc = Speicher lesen (bei anderen Geräten wäre das Schreiben)
             if (cmd == 0x1A && sub == 0x00 && len == 5) return "mem";                         // IC-7300: 1A 00 cccc FF = Kanal löschen: nie
             if (cmd == 0x1A && sub == 0x00 && len > 6)                                       // Speicherinhalt setzen (lesen: 1A 00 + 2 bzw. 4 Byte Adresse)
-                return restoreDepth > 0 && !(len == 7 && p[6] == 0xFF) ? null : "mem";       // IC-705/IC-7110: 1A 00 gggg cccc FF = löschen: nie
+            {
+                if (len == 7 && p[6] == 0xFF) return MayClear(p) ? null : "mem";             // IC-705/IC-7110: 1A 00 gggg cccc FF = löschen: nur WithMemoryClear
+                return restoreDepth > 0 ? null : "mem";
+            }
             if (cmd == 0x1A && (sub == 0x01 || sub == 0x02) && len > 4) return "mem";         // Bandstapel-/Keyer-Inhalt setzen
             if (cmd == 0x1A && sub == 0x05 && len > 4)                                        // Menüeinstellung setzen
             {
@@ -247,6 +251,26 @@ namespace Ft991aBackup
             menuWrite = (menu, value);
             try { return write(); }
             finally { menuWrite = null; }
+        }
+
+        [ThreadStatic] private static byte[] memoryClear;
+
+        /// <summary>
+        /// Einzige Stelle, an der ein Speicherkanal gelöscht werden darf: Rücknahme einer Kanalübertragung (MemoryTransfer.Undo), nur
+        /// Kanäle, die vorher leer waren und die der Benutzer dafür ausgewählt hat (Entscheidung DG1MLK 2026-12-29). Freigegeben ist nur
+        /// genau diese Adresse (Gruppe 00–99 + Kanal, 4 Byte), nur während clear läuft und nur innerhalb von BeginCivRestore.
+        /// </summary>
+        internal static bool WithMemoryClear(byte[] address, Func<bool> clear)
+        {
+            memoryClear = address;
+            try { return clear(); }
+            finally { memoryClear = null; }
+        }
+
+        private static bool MayClear(byte[] p)
+        {
+            var a = memoryClear;
+            return restoreDepth > 0 && a != null && a.Length == 4 && a[0] == 0x00 && p[2] == a[0] && p[3] == a[1] && p[4] == a[2] && p[5] == a[3];
         }
 
         private static int restoreDepth;

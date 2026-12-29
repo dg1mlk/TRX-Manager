@@ -35,7 +35,7 @@ namespace Ft991aBackup
         public readonly SortedDictionary<int, byte[]> Menus = new SortedDictionary<int, byte[]>();
         /// <summary>Länge der Kanaladresse: 2 (IC-7300) oder 4 Byte (IC-705/IC-7110: Gruppe + Kanal).</summary>
         public readonly int MemoryAddressBytes;
-        /// <summary>Eigenheiten des IC-7110: ein Datenblock je Speichersatz, Abschwächer 20 dB bis 70 MHz, 10 dB auf VHF/UHF.</summary>
+        /// <summary>Eigenheiten des IC-7110: eigene Menünummern, Abschwächer 20 dB bis 70 MHz, 10 dB auf VHF/UHF.</summary>
         public readonly bool Ic7110;
 
         /// <summary>Simulierter Speichersatz: Split/Select, Frequenz, Mode, Filter, Daten, Ton …, Name (wie IC-7300/IC-705 aufgebaut).</summary>
@@ -47,7 +47,7 @@ namespace Ft991aBackup
             one[5] = mode; one[6] = 0x01;
             var d = new List<byte> { 0x00 };
             d.AddRange(one);
-            if (!Ic7110) d.AddRange(one); // IC-7110: 64 Byte nach der Adresse (Byte 5–68 im Reference Guide)
+            d.AddRange(one); // Sendeseite; IC-705 und IC-7110: 111 Byte nach der Adresse (Reference Guide S. 17 bzw. 22: 5, 6–52, nochmals 6–52, 53–68)
             d.AddRange(Encoding.ASCII.GetBytes((name ?? "").PadRight(nameLen).Substring(0, nameLen)));
             return d.ToArray();
         }

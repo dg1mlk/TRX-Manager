@@ -280,6 +280,21 @@ Der Reiter zeigt alle 117 Speicherkanäle des FT-991A in einer Tabelle.
 
 **Andere Geräte (Icom, Kenwood):** Der Reiter zeigt die belegten Kanäle nur an. Bearbeiten lassen sie sich hier nicht.
 
+### Kanäle vom IC-705 auf den IC-7110 übertragen
+Die beiden Geräte müssen nicht gleichzeitig verbunden sein.
+
+1. **Am IC-705** im Reiter Speicherkanäle auf **„Auf den IC-7110 übertragen …“** klicken. Das Programm liest die Kanäle (das dauert einige Minuten), sichert sie und wechselt auf Wunsch zum IC-7110.
+2. **Am IC-7110** öffnet sich der Assistent, sonst über **„Von anderem Gerät übernehmen …“**. Wähle die Sicherung und danach die Kanäle.
+3. **Ziel und Vorschau:** Das Programm liest zuerst den IC-7110. Die Kanäle behalten Gruppe und Nummer oder kommen der Reihe nach ab einem Platz deiner Wahl.
+   - **Grün** passt, **Gelb** wird angepasst oder der Platz ist belegt, **Rot** geht nicht und bleibt weg. Der Hinweis nennt den Grund.
+   - Bei belegten Plätzen wählst du je Kanal: nächster freier Platz, überschreiben oder überspringen. Die Knöpfe über der Tabelle gelten für alle.
+4. **„Übertragen“** schreibt nach einer Rückfrage. Vorher wird der Stand des IC-7110 gesichert, danach jeder Kanal zurückgelesen und verglichen.
+5. **„Zurücknehmen …“** gibt überschriebenen Kanälen ihren alten Inhalt zurück. Kanäle auf vorher leeren Plätzen bleiben stehen, außer du hakst sie zum Löschen an, einzeln oder mit „Alle neuen löschen“. Das geht, solange das Fenster offen ist.
+
+Gut zu wissen:
+- Der IC-7110 fasst 500 Kanäle, verteilt auf 100 Gruppen.
+- Namen der Speichergruppen und die Anrufkanäle werden nicht übertragen.
+
 ## Menü-Einstellungen
 Der Reiter zeigt alle 153 Menüpunkte des FT-991A.
 
@@ -327,7 +342,7 @@ Tipp: Vor größeren Änderungen am Gerät zusätzlich die SD-Karten-Sicherung d
 Das Programm ist so gebaut, dass es am Gerät nichts Unerwartetes auslöst:
 - **Senden nur auf Anforderung:** Ohne gültiges Rufzeichen kommt kein Sendebefehl zum Gerät. Mit Rufzeichen sendet das Programm nur nach einem Klick auf „TX“ in der Leiste oben oder im Reiter Digital auf „Senden“ oder „Pegelton“, immer mit Zeitbegrenzung und Kontrolle, ob das Gerät wieder auf Empfang ist. Mit eingeschalteter VOX sendet das Gerät dagegen von selbst, sobald es Ton hört. Der Tuner wird nur ein- und ausgeschaltet, nicht abgestimmt (das würde senden).
 - **Beim Abstimmen** (DX-Cluster, KW-Hörplan, Digital) werden nur Frequenz und Betriebsart gesetzt. Aus dem Speicherbetrieb wechselt es vorher in den VFO, damit kein Speicherkanal überschrieben wird.
-- **Ins Gerät geschrieben** wird nur über „Ins Gerät schreiben“, mit automatischer Sicherung vorher und Kontrolllesen danach.
+- **Ins Gerät geschrieben** wird nur über „Ins Gerät schreiben“ und beim Übertragen von Speicherkanälen (IC-7110), mit automatischer Sicherung vorher und Kontrolllesen danach.
 - **Updates** werden vor dem Start per SHA-256 geprüft.
 
 ## Grenzen der CAT-Schnittstelle
