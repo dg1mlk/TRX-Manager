@@ -330,11 +330,11 @@ internal static class TransmitSelfTest
                 var table = page.Table;
                 var spectrum = page.Spectrum;
                 var results = page.Results;
-                bool three = mode == "WSPR" && width >= 1460;
-                int gap = spectrum.Parent!.Left - (three ? results.Right : table.Right);
+                bool three = mode == "WSPR" && width >= 1460, ftxWide = page.FtxWide;
+                int gap = spectrum.Parent!.Left - (three ? results.Right : table.Parent!.Left + table.Right);
                 string at = $"Frequenztabelle {width} px, {mode}: ";
-                Check((results.Parent == table.Parent) == three, at + "Ergebnisse am falschen Platz");
-                if (three) Check(results.Left >= table.Right && results.Width >= DigitalPage.MinWsprWidth - 10 && spectrum.Parent.Right == table.Parent!.Width && spectrum.Width == spectrum.Parent.ClientSize.Width,
+                Check((results.Parent == table.Parent!.Parent) == (three || ftxWide), at + "Ergebnisse am falschen Platz");
+                if (three) Check(results.Left >= table.Right && results.Width >= DigitalPage.MinWsprWidth - 10 && spectrum.Parent.Right == table.Parent!.Parent!.Width && spectrum.Width == spectrum.Parent.ClientSize.Width,
                     at + $"Spalten {table.Bounds}, {results.Bounds}, {spectrum.Parent.Bounds}");
                 Check(gap is >= 0 and <= 20 && spectrum.Width >= 330 && spectrum.Right <= spectrum.Parent.ClientSize.Width, at + $"Spektrum {spectrum.Bounds}, Abstand {gap}");
                 Check(table.Width == table.ContentWidth || table.Width < table.ContentWidth && width < 1140, at + $"Breite {table.Width} statt {table.ContentWidth}");
@@ -350,7 +350,7 @@ internal static class TransmitSelfTest
             Check(page.Results.Parent != below.Parent || !page.Results.Bounds.IntersectsWith(below.Bounds) && page.Results is { Width: >= 550, Height: >= 130 }, where + $", Ergebnisse {page.Results.Bounds}");
             page.TestSelect("FT8");
             page.PerformLayout();
-            Check(page.Results.Parent == below.Parent && page.Results.Size == below.Parent!.ClientSize, where + ": FT8 hat nicht den ganzen unteren Bereich");
+            Check(page.FtxWide || page.Results.Parent == below.Parent && page.Results.Size == below.Parent!.ClientSize, where + ": FT8 hat nicht den ganzen unteren Bereich");
         }
     }
 
