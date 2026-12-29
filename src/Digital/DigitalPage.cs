@@ -146,10 +146,13 @@ internal sealed class DigitalPage : Panel
         top.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         modeBar.Dock = DockStyle.Fill;
         modeBar.Margin = Padding.Empty;
-        spectrum.Dock = DockStyle.Fill;
-        spectrum.Margin = new Padding(10, 4, 0, 8);
+        // Spektrum nur bis 3 kHz: 60 % der rechten Hälfte, der Rest bleibt frei (Wunsch DG1MLK 2026-12-29); in schmalen Fenstern lesbar halten
+        spectrum.Dock = DockStyle.None;
+        var right = new Panel { Dock = DockStyle.Fill, Margin = new Padding(10, 4, 0, 8) };
+        right.Controls.Add(spectrum);
+        right.SizeChanged += (_, _) => spectrum.SetBounds(0, 0, Math.Min(right.ClientSize.Width, Math.Max(MinSpectrumWidth, right.ClientSize.Width * 3 / 5)), right.ClientSize.Height);
         top.Controls.Add(modeBar, 0, 0);
-        top.Controls.Add(spectrum, 1, 0);
+        top.Controls.Add(right, 1, 0);
 
         var layout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -221,7 +224,12 @@ internal sealed class DigitalPage : Panel
         UpdateButtons();
     }
 
-    private void StartReception()
+    /// <summary>Empfang läuft und wird nicht gerade beendet.</summary>
+    internal bool Receiving => capture is { } running && !running.Stop.IsCancellationRequested && !running.Work.IsCompleted;
+    /// <summary>Für den Selbsttest.</summary>
+    internal DigitalSpectrum Spectrum => spectrum;
+
+    internal void StartReception()
     {
         if (devices.SelectedItem is not AudioInputDevice device) return;
         CheckClock();
@@ -451,6 +459,7 @@ internal sealed class DigitalPage : Panel
     internal SplitContainer Results => split;
 
     // Höhen: Tabelle mit drei bis zehn Zeilen, Ergebnisse (Betriebsart, Status, Unterreiter und einige Zeilen)
+    private const int MinSpectrumWidth = 340;
     private const int MinTopHeight = DigitalModeBar.FixedHeight + 3 * DigitalModeBar.RowHeight,
         MaxTopHeight = DigitalModeBar.FixedHeight + 10 * DigitalModeBar.RowHeight, MinResultHeight = 140;
 

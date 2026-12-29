@@ -40,6 +40,8 @@ internal sealed class DigitalTransmitPanel : Panel
     private readonly TxPowerWatch power = new();
     /// <summary>Läuft gerade ein Einmessen; null = nein oder vom Nutzer abgebrochen.</summary>
     private LevelCalibration? calibration;
+    /// <summary>Letzter ALC-Rohwert beim Einmessen, -1 = noch keiner.</summary>
+    private int sweepAlc = -1;
     /// <summary>Pegel für Einton-Verfahren [0] und für PSK31 [1], dort etwas kleiner; der Regler zeigt den der gewählten Betriebsart.</summary>
     private readonly int[] levels = [15, 12]; // vorsichtige Anfangswerte (am IC-7110 über WLAN stand die ALC bei 30 % schon hoch)
     /// <summary>Wofür die Pegel eingemessen wurden (Band, Sendeleistung in W); null = von Hand eingestellt.</summary>
@@ -57,6 +59,11 @@ internal sealed class DigitalTransmitPanel : Panel
 
     /// <summary>Ein Durchgang wird gesendet (Oberflächen-Thread).</summary>
     internal event Action<TxSignal>? Transmitted;
+    /// <summary>Tonausgabe; der Selbsttest setzt eine eigene ein.</summary>
+    internal Func<AudioOutputDevice, ITxAudioSink> OpenSink = TxAudioOutput.Open;
+    /// <summary>Für den Selbsttest: senden wie über die Knöpfe.</summary>
+    internal void Transmit(TxSignal signal) => Run(signal, -1);
+    internal bool Active => transmitter.Active;
     /// <summary>Das Gerät sendet jetzt (auch Pegelton).</summary>
     internal event Action? Keyed;
     /// <summary>Sendet das Programm gerade? Aus jedem Thread.</summary>
@@ -70,7 +77,7 @@ internal sealed class DigitalTransmitPanel : Panel
         receive = new FlowLayoutPanel { WrapContents = true, Margin = Padding.Empty };
         receive.Controls.AddRange(receiveControls);
         this.rig = rig;
-        transmitter = new DigitalTransmitter(rig.TransmitAsync, TxAudioOutput.Open);
+        transmitter = new DigitalTransmitter(rig.TransmitAsync, device => OpenSink(device));
         transmitter.StatusChanged += value => OnUi(() => ShowStatus(value));
         transmitter.Started += signal => OnUi(() =>
         {
@@ -83,7 +90,8 @@ internal sealed class DigitalTransmitPanel : Panel
         buttons.Controls.AddRange([template, send, stop, tune]);
         settingsOrder = [Caption(L.T("Ton (Hz)")), tone, speedLabel, speed, slotLabel, slot, Caption(L.T("Pegel")), level, levelText, calibrate, Caption(L.T("Tonausgabe")), output, input, switchInput];
         settings.Controls.AddRange(settingsOrder);
-        cycle = new CycleBar(ReadCycle);
+        levelText.MinimumSize = new Size(TextRenderer.MeasureText("100 %", levelText.Font).Width, 0); // laufender Wert verschiebt die Zeile nicht
+        cycle = new CycleBar(() => { ShowSweepLevel(); return ReadCycle(); });
         Controls.AddRange([receive, separator, text, buttons, settings, status, cycle]);
         SizeChanged += (_, _) => Arrange(ClientSize.Width);
         slot.Items.AddRange([L.T("nächster"), L.T("gerade"), L.T("ungerade")]);
@@ -105,7 +113,7 @@ internal sealed class DigitalTransmitPanel : Panel
         text.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Send(); } };
         switchInput.Click += (_, _) => { if (!transmitter.Active && output.SelectedItem is AudioOutputDevice d) rig.SetDataMod(IsNetwork(d)); };
         level.Changing += _ => ShowLevel();
-        level.Committed += _ => { levels[LevelSlot] = level.Value; measured[LevelSlot] = null; ShowLevel(); Save(); if (idleShown) ShowIdle(); };
+        level.Committed += _ => { if (level.ShowsLive) return; levels[LevelSlot] = level.Value; measured[LevelSlot] = null; ShowLevel(); Save(); if (idleShown) ShowIdle(); };
         speed.ValueChanged += (_, _) => Save();
         output.SelectedIndexChanged += (_, _) => { if (!loading && output.SelectedItem is AudioOutputDevice d) { savedOutput = d.Name; Save(); ShowInput(); if (idleShown) ShowIdle(); } };
         output.DropDown += (_, _) => { if (!transmitter.Active) RefreshOutputs(); };
@@ -248,12 +256,20 @@ internal sealed class DigitalTransmitPanel : Panel
         if (IsNetwork(device) && dataMod?.Problem(true) is { } wrong) { ShowStatus(L.F("Nicht gesendet: {0}", wrong), true); idleShown = true; return; }
         power.Reset(TxSignal.IsLinear(signal.Mode));
         calibration = measure;
+        sweepAlc = -1;
+        if (measure is not null)
+        {
+            // gerade erst mit dem Mausrad verstellt: gilt als bisheriger Pegel
+            if (levels[LevelSlot] != level.Value) { levels[LevelSlot] = level.Value; measured[LevelSlot] = null; Save(); }
+            SetSweep(true);
+        }
         var task = transmitter.SendAsync(signal, device, measure is null ? level.Value / 100.0 : 1, parity);
         unconfirmed = false;
         UpdateButtons();
         cycle.ShowNow();
         var result = await task;
         if (closed) return;
+        SetSweep(false);
         measure = calibration;
         calibration = null;
         RefreshText(); // Leistung kann sich seit dem Klick geändert haben
@@ -285,6 +301,7 @@ internal sealed class DigitalTransmitPanel : Panel
         {
             if (calibration is { } measure)
             {
+                if (state.Transmitting && state.AlcRaw >= 0) sweepAlc = state.AlcRaw;
                 if (state.Transmitting && measure.Feed(TimeSync.UtcNow, timing, state.PoRaw, state.AlcRaw)) transmitter.Stop();
                 if (state.Transmitting) power.Feed(TimeSync.UtcNow, timing, state.PoRaw); // nur für die Anzeige
                 return;
@@ -372,7 +389,23 @@ internal sealed class DigitalTransmitPanel : Panel
         if (calibration is not null && LevelCalibration.LevelAt(TimeSync.UtcNow, timing) is > 0 and var step)
             view = view with { Text = view.Text + "  ·  " + L.F("Einmessen: Pegel {0} %", step) };
         if (power.Last < 0) return view;
-        return view with { Text = view.Text + "  ·  " + (power.NoPower ? L.T("keine Ausgangsleistung!") : L.F("Leistung {0}", MeterCal.WattsText(power.Last)) + (power.HighAlc ? "  ·  " + L.T("ALC hoch: Pegel senken") : "")) };
+        return view with { Text = view.Text + "  ·  " + (power.NoPower ? L.T("keine Ausgangsleistung!") : L.F("Leistung {0}", MeterCal.WattsText(power.Last)) + (calibration is not null && sweepAlc >= 0 ? $"  ·  ALC {MeterCal.AlcPercent(sweepAlc)} %" : power.HighAlc ? "  ·  " + L.T("ALC hoch: Pegel senken") : "")) };
+    }
+
+    /// <summary>Beim Einmessen zeigen Regler und Prozentzahl den gerade gesendeten Pegel; danach wieder den gespeicherten.</summary>
+    private void SetSweep(bool on)
+    {
+        if (level.ShowsLive == on) return;
+        level.ShowsLive = on;
+        levelText.ForeColor = on ? Theme.Current.Text : Theme.Current.Muted;
+        if (!on) { level.Value = levels[LevelSlot]; ShowLevel(); }
+    }
+
+    private void ShowSweepLevel()
+    {
+        if (!level.ShowsLive || LevelCalibration.LevelAt(TimeSync.UtcNow, transmitter.Timing) is not (> 0 and var now) || now == level.Value) return;
+        level.Value = now;
+        ShowLevel();
     }
 
     private int SetWatts => TxSignal.SetWatts(RigProfiles.Current, dialHz, powerW);
@@ -518,7 +551,7 @@ internal sealed class DigitalTransmitPanel : Panel
         BackColor = t.Bg;
         foreach (Control row in new Control[] { receive, buttons, settings, status }) row.BackColor = t.Bg;
         separator.BackColor = t.Border;
-        foreach (Control c in settings.Controls) if (c is Label) c.ForeColor = t.Muted;
+        foreach (Control c in settings.Controls) if (c is Label) c.ForeColor = c == levelText && level.ShowsLive ? t.Text : t.Muted;
         foreach (var c in new Control[] { text, tone, speed }) { c.BackColor = t.Surface2; c.ForeColor = t.Text; }
         ShowInput();
         output.BackColor = slot.BackColor = t.Surface2;

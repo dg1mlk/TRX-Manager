@@ -3,6 +3,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -12,7 +13,9 @@ internal sealed class DigitalSpectrum : Control
 {
     private const int Bins = 256;
     private const int History = 72;
-    internal const int MaxHz = 5000;
+    /// <summary>Ende der Anzeige: Alle Decoder und Sendearten arbeiten darunter. Die Erkennung rechnet getrennt davon.</summary>
+    internal const int MaxHz = 3000;
+    private const int Ticks = MaxHz / 1000;
     private readonly ToolTip tuningTip = new();
     private readonly Bitmap waterfall = new(Bins, History, PixelFormat.Format32bppArgb);
     private readonly int[] colors = new int[Bins];
@@ -28,16 +31,50 @@ internal sealed class DigitalSpectrum : Control
     /// <summary>Zeigt gerade den eigenen Sendeton statt des Empfangs.</summary>
     internal bool Transmitting { get; private set; }
 
-    /// <summary>Umschalten zwischen Empfang und eigenem Sendeton; der Wasserfall läuft weiter.</summary>
+    /// <summary>Bild vor dem Senden; null = leer.</summary>
+    private (Bitmap Waterfall, float[] Levels, float Rms, int Row)? before;
+
+    /// <summary>
+    /// Umschalten zwischen Empfang und eigenem Sendeton. Am Ende steht wieder das Bild von vor dem Senden da; der Empfang setzt es fort.
+    /// So bleibt das Sendesignal auch dann nicht stehen, wenn danach kein Ton mehr hereinkommt.
+    /// </summary>
     internal void SetTransmitting(bool on)
     {
         if (Transmitting == on) return;
         Transmitting = on;
+        if (on) before = ((Bitmap)waterfall.Clone(), levels, rms, row);
         levels = [];
         rms = 0;
+        if (!on)
+        {
+            using (var graphics = Graphics.FromImage(waterfall))
+            {
+                graphics.Clear(BackColor);
+                if (before is { } old)
+                {
+                    graphics.DrawImage(old.Waterfall, new Rectangle(0, 0, Bins, History), 0, 0, Bins, History, GraphicsUnit.Pixel);
+                    (levels, rms, row) = (old.Levels, old.Rms, old.Row);
+                }
+            }
+            Forget();
+        }
         ShowTip();
         Invalidate();
     }
+
+    private void Forget() { before?.Waterfall.Dispose(); before = null; }
+
+    /// <summary>Für den Selbsttest: Kurve und Wasserfall als Vergleichswert.</summary>
+    internal string Picture()
+    {
+        var hash = new HashCode();
+        for (int y = 0; y < History; y++) for (int x = 0; x < Bins; x++) hash.Add(waterfall.GetPixel(x, (y + row) % History).ToArgb());
+        foreach (float level in levels) hash.Add(level);
+        return $"{hash.ToHashCode():X8} {levels.Length} {rms:0.0000}";
+    }
+
+    /// <summary>Für den Selbsttest: Frequenz der höchsten Stelle der Kurve, 0 = keine Kurve.</summary>
+    internal double Peak => levels.Length == 0 ? 0 : (Array.IndexOf(levels, levels.Max()) + 1) * MaxHz / (double)Bins;
 
     private void ShowTip() => tuningTip.SetToolTip(this,
         Transmitting ? L.T("TX-Audio: der Ton, den das Programm an das Gerät schickt – nicht das, was das Gerät abstrahlt.")
@@ -78,6 +115,7 @@ internal sealed class DigitalSpectrum : Control
 
     public void Reset()
     {
+        Forget();
         levels = [];
         rms = 0;
         row = 0;
@@ -130,8 +168,8 @@ internal sealed class DigitalSpectrum : Control
         int plotHeight = Math.Max(1, Height - waterfallHeight - 22);
         var graphics = e.Graphics;
         using var grid = new Pen(Color.FromArgb(31, 66, 87));
-        for (int i = 0; i <= 5; i++)
-            graphics.DrawLine(grid, i * width / 5, 0, i * width / 5, plotHeight);
+        for (int i = 0; i <= Ticks; i++)
+            graphics.DrawLine(grid, i * width / Ticks, 0, i * width / Ticks, plotHeight);
         for (int i = 1; i < 4; i++)
             graphics.DrawLine(grid, 0, i * plotHeight / 4, width, i * plotHeight / 4);
 
@@ -163,8 +201,8 @@ internal sealed class DigitalSpectrum : Control
             0, 0, Bins, row, GraphicsUnit.Pixel);
 
         using var label = new SolidBrush(Color.FromArgb(178, 205, 220));
-        for (int i = 0; i <= 5; i++)
-            graphics.DrawString($"{i} kHz", Font, label, i * Math.Max(0, width - 35) / 5f, Height - 19);
+        for (int i = 0; i <= Ticks; i++)
+            graphics.DrawString($"{i} kHz", Font, label, i * Math.Max(0, width - 35) / (float)Ticks, Height - 19);
         string title = Transmitting ? "TX-Audio" : "Audio";
         var readout = levels.Length > 0 ? $"{title} · {20 * Math.Log10(Math.Max(.0001, rms)):0} dBFS" : title;
         if (radio.Length > 0) readout += "  ·  " + radio;
@@ -178,6 +216,7 @@ internal sealed class DigitalSpectrum : Control
         {
             tuningTip.Dispose();
             waterfall.Dispose();
+            Forget();
         }
         base.Dispose(disposing);
     }
