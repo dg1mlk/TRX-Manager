@@ -26,7 +26,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Reiter Digital neu aufgeteilt: Betriebsart, Band und „Decoder mitschalten“ stehen in einer Zeile, die immer sichtbar bleibt. Darunter links die Frequenztabelle, rechts Spektrum und Wasserfall, die Ergebnisse auf voller Breite. Das Ein- und Ausblenden der Frequenzliste entfällt.
 - Live-Reiter: Was schon in der Leiste oben steht, erscheint in den Karten darunter nicht noch einmal (je Gerät z. B. AF GAIN, SQL, AGC, ATT, Vorverstärker, NR, NB, NOTCH, Bandbreite, VOX, Mic Gain, MOX). Leere Karten entfallen, RF GAIN steht jetzt unter „Empfang“, FIL unter „Filter“. „Funktion suchen“ nennt Treffer, die oben stehen.
   - Bandbreite: Statt − und + stellt das Mausrad auf dem Regler BW eine Stufe schmaler oder breiter; der gültige Bereich steht im Hinweis am Regler. Zwischen schmal und breit schaltet beim FT-991A NAR um.
-- Leiste oben: Knöpfe behalten ihre Breite, wenn sich der Wert ändert; bei schmalem Fenster bleiben Beschriftung, Regler und Wert zusammen in einer Zeile.
+- Leiste oben: Knöpfe behalten ihre Breite, wenn sich der Wert ändert; reicht die Breite nicht, rückt die Leiste enger zusammen und bricht erst dann um. Zusammengehöriges (z. B. Knopf NB und sein Regler) bleibt dabei in einer Zeile.
 - Digital, alle Decoder deutlich empfindlicher (Störabstände bezogen auf 2,5 kHz, gemessen mit erzeugten Signalen im Prüfstand):
   - CW: neuer Decoder. Liest 12 bis 30 WPM bis etwa 0 dB nahezu fehlerfrei; 12 WPM war bisher kaum lesbar, leise Signale gar nicht. Braucht außerdem viel weniger Rechenzeit.
   - WSPR: Grenze etwa −29 dB statt −24 dB; mehrere Sender auf fast gleicher Frequenz werden getrennt.
