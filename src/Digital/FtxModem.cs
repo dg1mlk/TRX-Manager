@@ -675,7 +675,7 @@ internal sealed class FtxDecoder
     }
 
     /// <summary>FFT fester Größe (Zweierpotenz); Run überschreibt die Eingabe.</summary>
-    private sealed class Transform
+    internal sealed class Transform
     {
         internal readonly int Size;
         private readonly double[] _cos, _sin;

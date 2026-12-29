@@ -26,6 +26,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - RTTY, CW und PSK31 schreiben bei reinem Rauschen keine Zufallszeichen mehr.
 - RTTY fest gewählt: Mark und Space waren bei Amateurfunk in LSB und beim DWD in USB vertauscht (nur Zeichensalat). Die Lage richtet sich jetzt nach dem Seitenband am Gerät und der Art des Signals (450 Hz Shift = DWD, sonst Amateurfunk).
 - SSTV Martin: Zeilendauer war um 0,57 ms zu kurz angesetzt.
+- Digital, Spektrum und Wasserfall: Ein reiner Ton (CW, Pegelton) erschien sehr breit und mit regelmäßigen Bögen über den ganzen Bereich. Er ist jetzt eine schmale Spitze.
 
 ### Intern
 - Selbsttest um zwölf Schwachsignal-Prüfungen aller digitalen Betriebsarten erweitert.
