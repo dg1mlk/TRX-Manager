@@ -221,7 +221,8 @@ namespace Ft991aBackup
             Check(IcomMeter.SRaw(120) == 130 && IcomMeter.SRaw(0) == 0 && IcomMeter.SRaw(241) == 255 && MeterCal.SText(IcomMeter.SRaw(67)) == "S5"
                 && Math.Abs(MeterCal.PoWatts(IcomMeter.PoRaw(213, 100)) - 100) < 1.5 && Math.Abs(MeterCal.PoWatts(IcomMeter.PoRaw(143, 10)) - 5) < 0.5 && IcomMeter.PoRaw(0, 100) == 0
                 && Math.Abs(MeterCal.SwrValue(IcomMeter.SwrRaw(48)) - 1.5) < 0.05 && Math.Abs(MeterCal.SwrValue(IcomMeter.SwrRaw(80)) - 2.0) < 0.05
-                && MeterCal.SText(MeterCal.RawFromSDb(-12)) == "S7", "S-Meter/Po/SWR umgerechnet");
+                && MeterCal.AlcPercent(IcomMeter.AlcRaw(0)) == 0 && MeterCal.AlcPercent(IcomMeter.AlcRaw(30)) == 25 && MeterCal.AlcPercent(IcomMeter.AlcRaw(120)) == 100 && MeterCal.AlcPercent(IcomMeter.AlcRaw(255)) == 100
+                && MeterCal.SText(MeterCal.RawFromSDb(-12)) == "S7", "S-Meter/Po/SWR/ALC umgerechnet");
 
             // settings.txt: ältere Datei (10 Zeilen) → FT-991A; angehängte Zeilen → Gerät und Adresse
             var old = new[] { "COM4", "4800", "1", "radio", "0", "", "0", "0", "0", "0" };

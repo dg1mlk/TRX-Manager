@@ -486,6 +486,15 @@ internal static class TransmitSelfTest
         Check(!Watch((0.5, 0), (1.5, 0), (2, 0), (2.5, 0)).NoPower, "0 W zu früh gemeldet");
         Check(Watch((1.5, 0), (2, 0), (2.5, 3), (3.1, 0), (3.5, 0)) is { NoPower: false, Max: 3, Last: 0 }, "kleine Leistung als 0 W gemeldet");
         Check(Watch((1.5, -1), (2, -1), (2.5, -1), (3.1, -1), (4, -1)) is { NoPower: false, Max: -1 }, "fehlende Messwerte als 0 W gemeldet");
+        TxPowerWatch Alc(params int[] percent)
+        {
+            var w = new TxPowerWatch();
+            for (int i = 0; i < percent.Length; i++) w.Feed(start.AddSeconds(1 + i * 0.3), tx, 20, percent[i] * MeterCal.AlcFull / 100);
+            return w;
+        }
+        Check(Alc(80, 80, 80, 80) is { HighAlc: true, HadHighAlc: true } && Alc(80, 80, 0, 80, 80, 80).HighAlc, "ALC hoch nicht erkannt");
+        Check(!Alc(80, 80, 0, 0, 80, 0, 0).HadHighAlc && !Alc(30, 30, 30, 30, 30, 30).HadHighAlc, "ALC hoch bei Spitzen oder kleinem Ausschlag gemeldet");
+        Check(Alc(80, 80, 80, 80, 0, 0, 0, 0) is { HighAlc: false, HadHighAlc: true }, "Hinweis ALC hoch geht nicht weg");
         Check(DigitalPresets.TxHint("WSPR", 21094600, 1500) == null && DigitalPresets.TxHint("FT8", 14074000, 200) == null && DigitalPresets.TxHint("CW", 21340000, 700) == null
             && DigitalPresets.TxHint("WSPR", 0, 1500) == null, "Frequenz passt, trotzdem Hinweis");
         Check(DigitalPresets.TxHint("WSPR", 21340000, 1500)?.Contains("15 m") == true && DigitalPresets.TxHint("WSPR", 21074000, 1500) != null && DigitalPresets.TxHint("FT8", 144174000, 1500) != null, "Hinweis bei unüblicher Frequenz fehlt");

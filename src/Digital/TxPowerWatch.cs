@@ -1,4 +1,4 @@
-// Kommt beim Senden Leistung heraus? Wertet die Messwerte (PO) eines Durchgangs aus.
+// Kommt beim Senden Leistung heraus? Greift die ALC zu stark ein? Wertet die Messwerte (PO, ALC) eines Durchgangs aus.
 #nullable enable
 using System;
 
@@ -9,7 +9,9 @@ internal sealed class TxPowerWatch
     /// <summary>Erst nach dieser Zeit ab Tonbeginn urteilen (Anlauf, Puffer im Gerät).</summary>
     private const double SettleSeconds = 1, JudgeSeconds = 3;
     private const int MinReadings = 4;
-    private int readings;
+    /// <summary>ALC gilt ab diesem Anteil des ALC-Bereichs als hoch; einzelne Spitzen zählen nicht (Zähler auf und ab).</summary>
+    private const int HighAlcPercent = 50, HighAlcReadings = 4, MaxAlcCount = 8;
+    private int readings, alcCount;
     private bool judged;
 
     /// <summary>Letzter und höchster Rohwert (Skala MeterCal), -1 = noch keiner.</summary>
@@ -19,15 +21,25 @@ internal sealed class TxPowerWatch
     /// <summary>Der Ton läuft, das Gerät meldet Messwerte, aber durchgehend 0 W.</summary>
     internal bool NoPower => judged && Max == 0;
 
-    internal void Reset() { readings = 0; judged = false; Last = Max = -1; }
+    /// <summary>Die ALC steht gerade anhaltend hoch bzw. stand es in diesem Durchgang.</summary>
+    internal bool HighAlc { get; private set; }
+    internal bool HadHighAlc { get; private set; }
 
-    internal void Feed(DateTimeOffset now, TxTiming? tx, int poRaw)
+    internal void Reset() { readings = alcCount = 0; judged = HighAlc = HadHighAlc = false; Last = Max = -1; }
+
+    internal void Feed(DateTimeOffset now, TxTiming? tx, int poRaw, int alcRaw = -1)
     {
         if (poRaw < 0 || tx is not { Start: { } start, End: { } end, Stopping: false } || now > end) return;
         Last = poRaw;
         Max = Math.Max(Max, poRaw);
         double tone = (now - start).TotalSeconds;
         if (tone < SettleSeconds) return;
+        if (alcRaw >= 0)
+        {
+            alcCount = Math.Clamp(alcCount + (MeterCal.AlcPercent(alcRaw) >= HighAlcPercent ? 1 : -1), 0, MaxAlcCount);
+            HighAlc = alcCount >= HighAlcReadings || HighAlc && alcCount > 0;
+            HadHighAlc |= HighAlc;
+        }
         readings++;
         judged |= readings >= MinReadings && tone >= JudgeSeconds;
     }
