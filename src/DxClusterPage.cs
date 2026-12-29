@@ -42,7 +42,7 @@ namespace Ft991aBackup
         private readonly Label hint = new Label { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
         private readonly TextBox console = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, Font = new Font("Consolas", 9f), WordWrap = false };
         private readonly TextBox command = new TextBox { Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Consolas", 9.5f) };
-        private readonly Panel consoleCard = new Panel { Dock = DockStyle.Right, Width = 380, Padding = new Padding(1) };
+        private readonly CardPanel consoleCard = new CardPanel { Dock = DockStyle.Right, Width = 380 };
         private readonly Timer refreshTimer = new Timer { Interval = 30000 };
         private readonly Timer spotTimer = new Timer { Interval = 400 };
         private long shownFrequency = -1;
@@ -57,7 +57,7 @@ namespace Ft991aBackup
             rig = rigControl;
             Dock = DockStyle.Fill;
             Visible = false;
-            Padding = new Padding(16, 10, 16, 10);
+            Padding = Padding.Empty; // Abstand zum Rand hält das Hauptfenster
 
             address.Items.AddRange(Suggestions);
             bandFilter.Items.Add(L.T("Alle Bänder")); bandFilter.Items.AddRange(BandPlan.BandNames);
@@ -84,7 +84,7 @@ namespace Ft991aBackup
             filters.Controls.Add(recentOnly);
 
             // Liste der Meldungen
-            var listCard = new Panel { Dock = DockStyle.Fill, Padding = new Padding(1) };
+            var listCard = new CardPanel();
             var listInner = new Panel { Dock = DockStyle.Fill };
             listInner.Controls.Add(list);
             filteredNotice.Controls.Add(filteredText);
@@ -375,10 +375,7 @@ namespace Ft991aBackup
             var t = Theme.Current;
             BackColor = t.Bg; ForeColor = t.Text;
             foreach (var c in cards)
-            {
-                c.BackColor = t.Border;
                 foreach (Control inner in c.Controls) inner.BackColor = t.Surface;
-            }
             list.BackColor = t.Surface; list.ForeColor = t.Text;
             hint.BackColor = t.Surface; hint.ForeColor = t.Muted;
             filteredNotice.BackColor = filteredText.BackColor = resetFilters.BackColor = t.Surface; filteredText.ForeColor = t.Text;

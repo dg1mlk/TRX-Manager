@@ -72,8 +72,8 @@ internal sealed class QsoPanel : Panel
         gap.Paint += (_, e) => PaintGap(e.Graphics, gap);
         question.Paint += (_, e) =>
         {
-            if (Relief.Flat || !QsoFlow.IsFtx(flow.Mode)) return;
-            using var ground = new SolidBrush(Relief.Ground);
+            if (!QsoFlow.IsFtx(flow.Mode)) return;
+            using var ground = new SolidBrush(Areas.Ground);
             e.Graphics.FillRectangle(ground, 0, question.Height - Under, question.Width, Under);
             PaintGap(e.Graphics, question);
         };
@@ -124,10 +124,9 @@ internal sealed class QsoPanel : Panel
     /// <summary>Was die Rahmen auf den Streifen zwischen ihnen zeichnen.</summary>
     private void PaintGap(Graphics g, Control strip)
     {
-        if (Relief.Flat) return;
         g.TranslateTransform(-strip.Left, -strip.Top);
-        if (card.Parent == this) Relief.Paint(g, card.Bounds);
-        Relief.Paint(g, BubblesShown ? bubbles.Bounds : list.Bounds);
+        if (card.Parent == this) Areas.Paint(g, card.Bounds);
+        Areas.Paint(g, BubblesShown ? bubbles.Bounds : list.Bounds);
         g.TranslateTransform(strip.Left, strip.Top);
     }
 
@@ -148,27 +147,22 @@ internal sealed class QsoPanel : Panel
     /// <summary>Rand links zur Liste daneben; im großen Fenster steht der Verlauf allein, dafür mit Abstand zum Spektrum darüber.</summary>
     private void SetPadding()
     {
-        var around = Relief.Around;
-        Padding = Relief.Flat ? new Padding(cardHost is null ? 10 : 0, 0, 0, 0)
-            : new Padding(around.Left + (cardHost is null ? 4 : 0), cardHost is null ? around.Top : 6, around.Right, around.Bottom);
+        var around = Areas.Around;
+        Padding = new Padding(around.Left + (cardHost is null ? 4 : 0), cardHost is null ? around.Top : 6, around.Right, around.Bottom);
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        if (Relief.Flat) return;
         var g = e.Graphics;
         var area = DisplayRectangle;
         if (!QsoFlow.IsFtx(flow.Mode))
         {
-            Relief.Paint(g, area);
-            g.TranslateTransform(area.X, area.Y);
-            Relief.Head(g, area.Width, station.Height);
-            g.TranslateTransform(-area.X, -area.Y);
+            Areas.Paint(g, area);
             return;
         }
-        if (card.Parent == this) Relief.Paint(g, card.Bounds);
-        Relief.Paint(g, BubblesShown ? bubbles.Bounds : list.Bounds);
+        if (card.Parent == this) Areas.Paint(g, card.Bounds);
+        Areas.Paint(g, BubblesShown ? bubbles.Bounds : list.Bounds);
     }
 
     /// <summary>Für den Selbsttest.</summary>
@@ -189,7 +183,7 @@ internal sealed class QsoPanel : Panel
         BubblesShown = apart || ftx && view == FtxView.Contact && width >= LadderMinWidth + CardGap + BubblesMinWidth && height >= QsoCard.LadderMinHeight;
         SuspendLayout();
         station.Visible = steps.Visible = !ftx;
-        station.Padding = new Padding(Relief.Flat ? 0 : 5, 0, 0, 0);
+        station.Padding = new Padding(5, 0, 0, 0);
         if (apart != (card.Parent != this))
         {
             if (apart) cardHost!.Controls.Add(card);
@@ -201,8 +195,8 @@ internal sealed class QsoPanel : Panel
         card.Dock = apart ? DockStyle.Fill : BubblesShown ? DockStyle.Left : DockStyle.Top;
         gap.Dock = BubblesShown ? DockStyle.Left : DockStyle.Top;
         if (apart) { }
-        else if (BubblesShown) { card.Width = Math.Max(LadderMinWidth, Math.Min(470, (width - CardGap) / 2)); gap.Width = CardGap + 2 * Relief.Edge; }
-        else { card.Height = QsoCard.ChainHeight; gap.Height = Relief.Flat ? 4 : 2 * Relief.Edge + Relief.Shadow + 2; }
+        else if (BubblesShown) { card.Width = Math.Max(LadderMinWidth, Math.Min(470, (width - CardGap) / 2)); gap.Width = CardGap + 2 * Areas.Edge; }
+        else { card.Height = QsoCard.ChainHeight; gap.Height = 2 * Areas.Edge + 4; }
         bool shown = bubbles.Visible;
         bubbles.Visible = BubblesShown;
         list.Visible = !BubblesShown;
@@ -212,7 +206,7 @@ internal sealed class QsoPanel : Panel
         Invalidate();
     }
 
-    private static int Under => Relief.Flat ? 0 : Relief.Edge + 3;
+    private static int Under => Areas.Edge + 3;
 
     /// <summary>Gegenstation und gewählten Schritt anzeigen.</summary>
     internal void ShowFlow()
@@ -314,7 +308,7 @@ internal sealed class QsoPanel : Panel
         int width = Math.Min(room, Math.Max(Math.Min(210, room), 26 + Math.Max(FtxLook.Width(g, head, FtxLook.Small) + 14 + FtxLook.Width(g, strength, FtxLook.Small), FtxLook.Width(g, body, FtxLook.LargeBold))));
         var r = new Rectangle(own ? e.Bounds.Right - 8 - width : e.Bounds.X + 8, e.Bounds.Y + 3, width, e.Bounds.Height - 6);
         var fill = own ? FtxLook.Tint(FtxLook.Own, 0.2f) : mine ? FtxLook.Tint(t.Danger, 0.35f) : t.Surface2;
-        FtxLook.Box(g, r, fill, (e.State & DrawItemState.Selected) != 0 && bubbles.Focused ? t.Accent : own ? FtxLook.Own : mine ? t.Danger : t.Border, 8);
+        FtxLook.Box(g, r, fill, (e.State & DrawItemState.Selected) != 0 && bubbles.Focused ? t.Accent : fill, 8);
         var quiet = mine ? Theme.Mix(t.Muted, t.Text, 0.5f) : t.Muted;
         FtxLook.Text(g, head, FtxLook.Small, new Rectangle(r.X + 12, r.Y + 3, r.Width - 16, 16), quiet);
         FtxLook.Text(g, strength, FtxLook.Small, new Rectangle(r.X + 12, r.Y + 3, r.Width - 24, 16), quiet, TextFormatFlags.Right);
@@ -343,18 +337,18 @@ internal sealed class QsoPanel : Panel
     internal void ApplyTheme()
     {
         var t = Theme.Current;
-        BackColor = Relief.Ground;
-        steps.BackColor = Relief.Inside;
-        station.BackColor = HeadPanel.On;
+        BackColor = Areas.Ground;
+        steps.BackColor = Areas.Field;
+        station.BackColor = Areas.Field;
         station.ForeColor = t.Text;
         question.BackColor = Theme.Mix(t.Bg, t.Warn, 0.45f);
         questionText.ForeColor = t.Text;
-        list.BackColor = Relief.Field;
+        list.BackColor = Areas.Field;
         list.ForeColor = t.Text;
         Theme.ApplyScrollbars(list, t.IsDark);
         list.Invalidate();
-        gap.BackColor = Relief.Ground;
-        bubbles.BackColor = Relief.Field;
+        gap.BackColor = Areas.Ground;
+        bubbles.BackColor = Areas.Field;
         bubbles.ForeColor = t.Text;
         Theme.ApplyScrollbars(bubbles, t.IsDark);
         bubbles.Invalidate();

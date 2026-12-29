@@ -216,11 +216,8 @@ namespace Ft991aBackup
                 foreach (int key in new[] { -1, 1 })
                 {
                     var r = new Rectangle(key < 0 ? 0 : Width - KeyWidth, 0, KeyWidth, Height);
-                    var face = BarSurface.Face(Enabled && hover == key);
-                    if (!Enabled) face = Theme.Mix(face, BarSurface.Field, 0.6f);
-                    else if (pressed == key) face = Theme.Mix(face, Color.Black, 0.15f);
-                    using (var b = new LinearGradientBrush(new Rectangle(0, -1, 1, Height + 2), Theme.Mix(face, Color.White, 0.08f), Theme.Mix(face, Color.Black, t.IsDark ? 0.2f : 0.04f), 90f)) g.FillRectangle(b, r);
-                    using (var p = new Pen(BarSurface.Line)) g.DrawLine(p, key < 0 ? r.Right : r.Left - 1, 1, key < 0 ? r.Right : r.Left - 1, Height - 2);
+                    if (Enabled && (hover == key || pressed == key))
+                        using (var b = new SolidBrush(BarSurface.Face(pressed == key))) g.FillRectangle(b, r);
                     int cx = r.Left + r.Width / 2, cy = Height / 2;
                     using (var b = new SolidBrush(Enabled ? t.Text : t.Muted))
                     {
@@ -264,7 +261,9 @@ namespace Ft991aBackup
     /// <summary>Obere Zeile: Umschaltleiste links, eine Gruppe rechts; passt beides nicht nebeneinander, steht die Gruppe darunter.</summary>
     internal sealed class ModeRow : Panel, IBarSurface
     {
-        private const int PadX = Digital.DigitalPage.Side, PadY = 6, Gap = 16;
+        private const int PadX = Digital.DigitalPage.BarSide, PadY = 6, Gap = 16;
+        /// <summary>Abstand zur nächsten Fläche.</summary>
+        private const int Below = 8;
         private readonly SegmentBar left;
         private readonly Control right;
 
@@ -280,9 +279,15 @@ namespace Ft991aBackup
         }
 
         public int BarSize => Height;
-        public int SecondBar => 0;
+        /// <summary>Darunter folgt keine weitere Bedienzeile, die Fläche endet hier.</summary>
+        public bool Last { get => last; set { if (last == value) return; last = value; PerformLayout(); Invalidate(); } }
+        private bool last;
 
-        protected override void OnPaintBackground(PaintEventArgs e) => TabStrip.PaintBar(e.Graphics, Width, 0, Height);
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            e.Graphics.Clear(Areas.Ground);
+            Areas.PaintBar(e.Graphics, Width, 0, Height - (last ? Below : 0), true, last);
+        }
 
         protected override void OnLayout(LayoutEventArgs e)
         {
@@ -296,7 +301,7 @@ namespace Ft991aBackup
             bool beside = bar.Width + Gap + group.Width <= inner;
             int top = beside ? PadY : left.Bottom + PadY;
             right.SetBounds(beside ? Width - PadX - group.Width : PadX, top, group.Width, group.Height);
-            int height = Math.Max(left.Bottom, right.Bottom) + PadY;
+            int height = Math.Max(left.Bottom, right.Bottom) + PadY + (last ? Below : 0);
             if (Height != height) Height = height;
         }
     }

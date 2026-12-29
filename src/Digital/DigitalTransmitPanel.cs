@@ -229,51 +229,45 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
             // Was unter der Zeile steht, nutzt wieder die ganze Breite
             int edge = Compact ? RowHeight - 1 : settings.Bottom;
             BarSize = (Compact ? RowHeight : settings.Bottom) + BarExtra;
-            int gap = Relief.Flat ? BarGap : Relief.Heads ? BandPad : BandPad + 5, side = Relief.Flat || Relief.Heads ? BarPadX : BarPadX + 10;
+            const int gap = BandPad;
             foreach (Control c in Controls)
                 if (c.Top < edge) c.Location = new Point(c.Left + BarPadX, c.Top + BarPadY);
-                else if (c.Left == 0) c.SetBounds(side, c.Top + BarExtra + gap, c.Width + 2 * (BarPadX - side), c.Height);
                 else c.Location = new Point(c.Left + BarPadX, c.Top + BarExtra + gap);
-            band = Rectangle.Empty;
-            if (!Relief.Flat)
-                foreach (Control c in Controls)
-                    if (c.Visible && c.Top >= BarSize) band = band.IsEmpty ? c.Bounds : Rectangle.Union(band, c.Bounds);
-            if (!band.IsEmpty) band = Rectangle.FromLTRB(Relief.Heads ? 0 : BarPadX, band.Top - BandPad, Relief.Heads ? width : width - BarPadX, band.Bottom + BandPad);
+            // Takt und Meldung darunter gehören zur selben Fläche
+            int end = BarSize;
+            foreach (Control c in Controls)
+                if (c.Visible && c.Top >= BarSize) end = Math.Max(end, c.Bottom + BandEnd);
+            AreaBottom = end;
             PaintParts();
             Invalidate(true);
-            return Math.Max(height + BarExtra + gap, band.IsEmpty ? 0 : band.Bottom + 6);
+            return Math.Max(height + BarExtra + gap, AreaBottom + AreaGap);
         }
         finally { ResumeLayout(true); }
     }
 
     /// <summary>Rand der Bedienzeile links und rechts, oben, zusätzliche Höhe und Abstand zu Takt und Meldung darunter.</summary>
-    private const int BarPadX = DigitalPage.Side, BarPadY = 6, BarExtra = 4, BarGap = 4;
-    /// <summary>Höhe der plastisch abgesetzten Bedienzeile, auch zweizeilig (Auswahl DG1MLK 2026-12-29: wie die Reiterzeile).</summary>
-    public int BarSize { get; private set; }
-    /// <summary>Takt und Meldung unter der Bedienzeile: in der Darstellung „Kopfzeilen“ eine zweite Zeile, sonst ein Feld; leer = flach.</summary>
-    private Rectangle band;
-    private const int BandPad = 2;
-    public int SecondBar => Relief.Heads ? band.Height : 0;
+    private const int BarPadX = DigitalPage.BarSide, BarPadY = 6, BarExtra = 4;
+    /// <summary>Höhe der Bedienzeile, auch zweizeilig.</summary>
+    internal int BarSize { get; private set; }
+    /// <summary>Ende der Fläche mit Bedienzeile, Takt und Meldung.</summary>
+    internal int AreaBottom { get; private set; }
+    /// <summary>Steht nicht direkt unter der Zeile mit den Betriebsarten: eigene Fläche statt gemeinsamer.</summary>
+    internal bool Alone { get => alone; set { if (alone == value) return; alone = value; Invalidate(); } }
+    private bool alone = true;
+    int IBarSurface.BarSize => AreaBottom;
+    private const int BandPad = 2, BandEnd = 5, AreaGap = 8;
 
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         base.OnPaintBackground(e);
-        TabStrip.PaintBar(e.Graphics, Width, 0, BarSize);
-        if (band.IsEmpty) return;
-        if (!Relief.Heads) { Relief.Paint(e.Graphics, Rectangle.Inflate(band, -Relief.Edge, 0)); return; }
-        e.Graphics.TranslateTransform(0, BarSize);
-        TabStrip.PaintBar(e.Graphics, Width, 0, band.Height);
-        e.Graphics.TranslateTransform(0, -BarSize);
+        Areas.PaintBar(e.Graphics, Width, 0, AreaBottom, Alone, true);
     }
 
-    /// <summary>Hintergrund der Gruppen: auf der Zeile durchsichtig, darunter wie der Reiter.</summary>
+    /// <summary>Hintergrund der Gruppen.</summary>
     private void PaintParts()
     {
         foreach (Control row in new Control[] { receive, buttons, settings, toneGroup, levelGroup, outputGroup, modulation, status })
-        {
-            var back = BarSurface.On(row) ? Color.Transparent : Relief.Inside;
-            if (row.BackColor != back) row.BackColor = back;
-        }
+            if (row.BackColor != Areas.Field) row.BackColor = Areas.Field;
     }
 
     /// <summary>Steht alles in einer Zeile?</summary>
@@ -793,7 +787,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     internal void ApplyTheme()
     {
         var t = Theme.Current;
-        BackColor = Relief.Ground;
+        BackColor = Areas.Ground;
         PaintParts();
         separator.BackColor = BarSurface.Line;
         foreach (Control group in new[] { receive, toneGroup, levelGroup, outputGroup, modulation }) foreach (Control c in group.Controls) if (c is Label) c.ForeColor = c == levelText && level.ShowsLive ? t.Text : BarSurface.Caption;

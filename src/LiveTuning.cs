@@ -74,7 +74,8 @@ namespace Ft991aBackup
         {
             rig = rigControl;
             Dock = DockStyle.Top;
-            Padding = new Padding(1);
+            Padding = Areas.Around;
+            DoubleBuffered = ResizeRedraw = true;
             Margin = new Padding(0);
 
             foreach (var s in Steps) step.Items.Add(StepText(s));
@@ -150,7 +151,7 @@ namespace Ft991aBackup
 
         private void FitHeight()
         {
-            Height = 2 + inner.Padding.Vertical + (head.Visible ? head.Height : 0) + rowFreq.Height + (Expanded ? rowMode.Height + rowBand.Height : 0) + 4;
+            Height = Padding.Vertical + inner.Padding.Vertical + (head.Visible ? head.Height : 0) + rowFreq.Height + (Expanded ? rowMode.Height + rowBand.Height : 0) + 4;
         }
 
         private void Commit()
@@ -259,10 +260,16 @@ namespace Ft991aBackup
             catch { }
         }
 
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            base.OnPaintBackground(e);
+            Areas.Paint(e.Graphics, DisplayRectangle);
+        }
+
         public void ApplyTheme()
         {
             var t = Theme.Current;
-            BackColor = t.Border;
+            BackColor = t.Bg;
             inner.BackColor = rowFreq.BackColor = rowMode.BackColor = rowBand.BackColor = t.Surface;
             head.ForeColor = t.Text; head.BackColor = t.Surface;
             unit.ForeColor = t.Muted; unit.BackColor = t.Surface;
