@@ -292,6 +292,8 @@ namespace Ft991aBackup
         private readonly Font big = new Font("Bahnschrift SemiBold", 22f);
         private readonly Font small = new Font("Bahnschrift", 9f);
         private readonly Font tag = new Font("Bahnschrift SemiBold", 8.5f);
+        /// <summary>Für lange Betriebsarten wie „DATA-USB“, die sonst am Rand abgeschnitten wären.</summary>
+        private readonly Font tagNarrow = new Font("Bahnschrift SemiBold Condensed", 8.5f);
 
         public RadioDisplay()
         {
@@ -517,7 +519,9 @@ namespace Ft991aBackup
 
             // rechts: Mode
             bool meter = on && status.SMeter >= 0;
-            TextRenderer.DrawText(g, on ? modeText + " ▾" : "", tag, new Rectangle(Width - 60, meter ? 10 + dy : 0, 58, meter ? 18 : Height), acc,
+            string modeShown = on ? modeText + " ▾" : "";
+            bool narrow = TextRenderer.MeasureText(g, modeShown, tag, Size.Empty, TextFormatFlags.NoPadding).Width > 58;
+            TextRenderer.DrawText(g, modeShown, narrow ? tagNarrow : tag, new Rectangle(Width - 60, meter ? 10 + dy : 0, 58, meter ? 18 : Height), acc,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             // unter der Betriebsart die Sendeleistung (Signalstärke zeigt das S-Meter im Kopfbereich)
             if (meter && status.PowerW > 0)

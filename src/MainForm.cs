@@ -2292,6 +2292,7 @@ namespace Ft991aBackup
             long hz = live ? 14285000 : wspr ? 14095600 : 14074000;
             var mems = new (string Name, string Mode, long Hz)[] { ("DL-Runde 80m", "LSB", 3685000), ("40m Ortsrunde", "LSB", 7105000), ("20m QRP", "USB", 14285000), ("20m FT8", "USB-D", 14074000), ("17m FT8", "USB-D", 18100000), ("10m FM Anruf", "FM", 29600000),
                 ("6m SSB Anruf", "USB", 50150000), ("2m SSB Anruf", "USB", 144300000), ("2m FM Anruf", "FM", 145500000), ("Relais A", "FM", 145600000), ("Relais B", "FM", 145750000), ("70cm FM Anruf", "FM", 433500000), ("Relais C", "FM", 438800000), ("Relais D", "FM", 439100000), ("Wetterfax", "USB", 3853100), ("Zeitzeichen", "AM", 9996000) };
+            if (L.Code != "de") mems = mems.Select(m => (m.Name.Replace("DL-Runde 80m", "80m SSB").Replace("40m Ortsrunde", "40m SSB").Replace("Anruf", "Call").Replace("Relais", "Repeater").Replace("Wetterfax", "Weather fax").Replace("Zeitzeichen", "Time signal"), m.Mode, m.Hz)).ToArray();
             livePage.SetMemories(mems.Select((m, i) => new MemItem { Key = "00-" + (i + 1).ToString("00"), Label = "00-" + (i + 1).ToString("00"), Name = m.Name, Mode = m.Mode, FrequencyHz = m.Hz }));
             lblStatus.Text = ""; tabMem.Text = L.T("Speicherkanäle  ") + mems.Length;
             SetConn(true, "IC-7110 live  ·  WLAN");
@@ -2307,12 +2308,11 @@ namespace Ft991aBackup
             rig.OnStatus(st);
             digitalPage.DemoWeb(scene);
             if (scene == "log") logbookPage.Demo();
-            if (bandScope == null) return;
             bandScope.SetConnected(true);
             foreach (var (k, v) in new[] { ("SREF", "+000"), ("SSPD", "1"), ("SVBW", "0"), ("SAVG", "00"), ("SHLD", "0") }) bandScope.ShowValue(k, v);
             bandScope.MarkerHz = hz;
             var late = new Timer { Interval = 700 };
-            late.Tick += (s, e) => { late.Dispose(); bandScope.Demo(hz); };
+            late.Tick += (s, e) => { late.Dispose(); if (bandScope != null) bandScope.Demo(hz); digitalPage.DemoAudio(); };
             late.Start();
         }
 

@@ -163,7 +163,7 @@ namespace Ft991aBackup
                 foreach (var s in stations.Append((Pos: 238, Width: 20, Level: 128, Phase: 1, Speed: 5)))
                 {
                     if (Math.Sin(n / s.Speed / 6 + s.Phase) < -0.45) continue;
-                    double talk = 0.45 + 0.55 * Math.Abs(Math.Sin(n / 3.1 + s.Phase));
+                    double talk = (rnd.NextDouble() < 0.12 ? 0.25 : 0.55 + 0.45 * rnd.NextDouble()) * (0.7 + 0.3 * Math.Sin(n / 7.0 + s.Phase));
                     for (int i = 0; i < s.Width; i++)
                         if (s.Pos + i < d.Length) d[s.Pos + i] = (byte)Math.Max(d[s.Pos + i], Math.Min(150, s.Level * talk * Math.Exp(-i * 1.6 / s.Width) * (0.65 + 0.35 * rnd.NextDouble()) + 12));
                 }

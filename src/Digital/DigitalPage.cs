@@ -818,6 +818,12 @@ internal sealed class DigitalPage : Panel
     internal QsoPanel Contact => qso;
     internal QsoRunner Runner => runner;
     internal void TestClick(FtxSpot spot) => AnswerSpot(spot);
+    internal void DemoAudio()
+    {
+        filling = true; // bleibt so: ShowPair fasst die Auswahl dann nicht mehr an
+        foreach (var box in new[] { pair, devices }) { box.Items.Clear(); box.Items.Add("Icom WLAN Audio"); box.SelectedIndex = 0; }
+    }
+
     internal void DemoWeb(string scene)
     {
         Automatic = false;
