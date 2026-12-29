@@ -300,6 +300,7 @@ internal static class QsoSelfTest
         foreach (var style in Enum.GetValues<ReliefStyle>()) { page.SetRelief(style); WideView(page); }
         Frames(page);
         page.SetRelief(look);
+        SavedLook();
     }
 
     /// <summary>FT8/FT4 im großen Fenster: Meldungen rechts über die ganze Höhe, Spektrum und Funkverkehr in der Mitte; hin und zurück.</summary>
@@ -393,6 +394,52 @@ internal static class QsoSelfTest
             Check(rows >= flatRows - 1 && shown == flatTiles, where + $", {rows} statt {flatRows} Zeilen, {shown} statt {flatTiles} Kacheln");
             Check(Relief.Parse(style switch { ReliefStyle.Flat => "flach", ReliefStyle.Raised => "erhaben", ReliefStyle.Sunken => "versenkt", _ => "kopfzeilen" }) == style && Relief.Parse("unbekannt") == ReliefStyle.Header, "Darstellung gespeichert: " + style);
         }
+    }
+
+    /// <summary>
+    /// Gespeicherte Darstellung nach einem Neustart: 0.19 stürzte beim Programmstart ab, sobald die Datei vorhanden war (Reihenfolge der
+    /// statischen Felder). Das zeigt sich nur beim ersten Zugriff, deshalb jedes Mal eine frisch geladene Kopie des Programms.
+    /// </summary>
+    private static void SavedLook()
+    {
+        string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "trx-darstellung-" + Guid.NewGuid().ToString("N"));
+        string file = System.IO.Path.Combine(folder, "digital-darstellung.txt");
+        System.IO.Directory.CreateDirectory(folder);
+        try
+        {
+            Restart("ohne Datei", ReliefStyle.Header);
+            foreach (var style in Enum.GetValues<ReliefStyle>())
+            {
+                var relief = Fresh(folder);
+                relief.GetMethod("Save", Hidden)!.Invoke(null, [Enum.ToObject(relief.GetProperty("Style", Hidden)!.PropertyType, (int)style)]);
+                Check(System.IO.File.Exists(file), "Darstellung gespeichert: " + style);
+                Restart(style.ToString(), style);
+            }
+            foreach (var content in new[] { "unbekannt", "", "\r\n", "versenkt\r\nerhaben" })
+            {
+                System.IO.File.WriteAllText(file, content);
+                Restart("Inhalt „" + content.ReplaceLineEndings("|") + "“", ReliefStyle.Header);
+            }
+        }
+        finally { System.IO.Directory.Delete(folder, true); }
+
+        void Restart(string what, ReliefStyle expected)
+        {
+            string found;
+            try { found = Fresh(folder).GetProperty("Style", Hidden)!.GetValue(null)!.ToString()!; }
+            catch (System.Reflection.TargetInvocationException ex) { found = ex.GetBaseException().Message; }
+            Check(found == expected.ToString(), "Darstellung nach Neustart, " + what + ": " + found);
+        }
+    }
+
+    private const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+
+    /// <summary>Relief in einer frisch geladenen Kopie des Programms, deren Datenordner folder ist.</summary>
+    private static Type Fresh(string folder)
+    {
+        var copy = new System.Runtime.Loader.AssemblyLoadContext("Neustart").LoadFromAssemblyPath(typeof(Relief).Assembly.Location);
+        copy.GetType(typeof(AppPaths).FullName!)!.GetField("data", Hidden)!.SetValue(null, folder);
+        return copy.GetType(typeof(Relief).FullName!)!;
     }
 
     /// <summary>Ansichten „Kontakt“ und „CQ-Kacheln“: Umschalten, Klick auf einen Schritt, schmales Fenster, andere Betriebsarten.</summary>
