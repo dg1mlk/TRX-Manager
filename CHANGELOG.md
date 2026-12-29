@@ -10,6 +10,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Digital, WSPR: Die am Gerät eingestellte Sendeleistung kommt automatisch als dBm-Zahl in den Sendetext. Selbst Eingetragenes bleibt stehen.
 - Digital: Beim Senden zeigt das Audio-Spektrum den eigenen Sendeton („TX-Audio“); der Decoder wertet ihn nicht aus.
 - Einmessen, WSPR-Leistung und TX-Audio sind bisher nur mit simulierten Geräten geprüft.
+- Speicherkanäle vom IC-705 auf den IC-7110 übertragen, bisher nur mit simulierten Geräten geprüft. Im Reiter Speicherkanäle beim IC-705 „Auf den IC-7110 übertragen …“, beim IC-7110 „Von anderem Gerät übernehmen …“. Beide Geräte müssen nicht gleichzeitig verbunden sein.
+  - Kanäle auswählen, dann zeigt eine Vorschau je Kanal alt und neu mit Ampel. Übertragen werden Frequenz, Betriebsart, Filter, Relais-Ablage, Töne, Split, D-STAR-Rufzeichen und Name.
+  - Ist ein Platz belegt, geht der Kanal auf den nächsten freien Platz, überschreibt oder wird übersprungen, einzeln wählbar oder für alle.
+  - Vor dem Schreiben wird der Stand des IC-7110 gesichert, danach jeder Kanal zurückgelesen und verglichen.
+  - „Zurücknehmen …“ stellt überschriebene Kanäle wieder her. Neu belegte Kanäle bleiben stehen, außer du wählst sie zum Löschen aus, einzeln oder alle. Sonst löscht das Programm nie einen Speicherkanal.
 
 ### Geändert
 - Kopf: Das Frequenzfeld ist schmaler. Rechts daneben stehen vier Tasten, oben Stumm und Ton am PC, unten TX und VOX. Sie waren bisher in der Leiste darunter. Ohne WLAN-Ton ist Stumm doppelt breit, beim IC-R8500 (reiner Empfänger) bleibt nur Stumm. „Live“ und Ein/Aus liegen im selben Raster, bündig mit dem Frequenzfeld; die Zeilen rechts daneben sind darauf ausgerichtet.
