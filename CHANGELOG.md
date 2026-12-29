@@ -4,13 +4,20 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+## [0.0.17] – 2026-12-29
+
+### Hinweis
+- Digitales Senden ist am IC-7110 über WLAN mit WSPR am Gerät ausprobiert: Es kommt Leistung heraus. Alle anderen Betriebsarten und Geräte sind beim Senden bisher nur mit simulierten Geräten geprüft.
+- Beim digitalen Senden den Pegel in der Sendezeile so weit zurückdrehen, dass ALC kaum ausschlägt. Beim ersten Versuch stand ALC auf Vollausschlag; das Signal wird dann breit und stört andere.
+- Ebenfalls nur mit simulierten Geräten geprüft: TX, VOX und Mic Gain in der Leiste, der IC-R8500, die Menülisten für Icom und Kenwood, der Knopf „AVG“ mit dem Zurücksetzen und das Auffüllen verlorener Pakete beim WLAN-Ton.
+
 ### Neu
 - Leiste oben, rechter Rand: TX (Senden ein/aus), VOX und Mic Gain, bisher nur mit simulierten Geräten geprüft. Beim IC-R8500 (reiner Empfänger) fehlen sie.
   - TX tastet das Gerät mit der eingestellten Betriebsart und Frequenz und ist dabei rot; der Ton kommt vom Mikrofon am Gerät. Nochmal klicken oder Esc beendet das Senden, spätestens nach 3 Minuten geht das Gerät von selbst auf Empfang.
   - TX und das Einschalten von VOX gehen nur mit eingetragenem Rufzeichen, TX außerdem nur in Amateurfunkbändern. Neu ist das für VOX am FT-991A: Ohne Rufzeichen lässt es sich auch im Live-Reiter nicht mehr einschalten.
 - Frequenzanzeige im Kopf: rotes „TX“ unter VFO/MEM, solange das Gerät sendet, auch bei PTT, VOX und digitalem Senden. Maßgeblich ist der Zustand, den das Gerät meldet. Beim IC-R8500 (reiner Empfänger) entfällt sie.
 - Leiste oben: AGC mit Auswahlliste (z. B. „AGC MID“), in jedem Reiter erreichbar.
-- Digital: Senden in CW, RTTY, PSK31, FT8, FT4 und WSPR, bisher nur mit simulierten Geräten geprüft. Die Sendeelemente stehen neben den Empfangsknöpfen; jeder Klick auf „Senden“ ist genau ein Durchgang, „Stopp“ oder Esc bricht ab. Den festen WSPR-Text setzt das Programm selbst ein. Eine Live-Anzeige zeigt den laufenden Zyklus, die Zeit bis zum Sendebeginn und die Restzeit der Sendung, dazu die gemessene Leistung. SSTV und Wetterfax lassen sich nicht senden.
+- Digital: Senden in CW, RTTY, PSK31, FT8, FT4 und WSPR. Die Sendeelemente stehen neben den Empfangsknöpfen; jeder Klick auf „Senden“ ist genau ein Durchgang, „Stopp“ oder Esc bricht ab. Den festen WSPR-Text setzt das Programm selbst ein. Eine Live-Anzeige zeigt den laufenden Zyklus, die Zeit bis zum Sendebeginn und die Restzeit der Sendung, dazu die gemessene Leistung. SSTV und Wetterfax lassen sich nicht senden.
   - Kommt beim Senden keine Leistung heraus (0 W), warnt das Programm nach etwa 3 Sekunden und nennt die üblichen Ursachen. PO und ALC erscheinen beim Senden auch bei kleiner Leistung, 0 W als „0 W“ statt „–“.
   - IC-7110 und IC-705: Die Sendezeile zeigt, woher das Gerät im Datenmodus den Ton nimmt (DATA MOD) und dessen Pegel. Passt der Eingang nicht zur Tonausgabe, stellt ein Knopf ihn um; ohne Klick ändert das Programm nichts. Kommt der Ton über WLAN und steht DATA MOD anders, wird nicht gesendet.
   - WSPR, FT8 und FT4: Liegt die Frequenz neben den üblichen Bereichen, fragt das Programm vor dem Senden nach.
@@ -24,7 +31,6 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
   - Der IC-R8500 gibt seine Menü-Einstellungen nicht heraus. Der Reiter sagt das, die Speicherkanäle werden angezeigt.
 - Neue Verbindungsart „Netzwerk (seriell über TCP)“, nur für den IC-R8500: Der Empfänger hängt mit einem USB-RS232-Adapter an einem Raspberry Pi mit ser2net (Einrichtung in der Anleitung). Der Ton wird nicht übertragen. Die Verbindung ist unverschlüsselt und ohne Kennwort, daher nur im eigenen Netz oder über VPN benutzen.
 - Wetterfax und SSTV: „Vergrößern“ (oder Doppelklick auf das Bild) zeigt das Bild in einem eigenen Fenster, das während des Empfangs mitläuft, mit Zoom bis über die Originalgröße hinaus. Die Ansicht lässt sich dort und im Reiter in Vierteldrehungen drehen; „Bild speichern …“ speichert das Bild so gedreht, wie es angezeigt wird.
-
 - Band-Scope: Knopf „AVG“ neben VBW schaltet die Mittelung des Spektrums am Gerät um (OFF, 2, 3, 4). Für IC-7110, IC-705 und IC-7300, bisher nur mit simulierten Geräten geprüft.
 - Geräteeinstellungen zurücksetzen: Der TRX Manager merkt sich, was er per Knopf in den Menüs des Geräts ändert (Averaging, DATA MOD), auch nach einem Neustart. „↺“ im Band-Scope, ein Klick auf „DATA MOD …“ in der Sendezeile oder „Änderungen zurücksetzen …“ im Reiter Menü-Einstellungen zeigen vorher, jetzt und Werkseinstellung und stellen auf Klick zurück. Andere Einstellungen am Gerät bleiben unberührt.
 
