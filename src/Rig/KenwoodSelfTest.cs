@@ -59,7 +59,7 @@ namespace Ft991aBackup
             Check(KenwoodMeter.SRaw(0) < KenwoodMeter.SRaw(9) && KenwoodMeter.SRaw(30) == 255, "S-Meter Skala");
             Check(Math.Abs(KenwoodMeter.Swr(6) - 1.5) < 0.01 && Math.Abs(KenwoodMeter.Swr(12) - 2.0) < 0.01 && Math.Abs(MeterCal.SwrValue(KenwoodMeter.SwrRaw(12)) - 2.0) < 0.1, "SWR-Umrechnung");
             Check(Math.Abs(MeterCal.PoWatts(KenwoodMeter.PoRaw(15, 100)) - 50) < 3, "Po 15 Punkte = 50 W");
-            Check(KenwoodMeter.AlcRaw(30) == 255 && KenwoodMeter.AlcRaw(0) == 0, "ALC-Skala");
+            Check(MeterCal.AlcPercent(KenwoodMeter.AlcRaw(30)) == 100 && MeterCal.AlcPercent(KenwoodMeter.AlcRaw(15)) == 50 && KenwoodMeter.AlcRaw(0) == 0, "ALC-Skala");
         }
 
         private static void Guard()

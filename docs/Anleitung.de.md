@@ -12,7 +12,7 @@ Was das Programm kann:
 
 Das Programm sendet nur auf ausdrückliche Anforderung (Reiter **Digital** oder Knopf **TX** oben rechts) und nur mit eingetragenem Rufzeichen. Mehr dazu im Kapitel „Sicherheit“.
 
-Die Reiter oben wählen den Bereich. Rechts in der Reiterzeile stehen „Verbindung“, Sprache (🌐), „Hilfe“ und „Info“. Unten läuft das Protokoll mit allen Meldungen.
+Die Reiter oben wählen den Bereich. Rechts in der Reiterzeile stehen „Verbindung“, Sprache (🌐), „Hilfe“ und „Info“. Unten läuft das **Protokoll** mit allen Meldungen. Beim ersten Start ist es zugeklappt; ein Klick auf „PROTOKOLL“ klappt es auf und wieder zu, das Programm merkt sich die Wahl. Ist es zu, erscheint die letzte Störung oder Ablehnung farbig neben der Überschrift.
 
 ## Installation und Updates
 **Installieren:** `TRX-Manager-Setup-….exe` von dg1mlk.de ausführen. Administratorrechte sind nicht nötig. Das Programm braucht die kostenlose **.NET 10 Desktop Runtime** (x64); fehlt sie, öffnet das Setup die Download-Seite.
@@ -128,6 +128,8 @@ Bedienung:
 - Das Feld **„Funktion suchen“** filtert die Liste. Steht das Gesuchte in der Leiste oben, sagt das die Beschriftung daneben.
 - **Rechtsklick** auf eine Funktion in den Karten legt sie als große **Favoriten-Kachel** oben ab; ein weiterer Rechtsklick nimmt sie wieder heraus.
 
+**Averaging im Band-Scope (IC-7110, IC-705, IC-7300):** Der Knopf **„AVG“** neben VBW schaltet die Mittelung am Gerät um: OFF, 2, 3, 4 Durchläufe. OFF zeigt die meisten Einzelheiten, 4 die ruhigste Kurve. Das ist eine Menüeinstellung des Geräts; mit **„↺“** daneben lässt sie sich zurücksetzen (siehe „Geänderte Geräteeinstellungen zurücksetzen“ bei den Menü-Einstellungen).
+
 Der Live-Betrieb startet nach dem Programmstart von selbst, sobald die Verbindung steht. Der Knopf **„⏸ Live“** oben rechts neben ⏻ pausiert ihn und gibt den COM-Port frei, z. B. für WSJT-X; **„▶ Live“** verbindet wieder. Beim Lesen und Schreiben einer Sicherung pausiert Live automatisch.
 
 ## DX-Cluster
@@ -186,7 +188,7 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
 - **Kommt Leistung heraus?** PO im Kopf und die rote Leiste zeigen beim Senden die gemessene Leistung. Bleibt sie etwa 3 Sekunden bei 0 W, erscheint eine Warnung mit den üblichen Ursachen. Sehr kleine Leistungen zeigt das Messinstrument des Geräts nur grob an.
 - **Frequenz:** Liegt das Gerät bei WSPR, FT8 oder FT4 neben den üblichen Bereichen, erscheint ein Hinweis. Ein zweiter Klick auf „Senden“ sendet trotzdem dort.
 - **Tonausgabe:** das Wiedergabegerät des Funkgeräts, meist „USB Audio CODEC“, oder „Icom WLAN Audio“. Windows darf dieses Gerät nicht als Standardgerät benutzen, sonst gehen Systemtöne auf Sendung. Für WLAN muss das Rufzeichen schon beim Verbinden eingetragen sein.
-- **Pegel:** Mit kleiner Leistung (am besten an einer Kunstantenne) **„Pegelton 10 s“** senden und den Pegel zwischen den Versuchen so einstellen, dass die ALC gerade nicht ausschlägt.
+- **Pegel:** Mit kleiner Leistung (am besten an einer Kunstantenne) **„Pegelton 10 s“** senden und den Pegel zwischen den Versuchen so einstellen, dass die ALC gerade nicht ausschlägt. Steht die ALC beim Senden anhaltend über 50 %, erscheint in der roten Leiste „ALC hoch: Pegel senken“. Den Pegel ändert das Programm nicht selbst.
 - **Sendetext:** In CW, RTTY und PSK31 freier Text, in FT8/FT4 eine übliche Meldung oder höchstens 13 Zeichen. Das leere Feld zeigt ein Beispiel, **„Vorlage“** setzt einen CQ-Ruf ein. Bei **WSPR** ist der Text festgelegt (Rufzeichen, Locator, Leistung in dBm); das Programm setzt ihn selbst ein, die Leistung bitte prüfen (23 = 0,2 W, 37 = 5 W). Der Locator kommt aus „Mein Locator“ im Reiter KW-Hörplan oder Baken. Selbst Geschriebenes bleibt stehen.
 - **Rufe beantworten (FT8/FT4):** CQ-Rufe sind grün, Meldungen an das eigene Rufzeichen rot hinterlegt. Ein **Klick auf eine Meldung** wählt die Gegenstation, setzt die passende Antwort in das Sendefeld und stellt den Gegentakt ein. Bei einem CQ oder einer Meldung an andere übernimmt er auch die Tonfrequenz der Station; bei einem Ruf an das eigene Rufzeichen bleibt die eigene Sendefrequenz. Gesendet wird erst mit **„Senden“**, dann im nächsten passenden Takt.
   - Antwortet die Gegenstation, steht die nächste Meldung schon im Sendefeld (Anruf mit Locator, Rapport, R+Rapport, RR73, 73). Jede einzelne geht erst nach „Senden“ hinaus. Selbst geschriebener Text wird nur durch einen Klick ersetzt.
@@ -292,6 +294,12 @@ Der Reiter zeigt alle 153 Menüpunkte des FT-991A.
 - Das Suchfeld findet auch mehrere Wörter, z. B. `mod usb`.
 - Nur Anzeige: Geändert wird am Gerät. Leerer Klartext heißt, dass das Handbuch den Wert nicht eindeutig erklärt; der Rohwert steht daneben.
 - Die Liste des TS-590S gilt nicht für den TS-590SG, der andere Nummern hat.
+
+**Geänderte Geräteeinstellungen zurücksetzen (Icom):** Einige Knöpfe ändern eine Menüeinstellung am Gerät, zurzeit „AVG“ im Band-Scope und „DATA MOD auf …“ in der Sendezeile. Das Programm merkt sich dabei den Wert vor der ersten Änderung, auch über einen Neustart hinweg.
+- Öffnen mit **„Änderungen zurücksetzen …“** in diesem Reiter, mit **„↺“** im Band-Scope oder mit einem Klick auf „DATA MOD …“ in der Sendezeile.
+- Je Einstellung stehen dort der jetzige Wert und die Knöpfe **„Zurück auf vorher“** und **„Werkseinstellung“**. Sind mehrere geändert, gibt es beides auch für alle zusammen.
+- Zurückgestellt werden nur diese Punkte. Ein Werksreset des Geräts ist das nicht.
+- „Werkseinstellung nicht bekannt“ heißt, dass die vorliegenden Handbücher den Wert nicht nennen (Averaging beim IC-7110, DATA MOD beim IC-705). „Zurück auf vorher“ geht trotzdem.
 
 **IC-R8500:** Das Gerät gibt seine Menü-Einstellungen nicht heraus. Lesen lassen sich nur die Speicherkanäle.
 

@@ -339,7 +339,7 @@ namespace Ft991aBackup
                 bool swrOk = tx && poRaw > 0 && swrRaw >= 0; // ohne Leistung gibt es kein SWR
                 double swr = swrOk ? MeterCal.SwrValue(swrRaw) : 1;
                 row("SWR", y + step, swrOk ? (swr - 1) / 2 : 0, swr < 1.5 ? Green : swr < 3 ? Amber : Red, swrOk ? swr.ToString("0.0") : "–");
-                double alc = tx && alcRaw >= 0 ? Math.Min(1, alcRaw / 64.0) : 0;
+                double alc = tx && alcRaw >= 0 ? MeterCal.AlcPercent(alcRaw) / 100.0 : 0;
                 row("ALC", y + 2 * step, alc, alc < 0.5 ? Blue : Amber, tx && alcRaw >= 0 ? (int)Math.Round(alc * 100) + " %" : "–");
             }
         }

@@ -5,7 +5,7 @@ namespace Ft991aBackup
 {
     /// <summary>
     /// Icom: Modulationseingang für den Datenmodus („DATA MOD“) und Pegel dieses Eingangs, wie das Gerät sie meldet. Umgestellt wird
-    /// nur auf Knopfdruck und nur DATA MOD (TxGuard.WithDataModWrite).
+    /// nur auf Knopfdruck, siehe MenuSwitch.
     /// IC-7110 laut CI-V Reference Guide: 1A 05 0128 DATA MOD (00 MIC, 01 USB, 02 ACC, 03 MIC+USB, 04 MIC+ACC, 05 Wi-Fi), 0124 USB MOD Level, 0126 Wi-Fi MOD Level.
     /// IC-705 laut CI-V Reference Guide: 1A 05 0119 DATA MOD (00 MIC, 01 USB, 02 MIC+USB, 03 WLAN), 0116 USB MOD Level, 0117 WLAN MOD Level.
     /// Andere Geräte: nicht belegt, dort wird nichts abgefragt. // ungeprüft am Gerät
@@ -35,10 +35,10 @@ namespace Ft991aBackup
             return d == null ? 0 : d.Network ? (rig.IsIc7110 ? 126 : 117) : d.Usb ? (rig.IsIc7110 ? 124 : 116) : 0;
         }
 
-        /// <summary>Befehl zum Umstellen auf den Netzwerk-Eingang bzw. USB (siehe CivCatBridge „ZQ“); null = für das Gerät nicht belegt.</summary>
+        /// <summary>Befehl zum Umstellen auf den Netzwerk-Eingang bzw. USB (siehe MenuSwitch); null = für das Gerät nicht belegt.</summary>
         public static string SetCommand(RigProfile rig, bool network)
         {
-            return Menu(rig) == 0 ? null : "ZQ" + (network ? (((IcomProfile)rig).IsIc7110 ? 5 : 3) : 1) + ";";
+            return Menu(rig) == 0 ? null : MenuSwitch.SetCommand(Menu(rig).ToString("0000", CultureInfo.InvariantCulture), network ? (((IcomProfile)rig).IsIc7110 ? "05" : "03") : "01");
         }
 
         /// <summary>Antwort der CI-V-Brücke „ZQ“ + Einstellung (1 Ziffer) + Pegel (000–255, --- = unbekannt); null = nicht lesbar.</summary>
