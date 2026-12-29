@@ -1,0 +1,363 @@
+# Menü-Einstellungen des IC-705 (CI-V 1A 05 nnnn). Quelle: Icom „IC-705 CI-V Reference Guide“ (2020), Befehlstabelle.
+# Bezeichnungen wie im Handbuch (englisch). Aufbau der Spalten: siehe src\Rig\RigMenus.cs.
+# Nicht im Handbuch: 0040, 0122.
+0001¦SET > Tone Control/TBW > RX > SSB¦RX HPF/LPF¦hpflpf¦
+0002¦SET > Tone Control/TBW > RX > SSB¦RX Tone (Bass) level¦zahl¦-5;1;0;
+0003¦SET > Tone Control/TBW > RX > SSB¦RX Tone (Treble) level¦zahl¦-5;1;0;
+0004¦SET > Tone Control/TBW > RX > AM¦RX HPF/LPF¦hpflpf¦
+0005¦SET > Tone Control/TBW > RX > AM¦RX Tone (Bass) level¦zahl¦-5;1;0;
+0006¦SET > Tone Control/TBW > RX > AM¦RX Tone (Treble) level¦zahl¦-5;1;0;
+0007¦SET > Tone Control/TBW > RX > FM¦RX HPF/LPF¦hpflpf¦
+0008¦SET > Tone Control/TBW > RX > FM¦RX Tone (Bass) level¦zahl¦-5;1;0;
+0009¦SET > Tone Control/TBW > RX > FM¦RX Tone (Treble) level¦zahl¦-5;1;0;
+0010¦SET > Tone Control/TBW > RX > DV¦RX HPF/LPF¦hpflpf¦
+0011¦SET > Tone Control/TBW > RX > DV¦RX Tone (Bass) level¦zahl¦-5;1;0;
+0012¦SET > Tone Control/TBW > RX > DV¦RX Tone (Treble) level¦zahl¦-5;1;0;
+0013¦SET > Tone Control/TBW > RX > WFM¦RX Tone (Bass) level¦zahl¦-5;1;0;
+0014¦SET > Tone Control/TBW > RX > WFM¦RX Tone (Treble) level¦zahl¦-5;1;0;
+0015¦SET > Tone Control/TBW > RX > CW¦RX HPF/LPF¦hpflpf¦
+0016¦SET > Tone Control/TBW > RX > RTTY¦RX HPF/LPF¦hpflpf¦
+0017¦SET > Tone Control/TBW > TX > SSB¦TX Tone (Bass) level¦zahl¦-5;1;0;
+0018¦SET > Tone Control/TBW > TX > SSB¦TX Tone (Treble) level¦zahl¦-5;1;0;
+0019¦SET > Tone Control/TBW > TX > SSB¦TX bandwidth (WIDE)¦tbw¦100,200,300,500
+0020¦SET > Tone Control/TBW > TX > SSB¦TX bandwidth (MID)¦tbw¦100,200,300,500
+0021¦SET > Tone Control/TBW > TX > SSB¦TX bandwidth (NARROW)¦tbw¦100,200,300,500
+0022¦SET > Tone Control/TBW > TX > SSB-D¦TX bandwidth¦tbw¦100,200,300,500
+0023¦SET > Tone Control/TBW > TX > AM¦TX Tone (Bass) level¦zahl¦-5;1;0;
+0024¦SET > Tone Control/TBW > TX > AM¦TX Tone (Treble) level¦zahl¦-5;1;0;
+0025¦SET > Tone Control/TBW > TX > FM¦TX Tone (Bass) level¦zahl¦-5;1;0;
+0026¦SET > Tone Control/TBW > TX > FM¦TX Tone (Treble) level¦zahl¦-5;1;0;
+0027¦SET > Tone Control/TBW > TX > DV¦TX Tone (Bass) level¦zahl¦-5;1;0;
+0028¦SET > Tone Control/TBW > TX > DV¦TX Tone (Treble) level¦zahl¦-5;1;0;
+0029¦SET > Function¦Beep Level¦prozent¦
+0030¦SET > Function¦Beep Level Limit¦wahl¦00=OFF|01=ON
+0031¦SET > Function¦Beep (Confirmation)¦wahl¦00=OFF|01=ON
+0032¦SET > Function¦Home CH Beep¦wahl¦00=OFF|01=ON
+0033¦SET > Function¦Band Edge Beep¦wahl¦00=OFF|01=ON (Default)|02=ON (User)|03=ON (User) & TX Limit
+0034¦SET > Function¦Auto Power OFF¦wahl¦00=OFF|01=30 min|02=60 min|03=90 min|04=120 min
+0035¦SET > Function¦Power Save¦wahl¦00=OFF|01=Auto (Short)|02=Auto (Middle)|03=Auto (Long)
+0036¦SET > Function¦Max TX Power (Battery Pack)¦wahl¦00=0.5 W|01=1 W|02=2.5 W|03=5 W
+0037¦SET > Function¦Max TX Power (DC 13.8V)¦wahl¦00=0.5 W|01=1 W|02=2.5 W|03=5 W|04=10 W
+0038¦SET > Function¦TX Delay (HF)¦wahl¦00=OFF|01=10 ms|02=15 ms|03=20 ms|04=25 ms|05=30 ms
+0039¦SET > Function¦TX Delay (50 MHz)¦wahl¦00=OFF|01=10 ms|02=15 ms|03=20 ms|04=25 ms|05=30 ms
+0041¦SET > Function¦TX Delay (144 MHz)¦wahl¦00=OFF|01=10 ms|02=15 ms|03=20 ms|04=25 ms|05=30 ms
+0042¦SET > Function¦TX Delay (430 MHz)¦wahl¦00=OFF|01=10 ms|02=15 ms|03=20 ms|04=25 ms|05=30 ms
+0043¦SET > Function¦Time-Out Timer¦wahl¦00=OFF|01=3 min|02=5 min|03=10 min|04=20 min|05=30 min
+0044¦SET > Function¦PTT Lock¦wahl¦00=OFF|01=ON
+0045¦SET > Function > SPLIT¦Quick SPLIT¦wahl¦00=OFF|01=ON
+0046¦SET > Function > SPLIT¦SPLIT Offset¦split¦
+0047¦SET > Function > SPLIT¦SPLIT LOCK¦wahl¦00=OFF|01=ON
+0048¦SET > Function¦Tuner (PTT Start)¦wahl¦00=OFF|01=ON
+0049¦SET > Function¦Auto Repeater¦wahl¦00=OFF|01=ON (DUP)|02=ON (DUP,TONE)
+0050¦SET > Function¦RTTY Mark Frequency¦wahl¦00=1275 Hz|01=1615 Hz|02=2125 Hz
+0051¦SET > Function¦RTTY Shift Width¦wahl¦00=170 Hz|01=200 Hz|02=425 Hz
+0052¦SET > Function¦RTTY Keying Polarity¦wahl¦00=Normal|01=Reverse
+0053¦SET > Function > SPEECH¦SPEECH Language¦wahl¦00=Japanese|01=English
+0054¦SET > Function > SPEECH¦Alphabet¦wahl¦00=Normal|01=Phonetic Code
+0055¦SET > Function > SPEECH¦SPEECH Speed¦wahl¦00=Slow|01=Fast
+0056¦SET > Function > SPEECH¦RX Call Sign SPEECH¦wahl¦00=OFF|01=ON (Kerchunk)|02=ON (All)
+0057¦SET > Function > SPEECH¦RX>CS SPEECH¦wahl¦00=OFF|01=ON
+0058¦SET > Function > SPEECH¦MIC Up/Down SPEECH¦wahl¦00=OFF|01=ON
+0059¦SET > Function > SPEECH¦S-Level SPEECH¦wahl¦00=OFF|01=ON
+0060¦SET > Function > SPEECH¦MODE SPEECH¦wahl¦00=OFF|01=ON
+0061¦SET > Function > SPEECH¦SPEECH Level¦prozent¦
+0062¦SET > Function¦[SPEECH/LOCK] Switch¦wahl¦00=SPEECH/LOCK|01=LOCK/SPEECH
+0063¦SET > Function¦Lock Function¦wahl¦00=MAIN DIAL|01=PANEL
+0064¦SET > Function¦Memo Pad Quantity¦wahl¦00=5 ch|01=10 ch
+0065¦SET > Function¦MAIN DIAL Auto TS¦wahl¦00=OFF|01=Low|02=High
+0066¦SET > Function¦MIC Up/Down Speed¦wahl¦00=Slow|01=Fast
+0067¦SET > Function¦[NOTCH] Switch (SSB)¦wahl¦00=Auto|01=Manual|02=Auto/Manual
+0068¦SET > Function¦[NOTCH] Switch (AM)¦wahl¦00=Auto|01=Manual|02=Auto/Manual
+0069¦SET > Function¦SSB/CW Synchronous Tuning¦wahl¦00=OFF|01=ON
+0070¦SET > Function¦CW Normal Side¦wahl¦00=LSB|01=USB
+0071¦SET > Function¦Charging (Power ON)¦wahl¦00=OFF|01=ON
+0072¦SET > Function¦USB Power Input (Phone, Tablet, PC)¦wahl¦00=OFF|01=ON
+0073¦SET > Function¦Power OFF Setting (for Remote Control)¦wahl¦00=Shutdown only|01=Standby/Shutdown
+0074¦SET > Function > Remote MIC Key¦[A]¦wahl¦00=No function|01=UP|02=DOWN|03=UP (VFO: kHz)|04=DOWN (VFO: kHz)|05=VOL UP|06=VOL DOWN|07=XFC|08=CALL|09=VFO/MEMO|10=DR|11=FROM/TO (DR)|12=Home CH|13=BAND/GROUP UP|14=BAND/GROUP DOWN|15=SCAN|16=Temporary Skip|17=SPEECH|18=MODE|19=RF Power|20=Voice TX (T1)|21=Voice TX (T2)|22=Keyer Memory (M1)|23=Keyer Memory (M2)|24=T-CALL|25=RX>CS|26=TS|27=MPAD|28=SPLIT|29=A/B
+0075¦SET > Function > Remote MIC Key¦[B]¦wahl¦00=No function|01=UP|02=DOWN|03=UP (VFO: kHz)|04=DOWN (VFO: kHz)|05=VOL UP|06=VOL DOWN|07=XFC|08=CALL|09=VFO/MEMO|10=DR|11=FROM/TO (DR)|12=Home CH|13=BAND/GROUP UP|14=BAND/GROUP DOWN|15=SCAN|16=Temporary Skip|17=SPEECH|18=MODE|19=RF Power|20=Voice TX (T1)|21=Voice TX (T2)|22=Keyer Memory (M1)|23=Keyer Memory (M2)|24=T-CALL|25=RX>CS|26=TS|27=MPAD|28=SPLIT|29=A/B
+0076¦SET > Function > Remote MIC Key¦[△]¦wahl¦00=No function|01=UP|02=DOWN|03=UP (VFO: kHz)|04=DOWN (VFO: kHz)|05=VOL UP|06=VOL DOWN|07=XFC|08=CALL|09=VFO/MEMO|10=DR|11=FROM/TO (DR)|12=Home CH|13=BAND/GROUP UP|14=BAND/GROUP DOWN|15=SCAN|16=Temporary Skip|17=SPEECH|18=MODE|19=RF Power|20=Voice TX (T1)|21=Voice TX (T2)|22=Keyer Memory (M1)|23=Keyer Memory (M2)|24=T-CALL|25=RX>CS|26=TS|27=MPAD|28=SPLIT|29=A/B
+0077¦SET > Function > Remote MIC Key¦[▽]¦wahl¦00=No function|01=UP|02=DOWN|03=UP (VFO: kHz)|04=DOWN (VFO: kHz)|05=VOL UP|06=VOL DOWN|07=XFC|08=CALL|09=VFO/MEMO|10=DR|11=FROM/TO (DR)|12=Home CH|13=BAND/GROUP UP|14=BAND/GROUP DOWN|15=SCAN|16=Temporary Skip|17=SPEECH|18=MODE|19=RF Power|20=Voice TX (T1)|21=Voice TX (T2)|22=Keyer Memory (M1)|23=Keyer Memory (M2)|24=T-CALL|25=RX>CS|26=TS|27=MPAD|28=SPLIT|29=A/B
+0078¦SET > Function > Remote MIC Key¦Mode Select (SSB)¦wahl¦00=OFF|01=ON
+0079¦SET > Function > Remote MIC Key¦Mode Select (CW)¦wahl¦00=OFF|01=ON
+0080¦SET > Function > Remote MIC Key¦Mode Select (RTTY)¦wahl¦00=OFF|01=ON
+0081¦SET > Function > Remote MIC Key¦Mode Select (AM)¦wahl¦00=OFF|01=ON
+0082¦SET > Function > Remote MIC Key¦Mode Select (FM)¦wahl¦00=OFF|01=ON
+0083¦SET > Function > Remote MIC Key¦Mode Select (DV)¦wahl¦00=OFF|01=ON
+0084¦SET > Function > Remote MIC Key¦Mode Select (WFM)¦wahl¦00=OFF|01=ON
+0085¦SET > Function¦Keyboard Type¦wahl¦00=Ten-key|01=Full Keyboard
+0086¦SET > Function¦Full Keyboard Layout¦wahl¦00=English|01=German|02=French
+0087¦SET > Function¦Screen Capture [POWER] Switch¦wahl¦00=OFF|01=ON
+0088¦SET > Function¦Screen Capture File Type¦wahl¦00=PNG|01=BMP
+0089¦SET > Function¦REF Adjust¦prozent¦
+0090¦SET > DV Set¦Standby Beep¦wahl¦00=OFF|01=ON|02=ON (to me:High Tone)|03=ON (to me:Alarm/High Tone)
+0091¦SET > DV Set¦Auto Reply¦wahl¦00=OFF|01=ON|02=Voice|03=Position
+0092¦SET > DV Set¦DV Data TX¦wahl¦00=PTT|01=Auto
+0093¦SET > DV Set > DV Fast Data¦Fast Data¦wahl¦00=OFF|01=ON
+0094¦SET > DV Set > DV Fast Data¦GPS Data Speed¦wahl¦00=Slow|01=Fast
+0095¦SET > DV Set > DV Fast Data¦TX Delay (PTT)¦zahl¦0;1;0; sec|00=OFF
+0096¦SET > DV Set¦Digital Monitor¦wahl¦00=Auto|01=Digital|02=Analog
+0097¦SET > DV Set¦Digital Repeater Set¦wahl¦00=OFF|01=ON
+0098¦SET > DV Set¦DV Auto Detect¦wahl¦00=OFF|01=ON
+0099¦SET > DV Set¦RX Record (RPT)¦wahl¦00=ALL|01=Latest Only
+0100¦SET > DV Set¦BK¦wahl¦00=OFF|01=ON
+0101¦SET > DV Set¦EMR¦wahl¦00=OFF|01=ON
+0102¦SET > DV Set¦EMR AF Level¦prozent¦
+0103¦SET > QSO/RX Log¦QSO Log¦wahl¦00=OFF|01=ON
+0104¦SET > QSO/RX Log¦RX History Log¦wahl¦00=OFF|01=ON
+0105¦SET > QSO/RX Log > CSV Format¦Separator/Decimal¦wahl¦00=Separator "," Decimal "."|01=Separator ";" Decimal "."|02=Separator ";" Decimal ","
+0106¦SET > QSO/RX Log > CSV Format¦Date¦wahl¦00=yyyy/mm/dd|01=mm/dd/yyyy|02=dd/mm/yyyy
+0107¦SET > Connectors¦SP Jack Function¦wahl¦00=Speaker|01=Phone|02=Phone (L+R)
+0108¦SET > Connectors¦Phones Level¦zahl¦-15;1;0;
+0109¦SET > Connectors > USB AF/IF Output¦Output Select¦wahl¦00=AF|01=IF
+0110¦SET > Connectors > USB AF/IF Output¦AF Output Level¦prozent¦
+0111¦SET > Connectors > USB AF/IF Output¦AF SQL¦wahl¦00=OFF (Open)|01=ON
+0112¦SET > Connectors > USB AF/IF Output¦AF Beep/Speech... Output¦wahl¦00=OFF|01=ON
+0113¦SET > Connectors > USB AF/IF Output¦IF Output Level¦prozent¦
+0114¦SET > Connectors > WLAN AF/IF Output¦Output Select¦wahl¦00=AF|01=IF
+0115¦SET > Connectors > WLAN AF/IF Output¦AF SQL¦wahl¦00=OFF (Open)|01=ON
+0116¦SET > Connectors > MOD Input¦USB MOD Level¦prozent¦
+0117¦SET > Connectors > MOD Input¦WLAN MOD Level¦prozent¦
+0118¦SET > Connectors > MOD Input¦DATA OFF MOD¦wahl¦00=MIC|01=USB|02=MIC, USB|03=WLAN
+0119¦SET > Connectors > MOD Input¦DATA MOD¦wahl¦00=MIC|01=USB|02=MIC, USB|03=WLAN
+0120¦SET > Connectors > SEND Output¦HF¦wahl¦00=OFF|01=ON
+0121¦SET > Connectors > SEND Output¦50M¦wahl¦00=OFF|01=ON
+0123¦SET > Connectors > SEND Output¦144M¦wahl¦00=OFF|01=ON
+0124¦SET > Connectors > SEND Output¦430M¦wahl¦00=OFF|01=ON
+0125¦SET > Connectors > USB SEND/Keying¦USB SEND¦wahl¦00=OFF|01=USB (A) DTR|02=USB (A) RTS|03=USB (B) DTR|04=USB (B) RTS
+0126¦SET > Connectors > USB SEND/Keying¦USB Keying (CW)¦wahl¦00=OFF|01=USB (A) DTR|02=USB (A) RTS|03=USB (B) DTR|04=USB (B) RTS
+0127¦SET > Connectors > USB SEND/Keying¦USB Keying (RTTY)¦wahl¦00=OFF|01=USB (A) DTR|02=USB (A) RTS|03=USB (B) DTR|04=USB (B) RTS
+0128¦SET > Connectors > External Keypad¦VOICE¦wahl¦00=OFF|01=ON
+0129¦SET > Connectors > External Keypad¦KEYER¦wahl¦00=OFF|01=ON
+0130¦SET > Connectors > External Keypad¦RTTY¦wahl¦00=OFF|01=ON
+0131¦SET > Connectors > CI-V¦CI-V Transceive¦wahl¦00=OFF|01=ON
+0132¦SET > Connectors > CI-V¦CI-V USB Echo Back¦wahl¦00=OFF|01=ON
+0133¦SET > Connectors > USB (B) Function¦USB (B) Function¦wahl¦00=OFF|01=RTTY Decode|02=DV Data|03=Weather
+0134¦SET > Connectors > USB (B) Function¦GPS Out¦wahl¦00=OFF|01=ON
+0135¦SET > Connectors¦MIC Jack 8V Output¦wahl¦00=OFF|01=ON
+0136¦SET > Display¦LCD Backlight¦prozent¦
+0137¦SET > Display¦LCD Backlight Auto Adjust¦wahl¦00=OFF|01=ON
+0138¦SET > Display¦Screen Saver (Battery Pack)¦wahl¦00=OFF|01=1min|02=2min|03=5min|04=15min|05=30min|06=60min
+0139¦SET > Display¦Screen Saver (DC 13.8 V)¦wahl¦00=OFF|01=1min|02=2min|03=5min|04=15min|05=30min|06=60min
+0140¦SET > Display¦Screen OFF [POWER] Switch¦wahl¦00=OFF|01=ON
+0141¦SET > Display¦RX LED¦wahl¦00=OFF|01=ON
+0142¦SET > Display¦Meter Peak Hold¦wahl¦00=OFF|01=ON
+0143¦SET > Display¦Memory Name¦wahl¦00=OFF|01=ON
+0144¦SET > Display¦Group Name Popup¦wahl¦00=OFF|01=ON
+0145¦SET > Display¦RX Call Sign Display¦wahl¦00=OFF|01=Normal|02=RX Hold|03=Hold
+0146¦SET > Display¦RX Position Indicator¦wahl¦00=OFF|01=ON
+0147¦SET > Display¦RX Position Display¦wahl¦00=OFF|01=ON
+0148¦SET > Display¦RX Position Display Timer¦wahl¦00=5sec|01=10sec|02=15sec|03=30sec|04=Hold
+0149¦SET > Display¦Reply Position Display¦wahl¦00=OFF|01=ON
+0150¦SET > Display¦RX Picture Indicator¦wahl¦00=OFF|01=ON
+0151¦SET > Display¦DV RX Backlight¦wahl¦00=OFF|01=ON
+0152¦SET > Display¦TX Call Sign Display¦wahl¦00=OFF|01=Your Call Sign|02=My Call Sign
+0153¦SET > Display¦Scroll Speed¦wahl¦00=Slow|01=Fast
+0154¦SET > Display¦Opening Message¦wahl¦00=OFF|01=ON
+0155¦SET > Display¦Power ON Check¦wahl¦00=OFF|01=ON
+0156¦SET > Display > Display Unit¦Latitude/Longitude¦wahl¦00=ddd°mm.mm′|01=ddd°mm′ss″
+0157¦SET > Display > Display Unit¦Altitude/Distance¦wahl¦00=m|01=ft/mi
+0158¦SET > Display > Display Unit¦Speed¦wahl¦00=km/h|01=mph|02=knots
+0159¦SET > Display > Display Unit¦Temperature¦wahl¦00=°C|01=°F
+0160¦SET > Display > Display Unit¦Barometric¦wahl¦00=hPa|01=mb|02=mmHg|03=inHg
+0161¦SET > Display > Display Unit¦Rainfall¦wahl¦00=mm|01=inch
+0162¦SET > Display > Display Unit¦Wind Speed¦wahl¦00=m/s|01=km/h|02=mph|03=knots
+0163¦SET > Display¦Display Language¦wahl¦00=English|01=Japanese
+0164¦SET > Display¦System Language¦wahl¦00=English|01=Japanese
+0165¦SET > Time Set > Date/Time¦Date¦datum¦
+0166¦SET > Time Set > Date/Time¦Time¦zeit¦
+0167¦SET > Time Set > Date/Time¦NTP Function¦wahl¦00=OFF|01=ON
+0168¦SET > Time Set > Date/Time¦NTP Server Address¦text¦
+0169¦SET > Time Set > Date/Time¦GPS Time Correct¦wahl¦00=OFF|01=Auto
+0170¦SET > Time Set¦UTC Offset¦utc¦
+0171¦SET > SD Card > Import/Export > CSV Format¦Separator/Decimal¦wahl¦00=Separator "," Decimal "."|01=Separator ";" Decimal "."|02=Separator ";" Decimal ","
+0172¦SET > SD Card > Import/Export > CSV Format¦Date¦wahl¦00=yyyy/mm/dd|01=mm/dd/yyyy|02=dd/mm/yyyy
+0173¦SCOPE > SCOPE SET¦Scope during Tx (CENTER Type)¦wahl¦00=OFF|01=ON
+0174¦SCOPE > SCOPE SET¦Max Hold¦wahl¦00=OFF|01=10s Hold|02=ON
+0175¦SCOPE > SCOPE SET¦CENTER Type Display¦wahl¦00=Filter Center|01=Carrier Point Center|02=Carrier Point Center (Abs. Freq.)
+0176¦SCOPE > SCOPE SET¦Marker Position (FIX Type)¦wahl¦00=Filter Center|01=Carrier Point
+0177¦SCOPE > SCOPE SET¦VBW¦wahl¦00=Narrow|01=Wide
+0178¦SCOPE > SCOPE SET¦Averaging¦wahl¦00=OFF|01=2|02=3|03=4
+0179¦SCOPE > SCOPE SET¦Waveform Type¦wahl¦00=Fill|01=Fill+Line
+0180¦SCOPE > SCOPE SET¦Waveform Color (Current)¦farbe¦
+0181¦SCOPE > SCOPE SET¦Waveform Color (Line)¦farbe¦
+0182¦SCOPE > SCOPE SET¦Waveform Color (Max Hold)¦farbe¦
+0183¦SCOPE > SCOPE SET¦Waterfall Display¦wahl¦00=OFF|01=ON
+0184¦SCOPE > SCOPE SET¦Waterfall Speed¦wahl¦00=Slow|01=Mid|02=Fast
+0185¦SCOPE > SCOPE SET¦Waterfall Size (Expand Screen)¦wahl¦00=Small|01=Mid|02=Large
+0186¦SCOPE > SCOPE SET¦Waterfall Peak Color Level¦zahl¦1;1;0;;Grid 
+0187¦SCOPE > SCOPE SET¦Waterfall Marker Auto-hide¦wahl¦00=OFF|01=ON
+0188¦SCOPE > SCOPE SET > FIX Edges > 0.03 - 1.60¦No.1¦kanten¦
+0189¦SCOPE > SCOPE SET > FIX Edges > 0.03 - 1.60¦No.2¦kanten¦
+0190¦SCOPE > SCOPE SET > FIX Edges > 0.03 - 1.60¦No.3¦kanten¦
+0191¦SCOPE > SCOPE SET > FIX Edges > 1.60 - 2.00¦No.1¦kanten¦
+0192¦SCOPE > SCOPE SET > FIX Edges > 1.60 - 2.00¦No.2¦kanten¦
+0193¦SCOPE > SCOPE SET > FIX Edges > 1.60 - 2.00¦No.3¦kanten¦
+0194¦SCOPE > SCOPE SET > FIX Edges > 2.00 - 6.00¦No.1¦kanten¦
+0195¦SCOPE > SCOPE SET > FIX Edges > 2.00 - 6.00¦No.2¦kanten¦
+0196¦SCOPE > SCOPE SET > FIX Edges > 2.00 - 6.00¦No.3¦kanten¦
+0197¦SCOPE > SCOPE SET > FIX Edges > 6.00 - 8.00¦No.1¦kanten¦
+0198¦SCOPE > SCOPE SET > FIX Edges > 6.00 - 8.00¦No.2¦kanten¦
+0199¦SCOPE > SCOPE SET > FIX Edges > 6.00 - 8.00¦No.3¦kanten¦
+0200¦SCOPE > SCOPE SET > FIX Edges > 8.00 - 11.00¦No.1¦kanten¦
+0201¦SCOPE > SCOPE SET > FIX Edges > 8.00 - 11.00¦No.2¦kanten¦
+0202¦SCOPE > SCOPE SET > FIX Edges > 8.00 - 11.00¦No.3¦kanten¦
+0203¦SCOPE > SCOPE SET > FIX Edges > 11.00 - 15.00¦No.1¦kanten¦
+0204¦SCOPE > SCOPE SET > FIX Edges > 11.00 - 15.00¦No.2¦kanten¦
+0205¦SCOPE > SCOPE SET > FIX Edges > 11.00 - 15.00¦No.3¦kanten¦
+0206¦SCOPE > SCOPE SET > FIX Edges > 15.00 - 20.00¦No.1¦kanten¦
+0207¦SCOPE > SCOPE SET > FIX Edges > 15.00 - 20.00¦No.2¦kanten¦
+0208¦SCOPE > SCOPE SET > FIX Edges > 15.00 - 20.00¦No.3¦kanten¦
+0209¦SCOPE > SCOPE SET > FIX Edges > 20.00 - 22.00¦No.1¦kanten¦
+0210¦SCOPE > SCOPE SET > FIX Edges > 20.00 - 22.00¦No.2¦kanten¦
+0211¦SCOPE > SCOPE SET > FIX Edges > 20.00 - 22.00¦No.3¦kanten¦
+0212¦SCOPE > SCOPE SET > FIX Edges > 22.00 - 26.00¦No.1¦kanten¦
+0213¦SCOPE > SCOPE SET > FIX Edges > 22.00 - 26.00¦No.2¦kanten¦
+0214¦SCOPE > SCOPE SET > FIX Edges > 22.00 - 26.00¦No.3¦kanten¦
+0215¦SCOPE > SCOPE SET > FIX Edges > 26.00 - 30.00¦No.1¦kanten¦
+0216¦SCOPE > SCOPE SET > FIX Edges > 26.00 - 30.00¦No.2¦kanten¦
+0217¦SCOPE > SCOPE SET > FIX Edges > 26.00 - 30.00¦No.3¦kanten¦
+0218¦SCOPE > SCOPE SET > FIX Edges > 30.00 - 45.00¦No.1¦kanten¦
+0219¦SCOPE > SCOPE SET > FIX Edges > 30.00 - 45.00¦No.2¦kanten¦
+0220¦SCOPE > SCOPE SET > FIX Edges > 30.00 - 45.00¦No.3¦kanten¦
+0221¦SCOPE > SCOPE SET > FIX Edges > 45.00 - 60.00¦No.1¦kanten¦
+0222¦SCOPE > SCOPE SET > FIX Edges > 45.00 - 60.00¦No.2¦kanten¦
+0223¦SCOPE > SCOPE SET > FIX Edges > 45.00 - 60.00¦No.3¦kanten¦
+0224¦SCOPE > SCOPE SET > FIX Edges > 60.00 - 74.80¦No.1¦kanten¦
+0225¦SCOPE > SCOPE SET > FIX Edges > 60.00 - 74.80¦No.2¦kanten¦
+0226¦SCOPE > SCOPE SET > FIX Edges > 60.00 - 74.80¦No.3¦kanten¦
+0227¦SCOPE > SCOPE SET > FIX Edges > 74.80 - 108.00¦No.1¦kanten¦
+0228¦SCOPE > SCOPE SET > FIX Edges > 74.80 - 108.00¦No.2¦kanten¦
+0229¦SCOPE > SCOPE SET > FIX Edges > 74.80 - 108.00¦No.3¦kanten¦
+0230¦SCOPE > SCOPE SET > FIX Edges > 108.00 - 137.00¦No.1¦kanten¦
+0231¦SCOPE > SCOPE SET > FIX Edges > 108.00 - 137.00¦No.2¦kanten¦
+0232¦SCOPE > SCOPE SET > FIX Edges > 108.00 - 137.00¦No.3¦kanten¦
+0233¦SCOPE > SCOPE SET > FIX Edges > 137.00 - 200.00¦No.1¦kanten¦
+0234¦SCOPE > SCOPE SET > FIX Edges > 137.00 - 200.00¦No.2¦kanten¦
+0235¦SCOPE > SCOPE SET > FIX Edges > 137.00 - 200.00¦No.3¦kanten¦
+0236¦SCOPE > SCOPE SET > FIX Edges > 400.00 - 470.00¦No.1¦kanten¦
+0237¦SCOPE > SCOPE SET > FIX Edges > 400.00 - 470.00¦No.2¦kanten¦
+0238¦SCOPE > SCOPE SET > FIX Edges > 400.00 - 470.00¦No.3¦kanten¦
+0239¦AUDIO > AUDIO SCOPE SET¦FFT Scope Waveform Type¦wahl¦00=Line|01=Fill
+0240¦AUDIO > AUDIO SCOPE SET¦FFT Scope Waveform Color¦farbe¦
+0241¦AUDIO > AUDIO SCOPE SET¦FFT Scope Waterfall Display¦wahl¦00=OFF|01=ON
+0242¦AUDIO > AUDIO SCOPE SET¦Oscilloscope Waveform Color¦farbe¦
+0243¦VOICE¦TX LEVEL¦prozent¦
+0244¦VOICE > VOICE TX SET¦Auto Monitor¦wahl¦00=OFF|01=ON
+0245¦VOICE > VOICE TX SET¦Repeat Time¦zahl¦0;1;0; sec
+0246¦KEYER > KEYER 001¦Number Style¦wahl¦00=Normal|01=190→ANO|02=190→ANT|03=90→NO|04=90→NT
+0247¦KEYER > KEYER 001¦Count Up Trigger¦zahl¦0;1;0;;M
+0248¦KEYER > KEYER 001¦Present Number¦zahl¦0;1;0;
+0249¦KEYER > CW-KEY SET¦Side Tone Level¦prozent¦
+0250¦KEYER > CW-KEY SET¦Side Tone Level Limit¦wahl¦00=OFF|01=ON
+0251¦KEYER > CW-KEY SET¦Keyer Repeat Time¦zahl¦0;1;0; sec
+0252¦KEYER > CW-KEY SET¦Dot/Dash Ratio¦zahl¦0;0.1;1;;1:1:
+0253¦KEYER > CW-KEY SET¦Rise Time¦wahl¦00=2ms|01=4ms|02=6ms|03=8ms
+0254¦KEYER > CW-KEY SET¦Paddle Polarity¦wahl¦00=Normal|01=Reverse
+0255¦KEYER > CW-KEY SET¦Key Type¦wahl¦00=Straight|01=Bug|02=Paddle
+0256¦KEYER > CW-KEY SET¦MIC Up/Down Keyer¦wahl¦00=OFF|01=ON (UP/DOWN)|02=ON (A/B)
+0257¦DECODE > RTTY DECODE SET¦FFT Scope Averaging¦wahl¦00=OFF|01=2|02=3|03=4
+0258¦DECODE > RTTY DECODE SET¦FFT Scope Waveform Color¦farbe¦
+0259¦DECODE > RTTY DECODE SET¦Decode USOS¦wahl¦00=OFF|01=ON
+0260¦DECODE > RTTY DECODE SET¦Decode New Line Code¦wahl¦00=CR,LF,CR+LF|01=CR+LF
+0261¦DECODE > RTTY DECODE SET¦TX USOS¦wahl¦00=OFF|01=ON
+0262¦DECODE > RTTY DECODE SET¦Font Color (Receive)¦farbe¦
+0263¦DECODE > RTTY DECODE SET¦Font Color (Transmit)¦farbe¦
+0264¦DECODE > RTTY DECODE LOG¦Decode Log¦wahl¦00=OFF|01=ON
+0265¦DECODE > RTTY DECODE LOG > Log Set¦File Type¦wahl¦00=Text|01=HTML
+0266¦DECODE > RTTY DECODE LOG > Log Set¦Time Stamp¦wahl¦00=OFF|01=ON
+0267¦DECODE > RTTY DECODE LOG > Log Set¦Time Stamp (Time)¦wahl¦00=Local|01=UTC
+0268¦DECODE > RTTY DECODE LOG > Log Set¦Time Stamp (Frequency)¦wahl¦00=OFF|01=ON
+0269¦RECORD > Recorder Set¦TX REC Audio¦wahl¦00=Direct|01=Monitor
+0270¦RECORD > Recorder Set¦RX REC Condition¦wahl¦00=Always|01=Squelch Auto
+0271¦RECORD > Recorder Set¦File Split¦wahl¦00=OFF|01=ON
+0272¦RECORD > Recorder Set¦PTT Auto REC¦wahl¦00=OFF|01=ON
+0273¦RECORD > Recorder Set¦PRE-REC for PTT Auto REC¦wahl¦00=OFF|01=5sec|02=10sec|03=15sec
+0274¦RECORD > Player Set¦Skip Time¦wahl¦00=3sec|01=5sec|02=10sec|03=30sec
+0275¦SCAN > SCAN SET¦SCAN Speed¦wahl¦00=Slow|01=Fast
+0276¦SCAN > SCAN SET¦SCAN Resume¦wahl¦00=OFF|01=ON
+0277¦SCAN > SCAN SET¦Pause Timer¦zahl¦2;2;0; sec|10=HOLD
+0278¦SCAN > SCAN SET¦Resume Timer¦zahl¦0;1;0; sec|06=HOLD
+0279¦SCAN > SCAN SET¦Temporary Skip Timer¦wahl¦00=5min|01=10min|02=15min|03=While Scanning|04=While Powered ON
+0280¦SCAN > SCAN SET¦MAIN DIAL Operation (SCAN)¦wahl¦00=OFF|01=Up/Down
+0281¦GPS > GPS Set¦GPS Select¦wahl¦00=OFF|01=ON|02=Manual
+0282¦GPS > GPS Set > GPS Option¦SBAS¦wahl¦00=OFF|01=ON
+0283¦GPS > GPS Set > GPS Option¦GLONASS¦wahl¦00=OFF|01=ON
+0284¦GPS > GPS Set > GPS Option¦Power Save¦wahl¦00=OFF|01=1min|02=2min|03=4min|04=8min|05=Auto
+0285¦GPS > GPS Set > GPS Option¦Satellite Information Out¦wahl¦00=GPS/QZSS/GLONASS|01=GPS Only
+0286¦GPS > GPS Set¦Manual Position¦position¦
+0287¦GPS¦GPS TX Mode¦wahl¦00=OFF|01=D-PRS|02=NMEA
+0288¦GPS > GPS TX Mode > D-PRS¦Unproto Address¦text¦
+0289¦GPS > GPS TX Mode > D-PRS¦TX Format¦wahl¦00=Position|01=Object|02=Item|03=Weather
+0290¦GPS > GPS TX Mode > D-PRS > TX Format > Position¦Symbol¦wahl¦00=No.1|01=No.2|02=No.3|03=No.4
+0291¦GPS > GPS TX Mode > D-PRS > TX Format > Position¦Symbol No.1¦text¦
+0292¦GPS > GPS TX Mode > D-PRS > TX Format > Position¦Symbol No.2¦text¦
+0293¦GPS > GPS TX Mode > D-PRS > TX Format > Position¦Symbol No.3¦text¦
+0294¦GPS > GPS TX Mode > D-PRS > TX Format > Position¦Symbol No.4¦text¦
+0295¦GPS > GPS TX Mode > D-PRS > TX Format > Position¦SSID¦wahl¦00=- - -|01=(-0)|02=-1|03=-2|04=-3|05=-4|06=-5|07=-6|08=-7|09=-8|10=-9|11=-10|12=-11|13=-12|14=-13|15=-14|16=-15|17=-A|18=-B|19=-C|20=-D|21=-E|22=-F|23=-G|24=-H|25=-I|26=-J|27=-K|28=-L|29=-M|30=-N|31=-O|32=-P|33=-Q|34=-R|35=-S|36=-T|37=-U|38=-V|39=-W|40=-X|41=-Y|42=-Z
+0296¦GPS > GPS TX Mode > D-PRS > TX Format > Position¦Comment¦wahl¦00=No.1|01=No.2|02=No.3|03=No.4
+0297¦GPS > GPS TX Mode > D-PRS > TX Format > Position¦Comment No.1¦text¦
+0298¦GPS > GPS TX Mode > D-PRS > TX Format > Position¦Comment No.2¦text¦
+0299¦GPS > GPS TX Mode > D-PRS > TX Format > Position¦Comment No.3¦text¦
+0300¦GPS > GPS TX Mode > D-PRS > TX Format > Position¦Comment No.4¦text¦
+0301¦GPS > GPS TX Mode > D-PRS > TX Format > Position¦Time Stamp¦wahl¦00=OFF|01=DHM|02=HMS
+0302¦GPS > GPS TX Mode > D-PRS > TX Format > Position¦Altitude¦wahl¦00=OFF|01=ON
+0303¦GPS > GPS TX Mode > D-PRS > TX Format > Position¦Data Extension¦wahl¦00=OFF|01=Course/Speed|02=Power/Height/Gain/Directivity
+0304¦GPS > GPS TX Mode > D-PRS > TX Format > Position¦Power¦wahl¦00=0W|01=1W|02=4W|03=9W|04=16W|05=25W|06=36W|07=49W|08=64W|09=81W
+0305¦GPS > GPS TX Mode > D-PRS > TX Format > Position¦Height¦wahl¦00=3m|01=6m|02=12m|03=24m|04=49m|05=98m|06=195m|07=390m|08=780m|09=1561m
+0306¦GPS > GPS TX Mode > D-PRS > TX Format > Position¦Gain¦zahl¦0;1;0; dB
+0307¦GPS > GPS TX Mode > D-PRS > TX Format > Position¦Directivity¦wahl¦00=Omni|01=45ºNE|02=90ºE|03=135ºSE|04=180ºS|05=225ºSW|06=270ºW|07=315ºNW|08=360ºN
+0308¦GPS > GPS TX Mode > D-PRS > TX Format > Object¦Object Name¦text¦
+0309¦GPS > GPS TX Mode > D-PRS > TX Format > Object¦Data Type¦wahl¦00=Live Object|01=Kill Object
+0310¦GPS > GPS TX Mode > D-PRS > TX Format > Object¦Symbol¦text¦
+0311¦GPS > GPS TX Mode > D-PRS > TX Format > Object¦Comment¦text¦
+0312¦GPS > GPS TX Mode > D-PRS > TX Format > Object¦Position¦position¦
+0313¦GPS > GPS TX Mode > D-PRS > TX Format > Object¦Data Extension¦wahl¦00=OFF|01=Course/Speed|02=Power/Height/Gain/Directivity
+0314¦GPS > GPS TX Mode > D-PRS > TX Format > Object¦Course¦zahl¦0;1;0;°
+0315¦GPS > GPS TX Mode > D-PRS > TX Format > Object¦Speed¦zahl¦0;1;0; km/h
+0316¦GPS > GPS TX Mode > D-PRS > TX Format > Object¦Power¦wahl¦00=0W|01=1W|02=4W|03=9W|04=16W|05=25W|06=36W|07=49W|08=64W|09=81W
+0317¦GPS > GPS TX Mode > D-PRS > TX Format > Object¦Height¦wahl¦00=3m|01=6m|02=12m|03=24m|04=49m|05=98m|06=195m|07=390m|08=780m|09=1561m
+0318¦GPS > GPS TX Mode > D-PRS > TX Format > Object¦Gain¦zahl¦0;1;0; dB
+0319¦GPS > GPS TX Mode > D-PRS > TX Format > Object¦Directivity¦wahl¦00=Omni|01=45ºNE|02=90ºE|03=135ºSE|04=180ºS|05=225ºSW|06=270ºW|07=315ºNW|08=360ºN
+0320¦GPS > GPS TX Mode > D-PRS > TX Format > Object¦SSID¦wahl¦00=- - -|01=(-0)|02=-1|03=-2|04=-3|05=-4|06=-5|07=-6|08=-7|09=-8|10=-9|11=-10|12=-11|13=-12|14=-13|15=-14|16=-15|17=-A|18=-B|19=-C|20=-D|21=-E|22=-F|23=-G|24=-H|25=-I|26=-J|27=-K|28=-L|29=-M|30=-N|31=-O|32=-P|33=-Q|34=-R|35=-S|36=-T|37=-U|38=-V|39=-W|40=-X|41=-Y|42=-Z
+0321¦GPS > GPS TX Mode > D-PRS > TX Format > Object¦Time Stamp¦wahl¦00=DHM|01=HMS
+0322¦GPS > GPS TX Mode > D-PRS > TX Format > Item¦Item Name¦text¦
+0323¦GPS > GPS TX Mode > D-PRS > TX Format > Item¦Data Type¦wahl¦00=Live Item|01=Killed Item
+0324¦GPS > GPS TX Mode > D-PRS > TX Format > Item¦Symbol¦text¦
+0325¦GPS > GPS TX Mode > D-PRS > TX Format > Item¦Comment¦text¦
+0326¦GPS > GPS TX Mode > D-PRS > TX Format > Item¦Position¦position¦
+0327¦GPS > GPS TX Mode > D-PRS > TX Format > Item¦Data Extension¦wahl¦00=OFF|01=Course/Speed|02=Power/Height/Gain/Directivity
+0328¦GPS > GPS TX Mode > D-PRS > TX Format > Item¦Course¦zahl¦0;1;0;°
+0329¦GPS > GPS TX Mode > D-PRS > TX Format > Item¦Speed¦zahl¦0;1;0; km/h
+0330¦GPS > GPS TX Mode > D-PRS > TX Format > Item¦Power¦wahl¦00=0W|01=1W|02=4W|03=9W|04=16W|05=25W|06=36W|07=49W|08=64W|09=81W
+0331¦GPS > GPS TX Mode > D-PRS > TX Format > Item¦Height¦wahl¦00=3m|01=6m|02=12m|03=24m|04=49m|05=98m|06=195m|07=390m|08=780m|09=1561m
+0332¦GPS > GPS TX Mode > D-PRS > TX Format > Item¦Gain¦zahl¦0;1;0; dB
+0333¦GPS > GPS TX Mode > D-PRS > TX Format > Item¦Directivity¦wahl¦00=Omni|01=45ºNE|02=90ºE|03=135ºSE|04=180ºS|05=225ºSW|06=270ºW|07=315ºNW|08=360ºN
+0334¦GPS > GPS TX Mode > D-PRS > TX Format > Item¦SSID¦wahl¦00=- - -|01=(-0)|02=-1|03=-2|04=-3|05=-4|06=-5|07=-6|08=-7|09=-8|10=-9|11=-10|12=-11|13=-12|14=-13|15=-14|16=-15|17=-A|18=-B|19=-C|20=-D|21=-E|22=-F|23=-G|24=-H|25=-I|26=-J|27=-K|28=-L|29=-M|30=-N|31=-O|32=-P|33=-Q|34=-R|35=-S|36=-T|37=-U|38=-V|39=-W|40=-X|41=-Y|42=-Z
+0335¦GPS > GPS TX Mode > D-PRS > TX Format > Weather¦Symbol¦text¦
+0336¦GPS > GPS TX Mode > D-PRS > TX Format > Weather¦SSID¦wahl¦00=- - -|01=(-0)|02=-1|03=-2|04=-3|05=-4|06=-5|07=-6|08=-7|09=-8|10=-9|11=-10|12=-11|13=-12|14=-13|15=-14|16=-15|17=-A|18=-B|19=-C|20=-D|21=-E|22=-F|23=-G|24=-H|25=-I|26=-J|27=-K|28=-L|29=-M|30=-N|31=-O|32=-P|33=-Q|34=-R|35=-S|36=-T|37=-U|38=-V|39=-W|40=-X|41=-Y|42=-Z
+0337¦GPS > GPS TX Mode > D-PRS > TX Format > Weather¦Comment¦text¦
+0338¦GPS > GPS TX Mode > D-PRS > TX Format > Weather¦Time Stamp¦wahl¦00=OFF|01=DHM|02=HMS
+0339¦GPS > GPS TX Mode > NMEA > GPS Sentence¦RMC¦wahl¦00=OFF|01=ON
+0340¦GPS > GPS TX Mode > NMEA > GPS Sentence¦GGA¦wahl¦00=OFF|01=ON
+0341¦GPS > GPS TX Mode > NMEA > GPS Sentence¦GLL¦wahl¦00=OFF|01=ON
+0342¦GPS > GPS TX Mode > NMEA > GPS Sentence¦GSA¦wahl¦00=OFF|01=ON
+0343¦GPS > GPS TX Mode > NMEA > GPS Sentence¦VTG¦wahl¦00=OFF|01=ON
+0344¦GPS > GPS TX Mode > NMEA > GPS Sentence¦GSV¦wahl¦00=OFF|01=ON
+0345¦GPS > GPS TX Mode > NMEA¦GPS Message¦text¦
+0346¦GPS > GPS Alarm¦Alarm Area (Group)¦alarm¦
+0347¦GPS > GPS Alarm¦Alarm Area (RX/Memory)¦wahl¦00=Limited|01=Extended|02=Both
+0348¦GPS > GPS Logger¦GPS Logger¦wahl¦00=OFF|01=ON
+0349¦GPS > GPS Logger¦Record Interval¦wahl¦00=1sec|01=5sec|02=10sec|03=30sec|04=1min|05=5min|06=10min
+0350¦GPS > GPS Logger > Record Sentence¦RMC¦wahl¦00=OFF|01=ON
+0351¦GPS > GPS Logger > Record Sentence¦GGA¦wahl¦00=OFF|01=ON
+0352¦GPS > GPS Logger > Record Sentence¦VTG¦wahl¦00=OFF|01=ON
+0353¦GPS > GPS Logger > Record Sentence¦GSA¦wahl¦00=OFF|01=ON
+0354¦GPS¦GPS Auto TX¦wahl¦00=OFF|01=30sec|02=1min|03=3min|04=5min|05=10min|06=30min
+0355¦DTMF > DTMF SET¦DTMF Speed¦wahl¦00=100ms|01=200ms|02=300ms|03=500ms
+0356¦NB¦NB LEVEL¦prozent¦
+0357¦NB¦NB DEPTH¦zahl¦1;1;0;
+0358¦NB¦NB WIDTH¦skala100¦
+0359¦VOX¦VOX DELAY¦zahl¦0;0.1;1; s
+0360¦VOX¦VOICE DELAY¦wahl¦00=OFF|01=SHORT|02=MID|03=LONG
+0361¦CD¦Call Sign Display/Name Display¦wahl¦00=Call Sign Display|01=Name Display
+0362¦GPS Position¦Compass Direction¦wahl¦00=Heading Up|01=North Up|02=South Up

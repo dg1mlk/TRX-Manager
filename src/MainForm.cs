@@ -106,6 +106,8 @@ namespace Ft991aBackup
         private readonly Panel menuPage = new Panel { Dock = DockStyle.Fill, Visible = false };
         private readonly DataGridView gridMem = NewGrid();
         private readonly DataGridView gridMenu = NewGrid();
+        /// <summary>Alle Geräte außer dem FT-991A: Anzeige der gelesenen Menüs und Kanäle in denselben Reitern (null beim FT-991A).</summary>
+        private readonly RigDataView rigView = RigProfiles.Current.Protocol == RigProtocol.YaesuCat ? null : new RigDataView(RigProfiles.Current, NewGrid(), NewGrid());
         private readonly TextBox txtMemSearch = NewSearchBox();
         private readonly CheckBox chkOnlyUsed = new CheckBox { Text = L.T("Nur belegte Kanäle"), AutoSize = true, Margin = new Padding(16, 6, 3, 3), FlatStyle = FlatStyle.Flat };
         private readonly TextBox txtMenuSearch = NewSearchBox();
@@ -460,21 +462,22 @@ namespace Ft991aBackup
             var memTop = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, WrapContents = false, Padding = new Padding(0, 2, 0, 6) };
             memTop.Controls.Add(Muted(L.T("Suchen"), new Padding(0, 7, 8, 0)));
             memTop.Controls.Add(txtMemSearch);
-            memTop.Controls.Add(chkOnlyUsed);
-            memTop.Controls.Add(Muted(L.T("Gelb = geändert   ·   Rot = ungültig   ·   Rechtsklick für Kopieren/Einfügen/Leeren   ·   CTCSS-Ton/DCS-Code nur am Gerät"),
+            if (rigView == null) memTop.Controls.Add(chkOnlyUsed);
+            memTop.Controls.Add(Muted(rigView != null ? L.T("Nur Anzeige   ·   Zurückschreiben über eine gespeicherte Sicherung") : L.T("Gelb = geändert   ·   Rot = ungültig   ·   Rechtsklick für Kopieren/Einfügen/Leeren   ·   CTCSS-Ton/DCS-Code nur am Gerät"),
                 new Padding(20, 7, 0, 0)));
-            memPage.Controls.Add(Card(gridMem));
+            memPage.Controls.Add(Card(rigView != null ? rigView.Memories : gridMem));
             memPage.Controls.Add(memTop);
 
             // Seite Menü
             var menuTop = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, WrapContents = false, Padding = new Padding(0, 2, 0, 6) };
             menuTop.Controls.Add(Muted(L.T("Suchen"), new Padding(0, 7, 8, 0)));
             menuTop.Controls.Add(txtMenuSearch);
-            menuTop.Controls.Add(chkOnlyChanged);
-            menuTop.Controls.Add(Muted(L.T("Werte im CAT-Format (Befehl EX)   ·   Länge bleibt gleich   ·   031–033 werden nie geschrieben"),
+            if (rigView == null) menuTop.Controls.Add(chkOnlyChanged);
+            menuTop.Controls.Add(Muted(rigView != null ? L.T("Nur Anzeige   ·   Zurückschreiben über eine gespeicherte Sicherung") : L.T("Werte im CAT-Format (Befehl EX)   ·   Länge bleibt gleich   ·   031–033 werden nie geschrieben"),
                 new Padding(20, 7, 0, 0)));
-            menuPage.Controls.Add(Card(gridMenu));
-            menuPage.Controls.Add(menuTop);
+            bool noMenus = rigView != null && rigView.MenusUnavailable != null;
+            menuPage.Controls.Add(Card(noMenus ? rigView.MenusUnavailable : rigView != null ? rigView.Menus : (Control)gridMenu));
+            if (!noMenus) menuPage.Controls.Add(menuTop);
 
             content.Controls.Add(livePage);
             content.Controls.Add(dxPage);
@@ -755,6 +758,7 @@ namespace Ft991aBackup
             display.Invalidate();
 
             foreach (var g in new[] { gridMem, gridMenu }) StyleGrid(g, t);
+            if (rigView != null) { StyleGrid(rigView.Menus, t); StyleGrid(rigView.Memories, t); rigView.ApplyTheme(t); }
             livePage.ApplyTheme();
             if (bandScope != null) bandScope.ApplyTheme();
             tuning.ApplyTheme();
@@ -973,6 +977,13 @@ namespace Ft991aBackup
 
         private void LoadDocument(BackupData data, string source, string file)
         {
+            if (rigView != null)
+            {
+                rigView.Show(data);
+                currentFile = file; sourceText = source; createdText = data.Created; dirty = false;
+                UpdateUi();
+                return;
+            }
             loading = true;
             var byChannel = new Dictionary<int, MemoryFields>();
             foreach (var m in data.Memories)
@@ -1142,6 +1153,7 @@ namespace Ft991aBackup
 
         private BackupData BuildDocument(List<string> errors)
         {
+            if (rigView != null) return rigView.Data ?? new BackupData { RadioId = RigProfiles.Current.Id };
             var data = new BackupData
             {
                 Created = createdText ?? DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture),
@@ -1242,6 +1254,7 @@ namespace Ft991aBackup
 
         private void ApplyMemFilter()
         {
+            if (rigView != null) { rigView.FilterMemories(txtMemSearch.Text); return; }
             string q = txtMemSearch.Text.Trim().ToLowerInvariant();
             gridMem.CurrentCell = null;
             foreach (DataGridViewRow row in gridMem.Rows)
@@ -1256,6 +1269,7 @@ namespace Ft991aBackup
 
         private void ApplyMenuFilter()
         {
+            if (rigView != null) { rigView.FilterMenus(txtMenuSearch.Text); return; }
             string q = txtMenuSearch.Text.Trim().ToLowerInvariant();
             gridMenu.CurrentCell = null;
             foreach (DataGridViewRow row in gridMenu.Rows)
@@ -1290,7 +1304,12 @@ namespace Ft991aBackup
             try
             {
                 var data = backupFiles.Load(file);
-                if (data.RadioId != null && data.RadioId.StartsWith("IC-"))
+                if (rigView != null)
+                {
+                    if (data.RadioId != RigProfiles.Current.Id)
+                        throw new InvalidDataException(L.F("Die Datei ist eine Sicherung von „{0}“, gewählt ist {1}.", data.RadioId == Ft991a.Ft991aId ? "FT-991A" : data.RadioId, RigProfiles.Current.Name));
+                }
+                else if (data.RadioId != null && RigProfiles.ById(data.RadioId) != null && RigProfiles.ById(data.RadioId) != RigProfiles.Ft991a)
                     throw new InvalidDataException(L.F("Das ist eine Sicherung von „{0}“. Sie wird mit „Ins Gerät schreiben“ zurückgespielt (Gerät {0} wählen); die Tabellen zeigen nur FT-991A-Daten.", data.RadioId));
                 LoadDocument(data, "Datei", file);
                 Log(L.F("Geöffnet: {0} ({1} Menüpunkte, {2} Kanäle)", file, data.Menus.Count, data.Memories.Count));
@@ -1308,6 +1327,7 @@ namespace Ft991aBackup
             var errors = new List<string>();
             var data = BuildDocument(errors);
             if (errors.Count > 0) { ShowErrors(errors, L.T("Speichern nicht möglich")); return false; }
+            if (rigView != null && data.Menus.Count == 0 && data.Memories.Count == 0) { MessageBox.Show(this, L.T("Es sind keine Daten geladen.")); return false; }
 
             string file = currentFile;
             if (askName || file == null)
@@ -1324,7 +1344,7 @@ namespace Ft991aBackup
             }
             try
             {
-                data.Created = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
+                if (rigView == null) data.Created = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture); // sonst: Zeitpunkt des Lesens
                 backupFiles.Save(data, file);
             }
             catch (Exception ex)
@@ -1349,7 +1369,7 @@ namespace Ft991aBackup
             using (var dlg = new SaveFileDialog
             {
                 Filter = L.T("CSV für Excel (*.csv)|*.csv"), InitialDirectory = DefaultFolder,
-                FileName = currentFile != null ? Path.GetFileNameWithoutExtension(currentFile) + ".csv" : "FT-991A_Kanalliste.csv"
+                FileName = currentFile != null ? Path.GetFileNameWithoutExtension(currentFile) + ".csv" : RigProfiles.Current.Name + "_Kanalliste.csv"
             })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
@@ -1383,14 +1403,15 @@ namespace Ft991aBackup
         private BackupService Backups() { return new BackupService(RigProfiles.Current, backupFiles, Log, SetProgress); }
 
         /// <summary>
-        /// Icom: aus dem Gerät lesen und direkt als Datei speichern. Die Tabellen „Speicher“/„Menüs“ zeigen das Format
-        /// des FT-991A; Icom-Kanäle dort zu bearbeiten ist noch nicht umgesetzt.
+        /// Icom/Kenwood: aus dem Gerät lesen und in den Reitern anzeigen (nur Anzeige); „Speichern“ legt die Sicherung als Datei ab.
+        /// Vorgewählt ist, was zum offenen Reiter gehört: Alle Speicherkanäle eines IC-705/IC-7110 (über 10 000) dauern deutlich länger als die Menüs.
         /// </summary>
         private void ReadFromIcom()
         {
-            bool menus, mems;
-            if (!AskAreas(L.T("Aus Gerät lesen"), RigProfiles.Brand(L.T("Was soll aus dem FT-991A gelesen werden?\nDauer: etwa 1–2 Minuten.")),
-                          "Lesen", out menus, out mems, RigProfiles.Current == RigProfiles.IcR8500 ? 0 : -1)) return; // IC-R8500: keine Menüs über CI-V
+            if (!ConfirmDiscard()) return;
+            bool menus, mems, noMenus = rigView.MenusUnavailable != null;
+            if (!AskAreas(L.T("Aus Gerät lesen"), L.F("Was soll aus dem Gerät {0} gelesen werden?\nAlle Speicherkanäle zu lesen kann mehrere Minuten dauern.", RigProfiles.Current.Name),
+                          "Lesen", out menus, out mems, noMenus ? 0 : -1, -1, currentPage != 3, currentPage == 3 || noMenus)) return;
             BackupData result = null;
             var service = Backups();
             var req = new BackupRequest { Menus = menus, Memories = mems };
@@ -1398,16 +1419,13 @@ namespace Ft991aBackup
             {
                 if (result == null) return;
                 WarnIncomplete(result);
-                using (var dlg = new SaveFileDialog
-                {
-                    Filter = RigProfiles.Brand(L.T("FT-991A-Sicherung (*.json)|*.json")), InitialDirectory = DefaultFolder,
-                    FileName = RigProfiles.Current.Name + "_" + DateTime.Now.ToString("yyyy-MM-dd_HHmm") + ".json"
-                })
-                {
-                    if (dlg.ShowDialog(this) != DialogResult.OK) { Log(L.T("Sicherung nicht gespeichert.")); return; }
-                    backupFiles.Save(result, dlg.FileName);
-                    Log(L.F("Sicherung gespeichert: {0} ({1} Menüpunkte, {2} Kanäle)", dlg.FileName, result.Menus.Count, result.Memories.Count));
-                }
+                var keep = rigView.Data;
+                if (keep != null && !menus) result.Menus = keep.Menus;
+                if (keep != null && !mems) result.Memories = keep.Memories;
+                LoadDocument(result, "Gerät", null);
+                dirty = true;
+                UpdateUi();
+                Log(L.T("Daten aus dem Gerät übernommen. Mit „Speichern“ als Datei sichern."));
             });
         }
 
@@ -1502,7 +1520,7 @@ namespace Ft991aBackup
             RunRadio("Schreiben", radio => service.Write(radio, req, confirmId), null);
         }
 
-        private bool AskAreas(string title, string text, string okText, out bool menus, out bool mems, int menuCount = -1, int memCount = -1)
+        private bool AskAreas(string title, string text, string okText, out bool menus, out bool mems, int menuCount = -1, int memCount = -1, bool menusOn = true, bool memsOn = true)
         {
             menus = mems = false;
             var t = Theme.Current;
@@ -1514,8 +1532,8 @@ namespace Ft991aBackup
             })
             {
                 var lbl = new Label { Text = text, Location = new Point(20, 18), Size = new Size(440, 84) };
-                var c1 = new CheckBox { Text = L.T("Menü-Einstellungen") + (menuCount >= 0 ? " (" + menuCount + ")" : ""), Checked = menuCount != 0, Enabled = menuCount != 0, Location = new Point(24, 108), AutoSize = true, FlatStyle = FlatStyle.Flat };
-                var c2 = new CheckBox { Text = L.T("Speicherkanäle") + (memCount >= 0 ? " (" + memCount + ")" : ""), Checked = memCount != 0, Enabled = memCount != 0, Location = new Point(24, 138), AutoSize = true, FlatStyle = FlatStyle.Flat };
+                var c1 = new CheckBox { Text = L.T("Menü-Einstellungen") + (menuCount >= 0 ? " (" + menuCount + ")" : ""), Checked = menuCount != 0 && menusOn, Enabled = menuCount != 0, Location = new Point(24, 108), AutoSize = true, FlatStyle = FlatStyle.Flat };
+                var c2 = new CheckBox { Text = L.T("Speicherkanäle") + (memCount >= 0 ? " (" + memCount + ")" : ""), Checked = memCount != 0 && memsOn, Enabled = memCount != 0, Location = new Point(24, 138), AutoSize = true, FlatStyle = FlatStyle.Flat };
                 foreach (var c in new[] { c1, c2 }) { c.FlatAppearance.BorderColor = t.Border; c.FlatAppearance.CheckedBackColor = t.Accent; }
                 var ok = new ModernButton(L.T(okText), okText == "Schreiben" ? ButtonKind.Warn : ButtonKind.Primary) { DialogResult = DialogResult.OK };
                 var cancel = new ModernButton(L.T("Abbrechen")) { DialogResult = DialogResult.Cancel };
@@ -1952,14 +1970,16 @@ namespace Ft991aBackup
             int memChanged = gridMem.Rows.Cast<DataGridViewRow>().Count(r => r.DefaultCellStyle.BackColor != Color.Empty);
             int menuChanged = gridMenu.Rows.Cast<DataGridViewRow>().Count(r => r.DefaultCellStyle.BackColor != Color.Empty);
             int used = gridMem.Rows.Cast<DataGridViewRow>().Count(r => Convert.ToString(r.Cells[cFreq.Index].Value).Length > 0);
+            int menuRows = gridMenu.Rows.Count;
+            if (rigView != null) { used = rigView.Memories.Rows.Count; menuRows = rigView.Menus.Rows.Count; }
 
             string where = currentFile != null ? Path.GetFileName(currentFile) : sourceText == "Gerät" ? L.T("aus dem Gerät gelesen (noch nicht gespeichert)") : L.T("neu");
             if (!busy)
-                lblStatus.Text = gridMenu.Rows.Count == 0 && used == 0 ? L.T("Keine Daten geladen – „Aus Gerät lesen“ oder „Öffnen“")
-                    : where + "   ·   " + L.F("{0} belegte Kanäle", used) + "   ·   " + L.F("{0} Menüpunkte", gridMenu.Rows.Count);
+                lblStatus.Text = menuRows == 0 && used == 0 ? L.T("Keine Daten geladen – „Aus Gerät lesen“ oder „Öffnen“")
+                    : where + "   ·   " + L.F("{0} belegte Kanäle", used) + "   ·   " + L.F("{0} Menüpunkte", menuRows);
             lblChanges.Text = memChanged + menuChanged > 0 ? L.F("● Geändert: {0} Kanäle, {1} Menüpunkte", memChanged, menuChanged) : "";
             tabMem.Text = L.T("Speicherkanäle  ") + used + (memChanged > 0 ? "  •" : "");
-            tabMenu.Text = L.T("Menü-Einstellungen  ") + gridMenu.Rows.Count + (menuChanged > 0 ? "  •" : "");
+            tabMenu.Text = L.T("Menü-Einstellungen  ") + menuRows + (menuChanged > 0 ? "  •" : "");
             Text = AppInfo.Name + " " + AppInfo.Version + " – " + where + (dirty ? " *" : "");
         }
 

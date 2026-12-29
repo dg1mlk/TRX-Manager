@@ -1,0 +1,91 @@
+# Menü-Einstellungen des TS-590S (EX nnn). Quelle: Kenwood „PC CONTROL COMMAND Reference“, EX Command Parameter List (for TS-590S).
+# Gilt nicht für den TS-590SG (andere Nummern). Bezeichnungen wie im Handbuch (englisch), Aufbau der Spalten: siehe src\Rig\RigMenus.cs.
+# 001, 002, 047, 075: Zuordnung der Rohwerte zu 1/2/3 nicht belegt, deshalb nur Rohwert.
+000¦¦Display brightness¦wahl¦0=OFF|1=1|2=2|3=3|4=4|5=5|6=6
+001¦¦Back light color¦roh¦
+002¦¦Panel key response for double function¦roh¦
+003¦¦Beep volume¦wahl¦0=OFF|1=1|2=2|3=3|4=4|5=5|6=6|7=7|8=8|9=9
+004¦¦Sidetone volume¦wahl¦0=OFF|1=1|2=2|3=3|4=4|5=5|6=6|7=7|8=8|9=9
+005¦¦Message playback volume¦wahl¦0=OFF|1=1|2=2|3=3|4=4|5=5|6=6|7=7|8=8|9=9
+006¦¦Voice guide volume¦wahl¦0=OFF|1=1|2=2|3=3|4=4|5=5|6=6|7=7
+007¦¦Voice guide speed¦wahl¦0=0|1=1|2=2|3=3|4=4
+008¦¦Voice guide language¦wahl¦0=EN|1=JP
+009¦¦Auto announcement¦wahl¦0=OFF|1=ON
+010¦¦MHz step¦wahl¦0=0.1 MHz|1=0.5 MHz|2=1 MHz
+011¦¦Tuning control adjustment rate¦wahl¦0=250 Hz|1=500 Hz|2=1000 Hz
+012¦¦MULTI/CH control rounding off process¦wahl¦0=OFF|1=ON
+013¦¦Dedicated step change inside the BC band (AM)¦wahl¦0=OFF|1=ON
+014¦¦MULTI/CH control step change for SSB/CW/FSK¦wahl¦0=0.5 kHz|1=1 kHz|2=2.5 kHz|3=5 kHz|4=10 kHz
+015¦¦MULTI/CH control step change for AM¦wahl¦0=5 kHz|1=6.25 kHz|2=10 kHz|3=12.5 kHz|4=15 kHz|5=20 kHz|6=25 kHz|7=30 kHz|8=50 kHz|9=100 kHz
+016¦¦MULTI/CH control step change for FM¦wahl¦0=5 kHz|1=6.25 kHz|2=10 kHz|3=12.5 kHz|4=15 kHz|5=20 kHz|6=25 kHz|7=30 kHz|8=50 kHz|9=100 kHz
+017¦¦Maximum number of Quick Memory channels¦wahl¦0=3|1=5|2=10
+018¦¦Temporary variable of the standard memory frequency¦wahl¦0=OFF|1=ON
+019¦¦Program Scan slow down function¦wahl¦0=OFF|1=ON
+020¦¦Program Scan slow down frequency range¦wahl¦0=100 Hz|1=200 Hz|2=300 Hz|3=400 Hz|4=500 Hz
+021¦¦Program Scan hold¦wahl¦0=OFF|1=ON
+022¦¦Scan Resume method¦wahl¦0=TO|1=CO
+023¦¦Auto mode change¦wahl¦0=OFF|1=ON
+024¦¦Following speed setting of AUTO NOTCH¦wahl¦0=0|1=1|2=2|3=3|4=4
+025¦¦SSB/AM Low Cut transmit filter¦wahl¦0=10 Hz|1=100 Hz|2=200 Hz|3=300 Hz|4=400 Hz|5=500 Hz
+026¦¦SSB/AM High Cut transmit filter¦wahl¦0=2500 Hz|1=2600 Hz|2=2700 Hz|3=2800 Hz|4=2900 Hz|5=3000 Hz
+027¦¦SSB-DATA Low Cut transmit filter¦wahl¦0=10 Hz|1=100 Hz|2=200 Hz|3=300 Hz|4=400 Hz|5=500 Hz
+028¦¦SSB-DATA High Cut transmit filter¦wahl¦0=2500 Hz|1=2600 Hz|2=2700 Hz|3=2800 Hz|4=2900 Hz|5=3000 Hz
+029¦¦Effective change of Speech Processor¦wahl¦0=SOFT|1=HARD
+030¦¦Transmit equalizer¦wahl¦0=OFF|1=HB1|2=HB2|3=FP|4=BB1|5=BB2|6=C|7=U
+031¦¦Receive equalizer¦wahl¦0=OFF|1=HB1|2=HB2|3=FP|4=BB1|5=BB2|6=FLAT|7=U
+032¦¦Electronic keyer operation mode¦wahl¦0=A|1=B
+033¦¦Insert keying ON/OFF¦wahl¦0=OFF|1=ON
+034¦¦Side tone/pitch frequency setting¦zahl¦300;50;0; Hz
+035¦¦CW clipping¦wahl¦0=1 ms|1=2 ms|2=4 ms|3=6 ms
+036¦¦Keying weight ratio¦zahl¦2.4;0.1;1;|0=AUTO|00=AUTO
+037¦¦Reverse keying auto weight ratio¦wahl¦0=OFF|1=ON
+038¦¦Bug key function¦wahl¦0=OFF|1=ON
+039¦¦Paddle dot/dash replacement setting¦wahl¦0=OFF|1=ON
+040¦¦Mic paddle function¦wahl¦0=PF|1=PA
+041¦¦Auto CW TX in SSB mode¦wahl¦0=OFF|1=ON
+042¦¦Frequency correction for changing SSB to CW mode¦wahl¦0=OFF|1=ON
+043¦¦Break-in null configuration at time of keying speed configuration¦wahl¦0=OFF|1=ON
+044¦¦FSK shift¦wahl¦0=170|1=200|2=425|3=850
+045¦¦FSK keying polarity¦wahl¦0=OFF|1=ON
+046¦¦FSK tone frequency¦wahl¦0=1275 Hz|1=2125 Hz
+047¦¦Mic gain for FM¦roh¦
+048¦¦Power fine¦wahl¦0=OFF|1=ON
+049¦¦Time-out Timer¦wahl¦0=OFF|1=3|2=5|3=10|4=20|5=30
+050¦¦Configuring the Transverter function and power down¦wahl¦0=OFF|1=1|2=2
+051¦¦TX hold when AT completes the tuning¦wahl¦0=OFF|1=ON
+052¦¦AT operation when receiving¦wahl¦0=OFF|1=ON
+053¦¦HF linear amplifier control¦wahl¦0=OFF|1=1|2=2|3=3
+054¦¦50 MHz linear amplifier control¦wahl¦0=OFF|1=1|2=2|3=3
+055¦¦Constant recording¦wahl¦0=OFF|1=ON
+056¦¦Voice/message playback repeat¦wahl¦0=OFF|1=ON
+057¦¦Voice/message playback repeat duration¦zahl¦0;1;0; s
+058¦¦Split transfer function¦wahl¦0=OFF|1=ON
+059¦¦Write split transfer data to the VFO¦wahl¦0=OFF|1=ON
+060¦¦Transmit inhibit¦wahl¦0=OFF|1=ON
+061¦¦COM port communication speed¦wahl¦0=4800|1=9600|2=19200|3=38400|4=57600|5=115200
+062¦¦USB port communication speed¦wahl¦0=4800|1=9600|2=19200|3=38400|4=57600|5=115200
+063¦¦DATA modulation line¦wahl¦0=ACC2|1=USB
+064¦¦USB audio input level¦wahl¦0=0|1=1|2=2|3=3|4=4|5=5|6=6|7=7|8=8|9=9
+065¦¦USB audio output level¦wahl¦0=0|1=1|2=2|3=3|4=4|5=5|6=6|7=7|8=8|9=9
+066¦¦ACC2 terminal AF input level¦wahl¦0=0|1=1|2=2|3=3|4=4|5=5|6=6|7=7|8=8|9=9
+067¦¦ACC2 terminal AF output level¦wahl¦0=0|1=1|2=2|3=3|4=4|5=5|6=6|7=7|8=8|9=9
+068¦¦External AF output beep mix¦wahl¦0=OFF|1=ON
+069¦¦DATA VOX¦wahl¦0=OFF|1=ON
+070¦¦DATA VOX delay¦zahl¦0;5;0;
+071¦¦DATA VOX gain for USB audio input¦wahl¦0=0|1=1|2=2|3=3|4=4|5=5|6=6|7=7|8=8|9=9
+072¦¦DATA VOX gain for ACC2 terminal input¦wahl¦0=0|1=1|2=2|3=3|4=4|5=5|6=6|7=7|8=8|9=9
+073¦¦PKS polarity change¦wahl¦0=OFF|1=ON
+074¦¦Busy transmit inhibit¦wahl¦0=OFF|1=ON
+075¦¦CTCSS mute operation change¦roh¦
+076¦¦PSQ control signal logic selection¦wahl¦0=LO|1=OPEN
+077¦¦PSQ control signal output condition¦wahl¦0=OFF|1=BSY|2=SQL|3=SND|4=BSY-SND|5=SQL-SND
+078¦¦APO function¦wahl¦0=OFF|1=60 min|2=120 min|3=180 min
+079¦¦Panel PF A function¦zahl¦0;1;0;;Nr. |255=OFF
+080¦¦Panel PF B function¦zahl¦0;1;0;;Nr. |255=OFF
+081¦¦Mic PF 1 function¦zahl¦0;1;0;;Nr. |255=OFF
+082¦¦Mic PF 2 function¦zahl¦0;1;0;;Nr. |255=OFF
+083¦¦Mic PF 3 function¦zahl¦0;1;0;;Nr. |255=OFF
+084¦¦Mic PF 4 function¦zahl¦0;1;0;;Nr. |255=OFF
+085¦¦Mic PF (DWN) function¦zahl¦0;1;0;;Nr. |255=OFF
+086¦¦Mic PF (UP) function¦zahl¦0;1;0;;Nr. |255=OFF
+087¦¦Power on message¦zeichen¦
