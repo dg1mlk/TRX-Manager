@@ -1,0 +1,289 @@
+// FT8/FT4 im Reiter „Digital“: gemeinsames Aussehen der Meldungen und die Kacheln der CQ-Rufer.
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace Ft991aBackup.Digital;
+
+/// <summary>Ansicht des Bereichs unten bei FT8/FT4, vom Nutzer umschaltbar.</summary>
+internal enum FtxView { Contact, Tiles }
+
+/// <summary>Schriften, Farben und Zeichenhilfen für FT8/FT4-Meldungen.</summary>
+internal static class FtxLook
+{
+    internal const string SentMark = QsoPanel.SentMark;
+    private const TextFormatFlags Flat = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter;
+
+    // Nur vom Oberflächen-Thread benutzt, bleiben bis zum Programmende
+    internal static readonly Font Small = new("Segoe UI", 8.5f), Normal = new("Segoe UI", 10.5f), Bold = new("Segoe UI Semibold", 10.5f),
+        Large = new("Segoe UI", 11.25f), LargeBold = new("Segoe UI Semibold", 11.25f), Title = new("Segoe UI Semibold", 14f), Partner = new("Segoe UI Semibold", 19f);
+
+    /// <summary>Eigene Sendungen: im Design „radio“ ist Warn rot wie Meldungen an mich, deshalb dort Bernstein.</summary>
+    internal static Color Own => Theme.Current is { RadioStyle: true } ? Color.FromArgb(0xE0, 0xA0, 0x2B) : Theme.Current.IsDark ? Theme.Current.Warn : Theme.Current.WarnHover;
+
+    internal static bool IsSent(FtxSpot s) => s.Message.StartsWith(SentMark, StringComparison.Ordinal);
+    internal static bool IsCq(FtxSpot s) => s.Message.StartsWith("CQ ", StringComparison.Ordinal);
+    internal static bool IsMine(FtxSpot s) => QsoFlow.IsFor(s.Message, TxGuard.Callsign);
+    internal static string Snr(FtxSpot s) => s.Snr.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+    internal static string Clock(FtxSpot s) => s.Time.UtcDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+    /// <summary>Meldung ohne Kennzeichen, einzeilig.</summary>
+    internal static string Body(FtxSpot s) => (IsSent(s) ? s.Message[SentMark.Length..] : s.Message).Replace('\n', ' ');
+
+    /// <summary>Kennfarbe: eigene Sendung, an mich, CQ; null = Meldung zwischen anderen.</summary>
+    internal static Color? Mark(FtxSpot s) => IsSent(s) ? Own : IsMine(s) ? Theme.Current.Danger : IsCq(s) ? Theme.Current.Success : null;
+
+    internal static Color Tint(Color color, float share) => Theme.Mix(Theme.Current.Surface, color, share);
+
+    internal static void Text(Graphics g, string text, Font font, Rectangle r, Color color, TextFormatFlags align = TextFormatFlags.Left) =>
+        TextRenderer.DrawText(g, text, font, r, color, Flat | align | TextFormatFlags.EndEllipsis);
+
+    internal static int Width(Graphics g, string text, Font font) => TextRenderer.MeasureText(g, text, font, new Size(int.MaxValue, int.MaxValue), Flat).Width;
+
+    /// <summary>Zeilengrund mit Farbmarke links; Linie oben, wo ein neuer Takt beginnt.</summary>
+    internal static void Row(DrawItemEventArgs e, FtxSpot s, FtxSpot? above, bool tintCq)
+    {
+        var t = Theme.Current;
+        var mark = Mark(s);
+        var back = IsMine(s) ? Tint(t.Danger, 0.35f) : IsSent(s) ? Tint(Own, 0.12f) : tintCq && IsCq(s) ? Tint(t.Success, 0.12f) : t.Surface;
+        if ((e.State & DrawItemState.Selected) != 0) back = Theme.Mix(back, t.Selection, IsMine(s) ? 0.3f : 0.8f);
+        using (var brush = new SolidBrush(back)) e.Graphics.FillRectangle(brush, e.Bounds);
+        if (mark is { } color) using (var brush = new SolidBrush(color)) e.Graphics.FillRectangle(brush, e.Bounds.X, e.Bounds.Y, 4, e.Bounds.Height);
+        double period = TxSignal.PeriodOf(s.Mode);
+        if (above is null || period <= 0 || above.Mode == s.Mode && TxSignal.SlotIndex(above.Time, period) == TxSignal.SlotIndex(s.Time, period)) return;
+        using var pen = new Pen(Theme.Mix(t.Border, t.Muted, 0.4f));
+        e.Graphics.DrawLine(pen, e.Bounds.X, e.Bounds.Y, e.Bounds.Right, e.Bounds.Y);
+    }
+
+    /// <summary>Meldung: Der Absender (den man anruft) steht fett, der Empfänger tritt zurück.</summary>
+    internal static void Message(Graphics g, FtxSpot s, Font normal, Font bold, Rectangle r)
+    {
+        var t = Theme.Current;
+        string body = Body(s);
+        if (IsSent(s) || IsMine(s) || IsCq(s) || QsoFlow.Parse(body) is null || body.IndexOf(' ') is var first && first < 0)
+        {
+            Text(g, body, bold, r, IsSent(s) ? Own : IsCq(s) ? t.Success : t.Text);
+            return;
+        }
+        int second = body.IndexOf(' ', first + 1);
+        if (second < 0) second = body.Length;
+        (string Part, Font Font, Color Color)[] parts = [(body[..(first + 1)], normal, t.Muted), (body[(first + 1)..second], bold, t.Text), (body[second..], normal, t.Text)];
+        foreach (var (part, font, color) in parts)
+        {
+            if (part.Length == 0 || r.Width <= 0) continue;
+            Text(g, part, font, r, color);
+            int width = Width(g, part, font);
+            r = Rectangle.FromLTRB(Math.Min(r.Right, r.X + width), r.Y, r.Right, r.Bottom);
+        }
+    }
+
+    /// <summary>Abgerundetes Feld, wahlweise mit Rand.</summary>
+    internal static void Box(Graphics g, Rectangle r, Color fill, Color border, float radius = 6)
+    {
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using var path = Theme.RoundRect(new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1, r.Height - 1), radius);
+        using (var brush = new SolidBrush(fill)) g.FillPath(brush, path);
+        using (var pen = new Pen(border)) g.DrawPath(pen, path);
+    }
+
+    /// <summary>Fünf Balken für den Signal-Rausch-Abstand, von etwa −22 bis +8 dB.</summary>
+    internal static void Bars(Graphics g, int snr, int x, int bottom)
+    {
+        var t = Theme.Current;
+        int lit = Math.Clamp((int)Math.Round((snr + 22) / 6d), 1, 5);
+        g.SmoothingMode = SmoothingMode.None;
+        for (int i = 1; i <= 5; i++)
+            using (var brush = new SolidBrush(i <= lit ? t.Accent : t.Hover)) g.FillRectangle(brush, x + (i - 1) * 5, bottom - 2 - 2 * i, 3, 2 + 2 * i);
+    }
+
+    // ---------------------------------------------------------------- gewählte Ansicht
+
+    private static string ViewFile => AppPaths.WindowFile("digital-ansicht.txt");
+
+    internal static FtxView LoadView()
+    {
+        try { return File.Exists(ViewFile) && File.ReadAllText(ViewFile).Trim() == "kacheln" ? FtxView.Tiles : FtxView.Contact; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return FtxView.Contact; }
+    }
+
+    internal static void SaveView(FtxView view)
+    {
+        try { SafeFile.WriteAllLines(ViewFile, [view == FtxView.Tiles ? "kacheln" : "kontakt"]); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+}
+
+/// <summary>Spalten der Meldungstabelle, je nach Breite: Entfernung, Richtung, Hz und DT weichen zuerst dem Text.</summary>
+internal readonly record struct FtxColumns(int SnrRight, int Dt, int Hz, int Text, int TextRight, int Distance, int Bearing)
+{
+    /// <summary>−1 = Spalte entfällt.</summary>
+    internal static FtxColumns For(int width)
+    {
+        bool dt = width >= 900, hz = width >= 400, far = width >= 480;
+        int x = 126, dtAt = -1, hzAt = -1;
+        if (dt) { dtAt = x; x += 48; }
+        if (hz) { hzAt = x; x += 52; }
+        int bearing = far ? width - 46 : -1, distance = far ? width - 136 : -1;
+        return new(110, dtAt, hzAt, x, far ? distance - 6 : width - 6, distance, bearing);
+    }
+}
+
+/// <summary>
+/// Wer gerade CQ ruft. Jede Station behält ihren Platz, solange sie dort steht: Beim Klicken rutscht nichts unter der Maus weg.
+/// Nach sechs Takten ohne neuen CQ-Ruf verschwindet sie. Reine Daten, ohne Oberfläche prüfbar.
+/// </summary>
+internal sealed class CqCallers
+{
+    internal const int KeepSlots = 6;
+    internal sealed class Caller(string call, FtxSpot spot)
+    {
+        internal readonly string Call = call;
+        internal FtxSpot Spot = spot;
+        /// <summary>Station, der sie inzwischen antwortet, sonst leer.</summary>
+        internal string With = "";
+    }
+
+    private readonly Dictionary<string, Caller> all = [];
+    private Caller?[] places = [];
+
+    internal IReadOnlyList<Caller?> Places => places;
+    /// <summary>Rufer, für die kein Platz ist; sie stehen weiter in der Liste aller Meldungen.</summary>
+    internal int Hidden => all.Count - places.Count(p => p is not null);
+
+    internal void Clear() { all.Clear(); Array.Clear(places); }
+
+    internal void Add(FtxSpot spot, string myCall)
+    {
+        if (FtxLook.IsSent(spot) || QsoFlow.Parse(spot.Message) is not { } m || m.From == myCall) return;
+        if (m.To != "CQ") { if (all.TryGetValue(m.From, out var known)) known.With = m.To; return; }
+        if (all.TryGetValue(m.From, out var caller)) { caller.Spot = spot; caller.With = ""; }
+        else all.Add(m.From, new Caller(m.From, spot));
+    }
+
+    /// <summary>Abgelaufene entfernen, freie Plätze mit den stärksten übrigen füllen. partner bleibt immer stehen.</summary>
+    internal void Arrange(int count, DateTimeOffset now, string partner)
+    {
+        foreach (var old in all.Values.Where(c => c.Call != partner && (now - c.Spot.Time).TotalSeconds > (KeepSlots + 1) * TxSignal.PeriodOf(c.Spot.Mode)).ToArray()) all.Remove(old.Call);
+        if (count != places.Length) Array.Resize(ref places, count);
+        for (int i = 0; i < count; i++) if (places[i] is { } p && (!all.TryGetValue(p.Call, out var now2) || now2 != p)) places[i] = null;
+        var waiting = new Queue<Caller>(all.Values.Except(places.OfType<Caller>()).OrderByDescending(c => c.Call == partner).ThenBy(c => c.With.Length > 0).ThenByDescending(c => c.Spot.Snr));
+        for (int i = 0; i < count && waiting.Count > 0; i++) places[i] ??= waiting.Dequeue();
+        // Kein Platz frei: Die Gegenstation muss trotzdem zu sehen sein
+        if (count > 0 && waiting.Count > 0 && waiting.Peek().Call == partner) places[count - 1] = waiting.Dequeue();
+    }
+}
+
+/// <summary>Kacheln der CQ-Rufer. Ein Klick bereitet die Antwort vor wie ein Klick in der Liste.</summary>
+internal sealed class CqTiles : Control
+{
+    private const int TileWidth = 220, Gap = 6, HeadHeight = 22;
+    private readonly CqCallers callers = new();
+    private readonly Func<string> partner;
+    private readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
+    private int columns = 2, hover = -1;
+
+    internal event Action<FtxSpot>? SpotClicked;
+
+    internal CqTiles(Func<string> partner)
+    {
+        this.partner = partner;
+        DoubleBuffered = true;
+        ResizeRedraw = true;
+        TabStop = false; // mit der Tastatur geht dasselbe in der Liste daneben
+        AccessibleName = L.T("Rufen CQ");
+        timer.Tick += (_, _) => Renew();
+        VisibleChanged += (_, _) => { timer.Enabled = Visible; Renew(); };
+        SizeChanged += (_, _) => Renew();
+    }
+
+    /// <summary>Spalten, die neben der Liste Platz haben; 0 = schmales Fenster, nur die Liste.</summary>
+    internal static int ColumnsFor(int width) => width >= 1300 ? 3 : width >= 900 ? 2 : width >= 560 ? 1 : 0;
+    internal static int WidthFor(int columns) => columns * (TileWidth + Gap) + 2;
+    internal void SetColumns(int value) { columns = Math.Max(1, value); Renew(); }
+
+    internal CqCallers Callers => callers;
+    internal void Add(FtxSpot spot) { callers.Add(spot, TxGuard.Callsign); Renew(); }
+    internal void Clear() { callers.Clear(); Invalidate(); }
+
+    private int TileHeight => Height - HeadHeight >= 2 * (66 + Gap) ? 72 : 48;
+    private int Rows => Math.Max(1, (Height - HeadHeight + Gap) / (TileHeight + Gap));
+
+    internal void Renew()
+    {
+        if (!Visible) return;
+        callers.Arrange(columns * Rows, TimeSync.UtcNow, partner());
+        Invalidate();
+    }
+
+    private Rectangle Tile(int i) => new(i % columns * (TileWidth + Gap), HeadHeight + i / columns * (TileHeight + Gap), TileWidth, TileHeight);
+
+    private int At(Point p)
+    {
+        for (int i = 0; i < callers.Places.Count; i++) if (callers.Places[i] is not null && Tile(i).Contains(p)) return i;
+        return -1;
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        int at = At(e.Location);
+        if (at == hover) return;
+        hover = at;
+        Cursor = at >= 0 ? Cursors.Hand : Cursors.Default;
+        Invalidate();
+    }
+
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = -1; Invalidate(); }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        base.OnMouseClick(e);
+        if (e.Button == MouseButtons.Left && At(e.Location) is >= 0 and var i) SpotClicked?.Invoke(callers.Places[i]!.Spot);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var t = Theme.Current;
+        var g = e.Graphics;
+        g.Clear(t.Bg);
+        string head = L.T("Rufen CQ");
+        FtxLook.Text(g, head, FtxLook.Bold, new Rectangle(2, 0, Width - 8, HeadHeight - 2), t.Text);
+        if (callers.Hidden > 0) FtxLook.Text(g, L.F("+{0} weitere", callers.Hidden), FtxLook.Small, new Rectangle(2, 0, columns * (TileWidth + Gap) - Gap - 4, HeadHeight - 2), t.Muted, TextFormatFlags.Right);
+        if (callers.Places.All(p => p is null))
+            FtxLook.Text(g, L.T("Zurzeit ruft niemand CQ."), FtxLook.Small, new Rectangle(2, HeadHeight + 4, Width - 8, 20), t.Muted);
+        for (int i = 0; i < callers.Places.Count; i++) if (callers.Places[i] is { } caller) Draw(g, caller, Tile(i), i == hover);
+    }
+
+    private void Draw(Graphics g, CqCallers.Caller caller, Rectangle r, bool hot)
+    {
+        var t = Theme.Current;
+        bool contact = caller.Call == partner();
+        var color = contact ? FtxLook.Own : caller.With.Length > 0 ? t.Muted : t.Success;
+        FtxLook.Box(g, r, hot ? t.Surface2 : t.Surface, contact ? color : t.Border);
+        using (var brush = new SolidBrush(color)) g.FillRectangle(brush, r.X + 1, r.Y + 5, 4, r.Height - 10);
+        string snr = FtxLook.Snr(caller.Spot);
+        int right = r.Right - 12, snrWidth = FtxLook.Width(g, snr, FtxLook.Bold);
+        FtxLook.Text(g, snr, FtxLook.Bold, new Rectangle(right - snrWidth, r.Y + 5, snrWidth + 1, 22), t.Text);
+        FtxLook.Bars(g, caller.Spot.Snr, right - snrWidth - 32, r.Y + 22);
+        FtxLook.Text(g, caller.Call, FtxLook.Title, new Rectangle(r.X + 16, r.Y + 3, right - snrWidth - 40 - r.X - 16, 26), color);
+        string locator = DigitalPage.FtxLocator(caller.Spot.Message);
+        string place = locator.Length == 0 ? L.T("ohne Locator") : DigitalPage.Distance(locator, out var km, out var bearing) ? $"{locator}  ·  {km}  ·  {bearing}" : locator;
+        int age = Math.Max(0, (int)(TimeSync.UtcNow - caller.Spot.Time).TotalSeconds);
+        string when = contact ? L.T("im Kontakt") : caller.With.Length > 0 ? L.F("arbeitet mit {0}", caller.With)
+            : age < 2 * TxSignal.PeriodOf(caller.Spot.Mode) ? L.T("jetzt") : L.F("vor {0} s", age / 5 * 5);
+        bool tall = r.Height >= 66;
+        FtxLook.Text(g, tall || locator.Length > 0 && !contact && caller.With.Length == 0 ? place : when, FtxLook.Small, new Rectangle(r.X + 16, r.Y + 28, r.Width - 24, 17), locator.Length > 0 ? t.Text : t.Muted);
+        if (tall) FtxLook.Text(g, when, FtxLook.Small, new Rectangle(r.X + 16, r.Y + 47, r.Width - 24, 17), t.Muted);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) timer.Dispose();
+        base.Dispose(disposing);
+    }
+}

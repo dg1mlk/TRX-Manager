@@ -10,7 +10,7 @@ namespace Ft991aBackup.Digital;
 
 internal sealed class DigitalTransmitPanel : Panel
 {
-    private const int RowHeight = 42, StatusHeight = 24, CycleHeight = 20, GroupGap = 24, MinTextWidth = 120, MinStatusWidth = 420;
+    private const int RowHeight = 42, StatusHeight = 24, CycleHeight = 20, GroupGap = 24, MinTextWidth = 120, MinStatusWidth = 420, WarningWidth = 860, OneLineWidth = 1400;
     private readonly FlowLayoutPanel receive;
     private readonly FlowLayoutPanel buttons = new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
     private readonly FlowLayoutPanel settings = new() { WrapContents = true, Margin = Padding.Empty };
@@ -187,6 +187,14 @@ internal sealed class DigitalTransmitPanel : Panel
         settings.SetBounds(0, top, statusBeside ? settingsWidth : width, settingsHeight);
         // neben den Einstellungen zweizeilig, damit Warnungen vollständig zu lesen sind
         if (statusBeside) status.SetBounds(settingsWidth + 10, top, width - settingsWidth - 10, RowHeight - 2);
+        else if (width >= OneLineWidth)
+        {
+            // Takt und Meldung in einer Zeile; auch die längste Warnung passt rechts daneben
+            int split = width - WarningWidth;
+            cycle.SetBounds(0, top + settingsHeight + 2, split - 10, CycleHeight);
+            status.SetBounds(split, top + settingsHeight, WarningWidth, StatusHeight);
+            return top + settingsHeight + StatusHeight + 6;
+        }
         else status.SetBounds(0, top + settingsHeight, width, StatusHeight);
         top += settingsHeight + (statusBeside ? 0 : StatusHeight);
         cycle.SetBounds(0, top, width, CycleHeight);
