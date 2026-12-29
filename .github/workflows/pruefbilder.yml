@@ -1,0 +1,41 @@
+# Nur in diesem Zweig: alle Reiter unter echtem Windows, dunkel und hell, zum Ansehen (nicht für die Website).
+name: Pruefbilder
+on:
+  push:
+    branches: [claude/bildschirmfotos-pruefung]
+permissions:
+  contents: write
+jobs:
+  fotos:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Fotos
+        shell: pwsh
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host $_ }
+          Add-Type -AssemblyName System.Windows.Forms
+          dotnet build TRX-Manager.csproj -c Release -p:OutputType=Exe -o bin/test --nologo -v q
+          mkdir out | Out-Null
+          $env:FT991A_SNAPSHOT_SCREEN='1'; $env:FT991A_LANG='de'; Set-Culture de-DE
+          [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point 1910,1070
+          function Foto($name, $rig, $web, $tab, $theme, $w, $h) {
+            $env:FT991A_SNAPSHOT_RIG=$rig; $env:FT991A_SNAPSHOT_WEB=$web; $env:FT991A_SNAPSHOT_ANSICHT=$web; $env:FT991A_SNAPSHOT_WIDTH=$w; $env:FT991A_SNAPSHOT_HEIGHT=$h
+            $p = Start-Process bin/test/TRX-Manager.exe -ArgumentList '--snapshot','x',"out/$name.png",$tab,'noedit',$theme -PassThru -NoNewWindow
+            if (-not $p.WaitForExit(20000)) { $p.Kill(); Write-Host "Zeit: $name" }
+          }
+          foreach ($t in 'dark','light') {
+            foreach ($i in 0..8) { Foto "$t-reiter$i" 'IC-7110' 'log' $i $t 1600 1000 }
+            Foto "$t-kacheln" 'IC-7110' 'kacheln' 2 $t 1600 1000
+            Foto "$t-kontakt" 'IC-7110' 'kontakt' 2 $t 1600 1000
+            Foto "$t-wspr" 'IC-7110' 'wspr' 2 $t 1600 1000
+            Foto "$t-klein-live" 'IC-7110' 'live' 0 $t 1200 760
+            Foto "$t-klein-digital" 'IC-7110' 'kontakt' 2 $t 1200 760
+          }
+          Foto 'radio-live' '' '' 0 'radio' 1600 1000
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan claude/pruefbilder-ergebnis; git rm -rfq --cached .; git add -f out; git commit -qm "Prüfbilder"; git push -f origin claude/pruefbilder-ergebnis
