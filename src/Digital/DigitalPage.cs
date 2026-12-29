@@ -111,8 +111,8 @@ internal sealed class DigitalPage : Panel
 
         var layout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, RowCount = 4, Margin = Padding.Empty };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        // 112 px for the controls, 24 for the header, 104 for four full rows, and 10 for padding.
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 250));
+        // 72 px for the controls, 24 for the header, 104 for four full rows, and 10 for padding.
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, DigitalModeBar.HeightWithList));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 45));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 0)); // Sendeleiste, anfangs eingeklappt
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -124,8 +124,8 @@ internal sealed class DigitalPage : Panel
         layout.Controls.Add(reception, 0, 3);
         var viewport = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
         viewport.Controls.Add(layout);
-        // Mindesthöhe: 455 mit Frequenzliste; ohne Liste entsprechend weniger, der Ergebnisbereich bekommt den Platz
-        int MinimumHeight() => 455 - (modeBar.ListShown ? 0 : DigitalModeBar.HeightWithList - DigitalModeBar.HeightWithoutList)
+        // Mindesthöhe: 415 mit Frequenzliste; ohne Liste entsprechend weniger, der Ergebnisbereich bekommt den Platz
+        int MinimumHeight() => 415 - (modeBar.ListShown ? 0 : DigitalModeBar.HeightWithList - DigitalModeBar.HeightWithoutList)
             + (transmitShown ? DigitalTransmitPanel.ShownHeight : 0);
         void FitLayout()
         {
@@ -146,6 +146,7 @@ internal sealed class DigitalPage : Panel
         transmit.Transmitted += OnTransmitted;
         ftxList.SelectedIndexChanged += (_, _) => { if (transmitShown && ftxList.SelectedItem is FtxSpot spot) transmit.PrepareReply(spot); };
         Controls.Add(viewport);
+        Controls.Add(modeBar.ModeRow); // außerhalb des rollenden Bereichs: Betriebsart bleibt immer sichtbar
         UpdateModeLabel();
         spectrum.EnableTuning(selection.CanSelectAudio);
         UpdateResultTabs();
@@ -316,6 +317,9 @@ internal sealed class DigitalPage : Panel
     /// <summary>Kennzeichen eigener Sendungen in der Meldungsliste.</summary>
     private const string SentMark = "▲ ";
     private bool transmitShown;
+
+    /// <summary>Für den Selbsttest: Zeile mit den Betriebsart-Knöpfen.</summary>
+    internal Control ModeRow => modeBar.ModeRow;
 
     private void OnRadioStatus(RadioStatus state)
     {

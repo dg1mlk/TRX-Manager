@@ -32,8 +32,13 @@ namespace Ft991aBackup
         /// <summary>Frequenzliste wurde ein- oder ausgeblendet.</summary>
         public event Action ListToggled;
 
-        /// <summary>Höhe mit bzw. ohne Frequenzliste (für das Layout des Digital-Reiters).</summary>
-        public const int HeightWithList = 250, HeightWithoutList = 40 + 38 + 34 + 8;
+        /// <summary>
+        /// Zeile mit den Betriebsart-Knöpfen. Der Reiter setzt sie fest über den rollenden Bereich, damit die Wahl immer sichtbar bleibt.
+        /// </summary>
+        public Control ModeRow { get { return chipRow; } }
+
+        /// <summary>Höhe mit bzw. ohne Frequenzliste, ohne ModeRow (für das Layout des Digital-Reiters).</summary>
+        public const int HeightWithList = 210, HeightWithoutList = 38 + 34 + 8;
 
         /// <summary>Frequenzliste sichtbar; Setzen meldet ListToggled.</summary>
         public bool ListShown
@@ -81,7 +86,7 @@ namespace Ft991aBackup
         {
             rig = rigControl;
             Dock = DockStyle.Top;
-            Height = 40 + 38 + 34 + 24 + 26 * 5 + 2 + 8;
+            Height = 38 + 34 + 24 + 26 * 5 + 2 + 8;
             Padding = new Padding(0, 0, 0, 8);
 
             chipRow.Controls.Add(Muted(L.T("Betriebsart")));
@@ -116,7 +121,6 @@ namespace Ft991aBackup
             Controls.Add(card);
             Controls.Add(infoRow);
             Controls.Add(optRow);
-            Controls.Add(chipRow);
 
             header.Paint += PaintHeader;
             list.DrawItem += DrawRow;

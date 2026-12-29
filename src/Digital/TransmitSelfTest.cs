@@ -173,6 +173,14 @@ internal static class TransmitSelfTest
                 Check(width <= 850, $"Sendeleiste {mode}: {width} px breit");
             }
         }
+        // Betriebsart-Knöpfe: auch in einem niedrigen Fenster oben fest, nicht im rollenden Bereich
+        using var page = new DigitalPage(new RigControl(() => null)) { Dock = System.Windows.Forms.DockStyle.None, Width = 1100, Height = 300 };
+        page.ApplyTheme();
+        page.PerformLayout();
+        var modes = page.ModeRow;
+        Check(modes.Parent == page && modes.Top == 0 && modes.Height >= 40 && modes.Controls.Count == DigitalPresets.Modes.Length + 1, "Betriebsartwahl nicht fest oben im Reiter");
+        foreach (System.Windows.Forms.Control c in page.Controls)
+            Check(c == modes || c.Top >= modes.Bottom, "Betriebsartwahl wird überdeckt");
     }
 
     /// <summary>Jedes Sendesignal mit niedrigem Pegel und Rauschen durch den eigenen Empfänger schicken.</summary>
