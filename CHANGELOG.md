@@ -8,6 +8,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Leiste oben, rechter Rand: TX (Senden ein/aus), VOX und Mic Gain, bisher nur mit simulierten Geräten geprüft. Beim IC-R8500 (reiner Empfänger) fehlen sie.
   - TX tastet das Gerät mit der eingestellten Betriebsart und Frequenz und ist dabei rot; der Ton kommt vom Mikrofon am Gerät. Nochmal klicken oder Esc beendet das Senden, spätestens nach 3 Minuten geht das Gerät von selbst auf Empfang.
   - TX und das Einschalten von VOX gehen nur mit eingetragenem Rufzeichen, TX außerdem nur in Amateurfunkbändern. Neu ist das für VOX am FT-991A: Ohne Rufzeichen lässt es sich auch im Live-Reiter nicht mehr einschalten.
+- Leiste oben: AGC mit Auswahlliste (z. B. „AGC MID“), in jedem Reiter erreichbar.
 - Digital: Senden in CW, RTTY, PSK31, FT8, FT4 und WSPR, bisher nur mit simulierten Geräten geprüft. „▾ Senden“ blendet die Sendeleiste ein; jeder Klick auf „Senden“ ist genau ein Durchgang, „Stopp“ oder Esc bricht ab. Bei FT8/FT4 bereitet ein Klick auf eine Meldung die übliche Antwort vor und wählt den Gegentakt. SSTV und Wetterfax lassen sich nicht senden.
   - Gesendet wird nur mit eingetragenem Rufzeichen, innerhalb der Amateurfunkbänder und mit Zeitgrenze (höchstens 125 s). Danach schaltet das Programm auf Empfang zurück und kontrolliert das am Gerät.
   - Reißt die Verbindung oder stürzt der PC ab, kann nur das Gerät selbst das Senden beenden: Sendezeitbegrenzung am Gerät einschalten (siehe Anleitung).
@@ -15,6 +16,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Neue Verbindungsart „Netzwerk (seriell über TCP)“, nur für den IC-R8500: Der Empfänger hängt mit einem USB-RS232-Adapter an einem Raspberry Pi mit ser2net (Einrichtung in der Anleitung). Der Ton wird nicht übertragen. Die Verbindung ist unverschlüsselt und ohne Kennwort, daher nur im eigenen Netz oder über VPN benutzen.
 
 ### Geändert
+- Live-Reiter: Was schon in der Leiste oben steht, erscheint in den Karten darunter nicht noch einmal (je Gerät z. B. AF GAIN, SQL, AGC, ATT, Vorverstärker, NR, NB, NOTCH, Bandbreite, VOX, Mic Gain, MOX). Leere Karten entfallen, RF GAIN steht jetzt unter „Empfang“, FIL unter „Filter“. „Funktion suchen“ nennt Treffer, die oben stehen.
+  - Bandbreite: Statt − und + stellt das Mausrad auf dem Regler BW eine Stufe schmaler oder breiter; der gültige Bereich steht im Hinweis am Regler. Zwischen schmal und breit schaltet beim FT-991A NAR um.
+- Leiste oben: Knöpfe behalten ihre Breite, wenn sich der Wert ändert; bei schmalem Fenster bleiben Beschriftung, Regler und Wert zusammen in einer Zeile.
 - Digital, alle Decoder deutlich empfindlicher (Störabstände bezogen auf 2,5 kHz, gemessen mit erzeugten Signalen im Prüfstand):
   - CW: neuer Decoder. Liest 12 bis 30 WPM bis etwa 0 dB nahezu fehlerfrei; 12 WPM war bisher kaum lesbar, leise Signale gar nicht. Braucht außerdem viel weniger Rechenzeit.
   - WSPR: Grenze etwa −29 dB statt −24 dB; mehrere Sender auf fast gleicher Frequenz werden getrennt.

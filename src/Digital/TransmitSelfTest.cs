@@ -39,7 +39,7 @@ internal static class TransmitSelfTest
             // Signale und Geräteabläufe sind unabhängig voneinander: gleichzeitig prüfen
             Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Timed), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice)];
             Task.WaitAll(tests);
-            if (OperatingSystem.IsWindows()) { Layout(); BarLayout(); }
+            if (OperatingSystem.IsWindows()) { Layout(); BarLayout(); NothingTwice(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
@@ -412,12 +412,46 @@ internal static class TransmitSelfTest
             form.PerformLayout();
             var strips = bar.Controls.OfType<LiveFuncStrip>().ToArray();
             LiveFuncStrip rx = strips[0], tx = strips[1];
+            Check(rx.ControlsOf("AGC").Single() is ModernButton { Text: "AGC AUTO", Kind: ButtonKind.Normal }, "Leiste: AGC mit Wert, nicht blau");
+            foreach (var key in new[] { "AF", "SQL", "WIDTH", "DNRL", "NBL" })
+            {
+                var parts = rx.ControlsOf(key).ToArray();
+                Check(parts.Length == 3 && parts.Max(c => c.Top) - parts.Min(c => c.Top) < 20, $"Leiste {width}: {key} auf zwei Zeilen verteilt");
+            }
             var button = tx.Controls.OfType<ModernButton>().First();
             Check(button.Text == "TX" && tx.Controls.OfType<ModernButton>().Count() == 2 && tx.Controls.OfType<MiniSlider>().Count() == 1, "Leiste: TX, VOX, Mic Gain");
             Check(tx.Width is > 150 and < 400 && tx.Right == bar.ClientSize.Width - bar.Padding.Right && rx.Right <= tx.Left, $"Leiste {width}: rechts {tx.Left}–{tx.Right}, links bis {rx.Right}");
             Check(tx.Controls.Cast<System.Windows.Forms.Control>().Where(c => c is not System.Windows.Forms.Label { Text: var s } || s != L.T("Empfänger")).All(c => c.Right <= tx.Width && c.Bottom <= bar.Height)
                 && rx.Controls.OfType<ModernButton>().All(c => c.Bottom <= rx.Height), $"Leiste {width}: etwas abgeschnitten");
         }
+    }
+
+    /// <summary>Jede Funktion steht je Gerät genau einmal da: in der Leiste oben, in den Karten des Live-Reiters oder im Filter-Block.</summary>
+    private static void NothingTwice()
+    {
+        var keep = RigProfiles.Current;
+        try
+        {
+            foreach (var rig in RigProfiles.All)
+            {
+                RigProfiles.Current = rig;
+                using var bar = new ReceiverBar();
+                using var page = new LivePage();
+                using var filter = new FilterPanel();
+                page.SetFilter(filter);
+                var cards = page.CardKeys.ToArray();
+                var strips = bar.Controls.OfType<LiveFuncStrip>().ToArray();
+                foreach (var f in rig.LiveFuncs)
+                {
+                    bool above = strips.Any(s => s.ControlsOf(f.Key).Any()) || f.Key == "MOX" && rig.CanTransmit;
+                    int below = cards.Count(k => k == f.Key) + (f.Key == "SHIFT" || f.Key == "WIDTH" && !above ? 1 : 0);
+                    Check(above == ReceiverBar.Shows(f.Key), $"{rig.Name}: {f.Key} in der Leiste: {above}");
+                    if (!f.Hidden) Check((above ? 1 : 0) + below == 1, $"{rig.Name}: {f.Key} oben {above}, unten {below}");
+                }
+                Check(ReceiverBar.Shows("AGC") && !cards.Contains("AGC"), rig.Name + ": AGC gehört in die Leiste oben");
+            }
+        }
+        finally { RigProfiles.Current = keep; }
     }
 
     private static void CallsignRemoved()

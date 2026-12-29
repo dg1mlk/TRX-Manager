@@ -129,17 +129,18 @@ namespace Ft991aBackup
         // rechts: Funktionen
         private readonly Panel right = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
         private readonly FlowLayoutPanel favBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 70, WrapContents = false };
-        private readonly TableLayoutPanel groups = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 4, AutoSize = true };
+        private readonly TableLayoutPanel groups = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
         /// <summary>Knopf-Raster je Spalte (Schalter und Auswahl), Breite folgt der Spalte.</summary>
         private readonly List<FlowLayoutPanel> chipFlows = new List<FlowLayoutPanel>();
         /// <summary>Platz für den Filter-Block (Bandbreite, IF-Shift) in der Spalte „Filter“.</summary>
         private readonly Panel filterHost = new Panel { Height = 0, Margin = new Padding(0) };
 
-        /// <summary>Spalten des Live-Reiters: Überschrift, dann Funktionen – Regler werden Zeilen, Schalter/Auswahl Knöpfe.</summary>
+        /// <summary>Spalten des Live-Reiters: Überschrift, dann Funktionen – Regler werden Zeilen, Schalter/Auswahl Knöpfe.
+        /// Was beim aktiven Gerät schon in der Leiste oben steht (<see cref="ReceiverBar.Shows"/>), fehlt hier; leere Spalten entfallen.</summary>
         private static readonly string[][] ColumnLayout =
         {
-            new[] { "Empfang", "AF", "DNRL", "NBL", "AGC", "RFIN", "AMP", "ATT", "DNR", "DNF", "NB" },
-            new[] { "Filter", "NAR", "NOTCH", "CONT", "APF" },
+            new[] { "Empfang", "AF", "DNRL", "NBL", "AGC", "RFIN", "AMP", "ATT", "DNR", "DNF", "NB", "RFG" },
+            new[] { "Filter", "FIL", "NAR", "NOTCH", "NOTCHF", "LOCUT", "CONT", "APF", "APFL" },
             new[] { "Senden", "PWR", "MICG", "MONIL", "PROC", "MICEQ", "VOX", "MONI" },
             new[] { "FM, CW und Anzeige", "SQL", "SPEED", "PITCH", "TONE", "TFREQ", "RPT", "METER", "TUNER", "KEYER", "BKIN", "MOX" },
         };
@@ -203,14 +204,14 @@ namespace Ft991aBackup
             left.Dock = DockStyle.Fill;
 
             // rechts
-            for (int i = 0; i < 4; i++) groups.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
             var placed = new HashSet<string>(InFilterBlock);
             foreach (var colDef in ColumnLayout) foreach (var k in colDef.Skip(1)) placed.Add(k);
             var rest = LiveFuncs.All.Where(x => !placed.Contains(x.Key) && !x.Hidden).Select(x => x.Key).ToArray(); // neue Funktionen landen in der letzten Spalte
             for (int col = 0; col < ColumnLayout.Length; col++)
             {
                 var def = ColumnLayout[col];
-                var keys = def.Skip(1).Concat(col == ColumnLayout.Length - 1 ? rest : new string[0]).Select(LiveFuncs.ByKey).Where(x => x != null && !x.Hidden).ToList();
+                var keys = def.Skip(1).Concat(col == ColumnLayout.Length - 1 ? rest : new string[0]).Select(LiveFuncs.ByKey).Where(x => x != null && !x.Hidden && !ReceiverBar.Shows(x.Key)).ToList();
+                if (keys.Count == 0 && def[0] != "Filter") continue; // alles schon in der Leiste oben
                 var card = new Panel { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(10, 6, 10, 8), Margin = new Padding(0, 0, 8, 8) };
                 var inner = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true };
                 var head = new Label { Text = L.T(def[0]), AutoSize = true, Font = new Font("Segoe UI Semibold", 9f), Margin = new Padding(0, 2, 0, 4) };
@@ -224,8 +225,10 @@ namespace Ft991aBackup
                 inner.Controls.Add(chips);
                 card.Controls.Add(inner);
                 cards.Add(card);
-                groups.Controls.Add(card, col, 0);
+                groups.Controls.Add(card, cards.Count - 1, 0);
             }
+            groups.ColumnCount = cards.Count;
+            foreach (var c in cards) groups.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / cards.Count));
             inner_resize();
             right.Controls.Add(groups);
             right.Controls.Add(favBar);
@@ -247,7 +250,7 @@ namespace Ft991aBackup
         private void inner_resize()
         {
             // Spaltenbreite minus Außenabstand (8) und Innenabstand (2 × 10) der Gruppenkarte
-            int w = Math.Max(150, (right.ClientSize.Width - SystemInformation.VerticalScrollBarWidth) / 4 - 8 - 20 - 4);
+            int w = Math.Max(150, (right.ClientSize.Width - SystemInformation.VerticalScrollBarWidth) / cards.Count - 8 - 20 - 4);
             foreach (var r in rows) if (r.Name != null) r.Panel.Width = w;
             foreach (var c in chipFlows) { c.MaximumSize = new Size(w, 0); c.MinimumSize = new Size(w, 0); }
             filterHost.Width = w;
@@ -428,6 +431,9 @@ namespace Ft991aBackup
             Controller.Enqueue(cmd, text);
         }
 
+        /// <summary>Funktionen, die als Zeile oder Knopf in den Karten stehen (für den Selbsttest).</summary>
+        internal IEnumerable<string> CardKeys { get { return rows.Select(r => r.Func.Key); } }
+
         private void Notify(string s) { var h = Info; if (h != null) h(s); }
 
         /// <summary>Neuer Wert vom Gerät (oder eben gesetzt).</summary>
@@ -584,6 +590,11 @@ namespace Ft991aBackup
             string q = txtSearch.Text.Trim().ToLowerInvariant();
             foreach (var r in rows)
                 r.Panel.Visible = q.Length == 0 || r.Func.Label.ToLowerInvariant().Contains(q) || (r.Func.Hint ?? "").ToLowerInvariant().Contains(q);
+            // Gesuchtes steht vielleicht in der Leiste oben: dann dorthin verweisen
+            var above = q.Length == 0 ? new string[0] : LiveFuncs.All.Where(f => ReceiverBar.Shows(f.Key) && (f.Label + "\n" + f.Hint).ToLowerInvariant().Contains(q)).Select(f => f.Key == "MOX" ? "TX" : f.Label).Distinct().Take(3).ToArray();
+            lblSearch.Text = above.Length == 0 ? L.T("Funktion suchen") : L.F("In der Leiste oben: {0}", string.Join(", ", above));
+            lblSearch.ForeColor = above.Length == 0 ? Theme.Current.Muted : Theme.Current.Accent;
+            lblSearch.Left = txtSearch.Left - lblSearch.Width - 8;
         }
 
         /// <summary>Band-Scope rechts neben dem Speicher über den Funktionen (scrollt nicht mit den Funktionen).
