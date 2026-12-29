@@ -199,6 +199,7 @@ namespace Ft991aBackup
             connections = new RadioConnectionFactory(SimTransport, Log);
             rig = new RigControl(() => live);
             rig.SavedMenuChanges = OpenMenuChanges;
+            rig.SavedFilters = OpenFilters();
             LiveFuncStrip.Controller = () => live;
             tuning = new TuningPanel(rig);
             filter = new FilterPanel();
@@ -1925,6 +1926,8 @@ namespace Ft991aBackup
                 return c.Transport;
             }, Log, opts.Rig);
             if (!opts.Simulate) lc.MenuChanges = OpenMenuChanges(); // Simulation: nur im Speicher
+            if (!opts.Simulate) lc.Filters = rig.SavedFilters = OpenFilters();
+            lc.FilterChanged += r => Ui(() => { if (IsCurrentLive(lc)) rig.OnFilter(r); });
             live = lc;
             if (liveSubscription != null) liveSubscription.Dispose(); // Handler der abgelösten Sitzung lösen
             liveSubscription = BindLive(live, simulate);
@@ -1980,6 +1983,13 @@ namespace Ft991aBackup
             UpdatePowerButton();
             if (!ok) { display.TxOff(); meter.SetValues(false, -1, -1, -1); meterBars.SetValues(false, -1, -1, -1); }
             if (simulate && ok) SetConn(true, L.T("Simulation live"));
+        }
+
+        /// <summary>Gemerkte Filterwerte (Reiter Digital) des gewählten Geräts in diesem Fenster.</summary>
+        private static FilterMemory OpenFilters()
+        {
+            var st = Stations.Loaded ? Stations.Active : null;
+            return new FilterMemory(AppPaths.WindowFile("digital-filter.txt"), RigProfiles.Current.Id + (st != null ? "/" + st.Id : ""));
         }
 
         /// <summary>Gemerkte Menüänderungen des gewählten Geräts (Modell und Eintrag der Geräteliste).</summary>

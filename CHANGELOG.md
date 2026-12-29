@@ -32,6 +32,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Digital: Das Audio-Spektrum endet bei 3 kHz statt 5 kHz und ist entsprechend schmaler; alle Decoder arbeiten darunter.
 - Vom Digital-Teil ist bisher nur das Einmessen am IC-7110 ausprobiert, der Rest nur mit simulierten Geräten.
 
+- Digital: Das Programm stellt die Filterbandbreite am Gerät passend zur Betriebsart ein, einmal beim Wechsel der Betriebsart und bei „Einstellen“: FT8/FT4 3000 Hz, WSPR, PSK31, RTTY, Wetterfax und SSTV 2400 Hz, CW 500 Hz. Ein verschobener Durchlass kommt dabei in die Mitte. Danach lässt sich der Filter von Hand ändern.
+  - Wer den Haken „Filter automatisch“ entfernt, bekommt die vorherige Bandbreite zurück. Sie bleibt auch über einen Neustart gemerkt.
+  - Der IC-R8500 hat dafür keinen Befehl, dort steht nur ein Hinweis. Bisher nur mit simulierten Geräten geprüft.
+
 ### Geändert
 - Digital: Audio-Spektrum und Wasserfall laufen beim Empfang langsamer und ruhiger. Der Wasserfall zeigt bei WSPR 2 Minuten, bei FT8 30, FT4 15, CW 12 und sonst 18 Sekunden, bisher überall rund 6. Die Anzeige beim Senden bleibt so schnell wie bisher.
 - Digital, WSPR: Die Ergebnisse stehen in einem breiten Fenster oben zwischen Frequenztabelle und Spektrum, das Spektrum ganz rechts. In einem schmalen Fenster bleiben sie unten.

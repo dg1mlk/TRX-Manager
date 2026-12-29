@@ -246,6 +246,17 @@ internal sealed class DigitalTransmitPanel : Panel
     /// <summary>Hinweis in der Statuszeile.</summary>
     internal void Say(string value) => ShowStatus(value);
 
+    private string notice = "";
+    private long noticeUntil;
+
+    /// <summary>Nebensächliche Meldung für einige Sekunden; Warnungen, Sendung und andere Meldungen haben Vorrang.</summary>
+    internal void Notice(string value)
+    {
+        if (transmitter.Active || !idleShown) return;
+        (notice, noticeUntil) = (value, Environment.TickCount64 + 8000);
+        ShowIdle();
+    }
+
     /// <summary>Für den Selbsttest: Sendetext, Ton und Taktauswahl.</summary>
     internal (string Text, int Tone, int Slot) Prepared => (text.Text, (int)tone.Value, slot.SelectedIndex);
     internal void TestType(string value) => text.Text = value;
@@ -362,7 +373,9 @@ internal sealed class DigitalTransmitPanel : Panel
         powerW = state.PowerW;
         dialHz = state.FrequencyHz;
         dataMod = state.DataMod;
-        if (!changed) return;
+        bool over = notice.Length > 0 && Environment.TickCount64 >= noticeUntil;
+        if (over) notice = "";
+        if (!changed) { if (over && idleShown && !transmitter.Active) ShowIdle(); return; }
         ShowInput();
         if (!transmitter.Active && !(text.Focused && text.TextLength == 0)) RefreshText(); // nicht mitten in eine Eingabe
         if (idleShown && !transmitter.Active) ShowIdle();
@@ -531,6 +544,7 @@ internal sealed class DigitalTransmitPanel : Panel
             : L.F("Der Pegel ist für {0} eingemessen. Bitte neu einmessen.", MeasuredFor.Value.Band));
         else if (selection.Mode == "WSPR") ShowWsprPower();
         else ShowStatus(SetWatts > 0 ? L.F("Bereit zum Senden als {0}, am Gerät sind {1} W eingestellt.", TxGuard.Callsign, SetWatts) : L.F("Bereit zum Senden als {0}.", TxGuard.Callsign));
+        if (!status.Warning && Environment.TickCount64 < noticeUntil) status.ShowNote(notice);
         idleShown = true;
     }
 
