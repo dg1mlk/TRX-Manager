@@ -432,7 +432,9 @@ internal static class TransmitSelfTest
                     IcomNetAudio.Publish((short[])block.Clone());
                 }
             });
-            Check(page.Spectrum.Width is >= 335 and <= 360 && page.Spectrum.Parent!.Width - page.Spectrum.Width > 200, $"Spektrum: Breite {page.Spectrum.Width} von {page.Spectrum.Parent!.Width}");
+            // Windows begrenzt das Fenster auf die Bildschirmgröße: gegen die tatsächliche Breite prüfen
+            int room = page.Spectrum.Parent!.ClientSize.Width;
+            Check(room > 340 && page.Spectrum.Width == Math.Max(340, room * 3 / 5), $"Spektrum: Breite {page.Spectrum.Width} von {room}");
             foreach (bool receiving in new[] { false, true })
             {
                 if (receiving) { page.Automatic = true; Check(Pump(() => Math.Abs(page.Spectrum.Peak - 800) < 40, 5000), "Spektrum: Empfang läuft nicht an"); }
