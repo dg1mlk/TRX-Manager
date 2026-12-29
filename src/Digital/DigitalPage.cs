@@ -520,12 +520,11 @@ internal sealed class DigitalPage : Panel
         engine.SstvLineReady += (row, data) => Report(() => AddImageLine(row, data));
 
         int frames = 0;
-        var pace = SpectrumPace.For(configuration.Mode);
         engine.SpectrumReady += (bins, rms) =>
         {
             if (++frames % 4 != 0) return;
             double time = running.Heard / (double)rate;
-            Report(() => { if (Visible && !spectrum.Transmitting) spectrum.Receive(bins, rms, time, pace); });
+            Report(() => { if (Visible && !spectrum.Transmitting) spectrum.Receive(bins, rms, time); });
         };
         return engine;
     }

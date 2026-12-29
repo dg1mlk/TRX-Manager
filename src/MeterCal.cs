@@ -45,6 +45,8 @@ namespace Ft991aBackup
             double w = PoWatts(raw);
             return (raw <= 0 ? "0" : w < 9.95 ? w.ToString("0.0") : Math.Round(w).ToString()) + " W";
         }
+        /// <summary>Wie WattsText, als Schätzung gekennzeichnet („≈ 6,1 W“): Aus dem Messinstrument des Geräts ist die Leistung nur ungefähr ablesbar.</summary>
+        public static string WattsAbout(int raw) { return (raw > 0 ? "≈ " : "") + WattsText(raw); }
         public static double SwrValue(int raw) { return Interp(raw, i => Swr[i, 0], i => Swr[i, 1], Swr.GetLength(0)); }
 
         /// <summary>Zeigerstellung 0…1: S1…S9 auf den ersten 60 %, S9…+60 dB auf den restlichen 40 %.</summary>

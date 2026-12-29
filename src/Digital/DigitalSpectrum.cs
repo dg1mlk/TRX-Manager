@@ -21,6 +21,14 @@ internal sealed class DigitalSpectrum : Control
     private readonly int[] colors = new int[Bins];
     private readonly PointF[] trace = new PointF[Bins];
     private readonly SpectrumSmoother smoother = new();
+    private SpectrumSpeed speed = SpectrumPace.Load();
+    private readonly ContextMenuStrip speedMenu = new() { Renderer = new ToolStripProfessionalRenderer(new ThemedColorTable()) };
+    /// <summary>Kleine Auswahl oben rechts im Spektrum.</summary>
+    private readonly Button speedButton = new()
+    {
+        AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, FlatStyle = FlatStyle.Flat, TabStop = false, Cursor = Cursors.Hand,
+        ForeColor = Color.FromArgb(178, 205, 220), BackColor = Color.FromArgb(20, 38, 54), Padding = Padding.Empty, Margin = Padding.Empty
+    };
     private float[] levels = [];
     private int row;
     private float rms;
@@ -111,8 +119,33 @@ internal sealed class DigitalSpectrum : Control
         AccessibleName = L.T("Audio-Spektrum und Wasserfall");
         BackColor = Color.FromArgb(10, 18, 28);
         ForeColor = Color.FromArgb(90, 211, 250);
+        speedButton.FlatAppearance.BorderSize = 0;
+        speedButton.Click += (_, _) => OpenSpeedMenu();
+        speedButton.SizeChanged += (_, _) => PlaceSpeed();
+        tuningTip.SetToolTip(speedButton, L.T("Tempo von Spektrum und Wasserfall beim Empfang. Die Decoder arbeiten davon unabhängig."));
+        Controls.Add(speedButton);
+        ShowSpeed();
         Reset();
     }
+
+    private static string SpeedName(SpectrumSpeed value) => value switch { SpectrumSpeed.Slow => L.T("langsam"), SpectrumSpeed.Fast => L.T("schnell"), _ => L.T("mittel") };
+
+    private void ShowSpeed() { speedButton.Text = SpeedName(speed) + " ▾"; PlaceSpeed(); }
+    private void PlaceSpeed() => speedButton.Location = new Point(Math.Max(0, ClientSize.Width - speedButton.Width - 2), 2);
+    protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); PlaceSpeed(); }
+
+    private void OpenSpeedMenu()
+    {
+        var t = Theme.Current;
+        speedMenu.BackColor = t.Surface2;
+        while (speedMenu.Items.Count > 0) speedMenu.Items[0].Dispose();
+        foreach (var value in new[] { SpectrumSpeed.Slow, SpectrumSpeed.Medium, SpectrumSpeed.Fast })
+            speedMenu.Items.Add(new ToolStripMenuItem(SpeedName(value), null, (_, _) => { Speed = value; SpectrumPace.Save(value); }) { Checked = value == speed, ForeColor = t.Text });
+        speedMenu.Show(speedButton, 0, speedButton.Height);
+    }
+
+    /// <summary>Gilt sofort für die nächsten Zeilen, das bisherige Bild bleibt.</summary>
+    internal SpectrumSpeed Speed { get => speed; set { speed = value; ShowSpeed(); } }
 
     public void Reset()
     {
@@ -136,10 +169,10 @@ internal sealed class DigitalSpectrum : Control
         Invalidate();
     }
 
-    /// <summary>Empfang: gemittelt und langsamer. time = Zeit im Empfangston in s.</summary>
-    internal void Receive(float[] spectrum, float inputLevel, double time, SpectrumPace pace)
+    /// <summary>Empfang: im gewählten Tempo. time = Zeit im Empfangston in s.</summary>
+    internal void Receive(float[] spectrum, float inputLevel, double time)
     {
-        var (curve, level, line) = smoother.Add(spectrum, inputLevel, time, pace);
+        var (curve, level, line) = smoother.Add(spectrum, inputLevel, time, SpectrumPace.For(speed));
         if (curve is not null) (levels, rms) = (curve, level);
         if (line is not null) AddLine(line);
         if (curve is not null || line is not null) Invalidate();
@@ -232,6 +265,7 @@ internal sealed class DigitalSpectrum : Control
         if (disposing)
         {
             tuningTip.Dispose();
+            speedMenu.Dispose();
             waterfall.Dispose();
             Forget();
         }

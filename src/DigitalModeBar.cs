@@ -178,6 +178,7 @@ namespace Ft991aBackup
             int width = ColX[ColX.Length - 1] + note + 12 + ButtonWidth + SystemInformation.VerticalScrollBarWidth + card.Padding.Horizontal;
             // Erklärung neben dem grünen Feld: höchstens zwei Zeilen
             int line = TextRenderer.MeasureText("X", info.Font).Height, text2 = 120;
+            infoRow.Height = Math.Max(34, 2 * line + 6); // je nach Schrift, sonst fehlt die zweite Zeile
             while (text2 < 700 && TextRenderer.MeasureText(info.Text, info.Font, new Size(text2, 0), TextFormatFlags.WordBreak).Height > 2 * line) text2 += 10;
             width = Math.Max(width, badge.PreferredSize.Width + 10 + text2 + 12);
             if (width == ContentWidth) return;
