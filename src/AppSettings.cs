@@ -9,7 +9,8 @@ namespace Ft991aBackup
     /// <summary>
     /// Inhalt von settings.txt als Daten – ohne Oberfläche. Zeilen (unverändertes Format, ältere Versionen lesen nur die ersten):
     /// 0 Port, 1 Baud, 2 Stoppbits, 3 Design, 4 Display-Farbe, 5 Favoriten (Komma), 6 S-Meter-Ansicht, 7 Wasserfall aus (1/0),
-    /// 8 Scope-Modus, 9 Scope-Zeitbasis, 10 Gerät, 11 CI-V-Adresse (hex, leer = Standard).
+    /// 8 Scope-Modus, 9 Scope-Zeitbasis, 10 Gerät, 11 CI-V-Adresse (hex, leer = Standard),
+    /// 12 Protokoll aufgeklappt (1; zugeklappt = Zeile fehlt).
     /// Fehlende oder ungültige Werte bleiben null bzw. „nicht vorhanden“, damit die Oberfläche ihre Vorgaben behält.
     /// </summary>
     public sealed class AppSettings
@@ -29,6 +30,8 @@ namespace Ft991aBackup
         public int? ScopeTimeBase;
         /// <summary>Zeilen 11/12 (Gerät, CI-V-Adresse); werden wie gelesen zurückgeschrieben, wenn die Oberfläche nichts anderes setzt.</summary>
         public string[] RigLines = new string[0];
+        /// <summary>Protokoll unten aufgeklappt.</summary>
+        public bool LogOpen;
 
         private static int? Int(string[] l, int i)
         {
@@ -48,6 +51,7 @@ namespace Ft991aBackup
             s.ScopeMode = Int(l, 8);
             s.ScopeTimeBase = Int(l, 9);
             s.RigLines = l.Skip(10).Take(2).ToArray();
+            s.LogOpen = l.Length >= 13 && l[12] == "1";
             return s;
         }
 
@@ -63,7 +67,7 @@ namespace Ft991aBackup
                 WaterfallOff ? "1" : "0",
                 (ScopeMode ?? 0).ToString(CultureInfo.InvariantCulture),
                 (ScopeTimeBase ?? 0).ToString(CultureInfo.InvariantCulture)
-            }.Concat(RigLines).ToArray();
+            }.Concat(RigLines).Concat(LogOpen ? Enumerable.Repeat("", Math.Max(0, 2 - RigLines.Length)).Append("1") : Enumerable.Empty<string>()).ToArray();
         }
     }
 }
