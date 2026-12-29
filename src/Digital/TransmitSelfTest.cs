@@ -36,10 +36,12 @@ internal static class TransmitSelfTest
             Plans();
             Texts();
             Slots();
+            Cycle();
+            Power();
             // Signale und Geräteabläufe sind unabhängig voneinander: gleichzeitig prüfen
-            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Timed), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network)];
+            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Timed), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(KeyedAtRadio)];
             Task.WaitAll(tests);
-            if (OperatingSystem.IsWindows()) Layout();
+            if (OperatingSystem.IsWindows()) { Layout(); BarLayout(); NothingTwice(); TxLamp(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
@@ -99,6 +101,10 @@ internal static class TransmitSelfTest
         var r = Send(live, sink, Signal("CW", "TEST", 700));
         var direct = live.TransmitAsync(new TxJob { LowHz = 1000, HighHz = 1100, Prepare = _ => 1 }).GetAwaiter().GetResult();
         Check(r.Error != null && !r.WasKeyed && direct.Error != null && !direct.WasKeyed && sink.Played == null && !sim.WrittenCommands.Contains("TX1;"), "ohne Rufzeichen gesendet");
+        string? vox = null;
+        live.ValueChanged += (key, value) => { if (key == "VOX" && value == "1") vox = value; };
+        live.Set(RigProfiles.Ft991a.LiveFuncs.First(f => f.Key == "VOX"), "1");
+        Check(live.TransmitAsync(TxJob.Voice()).GetAwaiter().GetResult() is { WasKeyed: false, Error: not null } && vox == null && !sim.WrittenCommands.Contains("TX1;") && !sim.WrittenCommands.Contains("VX1;"), "TX/VOX ohne Rufzeichen");
         live.Stop();
     }
 
@@ -130,15 +136,25 @@ internal static class TransmitSelfTest
 
     private static void Texts()
     {
-        string? R(string m, int snr = -7) => TxSignal.Reply(m, Call, "jo31ab", snr);
+        string? R(string m, int snr = -7)
+        {
+            var f = new QsoFlow();
+            f.Reset("FT8");
+            return f.Click(new FtxSpot("FT8", DateTimeOffset.UnixEpoch, snr, 0, 1500, m), Call) ? f.Text(f.Step, Call, "jo31ab") : null;
+        }
         Check(R("CQ K1ABC FN42") == "K1ABC W9XYZ JO31" && R("CQ DX K1ABC FN42") == "K1ABC W9XYZ JO31" && R("CQ W9XYZ JO31") == null, "Antwort auf CQ");
         Check(R("W9XYZ K1ABC FN42") == "K1ABC W9XYZ -07" && R("W9XYZ K1ABC -12", 3) == "K1ABC W9XYZ R+03" && R("W9XYZ K1ABC R-12") == "K1ABC W9XYZ RR73"
-            && R("W9XYZ K1ABC RR73") == "K1ABC W9XYZ 73" && R("W9XYZ K1ABC RRR") == "K1ABC W9XYZ 73" && R("W9XYZ K1ABC 73") == null, "Antworten im QSO");
-        Check(R("G4ABC K1ABC FN42") == null && R("▲ CQ W9XYZ JO31") == null && R("TNX BOB 73 GL") == null && R("W9XYZ K1ABC RABC") == null, "keine Antwort auf fremde Meldungen");
+            && R("W9XYZ K1ABC RR73") == "K1ABC W9XYZ 73" && R("W9XYZ K1ABC RRR") == "K1ABC W9XYZ 73" && R("W9XYZ K1ABC 73") == "K1ABC W9XYZ 73", "Antworten im QSO");
+        Check(R("G4ABC K1ABC R-12") == "K1ABC W9XYZ JO31" && R("G4ABC W9XYZ R-12") == null && R("▲ CQ W9XYZ JO31") == null && R("TNX BOB 73 GL") == null && R("CQ DX") == null, "Meldung an andere: anrufen; freier Text und eigene: nichts");
         foreach (var m in new[] { "CQ K1ABC FN42", "W9XYZ K1ABC FN42", "W9XYZ K1ABC -12", "W9XYZ K1ABC R-12", "W9XYZ K1ABC RR73" })
             Check(Ftx.Pack(R(m)!) is { } bits && Ftx.Unpack(bits, new FtxCallHash()) == R(m), "Antwort lässt sich senden: " + R(m));
         Check(TxSignal.Template("FT8", Call, "JO31AB", 0) == "CQ W9XYZ JO31" && TxSignal.Template("WSPR", Call, "JO31", 5) == "W9XYZ JO31 37"
             && TxSignal.Template("FT4", Call, "", 0) == "CQ W9XYZ" && TxSignal.Dbm(0.2) == 23 && TxSignal.Dbm(100) == 50, "Vorlagen");
+        Check(TxSignal.FillWspr("", "", Call, "JO31ab", 5) == "W9XYZ JO31 37" && TxSignal.FillWspr("W9XYZ JO31 37", "W9XYZ JO31 37", Call, "JO32", 10) == "W9XYZ JO32 40"
+            && TxSignal.FillWspr("W9XYZ JO31 23", "W9XYZ JO31 37", Call, "JO31", 5) == "W9XYZ JO31 23" && TxSignal.FillWspr("mein Text", "", Call, "JO31", 5) == "mein Text"
+            && TxSignal.FillWspr("", "", Call, "", 5) == "" && TxSignal.FillWspr("", "", "", "JO31", 5) == "", "WSPR-Text selbst einsetzen");
+        foreach (var mode in new[] { "CW", "RTTY", "PSK31", "FT8", "FT4", "WSPR" }) Check(TxSignal.Example(mode, Call, "JO31").Length > 0, "Beispieltext " + mode);
+        Check(TxSignal.Example("FAX", Call, "JO31") == "", "Beispieltext ohne Senden");
         bool Bad(string mode, string text, double hz) => TxSignal.Create(new TxRequest(mode, text, hz), Call, out var e) == null && e.Length > 0;
         Check(Bad("FT8", "DIES IST ZU LANG FUER FT8", 1500) && Bad("CW", "A#B", 700) && Bad("RTTY", "Ä", 2000) && Bad("PSK31", "Grüße", 1000) && Bad("CW", " ", 700)
             && Bad("WSPR", "K1ABC FN42 37", 1500) && Bad("WSPR", "W9XYZ JO31 36", 1500) && Bad("WSPR", "W9XYZ JO31 37", 1000) && Bad("SSTV", "X", 1500)
@@ -158,20 +174,83 @@ internal static class TransmitSelfTest
         Check(TxSignal.SlotIndex(t, 15) % 2 == 0 && TxSignal.SlotIndex(t.AddSeconds(15), 15) % 2 == 1, "gerader und ungerader Takt");
     }
 
-    /// <summary>Sendeleiste: alle Elemente passen beim kleinsten Fenster (900 px) in die Zeile. Es werden keine Einstellungen geschrieben.</summary>
+    /// <summary>Live-Anzeige: Zyklus beim Empfang, Warten auf den Takt, Restzeit beim Senden, Stopp.</summary>
+    private static void Cycle()
+    {
+        var zero = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000); // durch 120, 15 und 7,5 teilbar: gerader Takt
+        string At(string mode, double second, TxTiming? tx = null, bool unconfirmed = false)
+        {
+            var v = CycleView.At(mode, zero.AddSeconds(second), tx, unconfirmed);
+            return $"{v.Phase}|{v.Text}|{v.Fraction.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}";
+        }
+        void Is(string got, CyclePhase phase, string text, string part) => Check(got == $"{phase}|{text}|{part}", $"Anzeige: {got} statt {phase}|{text}|{part}");
+        Is(At("WSPR", 78), CyclePhase.Receive, L.F("RX · nächster Zyklus in {0}", "0:42"), "0.65");
+        Is(At("FT8", 3), CyclePhase.Receive, L.F("RX · nächster Takt (ungerade) in {0}", "0:12"), "0.20");
+        Is(At("FT8", 15), CyclePhase.Receive, L.F("RX · nächster Takt (gerade) in {0}", "0:15"), "0.00");
+        Is(At("FT4", 4.1), CyclePhase.Receive, L.F("RX · nächster Takt (ungerade) in {0}", L.F("{0:0.0} s", 3.4)), "0.55");
+        Is(At("CW", 5), CyclePhase.Idle, "RX", "0.00");
+        var waiting = new TxTiming(zero.AddSeconds(100), zero.AddSeconds(121));
+        Is(At("WSPR", 103, waiting), CyclePhase.Wait, L.F("Senden beginnt in {0}", "0:18"), "0.14");
+        Is(At("WSPR", 103, waiting with { Stopping = true }), CyclePhase.Receive, L.F("RX · nächster Zyklus in {0}", "0:17"), "0.86");
+        var sending = waiting with { End = zero.AddSeconds(231.6) };
+        Is(At("WSPR", 148.6, sending), CyclePhase.Transmit, L.F("TX · noch {0}", "1:23"), "0.25");
+        Is(At("CW", 148.6, sending), CyclePhase.Transmit, L.F("TX · noch {0}", "1:23"), "0.25");
+        Is(At("WSPR", 232, sending), CyclePhase.Transmit, L.T("TX · wird beendet …"), "1.00");
+        Is(At("WSPR", 150, sending with { Stopping = true }), CyclePhase.Transmit, L.T("TX · wird beendet …"), "1.00");
+        Is(At("CW", 5, null, true), CyclePhase.Transmit, L.T("TX? · Empfang nicht bestätigt, bitte am Gerät prüfen"), "1.00");
+    }
+
+    /// <summary>
+    /// Bedienzeile: Empfang und Senden bei genügend Breite in einer Zeile, sonst untereinander; nichts abgeschnitten oder überdeckt.
+    /// Ohne sendbare Betriebsart ist alles zum Senden gesperrt. Es werden keine Einstellungen geschrieben.
+    /// </summary>
     private static void Layout()
     {
-        using var panel = new DigitalTransmitPanel(new RigControl(() => null)) { Dock = System.Windows.Forms.DockStyle.None, Width = 850, Height = DigitalTransmitPanel.ShownHeight };
-        panel.ApplyTheme();
-        foreach (var mode in new[] { "CW", "FT8", "WSPR", "RTTY", "AUTO" })
+        foreach (int width in new[] { 1460, 1140, 860 })
         {
-            panel.SetSelection(new DecoderSelection(mode));
-            foreach (System.Windows.Forms.Control row in panel.Controls)
+            using var page = new DigitalPage(new RigControl(() => null)) { Dock = System.Windows.Forms.DockStyle.None, Width = width, Height = 560, Visible = true };
+            page.ApplyTheme();
+            page.PerformLayout();
+            var bar = page.TransmitBar;
+            foreach (var mode in new[] { "CW", "FT8", "WSPR", "RTTY", "AUTO", "FAX", "SSTV" })
             {
-                int width = 0;
-                foreach (System.Windows.Forms.Control c in row.Controls) if (c.Visible) width += c.Margin.Horizontal + (c is System.Windows.Forms.Label ? c.PreferredSize.Width : c.Width);
-                Check(width <= 850, $"Sendeleiste {mode}: {width} px breit");
+                bar.SetSelection(new DecoderSelection(mode));
+                int height = bar.Arrange(width);
+                var parts = new List<(string Name, System.Drawing.Rectangle Bounds)>();
+                foreach (System.Windows.Forms.Control part in bar.Controls)
+                {
+                    if (part.Controls.Count == 0) { if (part.Width > 1) parts.Add((part.GetType().Name, part.Bounds)); continue; }
+                    part.PerformLayout();
+                    foreach (System.Windows.Forms.Control c in part.Controls)
+                    {
+                        if (!c.Visible) continue;
+                        var bounds = c.Bounds;
+                        Check(bounds.Right <= part.Width && bounds.Bottom <= part.Height, $"Bedienzeile {width} px, {mode}: „{c.Text}“ abgeschnitten");
+                        bounds.Offset(part.Location);
+                        parts.Add((c.Text.Length > 0 ? c.Text : c.GetType().Name, bounds));
+                    }
+                }
+                if (mode == "FT8") Check(parts.FindIndex(p => p.Name == L.T("Takt")) is >= 0 and var label && parts[label].Bounds.Right <= parts[label + 1].Bounds.Left, "Bedienzeile: „Takt“ steht nicht vor der Auswahl");
+                foreach (var p in parts) Check(p.Bounds.Left >= 0 && p.Bounds.Right <= width && p.Bounds.Bottom <= height, $"Bedienzeile {width} px, {mode}: „{p.Name}“ außerhalb");
+                var send = parts.Find(p => p.Name == L.T("Senden")).Bounds;
+                var listen = parts.Find(p => p.Name == L.T("Empfang starten")).Bounds;
+                Check(width < 1400 || send.Top == listen.Top, $"Bedienzeile {width} px: Empfang und Senden nicht in einer Zeile");
+                Check(send.Top != listen.Top || send.Left - listen.Right > 150, $"Bedienzeile {width} px: „Senden“ zu nah am Empfang");
+                Check(bar.CanTransmit == TxSignal.CanSend(mode), $"Bedienzeile {mode}: Senden falsch freigegeben");
             }
+        }
+        // Betriebsart, Band und Haken: immer oben fest (nicht im rollenden Bereich) und auch in schmalen Fenstern nicht abgeschnitten
+        foreach (var (width, height) in new[] { (1140, 560), (860, 300) })
+        {
+            using var page = new DigitalPage(new RigControl(() => null)) { Dock = System.Windows.Forms.DockStyle.None, Width = width, Height = height };
+            page.ApplyTheme();
+            page.PerformLayout();
+            var top = page.TopRow;
+            Check(top.Parent == page && top.Top == 0 && top.Controls.Count == DigitalPresets.Modes.Length + 2, $"Digital {width}×{height}: Betriebsartwahl nicht fest oben");
+            foreach (System.Windows.Forms.Control c in top.Controls)
+                Check(c.Left >= 0 && c.Right <= top.Width && c.Bottom <= top.Height, $"Digital {width}×{height}: „{c.Text}“ abgeschnitten");
+            foreach (System.Windows.Forms.Control c in page.Controls)
+                Check(c == top || c.Top >= top.Bottom, $"Digital {width}×{height}: Betriebsartwahl überdeckt");
         }
     }
 
@@ -253,14 +332,59 @@ internal static class TransmitSelfTest
     {
         var live = Live(transport, rig);
         int power = 0;
-        live.StatusChanged += st => { if (keyed() && st.PoRaw > 8) Interlocked.Increment(ref power); };
+        var shown = new System.Collections.Concurrent.ConcurrentQueue<bool>(); // Anzeige „TX“
+        live.StatusChanged += st => { if (keyed() && st.PoRaw > 8) Interlocked.Increment(ref power); shown.Enqueue(st.Transmitting); };
         var sink = new FakeSink { Keyed = keyed, OnPlay = c => c.WaitHandle.WaitOne(700) };
         var r = Send(live, sink, signal);
         Check(r is { WasKeyed: true, Error: null, MayStillTransmit: false, TimedOut: false }, $"{name}: {r.Error}");
         Check(sink.KeyedWhilePlaying && sink.Played is { Length: > 1000 } && !keyed(), name + ": Ton nur bei getastetem Gerät, danach Empfang");
         Check(restored(), name + ": Betriebsart und Frequenz danach wie vorher");
         Check(power > 0, name + ": Leistungsanzeige beim Senden");
+        var steps = shown.Where((on, i) => i == 0 || on != shown.ElementAt(i - 1)).SkipWhile(on => !on).ToArray();
+        Check(steps.SequenceEqual([true, false]), name + ": Anzeige TX genau einmal an und wieder aus: " + string.Join(" ", steps));
         Check(!live.Transmitting && live.Stop(), name + ": Live-Betrieb läuft weiter und endet");
+    }
+
+    /// <summary>Anzeige „TX“, wenn am Gerät getastet wird (PTT, VOX, Tuner) statt vom Programm.</summary>
+    private static void KeyedAtRadio()
+    {
+        var yaesu = new SimulatedRadio { SimVfo = true };
+        var icom = new SimulatedCivRadio(0xA4, 4);
+        var kenwood = new SimulatedKenwoodRadio();
+        (RigProfile Rig, ICatTransport Port, Action<bool> Key)[] rigs =
+        [
+            (RigProfiles.Ft991a, yaesu, on => yaesu.KeyedAtRadio = on),
+            (RigProfiles.Ic705, new CivCatBridge(icom, RigProfiles.Ic705), on => icom.Transmitting = on),
+            (RigProfiles.Ts590s, new KenwoodCatBridge(kenwood, RigProfiles.Ts590s), on => kenwood.Transmitting = on),
+        ];
+        foreach (var (rig, port, key) in rigs)
+        {
+            var live = Live(port, rig);
+            bool shown = false;
+            live.StatusChanged += st => Volatile.Write(ref shown, st.Transmitting);
+            foreach (bool on in new[] { true, false })
+            {
+                key(on);
+                Check(SpinWait.SpinUntil(() => Volatile.Read(ref shown) == on, 5000), $"{rig.Name}: am Gerät {(on ? "getastet" : "losgelassen")}, Anzeige TX folgt nicht");
+            }
+            live.Stop();
+        }
+    }
+
+    /// <summary>Anzeige „TX“ im Kopfbereich: bleibt nach Verbindungsverlust nicht stehen, außer das Ende ist unbestätigt.</summary>
+    private static void TxLamp()
+    {
+        using var display = new RadioDisplay();
+        RadioStatus St(bool on, bool unconfirmed = false) => new() { Valid = true, Channel = "000", FrequencyHz = 7038600, Mode = '2', Transmitting = on, TxUnconfirmed = unconfirmed };
+        display.SetStatus(St(true), "USB");
+        Check(display.TxLit, "Anzeige TX leuchtet nicht");
+        display.TxOff();
+        Check(!display.TxLit, "Anzeige TX bleibt nach Verbindungsverlust stehen");
+        display.SetStatus(St(true, true), "USB");
+        display.TxOff();
+        Check(display.TxLit, "Anzeige TX: unbestätigtes Ende muss stehen bleiben");
+        display.SetStatus(St(false), "USB");
+        Check(!display.TxLit, "Anzeige TX erlischt nicht");
     }
 
     /// <summary>FT4 im echten Takt: erst tasten, Ton 0,5 s nach Taktanfang.</summary>
@@ -277,8 +401,20 @@ internal static class TransmitSelfTest
         var tx = new DigitalTransmitter(live.TransmitAsync, _ => sink);
         var waiting = tx.SendAsync(Signal("WSPR", "W9XYZ JO31 37", 1500), Device, 0.5);
         Thread.Sleep(100);
+        var planned = tx.Timing;
+        Check(planned is { Keyed: false, Start: { } at } && at.ToUnixTimeMilliseconds() % 120000 == 1000 && at > TimeSync.UtcNow, "Anzeige: Sendebeginn beim Warten");
         tx.Stop();
+        Check(tx.Timing is null or { Stopping: true, Keyed: false }, "Anzeige nach Stopp");
         Check(waiting.Wait(2000) && !waiting.Result.WasKeyed && sim.WrittenCommands.Count(c => c == "TX1;") == before, "Abbruch vor dem Takt");
+        Check(tx.Timing is null, "Anzeige nach dem Durchgang");
+        // Restzeit einer Sendung ohne Takt: Dauer des Tons ab Tonbeginn
+        double error = 99;
+        DigitalTransmitter? sender = null;
+        var watched = new FakeSink();
+        watched.OnPlay = _ => { if (sender?.Timing?.End is { } end) error = (end - TimeSync.UtcNow).TotalSeconds - watched.Played!.Length / (double)watched.SampleRate; };
+        sender = new DigitalTransmitter(live.TransmitAsync, _ => watched);
+        sender.SendAsync(Signal("PSK31", "TEST", 1000), Device, 0.5).GetAwaiter().GetResult();
+        Check(Math.Abs(error) < 0.15, $"Anzeige: Restzeit um {error:0.00} s falsch");
         live.Stop();
     }
 
@@ -331,6 +467,180 @@ internal static class TransmitSelfTest
             Check(keyed.Wait(5000) && live.Stop(5000) && !sim.Transmitting && last.Wait(1000) && last.Result.WasKeyed, "Live-Betrieb beendet: Gerät sendet weiter");
         }
         Check(live.TransmitAsync(new TxJob()).GetAwaiter().GetResult().Error != null, "nach Stop kein Senden");
+    }
+
+    /// <summary>Messwerte bei kleiner Leistung, Erkennen von „keine Leistung“, Hinweis bei unüblicher Frequenz.</summary>
+    private static void Power()
+    {
+        string sep = System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
+        Check(MeterCal.WattsText(0) == "0 W" && MeterCal.WattsText(IcomMeter.PoRaw(3, 100)) == "1" + sep + "0 W" && MeterCal.WattsText(100) == "26 W", "Leistung als Text: " + MeterCal.WattsText(IcomMeter.PoRaw(3, 100)));
+        var start = DateTimeOffset.FromUnixTimeSeconds(1_800_000_001);
+        var tx = new TxTiming(start.AddSeconds(-20), start, start.AddSeconds(110));
+        TxPowerWatch Watch(params (double Second, int Raw)[] values)
+        {
+            var w = new TxPowerWatch();
+            foreach (var (second, raw) in values) w.Feed(start.AddSeconds(second), tx, raw);
+            return w;
+        }
+        Check(Watch((0.5, 0), (1.5, 0), (2, 0), (2.5, 0), (3.1, 0)).NoPower, "0 W nicht erkannt");
+        Check(!Watch((0.5, 0), (1.5, 0), (2, 0), (2.5, 0)).NoPower, "0 W zu früh gemeldet");
+        Check(Watch((1.5, 0), (2, 0), (2.5, 3), (3.1, 0), (3.5, 0)) is { NoPower: false, Max: 3, Last: 0 }, "kleine Leistung als 0 W gemeldet");
+        Check(Watch((1.5, -1), (2, -1), (2.5, -1), (3.1, -1), (4, -1)) is { NoPower: false, Max: -1 }, "fehlende Messwerte als 0 W gemeldet");
+        Check(DigitalPresets.TxHint("WSPR", 21094600, 1500) == null && DigitalPresets.TxHint("FT8", 14074000, 200) == null && DigitalPresets.TxHint("CW", 21340000, 700) == null
+            && DigitalPresets.TxHint("WSPR", 0, 1500) == null, "Frequenz passt, trotzdem Hinweis");
+        Check(DigitalPresets.TxHint("WSPR", 21340000, 1500)?.Contains("15 m") == true && DigitalPresets.TxHint("WSPR", 21074000, 1500) != null && DigitalPresets.TxHint("FT8", 144174000, 1500) != null, "Hinweis bei unüblicher Frequenz fehlt");
+    }
+
+    /// <summary>DATA MOD (IC-7110, IC-705): lesen, bei falschem Eingang nicht tasten, umstellen nur auf Netzwerk oder USB und nur über die Brücke.</summary>
+    private static void ModInput()
+    {
+        foreach (var (rig, sim, menu, net, netName) in new[]
+        {
+            (RigProfiles.Ic7110, new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 21094600 }, 128, 5, "Wi-Fi"),
+            (RigProfiles.Ic705, new SimulatedCivRadio(0xA4, 4) { FrequencyHz = 21094600 }, 119, 3, "WLAN")
+        })
+        {
+            RadioStatus? shown = null;
+            int watts = -1;
+            var live = Live(new CivCatBridge(sim, rig), rig);
+            live.StatusChanged += st => { shown = st; if (st.Transmitting) watts = Math.Max(watts, st.PoRaw); };
+            Check(SpinWait.SpinUntil(() => shown?.DataMod is { Name: "USB", LevelPercent: 50 }, 5000), rig.Name + ": DATA MOD nicht gelesen");
+            TxResult Send(bool network)
+            {
+                TxJob? job = null;
+                job = new TxJob { Name = "Test", LowHz = 1500, HighHz = 1510, NetworkAudio = network, Prepare = _ => 1.0 };
+                return live.TransmitAsync(job).GetAwaiter().GetResult();
+            }
+            Check(Send(true) is { WasKeyed: false, Error: not null }, rig.Name + ": trotz falschem DATA MOD getastet");
+            Check(!TxGuard.AllowCiv(CivFrame.Build(rig.Address, 0xE0, 0x1A, 0x05, 0x01, Bcd.ToBcd(menu % 100, 1)[0], (byte)net)) && sim.Menus[menu][0] == 1, rig.Name + ": DATA MOD ohne Knopf geschrieben");
+            live.Enqueue("ZQ2;", "Test"); // nur Netzwerk-Eingang und USB sind vorgesehen
+            live.Enqueue(DataMod.SetCommand(rig, true), "Test");
+            Check(SpinWait.SpinUntil(() => shown?.DataMod is { Network: true }, 5000) && shown!.DataMod.Name == netName && sim.Menus[menu][0] == net, rig.Name + ": DATA MOD nicht umgestellt");
+            Check(sim.Written.ToArray().Count(w => w.StartsWith("1A 05", StringComparison.Ordinal)) == 1, rig.Name + ": andere Menüs geschrieben");
+            sim.PoMeter = 0;
+            Check(Send(true) is { WasKeyed: true } && watts == 0, rig.Name + ": 0 W nicht gemeldet");
+            sim.PoMeter = 3;
+            Check(Send(true).WasKeyed && watts is > 0 and < 20, rig.Name + ": kleine Leistung nicht gemeldet: " + watts);
+            live.Stop();
+        }
+        Check(DataMod.SetCommand(RigProfiles.Ic7300, false) == null && DataMod.SetCommand(RigProfiles.Ft991a, true) == null, "DATA MOD bei Geräten ohne belegte Nummer");
+    }
+
+    /// <summary>Knopf TX: nichts umstellen, Mic Gain beim Senden einstellbar, Bandgrenzen, Zeitgrenze, Ende am Gerät, reiner Empfänger.</summary>
+    private static void Voice()
+    {
+        TxPlan Plan(char mode, long hz, char state = '0') => TxPlan.For(new RadioStatus { Valid = true, Mode = mode, FrequencyHz = hz, State = state }, TxJob.Voice());
+        Check(Plan('1', 7100000) is { Error: null, Mode: '1', DialHz: 7100000 } && Plan('4', 145600000, '1').Error == null && Plan('2', 14347000).Error == null && Plan('1', 3503000).Error == null, "TX: im Band erlaubt");
+        Check(Plan('1', 7002000).Error != null && Plan('2', 14348000).Error != null && Plan('4', 145995000).Error != null && Plan('5', 6070000).Error != null && Plan('0', 14200000).Error != null, "TX: Bandgrenzen");
+
+        void Rig(string name, ICatTransport transport, RigProfile rig, Func<bool> keyed, Func<bool> micSet, Func<bool> unchanged)
+        {
+            var live = Live(transport, rig);
+            var micg = rig.LiveFuncs.First(f => f.Key == "MICG");
+            using var on = new ManualResetEventSlim();
+            var job = TxJob.Voice();
+            job.Keyed = on.Set;
+            var task = live.TransmitAsync(job);
+            Check(on.Wait(5000) && keyed() && live.Transmitting, name + ": TX tastet nicht");
+            Check(live.TransmitAsync(TxJob.Voice()).GetAwaiter().GetResult().Error != null, name + ": zweites TX gleichzeitig");
+            live.Set(micg, "40");
+            live.Set(rig.LiveFuncs.First(f => f.Key == "WIDTH"), "3"); // beim Senden nicht einstellbar
+            Check(SpinWait.SpinUntil(micSet, 3000) && keyed(), name + ": Mic Gain beim Senden");
+            Thread.Sleep(600);
+            Check(keyed() && !task.IsCompleted, name + ": TX endet von selbst");
+            job.Release();
+            Check(task.Wait(3000) && task.Result is { WasKeyed: true, Error: null, TimedOut: false, MayStillTransmit: false } && !keyed(), name + ": TX aus");
+            Check(unchanged(), name + ": Betriebsart oder Frequenz verstellt");
+            live.Stop();
+        }
+        var yaesu = new SimulatedRadio { SimVfo = true, SimMode = '1', SimFrequencyHz = 7100000 };
+        Rig("TX FT-991A", yaesu, RigProfiles.Ft991a, () => yaesu.Transmitting, () => Wrote(yaesu, "MG040;"), () => !yaesu.WrittenCommands.Any(c => c.StartsWith("MD", StringComparison.Ordinal) || c.StartsWith("FA", StringComparison.Ordinal) || c.StartsWith("SH", StringComparison.Ordinal)));
+        var icom = new SimulatedCivRadio(0x94, 2) { Mode = CivMode.Lsb, Data = false, FrequencyHz = 7100000 };
+        Rig("TX IC-7300", new CivCatBridge(icom, RigProfiles.Ic7300), RigProfiles.Ic7300, () => icom.Transmitting, () => icom.Written.ToArray().Contains("14 0B 00 40"), () => icom.Mode == CivMode.Lsb && !icom.Data && icom.FrequencyHz == 7100000);
+        var kenwood = new SimulatedKenwoodRadio { FrequencyHz = 7100000, Mode = '1', Data = false };
+        Rig("TX TS-590S", new KenwoodCatBridge(kenwood, RigProfiles.Ts590s), RigProfiles.Ts590s, () => kenwood.Transmitting, () => kenwood.Written.ToArray().Contains("MG040"), () => kenwood.Mode == '1' && !kenwood.Data && kenwood.FrequencyHz == 7100000);
+        Check(kenwood.Written.Contains("TX0") && !kenwood.Written.Contains("TX1") && kenwood.Written.Contains("RX"), "TX TS-590S: Mikrofon (TX0), zurück mit RX");
+
+        var sim = new SimulatedRadio { SimVfo = true, SimMode = '1', SimFrequencyHz = 7100000 };
+        var radio = Live(sim, RigProfiles.Ft991a);
+        var limited = TxJob.Voice();
+        limited.Prepare = _ => 1.0;
+        Check(radio.TransmitAsync(limited).GetAwaiter().GetResult() is { WasKeyed: true, TimedOut: true, MayStillTransmit: false } && !sim.Transmitting, "TX: Zeitgrenze");
+        var tooLong = TxJob.Voice();
+        tooLong.Prepare = _ => TxJob.VoiceLimitSeconds + 1;
+        Check(radio.TransmitAsync(tooLong).GetAwaiter().GetResult() is { WasKeyed: false, Error: not null }, "TX: länger als erlaubt");
+        var ended = TxJob.Voice();
+        ended.Keyed = () => sim.Transmitting = false; // Sendezeitbegrenzung am Gerät
+        Check(radio.TransmitAsync(ended).Wait(5000), "TX: am Gerät beendet, Programm zeigt weiter Senden");
+        sim.SimFrequencyHz = 6070000;
+        Check(radio.TransmitAsync(TxJob.Voice()).GetAwaiter().GetResult() is { WasKeyed: false, Error: not null }, "TX außerhalb der Bänder");
+        radio.Stop();
+
+        var receiver = Live(RigProfiles.IcR8500.CreateSimulation(), RigProfiles.IcR8500);
+        Check(receiver.TransmitAsync(TxJob.Voice()).GetAwaiter().GetResult() is { WasKeyed: false, Error: not null }, "TX am reinen Empfänger");
+        receiver.Stop();
+    }
+
+    private static bool Wrote(SimulatedRadio radio, string command)
+    {
+        try { return radio.WrittenCommands.ToArray().Contains(command); }
+        catch (ArgumentException) { return false; } // Liste wird gerade erweitert
+    }
+
+    /// <summary>Leiste oben: TX, VOX und Mic Gain stehen am rechten Rand, auch wenn die Empfängerseite umbricht.</summary>
+    private static void BarLayout()
+    {
+        foreach (int width in new[] { 900, 1366, 1895 })
+        {
+            using var form = new System.Windows.Forms.Form { ClientSize = new System.Drawing.Size(width, 300) };
+            using var bar = new ReceiverBar();
+            form.Controls.Add(bar);
+            form.CreateControl();
+            bar.Demo();
+            bar.ApplyTheme(System.Drawing.Color.Black);
+            form.PerformLayout();
+            var strips = bar.Controls.OfType<LiveFuncStrip>().ToArray();
+            LiveFuncStrip rx = strips[0], tx = strips[1];
+            Check(rx.ControlsOf("AGC").Single() is ModernButton { Text: "AGC AUTO", Kind: ButtonKind.Normal }, "Leiste: AGC mit Wert, nicht blau");
+            foreach (var key in new[] { "AF", "SQL", "WIDTH", "DNRL", "NBL" })
+            {
+                var parts = rx.ControlsOf(key).ToArray();
+                Check(parts.Length == 3 && parts.Max(c => c.Top) - parts.Min(c => c.Top) < 20, $"Leiste {width}: {key} auf zwei Zeilen verteilt");
+            }
+            var button = tx.Controls.OfType<ModernButton>().First();
+            Check(button.Text == "TX" && tx.Controls.OfType<ModernButton>().Count() == 2 && tx.Controls.OfType<MiniSlider>().Count() == 1, "Leiste: TX, VOX, Mic Gain");
+            Check(tx.Width is > 150 and < 400 && tx.Right == bar.ClientSize.Width - bar.Padding.Right && rx.Right <= tx.Left, $"Leiste {width}: rechts {tx.Left}–{tx.Right}, links bis {rx.Right}");
+            Check(tx.Controls.Cast<System.Windows.Forms.Control>().Where(c => c is not System.Windows.Forms.Label { Text: var s } || s != L.T("Empfänger")).All(c => c.Right <= tx.Width && c.Bottom <= bar.Height)
+                && rx.Controls.OfType<ModernButton>().All(c => c.Bottom <= rx.Height), $"Leiste {width}: etwas abgeschnitten");
+        }
+    }
+
+    /// <summary>Jede Funktion steht je Gerät genau einmal da: in der Leiste oben, in den Karten des Live-Reiters oder im Filter-Block.</summary>
+    private static void NothingTwice()
+    {
+        var keep = RigProfiles.Current;
+        try
+        {
+            foreach (var rig in RigProfiles.All)
+            {
+                RigProfiles.Current = rig;
+                using var bar = new ReceiverBar();
+                using var page = new LivePage();
+                using var filter = new FilterPanel();
+                page.SetFilter(filter);
+                var cards = page.CardKeys.ToArray();
+                var strips = bar.Controls.OfType<LiveFuncStrip>().ToArray();
+                foreach (var f in rig.LiveFuncs)
+                {
+                    bool above = strips.Any(s => s.ControlsOf(f.Key).Any()) || f.Key == "MOX" && rig.CanTransmit;
+                    int below = cards.Count(k => k == f.Key) + (f.Key == "SHIFT" || f.Key == "WIDTH" && !above ? 1 : 0);
+                    Check(above == ReceiverBar.Shows(f.Key), $"{rig.Name}: {f.Key} in der Leiste: {above}");
+                    if (!f.Hidden) Check((above ? 1 : 0) + below == 1, $"{rig.Name}: {f.Key} oben {above}, unten {below}");
+                }
+                Check(ReceiverBar.Shows("AGC") && !cards.Contains("AGC"), rig.Name + ": AGC gehört in die Leiste oben");
+            }
+        }
+        finally { RigProfiles.Current = keep; }
     }
 
     private static void CallsignRemoved()

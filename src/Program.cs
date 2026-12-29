@@ -141,6 +141,8 @@ namespace Ft991aBackup
             using (var lr = new Ft991a(new SimulatedRadio(), s => { }))
             {
                 lr.Connect();
+                string keepCall = TxGuard.Callsign;
+                TxGuard.SetCallsign("N0CALL"); // VOX lässt sich nur mit Rufzeichen einschalten
                 foreach (var f in LiveFuncs.All.Where(x => x.Kind != LiveKind.Fixed))
                 {
                     string a = lr.QueryFast(f.ReadCmd + ";", f.Prefix);
@@ -152,6 +154,7 @@ namespace Ft991aBackup
                     if (!good) Console.WriteLine("Live FEHLER " + f.Key + ": " + a + " -> " + b);
                     ok &= good;
                 }
+                TxGuard.SetCallsign(keepCall);
                 lr.SendCommand("MC002;");
                 var st = lr.ReadIf();
                 ok &= st.Valid && st.Channel == "002" && st.FrequencyHz == 439100000;
@@ -184,6 +187,9 @@ namespace Ft991aBackup
                     m.MeterStyle = s;
                     m.SetValues(true, 150, s == 2 ? 120 : 0, s == 2 ? 30 : -1, -1, 7100000);
                     m.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, m.Width, m.Height));
+                    m.SetValues(true, 0, 0, 0, 0, 7100000, true); // sendet, aber 0 W
+                    m.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, m.Width, m.Height));
+                    meterOk &= m.Transmitting;
                 }
             // NF-Wasserfall: 1000-Hz-Ton muss im richtigen FFT-Bin liegen; Balken und Wasserfall zeichnen
             {
@@ -455,6 +461,8 @@ namespace Ft991aBackup
             ok &= RobustSelfTest.Run(Console.Out);
             // Senden in digitalen Betriebsarten: nur simulierte Geräte, nichts geht auf Sendung
             ok &= Digital.TransmitSelfTest.Run(Console.Out);
+            ok &= Digital.QsoSelfTest.Run(Console.Out);
+            ok &= Digital.ImageViewSelfTest.Run(Console.Out);
 
             Console.WriteLine(ok ? "SELFTEST OK" : "SELFTEST FEHLGESCHLAGEN");
             return ok ? 0 : 1;

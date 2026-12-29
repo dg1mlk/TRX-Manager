@@ -30,7 +30,7 @@ namespace Ft991aBackup
         public readonly Dictionary<string, string> Values = new Dictionary<string, string>
         {
             { "AG0", "080" }, { "RG", "255" }, { "SQ0", "000" }, { "PC", "050" }, { "GC", "2" }, { "NB", "0" }, { "NL", "005" },
-            { "NR", "0" }, { "RL", "05" }, { "BC", "0" }, { "NT", "00" }, { "BP", "064" }, { "FL", "1" }, { "PA", "0" }, { "RA", "00" },
+            { "NR", "0" }, { "RL", "05" }, { "BC", "0" }, { "NT", "00" }, { "BP", "064" }, { "FL", "1" }, { "PA", "0" }, { "RA", "00" }, { "MG", "050" }, { "VX", "0" },
         };
         /// <summary>Speicherkanäle 0–109: Kanalnummer → [Datensatz P1=0 (43 Zeichen ab P4), Datensatz P1=1].</summary>
         public readonly SortedDictionary<int, string[]> Memories = new SortedDictionary<int, string[]>();
@@ -184,7 +184,6 @@ namespace Ft991aBackup
                     }
                 case "KY": return arg.Length == 0 ? "KY0;" : Set(c, () => Transmitting = true);
                 case "PB": return arg.Length == 0 ? "PB0000;" : Set(c, () => Transmitting = arg != "0");
-                case "VX": return arg.Length == 0 ? "VX0;" : Set(c, () => { });
                 case "AC": return arg.Length == 0 ? "AC110;" : Set(c, () => Transmitting = arg.Length == 3 && arg[2] == '1');
             }
             string key = Values.Keys.FirstOrDefault(k => c.StartsWith(k, StringComparison.Ordinal));

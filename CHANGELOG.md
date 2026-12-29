@@ -5,13 +5,28 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ## [Unveröffentlicht]
 
 ### Neu
-- Digital: Senden in CW, RTTY, PSK31, FT8, FT4 und WSPR, bisher nur mit simulierten Geräten geprüft. „▾ Senden“ blendet die Sendeleiste ein; jeder Klick auf „Senden“ ist genau ein Durchgang, „Stopp“ oder Esc bricht ab. Bei FT8/FT4 bereitet ein Klick auf eine Meldung die übliche Antwort vor und wählt den Gegentakt. SSTV und Wetterfax lassen sich nicht senden.
+- Leiste oben, rechter Rand: TX (Senden ein/aus), VOX und Mic Gain, bisher nur mit simulierten Geräten geprüft. Beim IC-R8500 (reiner Empfänger) fehlen sie.
+  - TX tastet das Gerät mit der eingestellten Betriebsart und Frequenz und ist dabei rot; der Ton kommt vom Mikrofon am Gerät. Nochmal klicken oder Esc beendet das Senden, spätestens nach 3 Minuten geht das Gerät von selbst auf Empfang.
+  - TX und das Einschalten von VOX gehen nur mit eingetragenem Rufzeichen, TX außerdem nur in Amateurfunkbändern. Neu ist das für VOX am FT-991A: Ohne Rufzeichen lässt es sich auch im Live-Reiter nicht mehr einschalten.
+- Frequenzanzeige im Kopf: rotes „TX“ unter VFO/MEM, solange das Gerät sendet, auch bei PTT, VOX und digitalem Senden. Maßgeblich ist der Zustand, den das Gerät meldet. Beim IC-R8500 (reiner Empfänger) entfällt sie.
+- Leiste oben: AGC mit Auswahlliste (z. B. „AGC MID“), in jedem Reiter erreichbar.
+- Digital: Senden in CW, RTTY, PSK31, FT8, FT4 und WSPR, bisher nur mit simulierten Geräten geprüft. Die Sendeelemente stehen neben den Empfangsknöpfen; jeder Klick auf „Senden“ ist genau ein Durchgang, „Stopp“ oder Esc bricht ab. Den festen WSPR-Text setzt das Programm selbst ein. Eine Live-Anzeige zeigt den laufenden Zyklus, die Zeit bis zum Sendebeginn und die Restzeit der Sendung, dazu die gemessene Leistung. SSTV und Wetterfax lassen sich nicht senden.
+  - Kommt beim Senden keine Leistung heraus (0 W), warnt das Programm nach etwa 3 Sekunden und nennt die üblichen Ursachen. PO und ALC erscheinen beim Senden auch bei kleiner Leistung, 0 W als „0 W“ statt „–“.
+  - IC-7110 und IC-705: Die Sendezeile zeigt, woher das Gerät im Datenmodus den Ton nimmt (DATA MOD) und dessen Pegel. Passt der Eingang nicht zur Tonausgabe, stellt ein Knopf ihn um; ohne Klick ändert das Programm nichts. Kommt der Ton über WLAN und steht DATA MOD anders, wird nicht gesendet.
+  - WSPR, FT8 und FT4: Liegt die Frequenz neben den üblichen Bereichen, fragt das Programm vor dem Senden nach.
   - Gesendet wird nur mit eingetragenem Rufzeichen, innerhalb der Amateurfunkbänder und mit Zeitgrenze (höchstens 125 s). Danach schaltet das Programm auf Empfang zurück und kontrolliert das am Gerät.
   - Reißt die Verbindung oder stürzt der PC ab, kann nur das Gerät selbst das Senden beenden: Sendezeitbegrenzung am Gerät einschalten (siehe Anleitung).
+- Digital: Rufe per Klick beantworten. In FT8/FT4 setzt ein Klick auf eine Meldung Rufzeichen, Rapport, Tonfrequenz und Gegentakt; antwortet die Station, steht die nächste Meldung bereit. In CW, RTTY und PSK31 genügt ein Klick auf das Rufzeichen im Text. Gesendet wird immer erst mit „Senden“. Meldungen an das eigene Rufzeichen sind rot hinterlegt.
+- Digital: Die Ergebnisse sind geteilt, links alle Meldungen, rechts der eigene Funkverkehr mit Gegenstation und fertigen Meldungen.
 - Neues Gerät Icom IC-R8500 (nur Empfang), bisher nur mit simuliertem Gerät geprüft: Frequenz 0,1 bis 2000 MHz, Betriebsarten, Filter, S-Meter und Empfangsfunktionen, Speicherbänke 00 bis 19 aufrufen, sichern und zurückschreiben. Lautstärke, Squelch, IF-Shift, APF, AGC, NB, ATT und Bank kann das Gerät nur setzen, nicht melden; angezeigt wird der zuletzt vom Programm gesetzte Wert.
 - Neue Verbindungsart „Netzwerk (seriell über TCP)“, nur für den IC-R8500: Der Empfänger hängt mit einem USB-RS232-Adapter an einem Raspberry Pi mit ser2net (Einrichtung in der Anleitung). Der Ton wird nicht übertragen. Die Verbindung ist unverschlüsselt und ohne Kennwort, daher nur im eigenen Netz oder über VPN benutzen.
+- Wetterfax und SSTV: „Vergrößern“ (oder Doppelklick auf das Bild) zeigt das Bild in einem eigenen Fenster, das während des Empfangs mitläuft, mit Zoom bis über die Originalgröße hinaus. Die Ansicht lässt sich dort und im Reiter in Vierteldrehungen drehen; „Bild speichern …“ speichert das Bild so gedreht, wie es angezeigt wird.
 
 ### Geändert
+- Reiter Digital neu aufgeteilt: Betriebsart, Band und „Decoder mitschalten“ stehen in einer Zeile, die immer sichtbar bleibt. Darunter links die Frequenztabelle, rechts Spektrum und Wasserfall, die Ergebnisse auf voller Breite. Das Ein- und Ausblenden der Frequenzliste entfällt.
+- Live-Reiter: Was schon in der Leiste oben steht, erscheint in den Karten darunter nicht noch einmal (je Gerät z. B. AF GAIN, SQL, AGC, ATT, Vorverstärker, NR, NB, NOTCH, Bandbreite, VOX, Mic Gain, MOX). Leere Karten entfallen, RF GAIN steht jetzt unter „Empfang“, FIL unter „Filter“. „Funktion suchen“ nennt Treffer, die oben stehen.
+  - Bandbreite: Statt − und + stellt das Mausrad auf dem Regler BW eine Stufe schmaler oder breiter; der gültige Bereich steht im Hinweis am Regler. Zwischen schmal und breit schaltet beim FT-991A NAR um.
+- Leiste oben: Knöpfe behalten ihre Breite, wenn sich der Wert ändert; bei schmalem Fenster bleiben Beschriftung, Regler und Wert zusammen in einer Zeile.
 - Digital, alle Decoder deutlich empfindlicher (Störabstände bezogen auf 2,5 kHz, gemessen mit erzeugten Signalen im Prüfstand):
   - CW: neuer Decoder. Liest 12 bis 30 WPM bis etwa 0 dB nahezu fehlerfrei; 12 WPM war bisher kaum lesbar, leise Signale gar nicht. Braucht außerdem viel weniger Rechenzeit.
   - WSPR: Grenze etwa −29 dB statt −24 dB; mehrere Sender auf fast gleicher Frequenz werden getrennt.
@@ -22,6 +37,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
   - Wetterfax: Bild bei schwachem Empfang rauschärmer.
 
 ### Behoben
+- Digital: In niedrigen Fenstern konnten die Betriebsart-Knöpfe oben aus dem Bild rollen.
 - FT4: Sender, die später als etwa 0,9 s nach Taktbeginn anfingen, wurden nie dekodiert.
 - RTTY, CW und PSK31 schreiben bei reinem Rauschen keine Zufallszeichen mehr.
 - RTTY fest gewählt: Mark und Space waren bei Amateurfunk in LSB und beim DWD in USB vertauscht (nur Zeichensalat). Die Lage richtet sich jetzt nach dem Seitenband am Gerät und der Art des Signals (450 Hz Shift = DWD, sonst Amateurfunk).

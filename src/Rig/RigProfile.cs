@@ -61,6 +61,12 @@ namespace Ft991aBackup
         /// <summary>Fehlermeldung, wenn das Gerät nicht antwortet.</summary>
         public abstract string NoAnswerText { get; }
 
+        // ---- Senden
+        /// <summary>false = reiner Empfänger: kein Knopf „TX“, keine Sendedurchgänge.</summary>
+        public virtual bool CanTransmit { get { return true; } }
+        /// <summary>Befehl der Zwischensprache zum Tasten von Hand (Knopf „TX“); zurück auf Empfang immer mit TX0.</summary>
+        public virtual string ManualKeyCommand { get { return "TX1;"; } }
+
         // ---- Pegelanzeige
         /// <summary>Kürzel des Vorverstärkers in der Anzeige.</summary>
         public virtual string AmpMark(int amp) { return amp == 1 ? "AMP1" : amp == 2 ? "AMP2" : ""; }
@@ -252,6 +258,7 @@ namespace Ft991aBackup
         public bool IsIc7110 { get { return id == "IC-7110"; } }
         /// <summary>IC-R8500: reiner Empfänger mit älterem, kleinerem CI-V-Befehlssatz (eigene Übersetzung in CivCatBridge.R8500.cs).</summary>
         public bool IsR8500 { get { return id == "IC-R8500"; } }
+        public override bool CanTransmit { get { return !IsR8500; } }
         /// <summary>Gerät liefert Spektrumdaten (27 00) für den Band-Scope.</summary>
         public bool HasScope { get { return !IsR8500; } }
         /// <summary>Speicher in Gruppen (Adresse 4 Byte: Gruppe + Kanal), Namen mit 16 Zeichen: IC-705 und IC-7110.</summary>
@@ -487,6 +494,8 @@ namespace Ft991aBackup
 
         private static string[][] OnOff(string off, string on) { return new[] { new[] { off, "OFF" }, new[] { on, "ON" } }; }
 
+        private static LiveFunc Hide(LiveFunc f) { f.Hidden = true; return f; }
+
         /// <summary>
         /// IC-R8500: Das Gerät kann diese Werte (außer FIL) nur annehmen, nicht melden. Die Brücke merkt sich den zuletzt vom Programm
         /// gesetzten Wert; bis dahin zeigt die Oberfläche „–“.
@@ -518,6 +527,9 @@ namespace Ft991aBackup
             {
                 new LiveFunc { Group = tx, Key = "PWR", Label = "RF PWR", Hint = L.T("Sendeleistung"), ReadCmd = "PC", Prefix = "PC", Kind = LiveKind.Level,
                     Min = 1, Max = maxWatts, Digits = 3, Format = v => v + " W", SimDefault = (maxWatts / 2).ToString("000", CultureInfo.InvariantCulture) },
+                // Mic Gain und VOX: Bedienung in der Leiste oben, nicht in den Spalten des Live-Reiters
+                Hide(Level(tx, "MICG", "MIC GAIN", "Mikrofonverstärkung", "MG", 255, 3, Pct, 128)),
+                Hide(Choice(tx, "VOX", "VOX", "Sprachsteuerung", "VX", OnOff("0", "1"), "0")),
                 Level(rx, "AF", "AF GAIN", "Lautstärke", "AG0", 255, 3, Pct, 80),
                 Level(rx, "RFG", "RF GAIN", "HF-Verstärkung", "RG0", 255, 3, Pct, 255),
                 Choice(rx, "AGC", "AGC", "Regelzeit", "GT0", new[] { new[] { "1", "FAST" }, new[] { "2", "MID" }, new[] { "3", "SLOW" } }, "2"),
@@ -537,7 +549,7 @@ namespace Ft991aBackup
                 Choice(rx, "ATT", "ATT", "Abschwächer", "RA0", new[] { new[] { "0", "OFF" }, new[] { "1", "ON" } }, "0").Exclusive("AMP"),
                 Choice(rx, "AMP", "P.AMP", "Vorverstärker", "PA0", new[] { new[] { "0", "OFF" }, new[] { "1", "P.AMP1" }, new[] { "2", "P.AMP2" } }, "0").Exclusive("ATT"),
                 Level(fm, "SQL", "SQL", "Rauschsperre", "SQ0", 255, 3, Pct, 0),
-                new LiveFunc { Group = fm, Key = "MOX", Label = "MOX", Hint = L.T("Senden – im Programm gesperrt"), Kind = LiveKind.Fixed },
+                new LiveFunc { Group = fm, Key = "MOX", Label = "MOX", Hint = L.T("Senden – mit dem Knopf TX oben rechts"), Kind = LiveKind.Fixed },
                 // Band-Scope-Einstellungen des Geräts (27 19 / 1A / 1D / 17): Bedienung im Band-Scope, nicht in den Spalten
                 new LiveFunc { Group = fm, Key = "SREF", Label = "REF", Hint = L.T("Referenzpegel des Band-Scopes"), ReadCmd = "ZF", Prefix = "ZF", Kind = LiveKind.Level,
                     Min = -40, Max = 40, Digits = 3, Signed = true, Format = v => (v > 0 ? "+" : "") + (v / 2.0).ToString("0.0", CultureInfo.CurrentCulture) + " dB", SimDefault = "+000", Hidden = true },
@@ -566,6 +578,8 @@ namespace Ft991aBackup
         public double MaxPowerWatts { get { return 100; } }
 
         public override string AmpMark(int amp) { return amp == 1 ? "PRE" : ""; }
+        /// <summary>TX2 = Senden mit dem Mikrofon (Kenwood TX0); TX1 nimmt den Ton vom Dateneingang.</summary>
+        public override string ManualKeyCommand { get { return "TX2;"; } }
         public override bool PortMayVanish { get { return true; } }
 
         public override string Id { get { return "TS-590S"; } }
@@ -738,6 +752,8 @@ namespace Ft991aBackup
             return r;
         }
 
+        private static LiveFunc Hide(LiveFunc f) { f.Hidden = true; return f; }
+
         /// <summary>Text der unteren Grenzfrequenz in der aktuellen Betriebsart.</summary>
         private static string LowCutText(int index)
         {
@@ -751,6 +767,9 @@ namespace Ft991aBackup
             return new List<LiveFunc>
             {
                 Level(tx, "PWR", "RF PWR", "Sendeleistung", "PC", 5, 100, 3, v => v + " W", 50),
+                // Mic Gain und VOX: Bedienung in der Leiste oben, nicht in den Spalten des Live-Reiters
+                Hide(Level(tx, "MICG", "MIC GAIN", "Mikrofonverstärkung", "MG", 0, 100, 3, v => v + " %", 50)),
+                Hide(Choice(tx, "VOX", "VOX", "Sprachsteuerung", "VX", Opts("0", "OFF", "1", "ON"), "0")),
                 Level(rx, "AF", "AF GAIN", "Lautstärke", "AG0", 0, 255, 3, Pct, 80),
                 Level(rx, "RFG", "RF GAIN", "HF-Verstärkung", "RG0", 0, 255, 3, Pct, 255),
                 Choice(rx, "AGC", "AGC", "Regelzeit", "GT0", Opts("0", "OFF", "1", "SLOW", "2", "FAST"), "2"),
@@ -770,7 +789,7 @@ namespace Ft991aBackup
                 Choice(rx, "AMP", "P.AMP", "Vorverstärker", "PA0", Opts("0", "OFF", "1", "ON"), "0"),
                 Choice(rx, "ATT", "ATT", "Abschwächer", "RA0", Opts("0", "OFF", "1", "ON"), "0"),
                 Level(fm, "SQL", "SQL", "Rauschsperre", "SQ0", 0, 255, 3, Pct, 0),
-                new LiveFunc { Group = fm, Key = "MOX", Label = "MOX", Hint = L.T("Senden – im Programm gesperrt"), Kind = LiveKind.Fixed },
+                new LiveFunc { Group = fm, Key = "MOX", Label = "MOX", Hint = L.T("Senden – mit dem Knopf TX oben rechts"), Kind = LiveKind.Fixed },
             };
         }
     }
