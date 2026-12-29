@@ -128,6 +128,8 @@ Bedienung:
 - Das Feld **„Funktion suchen“** filtert die Liste. Steht das Gesuchte in der Leiste oben, sagt das die Beschriftung daneben.
 - **Rechtsklick** auf eine Funktion in den Karten legt sie als große **Favoriten-Kachel** oben ab; ein weiterer Rechtsklick nimmt sie wieder heraus.
 
+**Averaging im Band-Scope (IC-7110, IC-705, IC-7300):** Der Knopf **„AVG“** neben VBW schaltet die Mittelung am Gerät um: OFF, 2, 3, 4 Durchläufe. OFF zeigt die meisten Einzelheiten, 4 die ruhigste Kurve. Das ist eine Menüeinstellung des Geräts; mit **„↺“** daneben lässt sie sich zurücksetzen (siehe „Geänderte Geräteeinstellungen zurücksetzen“ bei den Menü-Einstellungen).
+
 Der Live-Betrieb startet nach dem Programmstart von selbst, sobald die Verbindung steht. Der Knopf **„⏸ Live“** oben rechts neben ⏻ pausiert ihn und gibt den COM-Port frei, z. B. für WSJT-X; **„▶ Live“** verbindet wieder. Beim Lesen und Schreiben einer Sicherung pausiert Live automatisch.
 
 ## DX-Cluster
@@ -292,6 +294,12 @@ Der Reiter zeigt alle 153 Menüpunkte des FT-991A.
 - Das Suchfeld findet auch mehrere Wörter, z. B. `mod usb`.
 - Nur Anzeige: Geändert wird am Gerät. Leerer Klartext heißt, dass das Handbuch den Wert nicht eindeutig erklärt; der Rohwert steht daneben.
 - Die Liste des TS-590S gilt nicht für den TS-590SG, der andere Nummern hat.
+
+**Geänderte Geräteeinstellungen zurücksetzen (Icom):** Einige Knöpfe ändern eine Menüeinstellung am Gerät, zurzeit „AVG“ im Band-Scope und „DATA MOD auf …“ in der Sendezeile. Das Programm merkt sich dabei den Wert vor der ersten Änderung, auch über einen Neustart hinweg.
+- Öffnen mit **„Änderungen zurücksetzen …“** in diesem Reiter, mit **„↺“** im Band-Scope oder mit einem Klick auf „DATA MOD …“ in der Sendezeile.
+- Je Einstellung stehen dort der jetzige Wert und die Knöpfe **„Zurück auf vorher“** und **„Werkseinstellung“**. Sind mehrere geändert, gibt es beides auch für alle zusammen.
+- Zurückgestellt werden nur diese Punkte. Ein Werksreset des Geräts ist das nicht.
+- „Werkseinstellung nicht bekannt“ heißt, dass die vorliegenden Handbücher den Wert nicht nennen (Averaging beim IC-7110, DATA MOD beim IC-705). „Zurück auf vorher“ geht trotzdem.
 
 **IC-R8500:** Das Gerät gibt seine Menü-Einstellungen nicht heraus. Lesen lassen sich nur die Speicherkanäle.
 

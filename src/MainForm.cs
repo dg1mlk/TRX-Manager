@@ -192,6 +192,7 @@ namespace Ft991aBackup
 
             connections = new RadioConnectionFactory(SimTransport, Log);
             rig = new RigControl(() => live);
+            rig.SavedMenuChanges = OpenMenuChanges;
             LiveFuncStrip.Controller = () => live;
             tuning = new TuningPanel(rig);
             filter = new FilterPanel();
@@ -201,6 +202,7 @@ namespace Ft991aBackup
             {
                 bandScope = new BandScopePanel(() => live);
                 bandScope.TuneRequested += hz => rig.Tune(hz, null, L.T("Band-Scope"));
+                bandScope.MenuChangesRequested += () => MenuChangesDialog.Open(this, rig);
                 livePage.AddScope(bandScope); // rechts neben dem Speicher über den Funktionen
                 bandScope.SetConnected(false);
             }
@@ -475,6 +477,12 @@ namespace Ft991aBackup
             if (rigView == null) menuTop.Controls.Add(chkOnlyChanged);
             menuTop.Controls.Add(Muted(rigView != null ? L.T("Nur Anzeige   ·   Zurückschreiben über eine gespeicherte Sicherung") : L.T("Werte im CAT-Format (Befehl EX)   ·   Länge bleibt gleich   ·   031–033 werden nie geschrieben"),
                 new Padding(20, 7, 0, 0)));
+            if (RigProfiles.Current.MenuSwitches.Count > 0)
+            {
+                var reset = new ModernButton(L.T("Änderungen zurücksetzen …")) { Height = 30, Margin = new Padding(20, 1, 0, 0) };
+                reset.Click += (s, e) => MenuChangesDialog.Open(this, rig);
+                menuTop.Controls.Add(reset);
+            }
             bool noMenus = rigView != null && rigView.MenusUnavailable != null;
             menuPage.Controls.Add(Card(noMenus ? rigView.MenusUnavailable : rigView != null ? rigView.Menus : (Control)gridMenu));
             if (!noMenus) menuPage.Controls.Add(menuTop);
@@ -1624,6 +1632,7 @@ namespace Ft991aBackup
                 Ui(() => { if (IsCurrentLive(lc)) { liveConnText = text; SetConn(true, text); } });
                 return c.Transport;
             }, Log, opts.Rig);
+            if (!opts.Simulate) lc.MenuChanges = OpenMenuChanges(); // Simulation: nur im Speicher
             live = lc;
             if (liveSubscription != null) liveSubscription.Dispose(); // Handler der abgelösten Sitzung lösen
             liveSubscription = BindLive(live, simulate);
@@ -1679,6 +1688,15 @@ namespace Ft991aBackup
             UpdatePowerButton();
             if (!ok) { display.TxOff(); meter.SetValues(false, -1, -1, -1); meterBars.SetValues(false, -1, -1, -1); }
             if (simulate && ok) SetConn(true, L.T("Simulation live"));
+        }
+
+        /// <summary>Gemerkte Menüänderungen des gewählten Geräts (Modell und Eintrag der Geräteliste).</summary>
+        private MenuChanges OpenMenuChanges()
+        {
+            var st = Stations.Loaded ? Stations.Active : null;
+            var c = new MenuChanges(AppPaths.DataFile("geraete-aenderungen.txt"), RigProfiles.Current.Id + (st != null ? "/" + st.Id : ""));
+            c.Failed += s => Log("⚠ " + s);
+            return c;
         }
 
         /// <summary>Höchstens so lange auf das Ende des Live-Betriebs warten (das Fenster bleibt dabei bedienbar).</summary>

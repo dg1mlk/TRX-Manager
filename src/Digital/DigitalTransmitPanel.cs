@@ -96,7 +96,9 @@ internal sealed class DigitalTransmitPanel : Panel
             RefreshText(); // Rufzeichen oder Locator können inzwischen in einem anderen Reiter eingetragen sein
             if (selection.Mode == "WSPR") ShowIdle();
         };
-        tip.SetToolTip(input, L.T("Woher das Gerät im Datenmodus den Sendeton nimmt, und der Pegel dieses Eingangs. Am Gerät: MENU, SET, Connectors, MOD Input."));
+        tip.SetToolTip(input, L.T("Woher das Gerät im Datenmodus den Sendeton nimmt, und der Pegel dieses Eingangs. Am Gerät: MENU, SET, Connectors, MOD Input.")
+            + "\n" + L.T("Klick: vom TRX Manager geänderte Geräteeinstellungen ansehen und zurücksetzen."));
+        input.Click += (_, _) => { if (dataMod is not null && !transmitter.Active) MenuChangesDialog.Open(FindForm(), rig); };
         TxGuard.TxEnabledChanged += OnTxEnabled;
         rig.StatusChanged += OnRadio;
         Load();
@@ -269,6 +271,7 @@ internal sealed class DigitalTransmitPanel : Panel
     private void ShowInput()
     {
         input.Text = dataMod?.Text ?? "";
+        input.Cursor = dataMod is null ? Cursors.Default : Cursors.Hand;
         // Falscher Eingang: Der Knopf zum Umstellen steht an der Stelle der Anzeige (der jetzige Wert steht in der Warnung daneben)
         bool wrong = InputProblem is not null && output.SelectedItem is AudioOutputDevice d && !dataMod!.Fits(IsNetwork(d));
         if (wrong) switchInput.Text = L.F("DATA MOD auf {0}", IsNetwork((AudioOutputDevice)output.SelectedItem!) ? dataMod!.NetworkName : "USB");

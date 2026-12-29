@@ -94,6 +94,8 @@ namespace Ft991aBackup
         /// Jedes neue Gerät braucht das eine oder das andere (Selbsttest).
         /// </summary>
         public virtual string MenusUnavailableText { get { return null; } }
+        /// <summary>Menüeinstellungen, die das Programm auf Knopfdruck ändern darf (mit Werkswert zum Zurücksetzen, siehe MenuSwitch).</summary>
+        public virtual IReadOnlyList<MenuSwitch> MenuSwitches { get { return new MenuSwitch[0]; } }
         /// <summary>Platzhalter: Bandscope-Daten vom Gerät (Icom: CI-V 27). Noch nicht umgesetzt.</summary>
         public virtual IRigScope Scope { get { return null; } }
 
@@ -299,7 +301,24 @@ namespace Ft991aBackup
         }
 
         public override string OutOfRangeText { get { return L.F("Frequenz außerhalb des Bereichs des {0}: ", Name); } }
-        public override List<LiveFunc> LiveFuncs { get { return funcs ?? (funcs = IsR8500 ? IcomLiveFuncs.CreateR8500() : IcomLiveFuncs.Create((int)MaxPowerWatts)); } }
+        public override List<LiveFunc> LiveFuncs { get { return funcs ?? (funcs = IsR8500 ? IcomLiveFuncs.CreateR8500() : IcomLiveFuncs.Create((int)MaxPowerWatts, AveragingMenu, Menus)); } }
+
+        /// <summary>Menünummer der Mittelung im Band-Scope („Averaging“); null = nicht belegt.</summary>
+        public string AveragingMenu { get { return IsIc7110 ? "0196" : IsIc705 ? "0178" : id == "IC-7300" ? "0102" : null; } }
+
+        /// <summary>
+        /// Werkswerte: DATA MOD IC-7110 = USB (Basic Manual, MOD Input); Averaging IC-705 = OFF (Advanced Manual, 3-2), IC-7300 = OFF (Full Manual, 5-6).
+        /// Für DATA MOD des IC-705 und Averaging des IC-7110 nennt keines der vorliegenden Handbücher einen Wert. // ungeprüft am Gerät
+        /// </summary>
+        public override IReadOnlyList<MenuSwitch> MenuSwitches
+        {
+            get
+            {
+                if (IsIc7110) return new[] { new MenuSwitch("0128", "01"), new MenuSwitch(AveragingMenu, null) };
+                if (IsIc705) return new[] { new MenuSwitch("0119", null), new MenuSwitch(AveragingMenu, "00") };
+                return AveragingMenu != null ? new[] { new MenuSwitch(AveragingMenu, "00") } : base.MenuSwitches;
+            }
+        }
         public override IFilterTable Filters { get { return IsR8500 ? (IFilterTable)FixedFilters.Instance : IcomFilters.Instance; } }
         public override string[] Bauds { get { return IsR8500 ? baudsR8500 : bauds; } }
 
@@ -531,10 +550,10 @@ namespace Ft991aBackup
             };
         }
 
-        public static List<LiveFunc> Create(int maxWatts)
+        public static List<LiveFunc> Create(int maxWatts, string averagingMenu, RigMenuCatalog menus)
         {
             string rx = LiveFuncs.GRx, fm = LiveFuncs.GFm, tx = LiveFuncs.GSend;
-            return new List<LiveFunc>
+            var list = new List<LiveFunc>
             {
                 new LiveFunc { Group = tx, Key = "PWR", Label = "RF PWR", Hint = L.T("Sendeleistung"), ReadCmd = "PC", Prefix = "PC", Kind = LiveKind.Level,
                     Min = 1, Max = maxWatts, Digits = 3, Format = v => v + " W", SimDefault = (maxWatts / 2).ToString("000", CultureInfo.InvariantCulture) },
@@ -571,6 +590,12 @@ namespace Ft991aBackup
                 new LiveFunc { Group = fm, Key = "SHLD", Label = "HOLD", Hint = L.T("Band-Scope anhalten"), ReadCmd = "ZH", Prefix = "ZH", Kind = LiveKind.Choice,
                     Options = OnOff("0", "1"), SimDefault = "0", Hidden = true },
             };
+            // Averaging ist eine Menüeinstellung (1A 05 nnnn): Knopf im Band-Scope, rücksetzbar über MenuChanges
+            var avg = averagingMenu != null ? menus.Find(averagingMenu) : null;
+            if (avg != null)
+                list.Add(new LiveFunc { Group = fm, Key = "SAVG", Label = avg.Name, Hint = avg.Name, ReadCmd = MenuSwitch.Prefix + averagingMenu, Prefix = MenuSwitch.Prefix + averagingMenu,
+                    Kind = LiveKind.Choice, Options = avg.Args.Split('|').Select(x => x.Split('=')).ToArray(), SimDefault = "00", Hidden = true });
+            return list;
         }
     }
     /// <summary>
