@@ -95,9 +95,11 @@ internal sealed class CycleBar : Control
             CyclePhase.Wait => (t.Warn, 0.6f),
             _ => (t.Accent, 0.3f)
         };
-        e.Graphics.Clear(view.Phase is CyclePhase.Transmit or CyclePhase.Wait ? Theme.Mix(t.Surface2, color, 0.25f) : t.Surface2);
-        using (var brush = new SolidBrush(Theme.Mix(t.Surface2, color, share)))
-            e.Graphics.FillRectangle(brush, 0, 0, (int)Math.Round(view.Fraction * ClientSize.Width), ClientSize.Height);
+        BarSurface.PaintBehind(e.Graphics, this);
+        Areas.Fill(e.Graphics, ClientRectangle, 5, view.Phase is CyclePhase.Transmit or CyclePhase.Wait ? Theme.Mix(t.Surface2, color, 0.25f) : t.Surface2);
+        e.Graphics.SetClip(new Rectangle(0, 0, (int)Math.Round(view.Fraction * ClientSize.Width), ClientSize.Height));
+        Areas.Fill(e.Graphics, ClientRectangle, 5, Theme.Mix(t.Surface2, color, share));
+        e.Graphics.ResetClip();
         using var font = new Font("Segoe UI Semibold", 9f);
         TextRenderer.DrawText(e.Graphics, view.Text, font, new Rectangle(8, 0, Math.Max(0, ClientSize.Width - 16), ClientSize.Height),
             view.Phase == CyclePhase.Idle ? t.Muted : t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);

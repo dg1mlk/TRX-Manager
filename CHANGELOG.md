@@ -5,9 +5,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ## [Unveröffentlicht]
 
 ### Geändert
-- Reiter Digital: Die beiden Bedienzeilen sind aufgeräumt. Die Betriebsarten stehen als eine zusammenhängende Umschaltleiste links, Band, Haken und „Darstellung“ rechts. Alle Felder sind gleich hoch und haben runde Ecken, „Ton“ und Tempo haben eigene Tasten − und +, „Einmessen“ und „Pegelton 10 s“ gehören sichtbar zusammen, „Vorlage“ sitzt im Textfeld und „Senden“ ganz rechts.
+- Neues, ruhigeres Aussehen im ganzen Fenster, dunkel und hell: Die Bereiche sind leicht hellere, runde Flächen auf einem Grundton, ohne Verläufe, Schatten und Rahmen. Der gewählte Reiter ist farbig hinterlegt, Tasten, Tabellenköpfe und CQ-Kacheln sind schlichter. Das Design „FT-991A“ behält seine Akzentfarbe und sieht sonst aus wie „Dunkel“.
+- Reiter Digital: Die Auswahl „Darstellung“ aus 0.19 entfällt, es gibt nur noch dieses Aussehen. Eine gespeicherte Auswahl wird nicht mehr beachtet.
+- Reiter Digital: Die beiden Bedienzeilen sind aufgeräumt. Die Betriebsarten stehen als eine zusammenhängende Umschaltleiste links, Band und Haken rechts. Alle Felder sind gleich hoch und haben runde Ecken, „Ton“ und Tempo haben eigene Tasten − und +, „Einmessen“ und „Pegelton 10 s“ gehören sichtbar zusammen, „Vorlage“ sitzt im Textfeld und „Senden“ ganz rechts.
 - Die Hinweise beim Darüberfahren haben im ganzen Programm die Farben des gewählten Designs statt Weiß, lange Texte brechen um.
-- Reiter Digital: Die Fläche mit Betriebsart und Bedienzeile reicht jetzt links und rechts bis an den Fensterrand wie Kopf und Reiterzeile, in allen vier Darstellungen. Die Zeile „Protokoll“ darunter hat dieselbe Farbe.
+- Alle Reiter nutzen die Breite des Fensters mit demselben schmalen Rand.
 - FT8/FT4: Der Hinweis an den CQ-Kacheln ist kürzer und erscheint erst, wenn die Maus eineinhalb Sekunden auf einer Kachel steht. Bisher verdeckte er sofort die Reihe darunter.
 
 ### Behoben
