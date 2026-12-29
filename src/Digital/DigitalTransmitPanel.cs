@@ -471,7 +471,7 @@ internal sealed class DigitalTransmitPanel : Panel
     }
 
     /// <summary>Höchste gemessene Leistung der letzten Sendung, "" ohne brauchbaren Messwert.</summary>
-    internal string MeasuredPower => power.Max > 0 || power.NoPower ? MeterCal.WattsText(power.Max) : "";
+    internal string MeasuredPower => power.Max > 0 || power.NoPower ? MeterCal.WattsAbout(power.Max) : "";
     internal double MeasuredWatts => power.Max > 0 ? MeterCal.PoWatts(power.Max) : 0;
     /// <summary>Am Gerät eingestellte Leistung in Watt, 0 oder weniger = unbekannt.</summary>
     internal int SetWatts => TxSignal.SetWatts(RigProfiles.Current, dialHz, powerW);
