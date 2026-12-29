@@ -324,6 +324,10 @@ internal sealed class DigitalPage : Panel
         var current = (state.FrequencyHz, state.Mode);
         bool changed = lastTuning is { } previous && previous != current;
         lastTuning = current;
+        // RTTY: Mark und Space liegen je nach Seitenband vertauscht
+        var adjusted = selection.ForRadioMode(state.Mode);
+        if (selection.Mode == "RTTY" && adjusted != selection) changed = true;
+        selection = adjusted;
         if (changed) ResetRecognition();
     }
 
@@ -341,6 +345,7 @@ internal sealed class DigitalPage : Panel
 
     private void SelectDecoder(DecoderSelection next, bool clearSpectrum = true)
     {
+        next = next.ForRadioMode(lastTuning?.Mode);
         if (selection == next) return;
         selection = next;
         transmit.SetSelection(next);
