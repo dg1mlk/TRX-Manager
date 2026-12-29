@@ -80,7 +80,7 @@ namespace Ft991aBackup
             };
             btnReset.Click += (o, e) => { var h = MenuChangesRequested; if (h != null) h(); };
             btnHold.Click += (o, e) => SetFunc("SHLD", hold == 1 ? "0" : "1");
-            var tip = new ToolTip();
+            var tip = new ModernTip();
             tip.SetToolTip(btnRefDown, L.T("Referenzpegel des Band-Scopes"));
             tip.SetToolTip(btnRefUp, L.T("Referenzpegel des Band-Scopes"));
             tip.SetToolTip(btnSpeed, L.T("Geschwindigkeit des Band-Scopes"));

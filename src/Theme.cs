@@ -159,16 +159,18 @@ namespace Ft991aBackup
         public override Color SeparatorLight { get { return T.Border; } }
     }
 
-    public enum ButtonKind { Normal, Primary, Warn, Tab, Ghost }
+    public enum ButtonKind { Normal, Primary, Warn, Tab, Ghost, Segment }
 
     /// <summary>Flache Schaltfläche mit abgerundeten Ecken.</summary>
     public class ModernButton : Button
     {
         public ButtonKind Kind = ButtonKind.Normal;
-        public bool Checked; // für Tab-Schaltflächen
+        public bool Checked; // für Tab-Schaltflächen und Umschaltleisten
         /// <summary>Liegt in der Reiterzeile des Hauptfensters: kräftigere Farben, damit Schrift und Knopf sich abheben.</summary>
         private bool OnTabBar { get { return Parent is TabStrip; } }
         private bool hover, down;
+        /// <summary>Mit der Taste links bzw. rechts daneben zu einer Gruppe verbunden: dort keine runden Ecken.</summary>
+        public bool JoinLeft, JoinRight;
 
         public ModernButton(string text, ButtonKind kind = ButtonKind.Normal)
         {
@@ -212,18 +214,20 @@ namespace Ft991aBackup
                 case ButtonKind.Primary: bg = hover ? t.AccentHover : t.Accent; fg = Color.White; break;
                 case ButtonKind.Warn: bg = hover ? t.WarnHover : t.Warn; fg = Color.White; break;
                 case ButtonKind.Tab: bg = hover && !Checked ? (OnTabBar ? t.Hover : t.Surface2) : Color.Transparent; fg = Checked ? t.Text : OnTabBar ? Theme.Mix(t.Muted, t.Text, 0.4f) : t.Muted; break;
-                case ButtonKind.Ghost: bg = hover ? t.Surface2 : Color.Transparent; fg = Tag is Color tagColor ? tagColor : t.Text; break; // Tag = eigene Schriftfarbe (z. B. ⏻)
+                case ButtonKind.Ghost: bg = hover ? (BarSurface.On(this) ? BarSurface.Face(false) : t.Surface2) : Color.Transparent; fg = Tag is Color tagColor ? tagColor : t.Text; break; // Tag = eigene Schriftfarbe (z. B. ⏻)
+                case ButtonKind.Segment: bg = Checked ? (hover ? t.AccentHover : t.Accent) : hover ? BarSurface.Face(false) : Color.Transparent; fg = Checked ? Color.White : Theme.Mix(t.Muted, t.Text, 0.75f); break;
                 default: bg = OnTabBar ? (hover ? Theme.Mix(t.Hover, t.Text, 0.12f) : t.Hover) : BarSurface.On(this) ? BarSurface.Face(hover) : hover ? t.Hover : t.Surface2; fg = t.Text; break;
             }
-            if (!Enabled) { fg = t.Muted; if (Kind != ButtonKind.Tab && Kind != ButtonKind.Ghost) bg = Blend(bg, BarSurface.Behind(this), 0.55f); }
+            if (!Enabled) { fg = t.Muted; if (Kind != ButtonKind.Tab && Kind != ButtonKind.Ghost && bg.A > 0) bg = Blend(bg, BarSurface.Behind(this), 0.55f); }
             if (down && Enabled && bg.A > 0) bg = Blend(bg, Color.Black, 0.15f);
 
             var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-            if (bg.A > 0 && Kind != ButtonKind.Tab) PaintFace(g, t, ClientRectangle, bg, 6);
+            if (bg.A > 0 && Kind != ButtonKind.Tab) PaintFace(g, t, Rectangle.FromLTRB(JoinLeft ? -8 : 0, 0, Width + (JoinRight ? 8 : 0), Height), bg, 6);
             else if (bg.A > 0)
                 using (var path = Theme.RoundRect(r, 6))
                 using (var b = new SolidBrush(bg)) g.FillPath(b, path);
 
+            if (JoinLeft) using (var p = new Pen(Blend(bg, Color.Black, t.IsDark ? 0.5f : 0.22f))) g.DrawLine(p, 0, 1, 0, Height - 2);
             var textRect = new Rectangle(0, 0, Width, Kind == ButtonKind.Tab ? Height - 4 : Height);
             TextRenderer.DrawText(g, Text, Font, textRect, fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
 
@@ -276,15 +280,30 @@ namespace Ft991aBackup
             Margin = new Padding(0, 4, 14, 0);
         }
 
+        /// <summary>Lautsprecher vor dem gewählten Eintrag, statt einer Beschriftung daneben.</summary>
+        public bool SpeakerIcon;
+
         protected override void OnDrawItem(DrawItemEventArgs e)
         {
             var t = Theme.Current;
             bool edit = (e.State & DrawItemState.ComboBoxEdit) != 0;
             bool sel = (e.State & DrawItemState.Selected) != 0 && !edit;
             using (var b = new SolidBrush(sel ? t.Selection : BarSurface.On(this) ? BarSurface.Field : t.Surface2)) e.Graphics.FillRectangle(b, e.Bounds);
+            int left = 4;
+            if (edit && SpeakerIcon)
+            {
+                left = 27;
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                float x = e.Bounds.X + 6, y = e.Bounds.Y + e.Bounds.Height / 2f;
+                var color = Enabled ? BarSurface.Caption : t.Muted;
+                using (var b = new SolidBrush(color))
+                    e.Graphics.FillPolygon(b, new[] { new PointF(x, y - 2.5f), new PointF(x + 3, y - 2.5f), new PointF(x + 7.5f, y - 6), new PointF(x + 7.5f, y + 6), new PointF(x + 3, y + 2.5f), new PointF(x, y + 2.5f) });
+                using (var p = new Pen(color, 1.4f)) { e.Graphics.DrawArc(p, x + 5, y - 3.5f, 6, 7, -55, 110); e.Graphics.DrawArc(p, x + 4, y - 6.5f, 11, 13, -55, 110); }
+                e.Graphics.SmoothingMode = SmoothingMode.None;
+            }
             if (e.Index >= 0)
                 TextRenderer.DrawText(e.Graphics, Convert.ToString(Items[e.Index]), Font,
-                    new Rectangle(e.Bounds.X + 4, e.Bounds.Y, e.Bounds.Width - 4, e.Bounds.Height),
+                    new Rectangle(e.Bounds.X + left, e.Bounds.Y, e.Bounds.Width - left, e.Bounds.Height),
                     Enabled ? t.Text : t.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
         }
     }
@@ -361,7 +380,7 @@ namespace Ft991aBackup
         private int freqX, freqY;
         private TextBox editor;
         private readonly ContextMenuStrip modeMenu = new ContextMenuStrip();
-        private readonly ToolTip tip = new ToolTip();
+        private readonly ToolTip tip = new ModernTip();
 
         private bool On { get { return status != null && status.Valid; } }
         private long ShownHz { get { return PreviewHz > 0 ? PreviewHz : On ? status.FrequencyHz : 0; } }

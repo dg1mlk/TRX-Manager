@@ -17,13 +17,14 @@ namespace Ft991aBackup
     {
         private readonly RigControl rig;
         private readonly List<ModernButton> chips = new List<ModernButton>();
-        private readonly FlowLayoutPanel topRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 50, Padding = new Padding(DigitalPage.Side, 10, DigitalPage.Side, 0), WrapContents = true };
+        private readonly SegmentBar modes = new SegmentBar { AccessibleName = L.T("Betriebsart") };
+        private readonly ModeRow topRow;
         private readonly FlowLayoutPanel bandGroup = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
-        private readonly ModernCombo bandFilter = new ModernCombo { Width = 118 };
-        private readonly CheckBox autoFilter = new CheckBox { Text = L.T("Filter automatisch"), AutoSize = true, Checked = true, Margin = new Padding(8, 10, 0, 0), FlatStyle = FlatStyle.Flat };
+        private readonly ModernCombo bandFilter = new ModernCombo { Width = 118, ItemHeight = DigitalTransmitPanel.FieldItemHeight };
+        private readonly CheckBox autoFilter = new ModernCheck { Text = L.T("Filter automatisch"), Checked = true, Margin = new Padding(14, 0, 0, 0) };
         private bool syncing;
-        private readonly CheckBox switchDecoder = new CheckBox { Text = L.T("Decoder mitschalten"), AutoSize = true, Checked = true, Margin = new Padding(0, 10, 0, 0), FlatStyle = FlatStyle.Flat };
-        private readonly ToolTip tips = new ToolTip();
+        private readonly CheckBox switchDecoder = new ModernCheck { Text = L.T("Decoder mitschalten"), Checked = true, Margin = Padding.Empty };
+        private readonly ToolTip tips = new ModernTip();
         private readonly Label badge = new Label { AutoSize = true, Location = new Point(0, 6), Padding = new Padding(8, 3, 8, 3) };
         // zweizeilig; was dann noch zu lang ist, zeigt Windows beim Darüberfahren
         private readonly Label info = new Label { AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
@@ -90,22 +91,22 @@ namespace Ft991aBackup
             Height = FixedHeight + RowHeight * 5;
             Padding = new Padding(0, 0, 0, 8);
 
-            topRow.Controls.Add(Muted(L.T("Betriebsart")));
             foreach (var m in DigitalPresets.Modes)
             {
-                var b = new ModernButton(L.T(m[1])) { Margin = new Padding(0, 3, 6, 0), Tag = m[0] };
-                b.Width = Math.Max(54, TextRenderer.MeasureText(b.Text, b.Font).Width + 24);
+                var b = new ModernButton(L.T(m[1]), ButtonKind.Segment) { Margin = Padding.Empty, Height = FieldPanel.FieldHeight - 6, Tag = m[0] };
+                b.Width = Math.Max(50, TextRenderer.MeasureText(b.Text, b.Font).Width + 18);
                 b.Click += (s, e) => { mode = (string)b.Tag; Refresh(true); };
                 chips.Add(b);
-                topRow.Controls.Add(b);
+                modes.Controls.Add(b);
             }
 
             bandFilter.Items.Add(L.T("Alle Bänder"));
             foreach (var band in new[] { "160 m", "80 m", "60 m", "40 m", "30 m", "20 m", "17 m", "15 m", "12 m", "10 m", "6 m", "DWD" }) bandFilter.Items.Add(band);
             bandFilter.SelectedIndex = 0;
-            bandFilter.Margin = new Padding(0, 4, 12, 0);
+            bandFilter.Margin = new Padding(0, 0, 16, 0);
             var bandLabel = Muted(L.T("Band"));
-            bandLabel.Margin = new Padding(8, 10, 8, 0);
+            bandLabel.Margin = new Padding(0, 9, 8, 0);
+            bandLabel.Font = new Font("Segoe UI", 9f);
             // bricht nur gemeinsam um, damit „Band“ nicht allein am Zeilenende steht
             bandGroup.Controls.Add(bandLabel);
             bandGroup.Controls.Add(bandFilter);
@@ -127,9 +128,8 @@ namespace Ft991aBackup
             }
             tips.SetToolTip(autoFilter, L.T("Stellt die Filterbandbreite am Gerät beim Wechsel der digitalen Betriebsart und bei „Einstellen“ einmal passend ein. Danach kannst du sie von Hand ändern.")
                 + "\n" + L.T("Haken entfernen: Die vorherige Bandbreite wird wieder eingestellt."));
-            topRow.Controls.Add(bandGroup);
+            topRow = new ModeRow(modes, bandGroup);
             tips.SetToolTip(switchDecoder, L.T("Beim Klick auf „Einstellen“ wechselt auch der Decoder zur Betriebsart der Frequenz."));
-            topRow.SizeChanged += (s, e) => FitTopRow();
 
             infoRow.Controls.Add(badge);
             infoRow.Controls.Add(info);
@@ -166,7 +166,7 @@ namespace Ft991aBackup
         }
 
         // Darstellung der Bereiche, vom Nutzer umschaltbar (Wunsch DG1MLK 2026-12-29)
-        private readonly ModernButton look = new ModernButton(L.T("Darstellung") + " ▾", ButtonKind.Tab) { Height = 30, Margin = new Padding(12, 5, 0, 0) };
+        private readonly ModernButton look = new ModernButton(L.T("Darstellung") + " ▾", ButtonKind.Ghost) { Height = FieldPanel.FieldHeight, Margin = new Padding(8, 0, 0, 0) };
         private readonly ContextMenuStrip lookMenu = new ContextMenuStrip { Renderer = new ToolStripProfessionalRenderer(new ThemedColorTable()) };
         /// <summary>Andere Darstellung gewählt.</summary>
         internal event Action<ReliefStyle> LookChosen;
@@ -179,13 +179,6 @@ namespace Ft991aBackup
             foreach (var style in new[] { ReliefStyle.Header, ReliefStyle.Raised, ReliefStyle.Sunken, ReliefStyle.Flat })
                 lookMenu.Items.Add(new ToolStripMenuItem(Relief.Name(style), null, (s, e) => { var h = LookChosen; if (h != null) h(style); }) { Checked = style == Relief.Style, ForeColor = t.Text });
             lookMenu.Show(look, 0, look.Height);
-        }
-
-        private void FitTopRow()
-        {
-            if (topRow.Width <= 0) return;
-            int height = Math.Max(50, topRow.GetPreferredSize(new Size(topRow.Width, 0)).Height + 4);
-            if (topRow.Height != height) topRow.Height = height;
         }
 
         private void FitInfo()
@@ -234,7 +227,7 @@ namespace Ft991aBackup
 
         private void Refresh(bool raise)
         {
-            foreach (var c in chips) { c.Kind = (string)c.Tag == mode ? ButtonKind.Primary : ButtonKind.Normal; c.Invalidate(); }
+            foreach (var c in chips) { c.Checked = (string)c.Tag == mode; c.Invalidate(); }
             bool dec = DigitalPresets.IsDecodable(mode);
             badge.Text = dec ? L.T("Decoder im Programm") : L.T("nur Abstimmen");
             ColorBadge();
@@ -332,10 +325,15 @@ namespace Ft991aBackup
             // Der Abstand nach unten bleibt gleich, darin liegt der Schatten
             Padding = new Padding(Relief.Edge, Relief.Edge, Relief.Edge, 8);
             card.Padding = new Padding(Relief.Flat ? 1 : 0);
-            foreach (var row in new Control[] { topRow, bandGroup, infoRow }) { row.BackColor = row == infoRow ? Relief.Inside : Relief.Ground; foreach (Control c in row.Controls) { c.BackColor = row == infoRow ? HeadPanel.On : Relief.Ground; c.ForeColor = "muted".Equals(c.Tag) ? t.Muted : t.Text; } }
+            topRow.BackColor = t.TabBar;
+            modes.BackColor = BarSurface.Field;
+            bandGroup.BackColor = Color.Transparent;
+            foreach (Control c in bandGroup.Controls) if (c is Label) { c.BackColor = Color.Transparent; c.ForeColor = BarSurface.Caption; }
+            infoRow.BackColor = Relief.Inside;
+            foreach (Control c in infoRow.Controls) { c.BackColor = HeadPanel.On; c.ForeColor = t.Text; }
             info.ForeColor = Relief.Heads ? BarSurface.Caption : t.Muted;
             ColorBadge();
-            bandFilter.BackColor = t.Surface2; bandFilter.ForeColor = t.Text;
+            bandFilter.BackColor = BarSurface.Field; bandFilter.ForeColor = t.Text;
             card.BackColor = t.Border;
             foreach (Control c in card.Controls) c.BackColor = Relief.Field;
             list.BackColor = Relief.Field; list.ForeColor = t.Text;
@@ -343,7 +341,7 @@ namespace Ft991aBackup
             FitInfo();
             MeasureContent(); // der Rahmen zählt zur Breite
             Invalidate(true);
-            foreach (var c in chips) c.Invalidate();
+            topRow.Invalidate(true);
         }
     }
 }

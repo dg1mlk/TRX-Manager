@@ -67,7 +67,7 @@ internal static class TransmitSelfTest
             SpectrumTempo();
             Pairs();
             SliderSteps();
-            if (OperatingSystem.IsWindows()) { Layout(); Warnings(); SendStop(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
+            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
@@ -442,7 +442,7 @@ internal static class TransmitSelfTest
                         var bounds = c.Bounds;
                         if (owner != bar) Check(bounds.Right <= owner.Width && bounds.Bottom <= owner.Height, $"Bedienzeile {width} px, {mode}: „{c.Text}“ abgeschnitten");
                         bounds.Offset(at);
-                        if (c is System.Windows.Forms.FlowLayoutPanel) Collect(c, bounds.Location);
+                        if (c is System.Windows.Forms.FlowLayoutPanel or TextField) Collect(c, bounds.Location);
                         else parts.Add((c.AccessibleName ?? (c.Text.Length > 0 ? c.Text : c.GetType().Name), bounds));
                     }
                 }
@@ -454,7 +454,7 @@ internal static class TransmitSelfTest
                     bar.Height = height;
                     using var picture = new System.Drawing.Bitmap(width, height);
                     bar.DrawToBitmap(picture, new System.Drawing.Rectangle(0, 0, width, height));
-                    foreach (var name in new[] { "Einmessen", "Senden", "Vorlage" })
+                    foreach (var name in new[] { "Einmessen", "Senden" })
                     {
                         var at = parts.Find(p => p.Name == L.T(name)).Bounds.Location;
                         Check(picture.GetPixel(at.X, at.Y) == picture.GetPixel(2, at.Y), $"Bedienzeile {width} px, {mode}: Hintergrund von „{name}“ {picture.GetPixel(at.X, at.Y)} statt {picture.GetPixel(2, at.Y)}");
@@ -471,10 +471,17 @@ internal static class TransmitSelfTest
                         Check(!parts[i].Bounds.IntersectsWith(parts[j].Bounds), $"Bedienzeile {width} px, {mode}: „{parts[i].Name}“ und „{parts[j].Name}“ überdecken sich");
                 var send = parts.Find(p => p.Name == L.T("Senden")).Bounds;
                 var listen = parts.Find(p => p.Name == L.T("Aktualisieren")).Bounds;
-                Check(inner < 1400 || send.Top == listen.Top, $"Bedienzeile {width} px: Empfang und Senden nicht in einer Zeile");
-                Check(send.Top != listen.Top || send.Left - listen.Right > 150, $"Bedienzeile {width} px: „Senden“ zu nah am Empfang");
+                static int Middle(System.Drawing.Rectangle r) => r.Top + r.Height / 2;
+                Check(inner < 1400 || Middle(send) == Middle(listen), $"Bedienzeile {width} px: Empfang und Senden nicht in einer Zeile");
+                Check(Middle(send) != Middle(listen) || send.Left - listen.Right > 150, $"Bedienzeile {width} px: „Senden“ zu nah am Empfang");
                 Check(parts.Exists(p => p.Name == L.T("Ton vom und zum Gerät")) != apart && parts.Exists(p => p.Name == L.T("Audioeingang")) == apart && parts.Exists(p => p.Name == L.T("Tonausgabe")) == apart,
                     $"Bedienzeile {width} px, {mode}: falsche Tonfelder");
+                // alle Felder gleich hoch und auf einer Linie
+                foreach (var name in new[] { "Ton (Hz)", "Einmessen", "Pegelton 10 s" })
+                    Check(parts.Find(p => p.Name == L.T(name)).Bounds.Height == FieldPanel.FieldHeight, $"Bedienzeile {width} px, {mode}: „{name}“ andere Höhe");
+                foreach (var name in new[] { "Ton vom und zum Gerät", "Audioeingang", "Tonausgabe" })
+                    Check(parts.Find(p => p.Name == L.T(name)).Bounds.Height is 0 or FieldPanel.FieldHeight, $"Bedienzeile {width} px, {mode}: „{name}“ andere Höhe");
+                Check(parts.Find(p => p.Name == L.T("Einmessen")).Bounds.Right == parts.Find(p => p.Name == L.T("Pegelton 10 s")).Bounds.Left, $"Bedienzeile {width} px, {mode}: „Einmessen“ und „Pegelton“ nicht verbunden");
                 bool Shown(string name) => parts.Exists(p => p.Name == L.T(name));
                 Check(Shown("Erkennung neu starten") == (mode is "CW" or "RTTY" or "AUTO" or "FAX" or "SSTV"), $"Bedienzeile {mode}: „Erkennung neu starten“");
                 Check(Shown("Bild speichern …") == (mode is "FAX" or "SSTV"), $"Bedienzeile {mode}: „Bild speichern …“");
@@ -488,12 +495,40 @@ internal static class TransmitSelfTest
             page.ApplyTheme();
             page.PerformLayout();
             var top = page.TopRow;
-            Check(top.Parent == page && top.Top == 0 && top.Controls.Count == DigitalPresets.Modes.Length + 2, $"Digital {width}×{height}: Betriebsartwahl nicht fest oben");
+            Check(top.Parent == page && top.Top == 0 && top.Controls.Count == 2 && top.Controls[0].Controls.Count == DigitalPresets.Modes.Length, $"Digital {width}×{height}: Betriebsartwahl nicht fest oben");
             foreach (System.Windows.Forms.Control c in top.Controls)
                 Check(c.Left >= 0 && c.Right <= top.Width && c.Bottom <= top.Height, $"Digital {width}×{height}: „{c.Text}“ abgeschnitten");
+            foreach (System.Windows.Forms.Control part in top.Controls)
+                foreach (System.Windows.Forms.Control c in part.Controls)
+                    Check(c.Left >= 0 && c.Right <= part.Width && c.Bottom <= part.Height, $"Digital {width}×{height}: „{c.Text}“ abgeschnitten");
+            Check(!top.Controls[0].Bounds.IntersectsWith(top.Controls[1].Bounds), $"Digital {width}×{height}: Betriebsarten und Band überdecken sich");
             foreach (System.Windows.Forms.Control c in page.Controls)
                 Check(c == top || c.Top >= top.Bottom, $"Digital {width}×{height}: Betriebsartwahl überdeckt");
         }
+    }
+
+    /// <summary>Eigenes Zahlenfeld: Grenzen, Schritte und nicht bestätigte Eingabe.</summary>
+    private static void Numbers()
+    {
+        using var box = new NumberBox { Minimum = 200, Maximum = 2850, Increment = 10, Value = 1500 };
+        int changes = 0;
+        box.ValueChanged += (_, _) => changes++;
+        var field = box.Controls[0];
+        box.Step(1);
+        Check(box.Value == 1510 && field.Text == "1510" && changes == 1, "Zahlenfeld: Schritt");
+        field.Text = "9999";
+        Check(box.Value == 2850, "Zahlenfeld: getippter Wert über der Grenze");
+        box.Step(1);
+        Check(box.Value == 2850 && field.Text == "2850", "Zahlenfeld: obere Grenze");
+        field.Text = "";
+        Check(box.Value == 2850, "Zahlenfeld: leer gilt der letzte Wert");
+        box.Value = 100;
+        Check(box.Value == 200 && field.Text == "200", "Zahlenfeld: untere Grenze");
+        changes = 0;
+        box.Value = 200;
+        box.Enabled = false;
+        box.Step(1);
+        Check(box.Value == 200 && changes == 0, "Zahlenfeld: gesperrt");
     }
 
     /// <summary>Jedes Sendesignal mit niedrigem Pegel und Rauschen durch den eigenen Empfänger schicken.</summary>

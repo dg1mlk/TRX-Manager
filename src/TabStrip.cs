@@ -48,6 +48,9 @@ namespace Ft991aBackup
         int SecondBar { get; }
     }
 
+    /// <summary>Eingelassenes Feld auf der Zeile; was darin liegt, hat dessen Farbe hinter sich statt des Verlaufs.</summary>
+    public interface IBarField { }
+
     /// <summary>Hintergrund der Reiterzeile für Bedienelemente, die auch tiefer verschachtelt darauf liegen.</summary>
     public static class BarSurface
     {
@@ -76,12 +79,13 @@ namespace Ft991aBackup
         public static void PaintBehind(Graphics g, Control c)
         {
             int top, size;
-            if (Find(c, out top, out size) != null) TabStrip.PaintBar(g, c.Width, top, size);
+            if (c.Parent is IBarField) g.Clear(Field);
+            else if (Find(c, out top, out size) != null) TabStrip.PaintBar(g, c.Width, top, size);
             else g.Clear(c.Parent != null ? c.Parent.BackColor : Theme.Current.Bg);
         }
 
         /// <summary>Mittlere Farbe hinter c, zum Abdunkeln gesperrter Tasten.</summary>
-        public static Color Behind(Control c) { return On(c) ? Theme.Current.TabBar : c.Parent != null ? c.Parent.BackColor : Theme.Current.Bg; }
+        public static Color Behind(Control c) { return c.Parent is IBarField ? Field : On(c) ? Theme.Current.TabBar : c.Parent != null ? c.Parent.BackColor : Theme.Current.Bg; }
 
         /// <summary>Taste auf der Zeile: etwas kräftiger als sonst, damit sie sich abhebt.</summary>
         public static Color Face(bool hover)

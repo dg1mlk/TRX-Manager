@@ -5,6 +5,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ## [Unveröffentlicht]
 
 ### Geändert
+- Reiter Digital: Die beiden Bedienzeilen sind aufgeräumt. Die Betriebsarten stehen als eine zusammenhängende Umschaltleiste links, Band, Haken und „Darstellung“ rechts. Alle Felder sind gleich hoch und haben runde Ecken, „Ton“ und Tempo haben eigene Tasten − und +, „Einmessen“ und „Pegelton 10 s“ gehören sichtbar zusammen, „Vorlage“ sitzt im Textfeld und „Senden“ ganz rechts.
+- Die Hinweise beim Darüberfahren haben im ganzen Programm die Farben des gewählten Designs statt Weiß, lange Texte brechen um.
 - Reiter Digital: Die Fläche mit Betriebsart und Bedienzeile reicht jetzt links und rechts bis an den Fensterrand wie Kopf und Reiterzeile, in allen vier Darstellungen. Die Zeile „Protokoll“ darunter hat dieselbe Farbe.
 - FT8/FT4: Der Hinweis an den CQ-Kacheln ist kürzer und erscheint erst, wenn die Maus eineinhalb Sekunden auf einer Kachel steht. Bisher verdeckte er sofort die Reihe darunter.
 

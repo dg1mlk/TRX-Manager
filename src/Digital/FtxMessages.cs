@@ -265,7 +265,7 @@ internal sealed class CqTiles : Control
     private readonly Func<string> partner;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
     /// <summary>Kurz und erst, wenn die Maus stehen bleibt: Der Hinweis liegt sonst über der nächsten Kachelreihe (DG1MLK 2026-12-29).</summary>
-    private readonly ToolTip tip = new() { InitialDelay = 1500, ReshowDelay = 1500, AutoPopDelay = 4000 };
+    private readonly ToolTip tip = new ModernTip { InitialDelay = 1500, ReshowDelay = 1500, AutoPopDelay = 4000 };
     private int columns = 2, hover = -1, page;
     private CqCallers.Caller[] browsing = [];
     private long left;

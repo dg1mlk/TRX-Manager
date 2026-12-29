@@ -20,10 +20,10 @@ internal sealed class DigitalPage : Panel
     private readonly RigControl rig;
     private readonly DigitalModeBar modeBar;
     private readonly DigitalSpectrum spectrum = new();
-    private readonly ModernCombo devices = new() { Width = 210, AccessibleName = L.T("Audioeingang") };
+    private readonly ModernCombo devices = new() { Width = 210, ItemHeight = DigitalTransmitPanel.FieldItemHeight, AccessibleName = L.T("Audioeingang") };
     /// <summary>Ein Feld für Ton vom und zum Gerät; devices und die Tonausgabe erscheinen nur bei getrennter Wahl.</summary>
-    private readonly ModernCombo pair = new() { Width = 210, AccessibleName = L.T("Ton vom und zum Gerät"), Tag = "pair", Margin = new Padding(0, 4, 6, 0) };
-    private readonly ToolTip deviceTips = new();
+    private readonly ModernCombo pair = new() { Width = 210, ItemHeight = DigitalTransmitPanel.FieldItemHeight, SpeakerIcon = true, AccessibleName = L.T("Ton vom und zum Gerät"), Tag = "pair", Margin = new Padding(0, 0, 6, 0) };
+    private readonly ToolTip deviceTips = new ModernTip();
     private AudioPair[] pairs = [];
     private bool wantSeparate = AudioPair.LoadSeparate(), separate;
     /// <summary>Die Eingänge wurden schon gelesen; vorher ist nicht zu entscheiden, ob Ein- und Ausgang zusammengehören.</summary>
@@ -148,7 +148,7 @@ internal sealed class DigitalPage : Panel
         Dock = DockStyle.Fill;
         Padding = new Padding(0, 0, 0, 10);
         Visible = false;
-        devices.Margin = new Padding(0, 4, 6, 0);
+        devices.Margin = new Padding(0, 0, 6, 0);
         deviceTips.SetToolTip(devices, L.T("Audioeingang"));
         deviceTips.SetToolTip(refresh, L.T("Audioeingang") + ": " + L.T("Aktualisieren"));
         transmit = new DigitalTransmitPanel(rig, pair, devices, refresh, reset, saveImage);
@@ -160,7 +160,7 @@ internal sealed class DigitalPage : Panel
         viewSwitch.Controls.AddRange([viewContact, viewTiles]);
         viewContact.Click += (_, _) => ChooseFtxView(FtxView.Contact);
         viewTiles.Click += (_, _) => ChooseFtxView(FtxView.Tiles);
-        var viewTips = new ToolTip();
+        var viewTips = new ModernTip();
         viewTips.SetToolTip(viewContact, L.T("Liste der Meldungen, daneben der laufende Kontakt mit allen Schritten und dem Verlauf."));
         viewTips.SetToolTip(viewTiles, L.T("Stationen, die gerade CQ rufen, als Kacheln neben der Liste. In einem schmalen Fenster bleibt nur die Liste."));
         void ChooseFtxView(FtxView view)
@@ -199,7 +199,7 @@ internal sealed class DigitalPage : Panel
         image.DoubleClick += (_, _) => OpenImageWindow();
         turnLeft.Click += (_, _) => TurnImage(-1);
         turnRight.Click += (_, _) => TurnImage(1);
-        var imageTips = new ToolTip();
+        var imageTips = new ModernTip();
         imageTips.SetToolTip(openImage, L.T("Bild in einem eigenen Fenster zeigen, auch während des Empfangs (oder Doppelklick auf das Bild)."));
         imageTips.SetToolTip(turnLeft, L.T("Links drehen"));
         imageTips.SetToolTip(turnRight, L.T("Rechts drehen"));
@@ -210,7 +210,7 @@ internal sealed class DigitalPage : Panel
         ftxList.HandleCreated += (_, _) => Theme.ApplyScrollbars(ftxList, Theme.Current.IsDark);
         resultWspr.Click += (_, _) => ShowView(2);
         wsprView.Controls.AddRange([wsprList, wsprHead]);
-        new ToolTip { AutoPopDelay = 20000 }.SetToolTip(wsprHead, L.T("Drift: Frequenzänderung in Hz vom Anfang bis zum Ende der Sendung (knapp 2 Minuten), + steigend, - fallend.\nBerechnet beim Decodieren. Auch der eigene Empfänger kann driften."));
+        new ModernTip { AutoPopDelay = 20000 }.SetToolTip(wsprHead, L.T("Drift: Frequenzänderung in Hz vom Anfang bis zum Ende der Sendung (knapp 2 Minuten), + steigend, - fallend.\nBerechnet beim Decodieren. Auch der eigene Empfänger kann driften."));
         wsprHead.Paint += (_, e) => DrawWsprHead(e.Graphics);
         wsprList.DrawItem += DrawWsprSpot;
         wsprList.HandleCreated += (_, _) => Theme.ApplyScrollbars(wsprList, Theme.Current.IsDark);
@@ -227,7 +227,7 @@ internal sealed class DigitalPage : Panel
         underTable.Paint += (_, e) => Relief.Paint(e.Graphics, underTable.DisplayRectangle);
         underTable.SizeChanged += (_, _) => underTable.Invalidate();
         clockBar.Controls.AddRange([clockText, clockFix]);
-        new ToolTip().SetToolTip(clockFix, L.T("Stellt die Programmzeit nach einem Zeitserver (PTB bzw. pool.ntp.org). Die Windows-Uhr bleibt unverändert."));
+        new ModernTip().SetToolTip(clockFix, L.T("Stellt die Programmzeit nach einem Zeitserver (PTB bzw. pool.ntp.org). Die Windows-Uhr bleibt unverändert."));
         clockFix.Click += async (_, _) => await FixClock();
         clockHide.Tick += (_, _) => { clockHide.Stop(); clockBar.Visible = false; };
         UpdateResultTabs();

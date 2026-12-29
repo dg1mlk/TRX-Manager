@@ -11,8 +11,11 @@ namespace Ft991aBackup.Digital;
 
 internal sealed class DigitalTransmitPanel : Panel, IBarSurface
 {
+    /// <summary>Zeilenhöhe der Auswahlfelder, damit sie so hoch werden wie <see cref="FieldPanel.FieldHeight"/>.</summary>
+    internal const int FieldItemHeight = FieldPanel.FieldHeight - 6;
+    private const int SendHeight = FieldPanel.FieldHeight + 4;
     private const int RowHeight = 42, StatusHeight = 24, CycleHeight = 20, GroupGap = 24, MinTextWidth = 120, MinStatusWidth = 420, WarningWidth = 860, OneLineWidth = 1400,
-        CompactCombo = 136, CompactPair = 160, CompactStatusWidth = 620, CompactStatusHeight = 36;
+        CompactCombo = 136, CompactPair = 176, CompactStatusWidth = 620, CompactStatusHeight = 36;
     private readonly FlowLayoutPanel receive;
     private readonly FlowLayoutPanel buttons = new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
     private readonly FlowLayoutPanel settings = new() { WrapContents = true, Margin = Padding.Empty };
@@ -20,7 +23,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private readonly FlowLayoutPanel toneGroup = Group(), levelGroup = Group(), outputGroup = Group(), modulation = Group();
     private readonly Control[] toneOrder;
     private readonly Control[] receiveCombos;
-    private readonly Label receiveCaption = Caption("Audio");
+    private readonly Label receiveCaption = Caption("RX");
     /// <summary>Andere Tonausgabe gewählt oder Liste erneuert.</summary>
     internal event Action? OutputChanged;
     internal AudioOutputDevice? Output => output.SelectedItem as AudioOutputDevice;
@@ -45,30 +48,31 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     /// <summary>Getrennte Felder für Empfang und Senden (RX, TX) oder ein gemeinsames.</summary>
     internal void ShowSeparate(bool separate)
     {
-        receiveCaption.Text = separate ? "RX" : "Audio";
-        outputGroup.Visible = separate;
+        receiveCaption.Visible = outputGroup.Visible = separate;
     }
 
     private readonly Panel separator = new() { Width = 1 };
     private readonly RigControl rig;
     private readonly DigitalTransmitter transmitter;
     private readonly TextBox text = new() { MaxLength = 1000, Font = new Font("Segoe UI", 10.5f), AccessibleName = L.T("Sendetext") };
-    private readonly ModernButton template = new(L.T("Vorlage"));
-    private readonly SendStopButton send = new();
-    private readonly ModernButton tune = new(L.T("Pegelton 10 s"));
-    private readonly NumericUpDown tone = new() { Minimum = 200, Maximum = 2850, Increment = 10, Value = 1500, Width = 70, Margin = new Padding(0, 7, 12, 0), BorderStyle = BorderStyle.FixedSingle };
-    private readonly NumericUpDown speed = new() { Minimum = 5, Maximum = 50, Value = 20, Width = 52, Margin = new Padding(0, 7, 12, 0), BorderStyle = BorderStyle.FixedSingle };
-    private readonly Label speedLabel = Caption(L.T("WPM"));
+    private readonly ModernButton template = new(L.T("Vorlage")) { Margin = Padding.Empty };
+    /// <summary>Sendetext mit „Vorlage“ am rechten Ende.</summary>
+    private readonly TextField textField;
+    /// <summary>Etwas höher als die übrigen Bedienelemente.</summary>
+    private readonly SendStopButton send = new() { Height = SendHeight, Margin = Padding.Empty };
+    private readonly ModernButton tune = new(L.T("Pegelton 10 s")) { JoinLeft = true, Margin = Padding.Empty };
+    private readonly NumberBox tone = new() { Minimum = 200, Maximum = 2850, Increment = 10, Unit = "Hz", Value = 1500, Margin = new Padding(0, 0, 12, 0), AccessibleName = L.T("Ton (Hz)") };
+    private readonly NumberBox speed = new() { Minimum = 5, Maximum = 50, Unit = L.T("WPM"), Value = 20, Margin = new Padding(0, 0, 12, 0), AccessibleName = L.T("WPM") };
     private readonly Label slotLabel = Caption(L.T("Takt"));
-    private readonly ModernCombo slot = new() { Width = 96 };
-    private readonly MiniSlider level = new() { Min = 1, Max = 100, KeyWidth = 18, Width = 112, Margin = new Padding(0, 9, 4, 0) };
+    private readonly ModernCombo slot = new() { Width = 100, ItemHeight = FieldItemHeight, Margin = new Padding(0, 0, 12, 0) };
+    private readonly MiniSlider level = new() { Min = 1, Max = 100, KeyWidth = 18, Width = 116, Margin = new Padding(0, 6, 4, 0) };
     private readonly Label levelText = Caption("");
-    private readonly ModernButton calibrate = new(L.T("Einmessen")) { Margin = new Padding(0, 0, 12, 0) };
-    private readonly ModernCombo output = new() { Width = 170, AccessibleName = L.T("Tonausgabe") };
+    private readonly ModernButton calibrate = new(L.T("Einmessen")) { JoinRight = true, Margin = new Padding(4, 0, 0, 0) };
+    private readonly ModernCombo output = new() { Width = 170, ItemHeight = FieldItemHeight, Margin = Padding.Empty, AccessibleName = L.T("Tonausgabe") };
     private readonly StatusLine status = new() { Padding = new Padding(3, 0, 0, 0) };
     /// <summary>Icom: Modulationseingang, wie ihn das Gerät meldet. Feste Breite, damit die Anordnung nicht springt.</summary>
-    private readonly Label input = new() { AutoSize = false, Size = new Size(170, 24), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Margin = new Padding(8, 7, 0, 0) };
-    private readonly ModernButton switchInput = new("DATA MOD") { AutoSize = false, Size = new Size(170, 30), Margin = new Padding(8, 5, 0, 0), Visible = false };
+    private readonly Label input = new() { AutoSize = false, Size = new Size(170, 24), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Margin = new Padding(12, 5, 0, 0) };
+    private readonly ModernButton switchInput = new("DATA MOD") { AutoSize = false, Size = new Size(170, 30), Margin = new Padding(12, 2, 0, 0), Visible = false };
     private readonly CycleBar cycle;
     private readonly TxPowerWatch power = new();
     /// <summary>Läuft gerade ein Einmessen; null = nein oder vom Nutzer abgebrochen.</summary>
@@ -135,10 +139,12 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     internal DigitalTransmitPanel(RigControl rig, params Control[] receiveControls)
     {
         receive = new FlowLayoutPanel { WrapContents = true, Margin = Padding.Empty };
+        receiveCaption.Visible = false;
         receive.Controls.Add(receiveCaption);
         receive.Controls.AddRange(receiveControls);
         receiveCombos = receiveControls.Where(c => c is ComboBox).ToArray();
         outputGroup.Visible = false;
+        outputGroup.Margin = new Padding(12, 0, 0, 0);
         this.rig = rig;
         transmitter = new DigitalTransmitter(rig.TransmitAsync, device => OpenSink(device));
         transmitter.StatusChanged += value => OnUi(() => ShowStatus(value));
@@ -150,20 +156,26 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         });
         Dock = DockStyle.Fill;
         Margin = Padding.Empty;
-        buttons.Controls.AddRange([template, send, tune]);
-        toneGroup.Controls.AddRange(toneOrder = [Caption(L.T("Ton (Hz)")), tone, speedLabel, speed, slotLabel, slot]);
-        levelGroup.Controls.AddRange([Caption(L.T("Pegel")), level, levelText, calibrate]);
+        tone.FitWidth();
+        speed.FitWidth();
+        template.Height = FieldPanel.FieldHeight - 8;
+        template.Font = new Font("Segoe UI", 9f);
+        template.FitWidth();
+        textField = new TextField(text, template);
+        buttons.Controls.Add(send);
+        toneGroup.Controls.AddRange(toneOrder = [Caption(L.T("Ton")), tone, speed, slotLabel, slot]);
+        levelGroup.Controls.AddRange([Caption(L.T("Pegel")), level, levelText, calibrate, tune]);
         outputGroup.Controls.AddRange([Caption("TX"), output]);
         modulation.Controls.AddRange([input, switchInput]);
         settings.Controls.AddRange([toneGroup, levelGroup, outputGroup, modulation]);
         levelText.MinimumSize = new Size(TextRenderer.MeasureText("100 %", levelText.Font).Width, 0); // laufender Wert verschiebt die Zeile nicht
         cycle = new CycleBar(() => { ShowSweepLevel(); return ReadCycle(); });
-        Controls.AddRange([receive, separator, text, buttons, settings, status, cycle]);
+        Controls.AddRange([receive, separator, textField, buttons, settings, status, cycle]);
         SizeChanged += (_, _) => Arrange(ClientSize.Width);
         slot.Items.AddRange([L.T("nächster"), L.T("gerade"), L.T("ungerade")]);
         slot.SelectedIndex = 0;
 
-        var tip = new ToolTip();
+        var tip = new ModernTip();
         tip.SetToolTip(template, L.T("CQ-Ruf bzw. WSPR-Text mit eigenem Rufzeichen und Locator einsetzen."));
         tip.SetToolTip(level, L.T("Pegel") + "\n" + MiniSlider.KeyHint);
         tip.SetToolTip(tune, L.T("Dauerton zum Einstellen: Pegel so wählen, dass die ALC gerade nicht ausschlägt. Das Gerät sendet dabei!"));
@@ -277,6 +289,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         if (modulation.Parent != home) home.Controls.Add(modulation);
     }
 
+    private const int SendTop = (FieldPanel.FieldHeight - SendHeight) / 2;
+
     private static int WidthOf(Control row) => row.GetPreferredSize(Size.Empty).Width;
 
     /// <summary>0 = passt nicht.</summary>
@@ -285,15 +299,15 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         SetCompact(true);
         int receiveWidth = WidthOf(receive), settingsWidth = WidthOf(settings), buttonsWidth = WidthOf(buttons);
         // lange Texte (CW, RTTY, PSK31) bekommen lieber eine eigene breite Zeile
-        int minText = selection.Mode switch { "CW" or "RTTY" or "PSK31" => 280, "FT8" or "FT4" => 170, _ => MinTextWidth };
+        int minText = selection.Mode switch { "CW" or "RTTY" or "PSK31" => 280, "FT8" or "FT4" => 150, _ => MinTextWidth } + template.Width;
         int left = receiveWidth + GroupGap + settingsWidth + 6;
         if (left + minText + 10 + buttonsWidth > width) return 0;
         receive.SetBounds(0, 0, receiveWidth, RowHeight);
         separator.Visible = true;
         separator.SetBounds(receiveWidth + GroupGap / 2 - 1, 5, 1, RowHeight - 12);
         settings.SetBounds(receiveWidth + GroupGap, 0, settingsWidth, RowHeight);
-        buttons.Location = new Point(width - buttonsWidth, 0);
-        text.SetBounds(left, 7, width - buttonsWidth - 10 - left, text.Height);
+        buttons.Location = new Point(width - buttonsWidth, SendTop);
+        textField.SetBounds(left, 0, width - buttonsWidth - 10 - left, FieldPanel.FieldHeight);
         // darunter Takt, DATA MOD und Meldung (zweizeilig, damit Warnungen vollständig zu lesen sind)
         int inputWidth = WidthOf(modulation), top = RowHeight;
         if (width >= OneLineWidth)
@@ -315,14 +329,14 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     {
         SetCompact(false);
         int receiveWidth = WidthOf(receive), buttonsWidth = WidthOf(buttons);
-        bool oneRow = receiveWidth + GroupGap + MinTextWidth + 10 + buttonsWidth <= width;
+        bool oneRow = receiveWidth + GroupGap + MinTextWidth + template.Width + 10 + buttonsWidth <= width;
         int receiveHeight = oneRow ? RowHeight : Math.Max(RowHeight, receive.GetPreferredSize(new Size(width, 0)).Height);
         receive.SetBounds(0, 0, oneRow ? receiveWidth : width, receiveHeight);
-        int left = oneRow ? receiveWidth + GroupGap : 3, top = oneRow ? 0 : receiveHeight;
+        int left = oneRow ? receiveWidth + GroupGap : 0, top = oneRow ? 0 : receiveHeight;
         separator.Visible = oneRow;
         separator.SetBounds(receiveWidth + GroupGap / 2 - 1, 5, 1, RowHeight - 12);
-        buttons.Location = new Point(width - buttonsWidth, top);
-        text.SetBounds(left, top + 7, Math.Max(40, width - buttonsWidth - 10 - left), text.Height);
+        buttons.Location = new Point(width - buttonsWidth, top + SendTop);
+        textField.SetBounds(left, top, Math.Max(40, width - buttonsWidth - 10 - left), FieldPanel.FieldHeight);
         top += RowHeight;
 
         int settingsWidth = WidthOf(settings);
@@ -353,7 +367,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         if (level.Value != levels[LevelSlot]) { level.Value = levels[LevelSlot]; ShowLevel(); }
         if (next.SelectedAudioHz is { } picked) SetTone(picked);
         else if (modeChanged) SetTone(next.Mode switch { "CW" => 700, "RTTY" => next.AudioCenterHz > 0 ? next.AudioCenterHz : 2040, "PSK31" => 1000, _ => 1500 });
-        speed.Visible = speedLabel.Visible = next.Mode == "CW";
+        speed.Visible = next.Mode == "CW";
         slot.Visible = slotLabel.Visible = next.Mode is "FT8" or "FT4";
         // Erst jetzt sichtbar gewordene Elemente können sonst vor ihrer Beschriftung landen
         for (int i = 0; i < toneOrder.Length; i++) toneGroup.Controls.SetChildIndex(toneOrder[i], i);
@@ -728,7 +742,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private void ShowLevel() => levelText.Text = level.Value + " %";
 
     private static FlowLayoutPanel Group() => new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
-    private static Label Caption(string value) => new() { Text = value, AutoSize = true, Margin = new Padding(3, 11, 6, 0) };
+    private static Label Caption(string value) => new() { Text = value, AutoSize = true, Font = CaptionFont, Margin = new Padding(3, 9, 6, 0) };
+    private static readonly Font CaptionFont = new("Segoe UI", 9f);
 
     private void OnUi(Action action)
     {
@@ -783,7 +798,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         separator.BackColor = BarSurface.Line;
         foreach (Control group in new[] { receive, toneGroup, levelGroup, outputGroup, modulation }) foreach (Control c in group.Controls) if (c is Label) c.ForeColor = c == levelText && level.ShowsLive ? t.Text : BarSurface.Caption;
         foreach (var combo in receiveCombos) combo.BackColor = BarSurface.Field;
-        foreach (var c in new Control[] { text, tone, speed }) { c.BackColor = BarSurface.Field; c.ForeColor = t.Text; }
+        foreach (var field in new FieldPanel[] { textField, tone, speed }) field.ApplyTheme();
         ShowInput();
         output.BackColor = slot.BackColor = BarSurface.Field;
         output.ForeColor = slot.ForeColor = t.Text;

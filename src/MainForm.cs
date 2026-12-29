@@ -34,7 +34,7 @@ namespace Ft991aBackup
         private bool switchingRig;
         /// <summary>Erst nach LoadSettings das aktive Gerät aus der Oberfläche nachführen.</summary>
         private bool stationSync;
-        private readonly ToolTip powerTip = new ToolTip();
+        private readonly ToolTip powerTip = new ModernTip();
         private string liveConnText;
         private readonly RadioDisplay display = new RadioDisplay { Anchor = AnchorStyles.Top | AnchorStyles.Right };
         private readonly SMeterControl meter = new SMeterControl();
@@ -334,7 +334,7 @@ namespace Ft991aBackup
             lblBy.Click += (s, e) => Shell.Open(AppInfo.WebUrl);
             lblBy.MouseEnter += (s, e) => lblBy.Font = new Font(lblBy.Font, FontStyle.Underline);
             lblBy.MouseLeave += (s, e) => lblBy.Font = new Font(lblBy.Font, FontStyle.Regular);
-            new ToolTip().SetToolTip(lblBy, L.T("Programmseite auf dg1mlk.de öffnen"));
+            new ModernTip().SetToolTip(lblBy, L.T("Programmseite auf dg1mlk.de öffnen"));
             btnTheme.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             header.Controls.Add(lblTitle);
             header.Controls.Add(lblSubtitle);
