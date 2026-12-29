@@ -201,6 +201,17 @@ internal sealed class LogbookPage : Panel
         if (pending.Count > 0) Info?.Invoke(L.F("Kontakt mit {0} ist noch nicht gespeichert, das Logbuch ist nicht erreichbar. Neuer Versuch läuft von selbst.", r.Call), true);
     }
 
+    /// <summary>So weit zurück gilt eine Station auf demselben Band als schon gearbeitet.</summary>
+    internal static readonly TimeSpan RecentlyWorked = TimeSpan.FromDays(7);
+
+    /// <summary>Jüngster Kontakt mit dem Rufzeichen auf dem Band innerhalb von <see cref="RecentlyWorked"/>, egal in welcher Betriebsart und aus welchem Fenster; sonst null.</summary>
+    internal QsoRecord? WorkedBefore(string call, string band)
+    {
+        Reload(false); // liest nur, wenn sich die Datei geändert hat
+        var from = DateTime.UtcNow - RecentlyWorked;
+        return pending.Concat(all).Where(r => r.Start >= from && r.Band == band && string.Equals(r.Call, call, StringComparison.OrdinalIgnoreCase)).MaxBy(r => r.Start);
+    }
+
     private void Flush()
     {
         while (pending.Count > 0)
