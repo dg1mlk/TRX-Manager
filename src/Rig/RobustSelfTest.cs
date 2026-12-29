@@ -812,11 +812,11 @@ namespace Ft991aBackup
             {
                 var store = new AppSettingsStore(Path.Combine(dir, "settings.txt"));
                 Check(store.Load() == null, "Einstellungen: fehlende Datei nicht als null erkannt");
-                // vollständige Datei: Lesen und Schreiben ergibt dieselben Zeilen
-                var full = new[] { "WLAN", "38400", "1", "radio", "3", "AF,METER,PWR", "4", "1", "2", "5", "IC-705", "A5" };
-                var s = AppSettings.Parse(full);
+                // Datei bis 0.0.17 mit Favoriten: Die Zeile wird übergangen und leer zurückgeschrieben, alle anderen bleiben gleich
+                var full = new[] { "WLAN", "38400", "1", "radio", "3", "", "4", "1", "2", "5", "IC-705", "A5" };
+                var s = AppSettings.Parse(full.Select((x, i) => i == 5 ? "AF,METER,PWR" : x).ToArray());
                 Check(s.HasConnection && s.Port == "WLAN" && s.DisplayColor == 3 && s.MeterStyle == 4 && s.WaterfallOff && s.ScopeMode == 2 && s.ScopeTimeBase == 5
-                    && s.Favorites != null && s.Favorites.Count == 3 && s.RigLines.Length == 2 && s.RigLines[1] == "A5", "Einstellungen: vollständige Datei falsch gelesen");
+                    && s.RigLines.Length == 2 && s.RigLines[1] == "A5", "Einstellungen: vollständige Datei falsch gelesen");
                 store.Save(s);
                 var back = File.ReadAllLines(Path.Combine(dir, "settings.txt"));
                 Check(back.SequenceEqual(full), "Einstellungen: Lesen–Schreiben ändert das Format");
@@ -844,13 +844,13 @@ namespace Ft991aBackup
                 }
                 // alte, kurze Datei: nur Verbindung; alles andere „nicht vorhanden“
                 var old = AppSettings.Parse(new[] { "COM4", "4800", "2" });
-                Check(old.HasConnection && old.Stop == "2" && old.DisplayColor == null && old.MeterStyle == null && old.Favorites == null && !old.WaterfallOff && old.RigLines.Length == 0,
+                Check(old.HasConnection && old.Stop == "2" && old.DisplayColor == null && old.MeterStyle == null && !old.WaterfallOff && old.RigLines.Length == 0,
                     "Einstellungen: alte kurze Datei falsch gelesen");
                 Check(!AppSettings.Parse(new[] { "COM4" }).HasConnection, "Einstellungen: unvollständige Verbindungszeilen angenommen");
-                // ungültige Zahlen und leere Favoriten
+                // ungültige Zahlen
                 var bad = AppSettings.Parse(new[] { "", "4800", "1", "radio", "x", "", "y", "0", "", "z" });
-                Check(bad.DisplayColor == null && bad.MeterStyle == null && bad.ScopeMode == null && bad.ScopeTimeBase == null && bad.Favorites == null,
-                    "Einstellungen: ungültige Zahlen oder leere Favoriten nicht als „nicht vorhanden“ behandelt");
+                Check(bad.DisplayColor == null && bad.MeterStyle == null && bad.ScopeMode == null && bad.ScopeTimeBase == null,
+                    "Einstellungen: ungültige Zahlen nicht als „nicht vorhanden“ behandelt");
             }
             finally { try { Directory.Delete(dir, true); } catch { } }
         }

@@ -126,7 +126,6 @@ Bedienung:
 - Regler stehen oben in jeder Spalte, darunter die Schalter als Knöpfe. Ein blauer Knopf ist eingeschaltet. Knöpfe mit Wert (z. B. „METER SWR“) öffnen beim Klick eine Auswahl.
 - Pegel per Schieberegler oder Mausrad. Der Wert ändert sich am Gerät schon beim Ziehen.
 - Das Feld **„Funktion suchen“** filtert die Liste. Steht das Gesuchte in der Leiste oben, sagt das die Beschriftung daneben.
-- **Rechtsklick** auf eine Funktion in den Karten legt sie als große **Favoriten-Kachel** oben ab; ein weiterer Rechtsklick nimmt sie wieder heraus.
 
 **Averaging im Band-Scope (IC-7110, IC-705, IC-7300):** Der Knopf **„AVG“** neben VBW schaltet die Mittelung am Gerät um: OFF, 2, 3, 4 Durchläufe. OFF zeigt die meisten Einzelheiten, 4 die ruhigste Kurve. Das ist eine Menüeinstellung des Geräts; mit **„↺“** daneben lässt sie sich zurücksetzen (siehe „Geänderte Geräteeinstellungen zurücksetzen“ bei den Menü-Einstellungen).
 
@@ -365,5 +364,4 @@ Für ein vollständiges Abbild gibt es die SD-Karten-Sicherung am Gerät.
 - **Datei auf das Fenster ziehen** – Sicherung öffnen.
 - **Doppelklick aufs S-Meter** – Ansicht wechseln.
 - **Klick aufs NF-Spektrum** – ein/aus.
-- **Rechtsklick auf eine Funktion** (Live-Betrieb) – als Favorit oben anzeigen bzw. entfernen.
 - **Mausrad auf einem Regler** – Wert ändern.

@@ -228,11 +228,6 @@ Alle¦All¦Tous¦Todos¦Tutti
 KW¦HF¦HF¦HF¦HF
    (CAT ¦   (CAT ¦   (CAT ¦   (CAT ¦   (CAT
 🔒 gesperrt¦🔒 locked¦🔒 verrouillé¦🔒 bloqueado¦🔒 bloccato
-☆  Aus den Favoriten entfernen¦☆  Remove from favourites¦☆  Retirer des favoris¦☆  Quitar de favoritos¦☆  Rimuovi dai preferiti
-★  Als Favorit oben anzeigen¦★  Show at the top as favourite¦★  Afficher en haut comme favori¦★  Mostrar arriba como favorito¦★  Mostra in alto come preferito
-★ Rechtsklick = Favorit¦★ right-click¦★ clic droit¦★ clic derecho¦★ clic destro
-Mausrad: Wert ändern   ·   Rechtsklick: Favorit entfernen¦Mouse wheel: change value   ·   Right-click: remove favourite¦Molette : modifier la valeur   ·   Clic droit : retirer le favori¦Rueda del ratón: cambiar valor   ·   Clic derecho: quitar favorito¦Rotellina: cambia valore   ·   Clic destro: rimuovi preferito
-Klick: umschalten   ·   Rechtsklick: Favorit entfernen¦Click: toggle   ·   Right-click: remove favourite¦Clic : basculer   ·   Clic droit : retirer le favori¦Clic: alternar   ·   Clic derecho: quitar favorito¦Clic: commuta   ·   Clic destro: rimuovi preferito
 Live-Betrieb ist pausiert – zuerst „Live starten“.¦Live operation is paused – click “Start live” first.¦Le direct est en pause – cliquez d'abord sur « Démarrer le direct ».¦La operación en vivo está en pausa – pulse primero «Iniciar en vivo».¦L'uso in diretta è in pausa – premere prima «Avvia diretta».
 Live-Betrieb gestartet – Werte werden laufend vom Gerät gelesen.¦Live operation started – values are read continuously from the radio.¦Direct démarré – les valeurs sont lues en continu depuis la radio.¦Operación en vivo iniciada – los valores se leen continuamente de la radio.¦Diretta avviata – i valori vengono letti di continuo dalla radio.
 Live-Betrieb: COM-Port ist belegt – läuft ein anderes CAT-Programm (WSJT-X, Log)?¦Live operation: COM port in use – is another CAT program running (WSJT-X, logger)?¦Direct : port COM occupé – un autre programme CAT tourne-t-il (WSJT-X, carnet) ?¦En vivo: puerto COM ocupado – ¿hay otro programa CAT abierto (WSJT-X, log)?¦Diretta: porta COM occupata – è aperto un altro programma CAT (WSJT-X, log)?

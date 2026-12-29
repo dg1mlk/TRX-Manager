@@ -560,7 +560,6 @@ namespace Ft991aBackup
             };
             btnUpdate.Click += (s, e) => { if (pendingUpdate != null) ShowUpdate(pendingUpdate); };
             livePage.Info += s => Log(s);
-            livePage.FavoritesChanged += () => SaveSettings();
 
             gridMem.CellValueChanged += MemCellChanged;
             gridMenu.CellValueChanged += MenuCellChanged;
@@ -2161,7 +2160,7 @@ namespace Ft991aBackup
         /// <summary>Wechsel und Abgleich der gespeicherten Geräte (ohne Oberfläche).</summary>
         private StationCoordinator stations { get { return new StationCoordinator(SettingsStore); } }
 
-        /// <summary>Design, Anzeigen und Favoriten aus settings.txt auf die Oberfläche anwenden (vor dem Aufbau der Seiten).</summary>
+        /// <summary>Design und Anzeigen aus settings.txt auf die Oberfläche anwenden (vor dem Aufbau der Seiten).</summary>
         private void ReadSettingsTheme()
         {
             try
@@ -2175,11 +2174,6 @@ namespace Ft991aBackup
                 logHeader.Open = s.LogOpen;
                 if (s.ScopeMode.HasValue) scope.Mode = s.ScopeMode.Value;
                 if (s.ScopeTimeBase.HasValue) scope.TimeBase = s.ScopeTimeBase.Value;
-                if (s.Favorites != null)
-                {
-                    livePage.Favorites = s.Favorites.Where(k => LiveFuncs.ByKey(k) != null).ToList();
-                    livePage.BuildFavorites();
-                }
             }
             catch { }
         }
@@ -2224,7 +2218,7 @@ namespace Ft991aBackup
             return new AppSettings
             {
                 Port = port, Baud = baud, Stop = stop, Theme = themeName, DisplayColor = displayColor,
-                Favorites = livePage.Favorites.ToList(), MeterStyle = meter.MeterStyle, WaterfallOff = waterfall.UserOff,
+                MeterStyle = meter.MeterStyle, WaterfallOff = waterfall.UserOff,
                 ScopeMode = scope.Mode, ScopeTimeBase = scope.TimeBase, RigLines = rigLines, LogOpen = logHeader.Open
             };
         }

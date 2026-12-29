@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Entfernt
+- Live-Reiter: Favoriten-Kacheln samt Rechtsklick-Menü. Alle Funktionen stehen in der Leiste oben oder in den Karten, RF PWR in der Karte „Senden“. Gespeicherte Favoriten werden übergangen.
+
 ## [0.0.17] – 2026-12-29
 
 ### Hinweis

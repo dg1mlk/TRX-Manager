@@ -21,7 +21,6 @@ Während des Funkbetriebs lassen sich Speicher und Funktionen direkt vom PC aus 
 * **Display oben:** VFO / MEM / MT (Memory Tune), Kanal, Frequenz, Mode, S-Meter und Sendeleistung – laufend vom Gerät gelesen.
 * **Speicher (links):** Klick auf einen Kanal ruft ihn am Gerät auf (`MC`), ▲/▼ schaltet weiter (`CH`). Filter nach Band. Die Liste stammt aus der geöffneten Sicherung bzw. aus „Aus Gerät lesen“.
 * **Funktionen (rechts), alle auf einer Seite:** Senden (RF PWR, PROC, MIC-EQ, MONI), Filter (IF-Shift, CONT, APF), FM/Relais (Ton-Modus, Tonfrequenz, Ablage, METER, Tuner) und CW (KEYER, BK-IN, SPEED, PITCH). Schalter per Klick, Pegel per Schieberegler oder Mausrad. Suchfeld oben rechts. Was schon in der Leiste oben steht (AF, SQL, AGC, ATT, IPO/AMP, NAR, Bandbreite, NOTCH, DNF, DNR, NB, VOX, MIC GAIN), erscheint hier nicht noch einmal.
-* **Favoriten:** Rechtsklick auf eine Funktion legt sie als große Kachel oben ab (wie die vier Hauptbedientasten am Gerät).
 * **Senden** nur auf Knopfdruck (TX in der Leiste oben oder im Reiter Digital), nur mit eingetragenem Rufzeichen und mit Zeitbegrenzung. Der Tuner wird nur ein-/ausgeschaltet, nicht abgestimmt (das würde senden).
 * Solange Live läuft, ist der COM-Port belegt. **„Live pausieren“** gibt ihn frei, z. B. für WSJT-X. Beim Lesen/Schreiben der Sicherung pausiert Live automatisch.
 
