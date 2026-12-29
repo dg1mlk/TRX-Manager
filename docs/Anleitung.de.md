@@ -178,6 +178,10 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
 - Oben die Knöpfe **Automatik, CW, RTTY, Wetterfax, SSTV, WSPR, FT8, FT4, PSK31**. In derselben Zeile stehen die Bandauswahl und der Haken **„Decoder mitschalten“**. Die Zeile bleibt immer sichtbar; in einem schmalen Fenster bricht sie um.
 - Darunter links die Tabelle mit üblichen Frequenzen für die gewählte Betriebsart, wahlweise für ein Band, rechts Spektrum und Wasserfall. Die Ergebnisse stehen darunter: links alle Meldungen, rechts der eigene Funkverkehr (nur CW, RTTY, PSK31, FT8 und FT4, sonst volle Breite). Bei WSPR stehen die Ergebnisse in einem breiten Fenster oben zwischen Tabelle und Spektrum. Die Trennlinie lässt sich mit der Maus verschieben. In einem niedrigen Fenster wird die Tabelle kleiner und rollt in sich.
 - **„Einstellen“** setzt Frequenz und Betriebsart am Gerät. Mit „Decoder mitschalten“ wechselt auch der Decoder.
+- **„Filter automatisch“** stellt die Filterbandbreite am Gerät passend ein: FT8, FT4 und Automatik 3000 Hz, WSPR, PSK31, RTTY, Wetterfax und SSTV 2400 Hz, CW 500 Hz (bzw. die nächste Stufe des Geräts). Das geschieht einmal beim Wählen der Betriebsart und bei „Einstellen“; ein verschobener Durchlass (SHIFT, Icom Twin PBT) kommt dabei in die Mitte. Danach regelt das Programm nicht nach, du kannst also von Hand enger stellen.
+  - Passt die Betriebsart am Gerät nicht, z. B. Decoder CW bei DATA-USB, bleibt der Filter, bis das Gerät umgeschaltet wird.
+  - Die vorherige Bandbreite steht kurz in der Meldungszeile und im Protokoll. Das Programm merkt sie sich je Betriebsart und Filterwahl (FIL). **Haken entfernen** stellt sie wieder ein, für andere Betriebsarten, sobald das Gerät dorthin wechselt. Beim Verlassen des Reiters bleibt der Filter, weil der Empfang weiterläuft.
+  - IC-R8500: Dafür gibt es keinen Befehl, bitte am Gerät wählen.
 
 **Empfang:**
 - Der Empfang startet von selbst, sobald der Reiter zum ersten Mal geöffnet wird, und läuft danach auch in anderen Reitern weiter. Reißt der Ton ab, versucht das Programm es von selbst weiter und nennt in der Statuszeile, was fehlt. Bisherige Ergebnisse bleiben stehen.
