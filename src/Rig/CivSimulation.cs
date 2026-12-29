@@ -29,6 +29,8 @@ namespace Ft991aBackup
         /// <summary>Messwerte beim Senden je Unterbefehl (0x11 Po, 0x12 SWR, 0x13 ALC) selbst bestimmen; null = feste Werte.</summary>
         public Func<byte, int> TxMeter;
         public bool MemoryMode;
+        /// <summary>Eingestellte Speichergruppe (IC-705/IC-7110).</summary>
+        public int MemoryGroup;
 
         private readonly Dictionary<string, byte[]> values = new Dictionary<string, byte[]>();
         /// <summary>Speicherkanäle (1A 00): Adresse hex → Datensatz nach der Adresse. Fehlt ein Eintrag, ist der Kanal leer (FF).</summary>
@@ -170,8 +172,22 @@ namespace Ft991aBackup
                 case 0x08:
                     {
                         if (len == 1) { MemoryMode = true; return Done(p); }
+                        bool groups = MemoryAddressBytes == 4;
+                        if (groups && len == 4 && p[1] == 0xA0) // Speichergruppe, 0100 = Anrufkanäle
+                        {
+                            int g = Bcd.FromBcd(p, 2, 2);
+                            if (g < 0 || g > 100) return Ng;
+                            MemoryGroup = g;
+                            return Done(p);
+                        }
                         int ch = len == 3 ? Bcd.FromBcd(p, 1, 2) : -1;
-                        if (ch < 1 || ch > 99) return Ng;
+                        if (ch < (groups ? 0 : 1) || ch > (groups ? (MemoryGroup == 100 ? 3 : 99) : 101)) return Ng;
+                        byte[] mem;
+                        if (Memories.TryGetValue(groups ? IcomBackup.ToHex(Bcd.ToBcd(MemoryGroup, 2)) + IcomBackup.ToHex(Bcd.ToBcd(ch, 2)) : IcomBackup.ToHex(Bcd.ToBcd(ch, 2)), out mem))
+                        {
+                            MemoryMode = true; FrequencyHz = Bcd.BcdToFrequency(mem, 1, 5); Mode = mem[6]; Filter = mem[7]; Data = mem[8] != 0;
+                            return Done(p);
+                        }
                         MemoryMode = true; FrequencyHz = 7000000 + ch * 1000; Mode = CivMode.Lsb; Data = false;
                         return Done(p);
                     }

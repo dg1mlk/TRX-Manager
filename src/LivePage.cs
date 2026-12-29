@@ -11,12 +11,38 @@ namespace Ft991aBackup
     /// <summary>Eintrag der Speicherliste im Live-Betrieb.</summary>
     public sealed class MemItem
     {
-        public int Channel;
+        /// <summary>Kanal wie in der Sicherung: „001“, IC-705/IC-7110 „00-01“ (Gruppe-Kanal, „100-00“ = Anrufkanal), IC-R8500 „03-12“ (Bank-Kanal).</summary>
+        public string Key;
         public string Label, Name, Mode;
         public long FrequencyHz;
+        /// <summary>Band für die Auswahl über der Liste; "" = keines davon, der Kanal steht nur unter „Alle“.</summary>
         public string Band
         {
-            get { return FrequencyHz < 30000000 ? "KW" : FrequencyHz < 54000000 ? "6 m" : FrequencyHz < 148000000 ? "2 m" : "70 cm"; }
+            get
+            {
+                return FrequencyHz < 30000000 ? "KW" : FrequencyHz >= 144000000 && FrequencyHz <= 148000000 ? "2 m"
+                    : FrequencyHz >= 420000000 && FrequencyHz <= 450000000 ? "70 cm" : "";
+            }
+        }
+
+        /// <summary>Sortiert Gruppe 100 hinter 99.</summary>
+        internal string SortKey { get { return string.Join("-", Key.Split('-').Select(p => p.PadLeft(3, '0'))); } }
+
+        /// <summary>Aus einem gelesenen oder gesicherten Kanal; null = leer oder nicht lesbar.</summary>
+        public static MemItem From(MemoryEntry m)
+        {
+            if (RigProfiles.Current.Protocol == RigProtocol.YaesuCat)
+            {
+                var f = MemoryFields.Parse(m.Raw);
+                return f == null || f.FrequencyHz <= 0 ? null : new MemItem
+                {
+                    Key = f.Channel.ToString("000"), Label = Ft991a.ChannelLabel(f.Channel), Name = (f.Name ?? "").Trim(),
+                    Mode = MemoryFields.ModeText(f.Mode), FrequencyHz = f.FrequencyHz
+                };
+            }
+            decimal mhz;
+            if (string.IsNullOrEmpty(m.Channel) || !decimal.TryParse(m.Frequency, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out mhz) || mhz <= 0 || mhz > 100000) return null;
+            return new MemItem { Key = m.Channel, Label = m.Label ?? m.Channel, Name = (m.Name ?? "").Trim(), Mode = m.Mode ?? "", FrequencyHz = (long)(mhz * 1000000) };
         }
     }
 
@@ -95,7 +121,10 @@ namespace Ft991aBackup
         private readonly List<Label> heads = new List<Label>();
         private List<MemItem> memories = new List<MemItem>();
         private string bandFilter = "Alle";
-        private int currentChannel = -1;
+        /// <summary>Am Gerät aufgerufener Kanal (MemItem.Key); null = VFO-Betrieb oder unbekannt.</summary>
+        private string currentChannel;
+        /// <summary>Zuletzt aufgerufener Kanal: Von dort geht ▲/▼ weiter, auch wenn inzwischen von Hand abgestimmt wurde.</summary>
+        private string lastRecalled;
         private bool liveOn;
 
         // oben
@@ -168,7 +197,7 @@ namespace Ft991aBackup
                 btn.Click += (s, e) =>
                 {
                     bandFilter = band;
-                    foreach (ModernButton x in bandBar.Controls) { x.Checked = x.Text == band; x.Invalidate(); }
+                    foreach (ModernButton x in bandBar.Controls) { x.Checked = x == btn; x.Invalidate(); }
                     FillList();
                 };
                 bandBar.Controls.Add(btn);
@@ -179,10 +208,10 @@ namespace Ft991aBackup
                 int i = list.IndexFromPoint(e.Location);
                 if (i < 0) return;
                 var m = (MemItem)list.Items[i];
-                Send("MC" + m.Channel.ToString("000") + ";", L.F("Kanal {0} aufrufen", m.Label) + (string.IsNullOrEmpty(m.Name) ? "" : " (" + m.Name + ")"));
+                Recall(m);
             };
-            btnUp.Click += (s, e) => Send("CH0;", L.T("Kanal ▲"));
-            btnDown.Click += (s, e) => Send("CH1;", L.T("Kanal ▼"));
+            btnUp.Click += (s, e) => StepChannel(1);
+            btnDown.Click += (s, e) => StepChannel(-1);
             memButtons.Controls.Add(btnUp);
             memButtons.Controls.Add(btnDown);
             left.Controls.Add(list);
@@ -386,10 +415,41 @@ namespace Ft991aBackup
             Controller.Set(f, value);
         }
 
-        private void Send(string cmd, string text)
+        private bool Send(string cmd, string text)
         {
-            if (Controller == null || !liveOn) { Notify(L.T("Live-Betrieb ist pausiert – zuerst oben rechts „▶ Live“ klicken.")); return; }
+            if (Controller == null || !liveOn) { Notify(L.T("Live-Betrieb ist pausiert – zuerst oben rechts „▶ Live“ klicken.")); return false; }
+            if (!Controller.AcceptsCommands) { Notify(L.T("Das Gerät ist gerade beschäftigt (Lesen, Schreiben oder Senden). Bitte danach noch einmal klicken.")); return false; }
             Controller.Enqueue(cmd, text);
+            return true;
+        }
+
+        /// <summary>Kanal am Gerät aufrufen. Es wird nichts gespeichert.</summary>
+        private void Recall(MemItem m)
+        {
+            string cmd = RigProfiles.Current.MemoryRecall(m.Key);
+            if (cmd == null || !Send(cmd, L.F("Kanal {0} aufrufen", m.Label) + (string.IsNullOrEmpty(m.Name) ? "" : " (" + m.Name + ")"))) return;
+            lastRecalled = m.Key;
+            Highlight(m.Key); // gleich zeigen (auch für mehrmals ▲/▼ hintereinander); der nächste Gerätestatus berichtigt es
+        }
+
+        /// <summary>
+        /// Kanal ▲/▼. Der FT-991A überspringt leere Kanäle selbst. Bei Icom und Kenwood geht es durch die Liste (samt Bandauswahl),
+        /// denn dort wäre der nächste Platz oft leer; ohne Liste zählt die Brücke die Kanalnummer weiter.
+        /// </summary>
+        private void StepChannel(int dir)
+        {
+            if (RigProfiles.Current.Protocol == RigProtocol.YaesuCat || list.Items.Count == 0)
+            {
+                Send(dir > 0 ? "CH0;" : "CH1;", dir > 0 ? L.T("Kanal ▲") : L.T("Kanal ▼"));
+                return;
+            }
+            Recall((MemItem)list.Items[NextIndex(list.Items.Cast<MemItem>().ToList().FindIndex(m => m.Key == (currentChannel ?? lastRecalled)), dir, list.Items.Count)]);
+        }
+
+        /// <summary>Nächster Platz in der Liste, am Ende wieder von vorn; current -1 = noch keiner.</summary>
+        internal static int NextIndex(int current, int dir, int count)
+        {
+            return current < 0 ? (dir > 0 ? 0 : count - 1) : (current + dir + count) % count;
         }
 
         /// <summary>Funktionen, die als Zeile oder Knopf in den Karten stehen (für den Selbsttest).</summary>
@@ -436,17 +496,45 @@ namespace Ft991aBackup
 
         public void SetMemories(IEnumerable<MemItem> items)
         {
-            memories = items.OrderBy(m => m.Channel).ToList();
+            memories = items.Where(m => m != null).OrderBy(m => m.SortKey, StringComparer.Ordinal).ToList();
+            int top = list.TopIndex;
             FillList();
+            if (top > 0 && list.Items.Count > 0) list.TopIndex = Math.Min(top, list.Items.Count - 1); // am Ende des Lesens nicht nach oben springen
         }
+
+        /// <summary>Beim Lesen dazugekommene Kanäle anhängen (kommen aufsteigend); Auswahl und Bildlauf bleiben.</summary>
+        public void AddMemories(IEnumerable<MemItem> items)
+        {
+            var add = items.Where(m => m != null).ToList();
+            memories.AddRange(add);
+            list.BeginUpdate();
+            foreach (var m in add.Where(InBand)) list.Items.Add(m);
+            list.EndUpdate();
+            UpdateHint();
+        }
+
+        private bool InBand(MemItem m) { return bandFilter == "Alle" || m.Band == bandFilter; }
+
+        /// <summary>Für den Selbsttest: angezeigte Kanäle, hervorgehobener Kanal, Hinweis; Bandauswahl.</summary>
+        internal string[] ListedKeys { get { return list.Items.Cast<MemItem>().Select(m => m.Key).ToArray(); } }
+        internal string CurrentKey { get { return currentChannel; } }
+        internal string MemoryHint { get { return lblMemHint.Text; } }
+        internal void SelectBand(string band) { bandFilter = band; FillList(); }
 
         private void FillList()
         {
             list.BeginUpdate();
             list.Items.Clear();
-            foreach (var m in memories.Where(m => bandFilter == "Alle" || m.Band == bandFilter)) list.Items.Add(m);
+            foreach (var m in memories.Where(InBand)) list.Items.Add(m);
             list.EndUpdate();
-            lblMemHint.Text = memories.Count == 0 ? L.T("Noch keine Kanäle – „Aus Gerät lesen“ oder eine Sicherung öffnen.") : L.T("Klick = Kanal am Gerät aufrufen") + "   ·   " + L.F("{0} Kanäle", list.Items.Count);
+            UpdateHint();
+        }
+
+        private void UpdateHint()
+        {
+            lblMemHint.Text = memories.Count == 0 ? L.T("Noch keine Kanäle – „Aus Gerät lesen“ oder eine Sicherung öffnen.")
+                : list.Items.Count == 0 ? L.F("Kein Kanal in diesem Band. Unter „Alle“ stehen {0}.", memories.Count)
+                : L.T("Klick = Kanal am Gerät aufrufen") + "   ·   " + L.F("{0} Kanäle", list.Items.Count);
         }
 
         private void DrawMemItem(object sender, DrawItemEventArgs e)
@@ -454,28 +542,34 @@ namespace Ft991aBackup
             var t = Theme.Current;
             if (e.Index < 0) return;
             var m = (MemItem)list.Items[e.Index];
-            bool cur = m.Channel == currentChannel;
+            bool cur = m.Key == currentChannel;
             bool sel = (e.State & DrawItemState.Selected) != 0;
             Color bg = cur ? t.Selection : sel ? t.Hover : list.BackColor;
             using (var b = new SolidBrush(bg)) e.Graphics.FillRectangle(b, e.Bounds);
             var r = e.Bounds;
             var f1 = new Font("Segoe UI Semibold", 9.5f);
-            TextRenderer.DrawText(e.Graphics, m.Label, f1, new Rectangle(r.X + 8, r.Y, 46, r.Height), t.Accent, TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(e.Graphics, m.Label, f1, new Rectangle(r.X + 8, r.Y, 50, r.Height), t.Accent, TextFormatFlags.VerticalCenter);
             string freq = (m.FrequencyHz / 1e6).ToString("0.0000", CultureInfo.GetCultureInfo("de-DE"));
             TextRenderer.DrawText(e.Graphics, freq, list.Font, new Rectangle(r.X + 52, r.Y, 86, r.Height), t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
-            TextRenderer.DrawText(e.Graphics, m.Name ?? "", list.Font, new Rectangle(r.X + 146, r.Y, r.Width - 190, r.Height), t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-            TextRenderer.DrawText(e.Graphics, m.Mode, new Font("Segoe UI", 8.5f), new Rectangle(r.Right - 44, r.Y, 40, r.Height), t.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
+            TextRenderer.DrawText(e.Graphics, m.Name ?? "", list.Font, new Rectangle(r.X + 146, r.Y, r.Width - 218, r.Height), t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(e.Graphics, m.Mode, new Font("Segoe UI", 8.5f), new Rectangle(r.Right - 72, r.Y, 68, r.Height), t.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
         }
 
         /// <summary>Aktueller Gerätezustand: Kanal in der Liste hervorheben.</summary>
         public void ShowStatus(RadioStatus s)
         {
-            int ch = -1;
-            if (s != null && s.Valid && s.State != '0') int.TryParse(s.Channel, out ch);
-            if (ch == currentChannel) return;
-            currentChannel = ch;
-            for (int i = 0; i < list.Items.Count; i++)
-                if (((MemItem)list.Items[i]).Channel == ch) { list.TopIndex = Math.Max(0, i - 3); break; }
+            string key = s != null && s.Valid && s.State != '0' ? s.MemoryKey : null;
+            // Icom/Kenwood melden den Kanal nicht: Weicht die Frequenz ab, wurde am Gerät inzwischen etwas anderes gewählt
+            if (key != null && RigProfiles.Current.Protocol != RigProtocol.YaesuCat && !memories.Any(m => m.Key == key && m.FrequencyHz == s.FrequencyHz)) key = null;
+            Highlight(key);
+        }
+
+        private void Highlight(string key)
+        {
+            if (key == currentChannel) return;
+            currentChannel = key;
+            for (int i = 0; key != null && i < list.Items.Count; i++)
+                if (((MemItem)list.Items[i]).Key == key) { if (i < list.TopIndex || i > list.TopIndex + Math.Max(1, list.ClientSize.Height / list.ItemHeight) - 1) list.TopIndex = Math.Max(0, i - 3); break; }
             list.Invalidate();
         }
 
@@ -491,7 +585,7 @@ namespace Ft991aBackup
             lblState.ForeColor = on ? Theme.Current.Success : Theme.Current.Muted;
             if (!on)
             {
-                currentChannel = -1;
+                currentChannel = null;
                 list.Invalidate();
             }
         }

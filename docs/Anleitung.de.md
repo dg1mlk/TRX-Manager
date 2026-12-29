@@ -63,7 +63,7 @@ Der IC-R8500 hat eine RS-232C-Buchse. Es gibt zwei Wege:
 
 **Was geht:** Frequenz von 0,1 bis 2000 MHz, Betriebsarten LSB, USB, CW, FM, FM-N, WFM (ab 30 MHz), AM und AM-N, S-Meter, Filter (FIL), Speicher sowie Ein- und Ausschalten. Frequenzen ab 1000 MHz mit Einheit eingeben, z. B. `1296 MHz`.
 
-**Speicher:** **BANK** wählt eine der Bänke 00 bis 19, **▲/▼** ruft darin die belegten Kanäle 00 bis 39 auf. „Aus Gerät lesen“ sichert die Kanäle aller 20 Bänke in eine Datei, „Ins Gerät schreiben“ spielt sie zurück. Die Sonderbänke (FREE, AUTO, SKIP, PROG, PRIO) und die Namen der Bänke sind nicht dabei. Die Kanäle erscheinen nicht in der Speicherliste links.
+**Speicher:** **BANK** wählt eine der Bänke 00 bis 19, **▲/▼** ruft darin die belegten Kanäle 00 bis 39 auf, solange die Speicherliste links leer ist, sonst geht es durch die Liste. „Aus Gerät lesen“ sichert die Kanäle aller 20 Bänke in eine Datei, „Ins Gerät schreiben“ spielt sie zurück. Die Sonderbänke (FREE, AUTO, SKIP, PROG, PRIO) und die Namen der Bänke sind nicht dabei. Danach stehen die Kanäle in der Speicherliste links, „03-12“ heißt Bank 03, Kanal 12.
 
 **Was das Gerät nicht meldet:** Lautstärke, Rauschsperre, IF-Shift, APF, AGC, NB, Abschwächer und die gewählte Bank lassen sich nur einstellen, nicht abfragen. Das Programm zeigt „–“, bis du den Wert dort zum ersten Mal setzt, danach den zuletzt gesetzten. Drehst du am Gerät, merkt das Programm das nicht. Menüs, Bandscope und eine stufenlose Bandbreite gibt es über CI-V nicht.
 
@@ -124,10 +124,12 @@ Im ersten Reiter bedienst du das Gerät während des Funkbetriebs vom PC aus.
 - Feiner beschneiden lässt sich der Ton mit den Menüpunkten **LCUT/HCUT** (je Betriebsart, 50-Hz-Schritte) im Reiter Menü-Einstellungen.
 
 **Speicher (links):**
-- Ein Klick auf einen Kanal ruft ihn am Gerät auf.
-- „▲ Kanal“ und „▼ Kanal“ schalten weiter.
-- Über dem Kanal-Verzeichnis lässt sich nach Band filtern.
-- Die Liste stammt aus der geöffneten Sicherung oder aus „Aus Gerät lesen“ (Reiter Speicherkanäle).
+- Ein Klick auf einen Kanal ruft ihn am Gerät auf. Im Speicher des Geräts ändert sich dabei nichts.
+- „▲ Kanal“ und „▼ Kanal“ schalten weiter, bei Icom und Kenwood durch die angezeigte Liste.
+- Über dem Kanal-Verzeichnis lässt sich nach Band filtern. Kanäle außerhalb von KW, 2 m und 70 cm (z. B. 6 m, Flugfunk) stehen nur unter „Alle“.
+- Die Liste stammt aus der geöffneten Sicherung oder aus „Aus Gerät lesen“ (Reiter Speicherkanäle). Beim Lesen wächst sie mit; aufrufen lassen sich die Kanäle erst danach.
+- IC-705 und IC-7110: „02-05“ heißt Gruppe 02, Kanal 05. Die Anrufkanäle stehen als „144 C1“ bis „430 C2“ am Ende.
+- Hervorgehoben ist der zuletzt hier aufgerufene Kanal. Icom und Kenwood melden nicht, wenn du am Gerät selbst einen anderen Kanal wählst.
 
 **Funktionen (rechts, in Karten):** Hier steht nur, was nicht schon im Kopf oder in der Leiste oben ist. Beim FT-991A:
 - **Filter:** IF-Shift (siehe oben); CONT, APF.

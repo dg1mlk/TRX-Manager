@@ -91,6 +91,15 @@ namespace Ft991aBackup
         /// transport = Übertragungsweg der laufenden Sitzung; null = nicht möglich.
         /// </summary>
         public virtual IRigBackup CreateBackup(ICatTransport transport, Action<string> log, Func<bool> cancel) { return null; }
+        /// <summary>
+        /// Befehl der Zwischensprache, der den Speicherkanal am Gerät aufruft (ohne etwas zu speichern); key wie in der Sicherung.
+        /// null = für diesen Kanal nicht möglich.
+        /// </summary>
+        public virtual string MemoryRecall(string key)
+        {
+            int ch;
+            return key != null && key.Length == 3 && int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out ch) ? "MC" + key + ";" : null;
+        }
         /// <summary>Menüliste des Geräts (Bezeichnungen, Klartextwerte) für den Reiter Menü-Einstellungen; FT-991A: MenuNames.</summary>
         public RigMenuCatalog Menus { get { return RigMenuCatalog.For(Id); } }
         /// <summary>
@@ -406,6 +415,15 @@ namespace Ft991aBackup
         }
         /// <summary>Sicherung als Datei über IcomBackup (1A 00/1A 05); die Reiter zeigen die Daten nur an.</summary>
         public override bool SupportsBackup { get { return true; } }
+        /// <summary>IC-705/IC-7110: Gruppe und Kanal, IC-R8500: Bank und Kanal (MCgggccc).</summary>
+        public override string MemoryRecall(string key)
+        {
+            if (!HasMemoryGroups && !IsR8500) return base.MemoryRecall(key);
+            var adr = IsR8500 ? IcomBackup.ParseR8500Key(key) : IcomBackup.ParseChannelKey(key);
+            if (adr == null || adr.Length != (IsR8500 ? 3 : 4)) return null;
+            int split = adr.Length - 2;
+            return "MC" + Bcd.FromBcd(adr, 0, split).ToString("000") + Bcd.FromBcd(adr, split, 2).ToString("000") + ";";
+        }
         public override IRigBackup CreateBackup(ICatTransport transport, Action<string> log, Func<bool> cancel)
         {
             var b = transport as CivCatBridge;

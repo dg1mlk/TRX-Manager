@@ -11,7 +11,7 @@ namespace Ft991aBackup
     /// Jeder Befehl wird synchron ausgeführt: senden, Echo überspringen, auf Antwort oder OK (FB) / NG (FA) warten.
     /// NG, Zeitüberschreitung, gesperrte und nicht unterstützte Befehle ergeben die Antwort „?;“ (wie beim FT-991A).
     /// </summary>
-    public sealed partial class CivCatBridge : ICatTransport, ICatPower
+    public sealed partial class CivCatBridge : ICatTransport, ICatPower, ICatMemory
     {
         /// <summary>Wartezeit je CI-V-Abfrage. Bei 19200 Bd und mehr antwortet das Gerät in wenigen Millisekunden.</summary>
         public int TimeoutMs = 300;
@@ -24,6 +24,10 @@ namespace Ft991aBackup
         /// <summary>Speicherbetrieb, nachdem das Programm einen Kanal aufgerufen hat (MCnnn → 08); IF meldet dann P7 = 1.</summary>
         private bool memoryMode;
         private string memoryChannel = "001";
+        /// <summary>Vom Programm eingestellte Speichergruppe (IC-705/IC-7110); -1 = unbekannt, das Gerät meldet sie nicht.</summary>
+        private int memoryGroup = -1;
+        /// <summary>Zuletzt aufgerufener Kanal wie in der Sicherung („00-01“, „005“); null = unbekannt.</summary>
+        public string MemoryKey { get; private set; }
         /// <summary>Zuletzt gelesene oder gesetzte Frequenz (für bandabhängige Werte wie Leistung und Abschwächer); -1 = unbekannt.</summary>
         private long lastHz = -1;
 
@@ -74,14 +78,14 @@ namespace Ft991aBackup
         public void PowerOn()
         {
             DiscardInput();
-            memoryMode = false; lastHz = -1; known.Clear();
+            memoryMode = false; memoryGroup = -1; MemoryKey = null; lastHz = -1; known.Clear();
             var frame = CivFrame.Build(profile.Address, CivFrame.Controller, 0x18, 0x01);
             LastSent = frame;
             port.WriteWake(frame);
         }
 
         /// <summary>Ausschalten: 18 00. // ungeprüft am Gerät</summary>
-        public void PowerOff() { memoryMode = false; known.Clear(); Set(0x18, 0x00); }
+        public void PowerOff() { memoryMode = false; memoryGroup = -1; MemoryKey = null; known.Clear(); Set(0x18, 0x00); }
 
         // ------------------------------------------------------------ CI-V-Austausch
 
@@ -209,15 +213,23 @@ namespace Ft991aBackup
             if (c.StartsWith("MC") && c.Length == 5)
             {
                 int ch;
-                if (!int.TryParse(c.Substring(2), NumberStyles.None, CultureInfo.InvariantCulture, out ch) || ch < 1 || ch > 99) return "?;";
+                if (!int.TryParse(c.Substring(2), NumberStyles.None, CultureInfo.InvariantCulture, out ch) || ch < (profile.HasMemoryGroups ? 0 : 1) || ch > (profile.HasMemoryGroups ? 99 : 101)) return "?;";
                 return SelectMemory(ch) ? null : "?;";
+            }
+            if (c.StartsWith("MC") && c.Length == 8) // IC-705/IC-7110: MC<Gruppe 3><Kanal 3>, Gruppe 100 = Anrufkanäle
+            {
+                int g, ch;
+                if (!profile.HasMemoryGroups || !int.TryParse(c.Substring(2, 3), NumberStyles.None, CultureInfo.InvariantCulture, out g) || !int.TryParse(c.Substring(5), NumberStyles.None, CultureInfo.InvariantCulture, out ch)
+                    || g > 100 || ch > LastInGroup(g)) return "?;";
+                return SelectMemory(ch, g) ? null : "?;";
             }
             // Kanal ▲ / ▼ (FT-991A CH0/CH1): bei Icom den nächsten Kanal direkt aufrufen
             if (c == "CH0" || c == "CH1")
             {
                 int ch = int.Parse(memoryChannel, CultureInfo.InvariantCulture);
                 if (memoryMode) ch += c == "CH0" ? 1 : -1;
-                if (ch > 99) ch = 1; else if (ch < 1) ch = 99;
+                int first = profile.HasMemoryGroups ? 0 : 1, last = LastInGroup(memoryGroup);
+                if (ch > last) ch = first; else if (ch < first) ch = last;
                 return SelectMemory(ch) ? null : "?;";
             }
             // Menü- und Speichersicherung für Icom gibt es noch nicht: ohne Busverkehr ablehnen
@@ -356,16 +368,26 @@ namespace Ft991aBackup
 
         /// <summary>
         /// Speicherkanal aufrufen: 08 (Speicherbetrieb) und 08 &lt;Kanal 2 Byte BCD&gt;. Es wird nichts gespeichert.
-        /// IC-705/IC-7110: Kanal innerhalb der eingestellten Speichergruppe. // ungeprüft am Gerät
+        /// IC-705/IC-7110: vorher die Gruppe mit 08 A0 &lt;Gruppe 2 Byte BCD&gt; (0100 = Anrufkanäle); ohne group gilt die am Gerät
+        /// eingestellte. IC-7300: 0100/0101 = P1/P2. // ungeprüft am Gerät
         /// </summary>
-        private bool SelectMemory(int ch)
+        private bool SelectMemory(int ch, int group = -1)
         {
             if (!Set(0x08)) return false;
-            if (!Set(Cat(new byte[] { 0x08 }, Bcd.ToBcd(ch, 2)))) return false;
-            memoryMode = true; memoryChannel = ch.ToString("D3");
+            memoryMode = true; MemoryKey = null; // ab hier Speicherbetrieb, auch wenn das Gerät den Kanal ablehnt
             lastHz = -1; // der Kanal kann auf einem anderen Band liegen
+            if (group >= 0)
+            {
+                if (!Set(Cat(new byte[] { 0x08, 0xA0 }, Bcd.ToBcd(group, 2)))) return false;
+                memoryGroup = group;
+            }
+            if (!Set(Cat(new byte[] { 0x08 }, Bcd.ToBcd(ch, 2)))) return false;
+            memoryChannel = ch.ToString("D3");
+            MemoryKey = !profile.HasMemoryGroups ? memoryChannel : memoryGroup >= 0 ? memoryGroup.ToString("00") + "-" + ch.ToString("00") : null;
             return true;
         }
+
+        private static int LastInGroup(int group) { return group == 100 ? 3 : 99; }
 
         // ------------------------------------------------------------ Rohzugriff für Sicherung/Wiederherstellung (IcomBackup)
 
