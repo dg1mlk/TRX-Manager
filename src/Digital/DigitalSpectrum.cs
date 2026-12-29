@@ -23,6 +23,25 @@ internal sealed class DigitalSpectrum : Control
     private double firstTone, secondTone;
     private string radio = "";
     private bool tuningEnabled;
+    private static readonly Color TxColor = Color.FromArgb(255, 122, 92);
+
+    /// <summary>Zeigt gerade den eigenen Sendeton statt des Empfangs.</summary>
+    internal bool Transmitting { get; private set; }
+
+    /// <summary>Umschalten zwischen Empfang und eigenem Sendeton; der Wasserfall läuft weiter.</summary>
+    internal void SetTransmitting(bool on)
+    {
+        if (Transmitting == on) return;
+        Transmitting = on;
+        levels = [];
+        rms = 0;
+        ShowTip();
+        Invalidate();
+    }
+
+    private void ShowTip() => tuningTip.SetToolTip(this,
+        Transmitting ? L.T("TX-Audio: der Ton, den das Programm an das Gerät schickt – nicht das, was das Gerät abstrahlt.")
+        : tuningEnabled ? L.T("Klick: Tonfrequenz für den Decoder übernehmen") : null);
 
     internal event Action<double>? FrequencySelected;
 
@@ -30,7 +49,7 @@ internal sealed class DigitalSpectrum : Control
     {
         tuningEnabled = enabled;
         Cursor = enabled ? Cursors.Cross : Cursors.Default;
-        tuningTip.SetToolTip(this, enabled ? L.T("Klick: Tonfrequenz für den Decoder übernehmen") : null);
+        ShowTip();
     }
 
     internal static double FrequencyAt(int x, int width)
@@ -75,7 +94,8 @@ internal sealed class DigitalSpectrum : Control
         for (int i = 0; i < Bins; i++)
         {
             float strength = NormalizeLevel(spectrum[i]);
-            colors[i] = Color.FromArgb(
+            colors[i] = Transmitting ? Color.FromArgb((int)(37 + 218 * Math.Clamp(strength * 1.3f, 0, 1)), (int)(20 + 180 * strength * strength), (int)(24 + 110 * strength * strength)).ToArgb()
+                : Color.FromArgb(
                 (int)(15 + 240 * Math.Clamp((strength - .52f) * 2.1f, 0, 1)),
                 (int)(24 + 230 * strength),
                 (int)(37 + 200 * Math.Clamp(strength * 1.65f, 0, 1))).ToArgb();
@@ -120,7 +140,7 @@ internal sealed class DigitalSpectrum : Control
             for (int i = 0; i < Bins; i++)
                 trace[i] = new PointF((i + 1) * width / (float)Bins, plotHeight * (1 - NormalizeLevel(levels[i])));
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using var pen = new Pen(ForeColor, 1.5f);
+            using var pen = new Pen(Transmitting ? TxColor : ForeColor, 1.5f);
             graphics.DrawLines(pen, trace);
             graphics.SmoothingMode = SmoothingMode.None;
         }
@@ -145,9 +165,11 @@ internal sealed class DigitalSpectrum : Control
         using var label = new SolidBrush(Color.FromArgb(178, 205, 220));
         for (int i = 0; i <= 5; i++)
             graphics.DrawString($"{i} kHz", Font, label, i * Math.Max(0, width - 35) / 5f, Height - 19);
-        var readout = levels.Length > 0 ? $"Audio · {20 * Math.Log10(Math.Max(.0001, rms)):0} dBFS" : "Audio";
+        string title = Transmitting ? "TX-Audio" : "Audio";
+        var readout = levels.Length > 0 ? $"{title} · {20 * Math.Log10(Math.Max(.0001, rms)):0} dBFS" : title;
         if (radio.Length > 0) readout += "  ·  " + radio;
-        graphics.DrawString(readout, Font, label, 8, 6);
+        using var heading = new SolidBrush(Transmitting ? TxColor : label.Color);
+        graphics.DrawString(readout, Font, heading, 8, 6);
     }
 
     protected override void Dispose(bool disposing)

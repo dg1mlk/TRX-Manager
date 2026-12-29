@@ -39,8 +39,9 @@ internal static class TransmitSelfTest
             Cycle();
             Power();
             // Signale und Geräteabläufe sind unabhängig voneinander: gleichzeitig prüfen
-            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Timed), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(KeyedAtRadio)];
+            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Timed), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio)];
             Task.WaitAll(tests);
+            SilenceWhileSending(); // rechnet lange auf allen Kernen und würde die Zeitprüfungen stören
             if (OperatingSystem.IsWindows()) { Layout(); BarLayout(); BarRows(); HeadButtons(); NothingTwice(); TxLamp(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
@@ -153,6 +154,12 @@ internal static class TransmitSelfTest
         Check(TxSignal.FillWspr("", "", Call, "JO31ab", 5) == "W9XYZ JO31 37" && TxSignal.FillWspr("W9XYZ JO31 37", "W9XYZ JO31 37", Call, "JO32", 10) == "W9XYZ JO32 40"
             && TxSignal.FillWspr("W9XYZ JO31 23", "W9XYZ JO31 37", Call, "JO31", 5) == "W9XYZ JO31 23" && TxSignal.FillWspr("mein Text", "", Call, "JO31", 5) == "mein Text"
             && TxSignal.FillWspr("", "", Call, "", 5) == "" && TxSignal.FillWspr("", "", "", "JO31", 5) == "", "WSPR-Text selbst einsetzen");
+        // Leistung vom Gerät; nicht sicher bekannt: keine Zahl erfinden
+        Check(TxSignal.FillWspr("W9XYZ JO31 37", "W9XYZ JO31 37", Call, "JO31", -1) == "W9XYZ JO31" && TxSignal.FillWspr("W9XYZ JO31", "W9XYZ JO31", Call, "JO31", 1) == "W9XYZ JO31 30"
+            && TxSignal.WsprDbm("W9XYZ JO31 30") == 30 && TxSignal.WsprDbm("W9XYZ JO31") == null && TxSignal.Dbm(50) == 47 && TxSignal.Dbm(2) == 33, "WSPR-Leistung im Text");
+        Check(TxSignal.SetWatts(RigProfiles.Ic7110, 14095600, 5) == 5 && TxSignal.SetWatts(RigProfiles.Ic7110, 144489000, 50) == 50 && TxSignal.SetWatts(RigProfiles.Ic7110, 14095600, 0) == -1
+            && TxSignal.SetWatts(RigProfiles.Ic705, 14095600, 5) == -1 && TxSignal.SetWatts(RigProfiles.Ic7300, 14095600, 20) == 20 && TxSignal.SetWatts(RigProfiles.Ic7300, 70091000, 20) == -1
+            && TxSignal.SetWatts(RigProfiles.Ts590s, 14095600, 5) == 5 && TxSignal.SetWatts(RigProfiles.Ic7110, 0, 5) == -1, "Eingestellte Leistung sicher bekannt");
         foreach (var mode in new[] { "CW", "RTTY", "PSK31", "FT8", "FT4", "WSPR" }) Check(TxSignal.Example(mode, Call, "JO31").Length > 0, "Beispieltext " + mode);
         Check(TxSignal.Example("FAX", Call, "JO31") == "", "Beispieltext ohne Senden");
         bool Bad(string mode, string text, double hz) => TxSignal.Create(new TxRequest(mode, text, hz), Call, out var e) == null && e.Length > 0;
@@ -516,6 +523,105 @@ internal static class TransmitSelfTest
         Check(DigitalPresets.TxHint("WSPR", 21094600, 1500) == null && DigitalPresets.TxHint("FT8", 14074000, 200) == null && DigitalPresets.TxHint("CW", 21340000, 700) == null
             && DigitalPresets.TxHint("WSPR", 0, 1500) == null, "Frequenz passt, trotzdem Hinweis");
         Check(DigitalPresets.TxHint("WSPR", 21340000, 1500)?.Contains("15 m") == true && DigitalPresets.TxHint("WSPR", 21074000, 1500) != null && DigitalPresets.TxHint("FT8", 144174000, 1500) != null, "Hinweis bei unüblicher Frequenz fehlt");
+    }
+
+    /// <summary>Während der eigenen Sendung bekommen die Decoder Stille: Sie dürfen dabei nichts ausgeben und müssen danach weiter empfangen.</summary>
+    private static void SilenceWhileSending()
+    {
+        const int rate = 12000;
+        foreach (string mode in new[] { "FT8", "FT4", "WSPR" })
+        {
+            string message = mode == "WSPR" ? "K1ABC FN42 37" : "CQ K1ABC FN42";
+            double period = TxSignal.PeriodOf(mode), zero = 1_800_000_000 / 120 * 120;
+            var signal = TxSignal.Create(new TxRequest(mode, message, 1500), "K1ABC", out _)!;
+            var heard = new List<string>();
+            var ftx = mode == "WSPR" ? null : new FtxDecoder(rate, mode == "FT8" ? FtxProtocol.Ft8 : FtxProtocol.Ft4) { DecodeSynchronously = true };
+            var wspr = mode == "WSPR" ? new WsprDecoder(rate, new WsprSettings(1500, 200, 20, 2000)) { DecodeSynchronously = true } : null;
+            if (ftx is not null) ftx.SpotDecoded += spot => { lock (heard) heard.Add(spot.Message); };
+            if (wspr is not null) wspr.SpotDecoded += spot => { lock (heard) heard.Add(spot.Call); };
+            var all = new short[(int)(rate * period * 3.2)];
+            var tone = TxSignal.ToPcm(signal.Render(rate, false), rate, 0.1);
+            var random = new Random(4);
+            int from = (int)(rate * 2 * period), begin = from + (int)(rate * signal.StartOffset); // zwei Takte Stille, dann ein Signal im Rauschen
+            for (int i = from; i < all.Length; i++) all[i] = (short)(random.Next(-300, 301) + (i >= begin && i - begin < tone.Length ? tone[i - begin] : 0));
+            for (int i = 0; i < all.Length; i += rate)
+            {
+                var block = all[i..Math.Min(all.Length, i + rate)];
+                if (ftx is not null) ftx.ProcessAt(block, zero + i / (double)rate); else wspr!.ProcessAt(block, zero + i / (double)rate);
+                if (i == (int)(rate * (int)(2 * period))) { Thread.Sleep(300); lock (heard) Check(heard.Count == 0, mode + ": Stille ergibt eine Meldung"); }
+            }
+            Check(SpinWait.SpinUntil(() => { lock (heard) return heard.Count == 1 && heard[0].Contains("K1ABC", StringComparison.Ordinal); }, 20000), mode + ": Empfang nach Stille: " + string.Join(" | ", heard));
+        }
+    }
+
+    /// <summary>Pegel einmessen: Auswertung mit gedachten Kennlinien und ein vollständiger Durchgang mit simuliertem IC-7110.</summary>
+    private static void Calibrate()
+    {
+        var start = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
+        double seconds = LevelCalibration.Steps.Length * LevelCalibration.StepSeconds;
+        var timing = new TxTiming(start, start, start.AddSeconds(seconds));
+        Check(seconds <= 10 && TxSignal.LevelSweep(1500).Render(48000, false) is var tone && Math.Abs(tone.Length / 48000.0 - seconds) < 0.01
+            && Math.Abs(tone.Take(4800).Max() - 0.03) < 0.002 && Math.Abs(tone.Skip(tone.Length - 4800).Max() - 0.8) < 0.01, "Einmesston: Länge oder Pegel");
+        // Kennlinie: Leistung steigt mit dem Quadrat des Pegels bis zur eingestellten Leistung, darüber greift die ALC ein
+        CalibrationResult Curve(double knee, double watts, Func<int, int>? alcRaw = null, double until = 99)
+        {
+            var c = new LevelCalibration();
+            double t = 0;
+            for (; t < Math.Min(seconds, until) && !c.Done; t += 0.3)
+            {
+                int l = LevelCalibration.LevelAt(start.AddSeconds(t), timing);
+                double x = l / knee;
+                c.Feed(start.AddSeconds(t), timing, MeterCal.RawFromWatts(watts * Math.Min(1, x * x)), alcRaw?.Invoke(l) ?? (x <= 1 ? 0 : 40));
+            }
+            return c.Result();
+        }
+        Check(Curve(12, 30) is { Outcome: CalibrationOutcome.Found, Level: 10, AlcRaw: 0, LinearLevel: 8 }, "Einmessen: Knick bei 12 %");
+        Check(Curve(12, 30, l => l >= 13 ? 40 : l >= 7 ? 3 : 0) is { Outcome: CalibrationOutcome.Found, Level: 10, LinearLevel: 4 }, "Einmessen: PSK31 ganz ohne ALC-Ausschlag");
+        Check(Curve(50, 30) is { Outcome: CalibrationOutcome.Found, Level: 45 }, "Einmessen: Knick bei 50 %");
+        Check(Curve(25, 30, _ => 0) is { Outcome: CalibrationOutcome.Found, Level: 25 }, "Einmessen: ohne ALC-Ausschlag nicht unnötig laut");
+        Check(Curve(2, 30).Outcome == CalibrationOutcome.AlwaysHigh, "Einmessen: ALC schon bei kleinstem Pegel");
+        Check(Curve(12, 0, _ => 0).Outcome == CalibrationOutcome.NoPower, "Einmessen: keine Leistung");
+        Check(Curve(12, 30, _ => -1).Outcome == CalibrationOutcome.NoReadings, "Einmessen: keine Messwerte");
+        Check(Curve(50, 30, null, 2).Outcome == CalibrationOutcome.Aborted, "Einmessen: Abbruch übernimmt einen Pegel");
+
+        // Gerät folgt dem Ton, den es gerade bekommt: ab 12 % Aussteuerung greift die ALC ein
+        var sim = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 21094600 };
+        sim.Menus[128] = [5];
+        var live = Live(new CivCatBridge(sim, RigProfiles.Ic7110), RigProfiles.Ic7110);
+        var sink = new FakeSink();
+        sink.OnPlay = cancel =>
+        {
+            var clock = Stopwatch.StartNew();
+            sim.TxMeter = sub =>
+            {
+                int at = (int)Math.Min(clock.Elapsed.TotalSeconds * 48000, sink.Played!.Length - 480);
+                double x = sink.Played!.Skip(at).Take(480).Max(v => (int)v) / 32767.0 / 0.12;
+                return sub == 0x11 ? (int)(60 * Math.Min(1, x * x)) : sub == 0x13 && x > 1 ? 70 : 0;
+            };
+            cancel.WaitHandle.WaitOne((int)(sink.Played!.Length / 48.0));
+        };
+        var tx = new DigitalTransmitter(live.TransmitAsync, _ => sink);
+        var calibration = new LevelCalibration();
+        // Spektrum: genau der Ton, der zum Gerät geht, und nur beim Senden
+        Check(tx.AudioAt(TimeSync.UtcNow, 100) is null, "TX-Spektrum ohne Senden");
+        double strongest = 0, amplitude = 0;
+        live.StatusChanged += st =>
+        {
+            if (tx.Timing is not { Start: { } begin, Keyed: true } || TimeSync.UtcNow < begin.AddSeconds(0.3) || tx.AudioAt(TimeSync.UtcNow, 8192) is not { } audio) return;
+            var bins = new DisplaySpectrum(audio.Rate).Process(audio.Samples);
+            int top = Array.IndexOf(bins, bins.Max());
+            strongest = (top + 1) * DigitalSpectrum.MaxHz / 256.0;
+            amplitude = bins[top];
+        };
+        live.StatusChanged += st => { if (st.Transmitting && calibration.Feed(TimeSync.UtcNow, tx.Timing, st.PoRaw, st.AlcRaw)) tx.Stop(); };
+        var spent = Stopwatch.StartNew();
+        var sent = tx.SendAsync(TxSignal.LevelSweep(1500), Device, 1).GetAwaiter().GetResult();
+        var found = calibration.Result();
+        Check(Math.Abs(strongest - 1500) < 25 && amplitude is > 0.02 and < 0.2 && tx.AudioAt(TimeSync.UtcNow, 100) is null, $"TX-Spektrum: {strongest:0} Hz, {amplitude:0.000}");
+        Check(sent is { WasKeyed: true, Error: null, MayStillTransmit: false } && !sim.Transmitting && spent.Elapsed.TotalSeconds < 8, "Einmessen endet nicht, sobald die ALC eingreift: " + sent.Error);
+        Check(found is { Outcome: CalibrationOutcome.Found, Level: 10 }, "Einmessen am simulierten Gerät: " + found);
+        Check(sim.Written.ToArray().All(w => !w.StartsWith("1A 05", StringComparison.Ordinal) && !w.StartsWith("14 ", StringComparison.Ordinal)), "Einmessen verstellt etwas am Gerät");
+        live.Stop();
     }
 
     /// <summary>DATA MOD (IC-7110, IC-705): lesen, bei falschem Eingang nicht tasten, umstellen nur auf Netzwerk oder USB und nur über die Brücke.</summary>

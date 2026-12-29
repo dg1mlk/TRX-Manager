@@ -26,6 +26,8 @@ namespace Ft991aBackup
         public bool Transmitting;
         /// <summary>Po-Messwert beim Senden (15 11): 143 = 50 %, 0 = keine Leistung.</summary>
         public int PoMeter = 143;
+        /// <summary>Messwerte beim Senden je Unterbefehl (0x11 Po, 0x12 SWR, 0x13 ALC) selbst bestimmen; null = feste Werte.</summary>
+        public Func<byte, int> TxMeter;
         public bool MemoryMode;
 
         private readonly Dictionary<string, byte[]> values = new Dictionary<string, byte[]>();
@@ -176,7 +178,7 @@ namespace Ft991aBackup
                 case 0x15:
                     if (len != 2) return Ng;
                     if (p[1] == 0x02) return Join(p, Bcd.ToBcd(rnd.Next(0, 242), 2));
-                    if (p[1] == 0x11 || p[1] == 0x12 || p[1] == 0x13) return Join(p, Bcd.ToBcd(Transmitting ? p[1] == 0x11 ? PoMeter : 30 : 0, 2));
+                    if (p[1] == 0x11 || p[1] == 0x12 || p[1] == 0x13) return Join(p, Bcd.ToBcd(Transmitting ? TxMeter != null ? TxMeter(p[1]) : p[1] == 0x11 ? PoMeter : 30 : 0, 2));
                     return Ng;
                 case 0x18: if (len != 2 || p[1] > 0x01) return Ng; if (p[1] == 0x00) PoweredOff = true; return Done(p);
                 case 0x19: return len == 2 && p[1] == 0x00 ? Join(p, Address) : Ng;

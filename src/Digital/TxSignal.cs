@@ -14,6 +14,9 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
 {
     internal bool UsbOnly => Mode is "FT8" or "FT4" or "WSPR";
     internal int CwToneHz { get; init; }
+    /// <summary>Schwankende Hüllkurve: Die ALC würde das Signal verzerren und verbreitern. Alle anderen Verfahren senden immer nur einen Ton.</summary>
+    internal static bool IsLinear(string mode) => mode == "PSK31";
+
     /// <summary>Takt in Sekunden (FT8 15, FT4 7,5, WSPR 120); 0 = Beginn jederzeit.</summary>
     internal double Period => PeriodOf(Mode);
     /// <summary>Beginn des Tons nach dem Taktanfang.</summary>
@@ -115,6 +118,24 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
         });
     }
 
+    /// <summary>Prüfton zum Einmessen: gleiche Tonhöhe, Pegel steigt in den Stufen von LevelCalibration; insgesamt unter 10 s. Mit Pegel 1 senden.</summary>
+    internal static TxSignal LevelSweep(double hz)
+    {
+        hz = Math.Clamp(hz, 300, 2800);
+        return new("TUNE", "", hz - 10, hz + 10, (rate, _) =>
+        {
+            int step = (int)(rate * LevelCalibration.StepSeconds);
+            var tone = new float[step * LevelCalibration.Steps.Length];
+            double level = 0, slope = 1.0 / (rate / 100); // weiche Übergänge, höchstens 10 ms
+            for (int i = 0; i < tone.Length; i++)
+            {
+                level = Math.Min(level + slope, LevelCalibration.Steps[i / step] / 100.0);
+                tone[i] = (float)(level * Math.Sin(2 * Math.PI * hz * i / rate));
+            }
+            return tone;
+        });
+    }
+
     /// <summary>Signal auf 16 Bit mit Pegel (0 … 1); 5 ms weiche Flanken an Anfang und Ende gegen Knackser.</summary>
     internal static short[] ToPcm(float[] signal, int rate, double level)
     {
@@ -156,7 +177,7 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
         return mode switch
         {
             "FT8" or "FT4" => $"CQ {myCall} {grid}".Trim(),
-            "WSPR" => $"{myCall} {(grid.Length > 0 ? grid : "????")} {Dbm(watts)}",
+            "WSPR" => $"{myCall} {(grid.Length > 0 ? grid : "????")} {(watts > 0 ? Dbm(watts) : "")}".TrimEnd(),
             _ => $"CQ CQ CQ DE {myCall} {myCall} {myCall} PSE K"
         };
     }
@@ -176,16 +197,22 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
 
     /// <summary>
     /// WSPR-Text ist durch Rufzeichen, Locator und Leistung festgelegt: leeres Feld oder bisherige Vorlage durch den aktuellen Text ersetzen,
-    /// selbst Geschriebenes behalten. Ohne Rufzeichen oder Locator bleibt das Feld leer.
+    /// selbst Geschriebenes behalten. Ohne Rufzeichen oder Locator bleibt das Feld leer; ist die Leistung unbekannt (≤ 0), fehlt die dBm-Zahl.
     /// </summary>
     internal static string FillWspr(string current, string lastTemplate, string myCall, string? locator, double watts)
         => current.Trim().Length > 0 && current != lastTemplate ? current
             : myCall.Length == 0 || Grid4(locator).Length == 0 ? "" : Template("WSPR", myCall, locator, watts);
 
-    /// <summary>Leistung auf die bei WSPR erlaubten Stufen (0, 3, 7, 10 … 60 dBm); unbekannt: 37 dBm (5 W).</summary>
+    /// <summary>Am Gerät eingestellte Leistung in Watt, -1 = nicht sicher bekannt.</summary>
+    internal static int SetWatts(RigProfile rig, long hz, int powerW) => powerW > 0 && rig.SetPowerKnown(hz) ? powerW : -1;
+
+    /// <summary>dBm-Zahl eines vollständigen WSPR-Texts, sonst null.</summary>
+    internal static int? WsprDbm(string text)
+        => text.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: 3 } p && int.TryParse(p[2], NumberStyles.None, CultureInfo.InvariantCulture, out int dbm) ? dbm : null;
+
+    /// <summary>Leistung (größer 0 W) auf die bei WSPR erlaubten Stufen (0, 3, 7, 10 … 60 dBm).</summary>
     internal static int Dbm(double watts)
     {
-        if (watts <= 0) return 37;
         double exact = 10 * Math.Log10(watts * 1000);
         return Enumerable.Range(0, 61).Where(v => v % 10 is 0 or 3 or 7).MinBy(v => Math.Abs(v - exact));
     }
