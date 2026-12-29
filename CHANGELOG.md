@@ -19,6 +19,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ### Behoben
 - Reiter Digital: Nach dem Verkleinern des Fensters blieb rechts manchmal ein Rollbalken stehen, obwohl alles hineinpasste.
+- Baken: Das Feld „Mein Locator“ war unten abgeschnitten.
 
 ## [0.19.1] – 2026-12-29
 
