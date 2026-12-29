@@ -5,6 +5,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ## [Unveröffentlicht]
 
 ### Neu
+- Live-Betrieb: Nach dem Programmstart stehen die zuletzt gelesenen Speicherkanäle wieder in der Liste links, je Gerät getrennt und mit Datum und Uhrzeit des Lesens. Ein abgebrochenes Lesen ersetzt den früheren Stand nicht. Die Tabellen in den Reitern bleiben leer, bis du liest oder eine Sicherung öffnest.
 - FT8/FT4: Der Bereich mit Meldungen und eigenem Funkverkehr ist neu gestaltet, mit größerer Schrift und zwei Ansichten zum Umschalten; die Wahl bleibt gespeichert.
   - „Kontakt“ zeigt neben der Liste die Gegenstation, alle Schritte mit Sendetext, den laufenden Versuch und den Verlauf als Sprechblasen.
   - „CQ-Kacheln“ zeigt die Stationen, die gerade CQ rufen, als Kacheln zum Anklicken. In schmalen Fenstern sind es weniger Spalten, zuletzt bleibt nur die Liste.

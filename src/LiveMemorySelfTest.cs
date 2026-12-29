@@ -28,6 +28,7 @@ namespace Ft991aBackup
                 IcomRecall();
                 Rejected();
                 OtherRecall();
+                LastState();
             }
             catch (Exception ex) { ok = false; o.WriteLine("  Speicherliste FEHLER: " + ex); }
             finally { RigProfiles.Current = keep; }
@@ -169,6 +170,51 @@ namespace Ft991aBackup
                 r.SendCommand(RigProfiles.Ts590s.MemoryRecall("005"));
                 Check(r.ReadIf().MemoryKey == "005" && r.ReadIf().State == '1', "TS-590S: Kanal 05");
             }
+        }
+
+        /// <summary>Zuletzt gelesener Stand: speichern, laden, Zeitangabe, Abbruch, anderes Modell, kaputte Datei, nach dem Schreiben.</summary>
+        private static void LastState()
+        {
+            RigProfiles.Current = RigProfiles.Ic7110;
+            string file = Path.Combine(Path.GetTempPath(), "trx-kanaele-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                Check(LastChannels.Load(file, RigProfiles.Ic7110) == null, "Stand: ohne Datei");
+                var data = new BackupData { RadioId = "IC-7110", Created = "2026-12-29T19:30:12", Memories = new List<MemoryEntry> { Entry("00-01", "145.500000"), Entry("100-00", "144.300000", "144 C1") } };
+                LastChannels.From(data, RigProfiles.Ic7110).Save(file);
+                var last = LastChannels.Load(file, RigProfiles.Ic7110);
+                Check(last != null && last.Channels.Count == 2 && last.Channels[1].Key == "100-00" && last.Channels[1].Label == "144 C1" && last.Channels[1].FrequencyHz == 144300000
+                    && last.Note == L.F("Zuletzt gelesen am {0}", "29.12.2026, 19:30"), "Stand: speichern und laden");
+                Check(LastChannels.Load(file, RigProfiles.Ic705) == null, "Stand: anderes Modell");
+                bool refused = false;
+                try { BackupFileStore.ReadFile(file); } catch (InvalidDataException) { refused = true; }
+                Check(refused, "Stand: lässt sich nicht als Sicherung öffnen");
+
+                using (var page = new LivePage())
+                {
+                    page.ShowRemembered(last);
+                    Check(page.ShowsRemembered && page.ListedKeys.Length == 2 && page.MemoryHint.StartsWith(last.Note), "Stand: Anzeige mit Zeitangabe");
+                    page.SelectBand("KW");
+                    Check(page.MemoryHint.StartsWith(last.Note), "Stand: Zeitangabe auch bei leerem Band");
+                    page.SetMemories(data.Memories.Select(MemItem.From));
+                    Check(!page.ShowsRemembered && !page.MemoryHint.Contains(last.Note), "Stand: frisch gelesen ohne Zeitangabe");
+                    page.ShowRemembered(null);
+                    Check(!page.ShowsRemembered && page.MemoryHint == L.T("Noch keine Kanäle – „Aus Gerät lesen“ oder eine Sicherung öffnen."), "Stand: keiner gemerkt");
+                }
+
+                data.NoAnswer = 5;
+                data.MenuGaps = new Dictionary<string, MenuGap> { ["0001"] = MenuGap.NoAnswer, ["0002"] = MenuGap.NoAnswer, ["0003"] = MenuGap.Refused };
+                Check(LastChannels.From(data, RigProfiles.Ic7110).Missing == 3, "Stand: Kanäle ohne Antwort");
+                data.MemoriesIncomplete = true;
+                Check(LastChannels.From(data, RigProfiles.Ic7110) == null, "Stand: abgebrochenes Lesen");
+
+                var written = LastChannels.AfterWrite(data, new BackupData { Memories = new List<MemoryEntry> { Entry("00-01", "433.500000"), Entry("00-07", "7.100000") } });
+                Check(written.Memories.Count == 3 && written.Memories.Single(m => m.Channel == "00-01").Frequency == "433.500000" && written.Created == data.Created, "Stand: nach dem Schreiben");
+
+                File.WriteAllText(file, "{ kaputt");
+                Check(LastChannels.Load(file, RigProfiles.Ic7110) == null, "Stand: kaputte Datei");
+            }
+            finally { File.Delete(file); }
         }
 
         private static bool Wait(Func<bool> c) { for (int i = 0; i < 200 && !c(); i++) Thread.Sleep(25); return c(); }

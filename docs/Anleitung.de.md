@@ -128,6 +128,7 @@ Im ersten Reiter bedienst du das Gerät während des Funkbetriebs vom PC aus.
 - „▲ Kanal“ und „▼ Kanal“ schalten weiter, bei Icom und Kenwood durch die angezeigte Liste.
 - Über dem Kanal-Verzeichnis lässt sich nach Band filtern. Kanäle außerhalb von KW, 2 m und 70 cm (z. B. 6 m, Flugfunk) stehen nur unter „Alle“.
 - Die Liste stammt aus der geöffneten Sicherung oder aus „Aus Gerät lesen“ (Reiter Speicherkanäle). Beim Lesen wächst sie mit; aufrufen lassen sich die Kanäle erst danach.
+- Nach dem Programmstart zeigt die Liste die zuletzt gelesenen Kanäle des Geräts, darunter steht „Zuletzt gelesen am …“. Was seitdem am Gerät geändert wurde, fehlt darin, bis du neu liest. Die Reiter Speicherkanäle und Menü-Einstellungen bleiben bis dahin leer, ein alter Stand gelangt so nie ins Gerät.
 - IC-705 und IC-7110: „02-05“ heißt Gruppe 02, Kanal 05. Die Anrufkanäle stehen als „144 C1“ bis „430 C2“ am Ende.
 - Hervorgehoben ist der zuletzt hier aufgerufene Kanal. Icom und Kenwood melden nicht, wenn du am Gerät selbst einen anderen Kanal wählst.
 

@@ -494,8 +494,23 @@ namespace Ft991aBackup
 
         // ---------------------------------------------------------------- Speicher
 
+        /// <summary>Zeitangabe zu einem gemerkten Stand (<see cref="LastChannels.Note"/>); null = Liste aus Gerät oder Datei.</summary>
+        private string rememberedNote;
+        /// <summary>Die Liste zeigt den Stand vom letzten Lesen vor dem Programmstart, nicht die Daten der Tabellen.</summary>
+        public bool ShowsRemembered { get { return rememberedNote != null; } }
+
+        /// <summary>Gemerkten Stand mit Zeitangabe zeigen; null = keiner vorhanden, Liste leeren.</summary>
+        public void ShowRemembered(LastChannels last)
+        {
+            SetMemories(last != null ? last.Channels : new List<MemItem>());
+            if (last == null) return;
+            rememberedNote = last.Note;
+            UpdateHint();
+        }
+
         public void SetMemories(IEnumerable<MemItem> items)
         {
+            rememberedNote = null;
             memories = items.Where(m => m != null).OrderBy(m => m.SortKey, StringComparer.Ordinal).ToList();
             int top = list.TopIndex;
             FillList();
@@ -532,9 +547,9 @@ namespace Ft991aBackup
 
         private void UpdateHint()
         {
-            lblMemHint.Text = memories.Count == 0 ? L.T("Noch keine Kanäle – „Aus Gerät lesen“ oder eine Sicherung öffnen.")
+            lblMemHint.Text = (rememberedNote != null && memories.Count > 0 ? rememberedNote + "\n" : "") + (memories.Count == 0 ? L.T("Noch keine Kanäle – „Aus Gerät lesen“ oder eine Sicherung öffnen.")
                 : list.Items.Count == 0 ? L.F("Kein Kanal in diesem Band. Unter „Alle“ stehen {0}.", memories.Count)
-                : L.T("Klick = Kanal am Gerät aufrufen") + "   ·   " + L.F("{0} Kanäle", list.Items.Count);
+                : L.T("Klick = Kanal am Gerät aufrufen") + "   ·   " + L.F("{0} Kanäle", list.Items.Count));
         }
 
         private void DrawMemItem(object sender, DrawItemEventArgs e)
