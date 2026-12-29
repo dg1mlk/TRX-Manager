@@ -14,6 +14,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
   - „Zurücknehmen …“ stellt überschriebene Kanäle wieder her. Neu belegte Kanäle bleiben stehen, außer du wählst sie zum Löschen aus, einzeln oder alle. Sonst löscht das Programm nie einen Speicherkanal.
 - Digital: Knopf „Einmessen“ neben dem Pegel: Ein höchstens 10 Sekunden langer, lauter werdender Ton findet den Pegel, bei dem die ALC noch nicht eingreift. Der Regler läuft dabei sichtbar mit. Am Gerät wird nichts verstellt. Eine Messung gilt für alle Betriebsarten; PSK31 bekommt einen eigenen, etwas kleineren Pegel und warnt schon ab 10 % ALC.
 - Digital: Beim Senden zeigt das Audio-Spektrum den eigenen Sendeton („TX-Audio“); der Decoder wertet ihn nicht aus. Danach steht dort wieder das Bild von vorher und der Empfang setzt es fort.
+- Digital: Der Empfang läuft jetzt von selbst, sobald der Reiter einmal geöffnet wurde, auch in anderen Reitern und nach einem Abriss. Die Knöpfe „Empfang starten“ und „Empfang stoppen“ entfallen, der gewählte Audioeingang bleibt gespeichert.
 - Digital: Das Audio-Spektrum endet bei 3 kHz statt 5 kHz und ist entsprechend schmaler; alle Decoder arbeiten darunter.
 - Vom Digital-Teil ist bisher nur das Einmessen am IC-7110 ausprobiert, der Rest nur mit simulierten Geräten.
 

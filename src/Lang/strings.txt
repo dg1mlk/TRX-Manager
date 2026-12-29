@@ -460,8 +460,6 @@ Die Prüfsumme des heruntergeladenen Setups stimmt nicht – Update abgebrochen.
 # ---------- Digital (Empfang über USB-Audio, Decoder aus dem Shortwave Decoder)
 Audioeingang¦Audio input¦Entrée audio¦Entrada de audio¦Ingresso audio
 Aktualisieren¦Refresh¦Actualiser¦Actualizar¦Aggiorna
-Empfang starten¦Start receiving¦Démarrer la réception¦Iniciar recepción¦Avvia ricezione
-Empfang stoppen¦Stop receiving¦Arrêter la réception¦Detener recepción¦Ferma ricezione
 Erkennung neu starten¦Restart detection¦Relancer la détection¦Reiniciar detección¦Riavvia rilevamento
 Bild speichern …¦Save image …¦Enregistrer l'image …¦Guardar imagen …¦Salva immagine …
 Text¦Text¦Texte¦Texto¦Testo
@@ -469,11 +467,8 @@ Bild¦Image¦Image¦Imagen¦Immagine
 Automatische Betriebsart¦Automatic mode¦Mode automatique¦Modo automático¦Modo automatico
 Wetterfax¦Weather fax¦Fax météo¦Fax meteorológico¦Fax meteo
 Suche läuft¦searching¦recherche en cours¦buscando¦ricerca in corso
-Empfang wird gestoppt …¦Stopping reception …¦Arrêt de la réception …¦Deteniendo recepción …¦Arresto ricezione …
-Empfang gestoppt.¦Reception stopped.¦Réception arrêtée.¦Recepción detenida.¦Ricezione fermata.
 Windows meldet keine Audioeingänge.¦Windows reports no audio inputs.¦Windows ne signale aucune entrée audio.¦Windows no indica ninguna entrada de audio.¦Windows non segnala ingressi audio.
 Audioeingang auswählen. Der FT-991A heißt in Windows meist „USB Audio CODEC“.¦Select the audio input. In Windows the FT-991A is usually called “USB Audio CODEC”.¦Choisissez l'entrée audio. Dans Windows, le FT-991A s'appelle en général « USB Audio CODEC ».¦Elija la entrada de audio. En Windows el FT-991A suele llamarse «USB Audio CODEC».¦Scegliere l'ingresso audio. In Windows l'FT-991A si chiama di solito «USB Audio CODEC».
-Audioeingang ausgewählt. Empfang starten, um das Signal zu analysieren.¦Audio input selected. Start receiving to analyse the signal.¦Entrée audio choisie. Démarrez la réception pour analyser le signal.¦Entrada de audio elegida. Inicie la recepción para analizar la señal.¦Ingresso audio scelto. Avviare la ricezione per analizzare il segnale.
 Audioeingang wird geöffnet …¦Opening audio input …¦Ouverture de l'entrée audio …¦Abriendo entrada de audio …¦Apertura ingresso audio …
 Audioempfang aktiv  ·  {0}  ·  {1:0.#} kHz¦Audio reception active  ·  {0}  ·  {1:0.#} kHz¦Réception audio active  ·  {0}  ·  {1:0.#} kHz¦Recepción de audio activa  ·  {0}  ·  {1:0.#} kHz¦Ricezione audio attiva  ·  {0}  ·  {1:0.#} kHz
 PNG-Bild|*.png¦PNG image|*.png¦Image PNG|*.png¦Imagen PNG|*.png¦Immagine PNG|*.png
@@ -1152,3 +1147,6 @@ Die Sendeleistung ist nicht sicher bekannt: Bitte im Text die dBm-Zahl ergänzen
 TX-Audio: der Ton, den das Programm an das Gerät schickt – nicht das, was das Gerät abstrahlt.¦TX audio: the sound the program sends to the radio – not what the radio radiates.¦TX-Audio : le son que le programme envoie à la radio, pas ce que la radio rayonne.¦TX-Audio: el sonido que el programa envía a la radio, no lo que la radio emite.¦TX-Audio: il suono che il programma invia alla radio, non ciò che la radio irradia.
 Pegel für PSK31 eingemessen: {0} %, die ALC greift dabei nicht ein.¦Level for PSK31 calibrated: {0} %, the ALC does not act.¦Niveau pour PSK31 calibré : {0} %, l'ALC n'agit pas.¦Nivel para PSK31 calibrado: {0} %, el ALC no actúa.¦Livello per PSK31 calibrato: {0} %, l'ALC non interviene.
 Bereit zum Senden als {0}, am Gerät sind {1} W eingestellt.¦Ready to transmit as {0}, the radio is set to {1} W.¦Prêt à émettre en tant que {0}, la radio est réglée sur {1} W.¦Listo para transmitir como {0}, la radio está ajustada a {1} W.¦Pronto a trasmettere come {0}, la radio è impostata su {1} W.
+# ---------- Empfang läuft von selbst
+Kein Ton von „{0}“. Der Empfang geht von selbst weiter, sobald wieder Ton kommt.¦No sound from “{0}”. Reception continues by itself as soon as sound returns.¦Pas de son de « {0} ». La réception reprend toute seule dès que le son revient.¦Sin sonido de «{0}». La recepción continúa sola en cuanto vuelva el sonido.¦Nessun suono da «{0}». La ricezione riprende da sola quando torna il suono.
+Kein Empfang: {0} Neuer Versuch läuft von selbst.¦No reception: {0} Retrying automatically.¦Pas de réception : {0} Nouvel essai automatique.¦Sin recepción: {0} Se reintenta automáticamente.¦Nessuna ricezione: {0} Nuovo tentativo automatico.

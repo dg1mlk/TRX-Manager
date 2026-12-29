@@ -165,10 +165,10 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
 - Darunter links die Tabelle mit üblichen Frequenzen für die gewählte Betriebsart, wahlweise für ein Band, rechts Spektrum und Wasserfall. Die Ergebnisse stehen darunter: links alle Meldungen, rechts der eigene Funkverkehr (nur CW, RTTY, PSK31, FT8 und FT4, sonst volle Breite). Die Trennlinie lässt sich mit der Maus verschieben. In einem niedrigen Fenster wird die Tabelle kleiner und rollt in sich.
 - **„Einstellen“** setzt Frequenz und Betriebsart am Gerät. Mit „Decoder mitschalten“ wechselt auch der Decoder.
 
-**Vorbereitung:**
-1. **Audioeingang** wählen. Der FT-991A heißt in Windows meist „USB Audio CODEC“. „Aktualisieren“ liest die Liste neu.
-2. **„Empfang starten“**.
-3. In der Empfängerleiste oben lassen sich AF GAIN und Rauschsperre (SQL) einstellen, „Stumm“ neben der Frequenz schaltet den Lautsprecher ab.
+**Empfang:**
+- Der Empfang startet von selbst, sobald der Reiter zum ersten Mal geöffnet wird, und läuft danach auch in anderen Reitern weiter. Reißt der Ton ab, versucht das Programm es von selbst weiter und nennt in der Statuszeile, was fehlt. Bisherige Ergebnisse bleiben stehen.
+- **Audioeingang:** Bei WLAN und beim „USB Audio CODEC“ des Geräts wählt ihn das Programm selbst, sonst bitte einmal auswählen; die Wahl bleibt gespeichert. Andere Programme können denselben Eingang gleichzeitig benutzen, solange keines ihn in Windows exklusiv belegt.
+- In der Empfängerleiste oben lassen sich AF GAIN und Rauschsperre (SQL) einstellen, „Stumm“ neben der Frequenz schaltet den Lautsprecher ab.
 
 **Anzeige:**
 - **Spektrum und Wasserfall** des Empfangstons. Ein **Klick ins Spektrum** übernimmt die angeklickte Tonfrequenz für den Decoder (CW-Ton, RTTY-Mitte, PSK31-Ton, in der Automatik als Suchhilfe). Die gelbe Linie zeigt die Stelle.
@@ -371,7 +371,7 @@ Für ein vollständiges Abbild gibt es die SD-Karten-Sicherung am Gerät.
 
 **WSJT-X oder fldigi findet den COM-Port nicht:** Im Live-Betrieb „Live pausieren“ drücken.
 
-**Digital bleibt stumm:** Audioeingang „USB Audio CODEC“ gewählt? „Empfang starten“ gedrückt? USB-Pegel am Gerät (DATA OUT LEVEL bzw. USB OUT LEVEL) zu niedrig?
+**Digital bleibt stumm:** Audioeingang „USB Audio CODEC“ gewählt? Was steht in der Statuszeile unter den Knöpfen? USB-Pegel am Gerät (DATA OUT LEVEL bzw. USB OUT LEVEL) zu niedrig?
 
 **Klick auf DX-Meldung oder Sendung tut nichts:** Der Live-Betrieb muss laufen.
 
