@@ -19,6 +19,8 @@ namespace Ft991aBackup
         private readonly FlowLayoutPanel topRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, WrapContents = true };
         private readonly FlowLayoutPanel bandGroup = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
         private readonly ModernCombo bandFilter = new ModernCombo { Width = 118 };
+        private readonly CheckBox autoFilter = new CheckBox { Text = L.T("Filter automatisch"), AutoSize = true, Checked = true, Margin = new Padding(8, 10, 0, 0), FlatStyle = FlatStyle.Flat };
+        private bool syncing;
         private readonly CheckBox switchDecoder = new CheckBox { Text = L.T("Decoder mitschalten"), AutoSize = true, Checked = true, Margin = new Padding(0, 10, 0, 0), FlatStyle = FlatStyle.Flat };
         private readonly ToolTip tips = new ToolTip();
         private readonly Label badge = new Label { AutoSize = true, Location = new Point(0, 6), Padding = new Padding(8, 3, 8, 3) };
@@ -50,6 +52,19 @@ namespace Ft991aBackup
         public event Action<string> ModeChanged;
         /// <summary>Frequenz wurde an das Gerät geschickt.</summary>
         public event Action<DigitalPreset> PresetTuned;
+
+        /// <summary>Haken „Filter automatisch“ vom Nutzer umgeschaltet.</summary>
+        public event Action<bool> AutoFilterChanged;
+        internal CheckBox AutoFilter { get { return autoFilter; } }
+
+        /// <summary>Haken wie für das verbundene Gerät gespeichert.</summary>
+        private void SyncFilter()
+        {
+            if (!autoFilter.Enabled || autoFilter.Checked == rig.Filters.Auto) return;
+            syncing = true;
+            autoFilter.Checked = rig.Filters.Auto;
+            syncing = false;
+        }
 
         /// <summary>Haken „Decoder mitschalten“: beim Einstellen einer Frequenz wechselt auch der Decoder.</summary>
         public bool SwitchDecoder { get { return switchDecoder.Checked; } }
@@ -92,6 +107,20 @@ namespace Ft991aBackup
             bandGroup.Controls.Add(bandLabel);
             bandGroup.Controls.Add(bandFilter);
             bandGroup.Controls.Add(switchDecoder);
+            bandGroup.Controls.Add(autoFilter);
+            if (RigProfiles.Current.Filters is FixedFilters)
+            {
+                // kein Befehl für die Bandbreite (IC-R8500): nur hinweisen
+                autoFilter.Text = L.T("Filter am Gerät wählen");
+                autoFilter.Checked = autoFilter.Enabled = false;
+            }
+            else
+            {
+                SyncFilter();
+                autoFilter.CheckedChanged += (s, e) => { if (syncing) return; rig.Filters.Auto = autoFilter.Checked; var h = AutoFilterChanged; if (h != null) h(autoFilter.Checked); };
+            }
+            tips.SetToolTip(autoFilter, L.T("Stellt die Filterbandbreite am Gerät beim Wechsel der digitalen Betriebsart und bei „Einstellen“ einmal passend ein. Danach kannst du sie von Hand ändern.")
+                + "\n" + L.T("Haken entfernen: Die vorherige Bandbreite wird wieder eingestellt."));
             topRow.Controls.Add(bandGroup);
             tips.SetToolTip(switchDecoder, L.T("Beim Klick auf „Einstellen“ wechselt auch der Decoder zur Betriebsart der Frequenz."));
             topRow.SizeChanged += (s, e) => FitTopRow();
@@ -119,6 +148,7 @@ namespace Ft991aBackup
             // nur bei Frequenzwechsel neu zeichnen (Status kommt mehrmals pro Sekunde)
             rig.StatusChanged += st =>
             {
+                SyncFilter();
                 long f = st != null && st.Valid ? st.FrequencyHz : 0;
                 if (f == shownFrequency) return;
                 shownFrequency = f;

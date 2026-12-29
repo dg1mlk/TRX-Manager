@@ -100,13 +100,23 @@ internal sealed class DigitalPage : Panel
         this.rig = rig;
         rig.StatusChanged += OnRadioStatus;
         modeBar = new DigitalModeBar(rig);
-        modeBar.ModeChanged += selected => SelectDecoder(new DecoderSelection(selected));
+        modeBar.ModeChanged += selected => { SelectDecoder(new DecoderSelection(selected)); AdaptFilter(); };
         modeBar.PresetTuned += preset =>
         {
-            if (!modeBar.SwitchDecoder) return;
-            if (modeBar.Mode != preset.Mode) modeBar.Mode = preset.Mode;
-            SelectDecoder(DecoderSelection.FromPreset(preset));
+            if (modeBar.SwitchDecoder)
+            {
+                if (modeBar.Mode != preset.Mode) modeBar.Mode = preset.Mode;
+                SelectDecoder(DecoderSelection.FromPreset(preset));
+            }
+            AdaptFilter();
         };
+        modeBar.AutoFilterChanged += on =>
+        {
+            if (on) { AdaptFilter(); return; }
+            (filterWanted, filterWaits) = ("", null);
+            SendFilter();
+        };
+        rig.FilterChanged += OnFilter;
         Dock = DockStyle.Fill;
         Visible = false;
         devices.Margin = new Padding(3, 5, 6, 3);
@@ -732,6 +742,34 @@ internal sealed class DigitalPage : Panel
     /// <summary>Für den Selbsttest: Zeilen mit Empfang und Senden.</summary>
     internal DigitalTransmitPanel TransmitBar => transmit;
 
+    // ---------------------------------------------------------------- Filterbandbreite am Gerät
+
+    /// <summary>Noch nicht abgeschickter Wunsch: Decoder, "" = vorherige Werte zurück, null = nichts.</summary>
+    private string? filterWanted;
+    /// <summary>Decoder, zu dem die Betriebsart des Geräts noch nicht passt; nächster Versuch nach deren Wechsel.</summary>
+    private string? filterWaits;
+
+    internal DigitalModeBar ModeBar => modeBar;
+
+    /// <summary>Einmal beim Wählen der Betriebsart oder Frequenz; nicht laufend, damit man von Hand enger stellen kann.</summary>
+    private void AdaptFilter()
+    {
+        if (!modeBar.AutoFilter.Checked) return;
+        (filterWanted, filterWaits) = (selection.Mode, null);
+        SendFilter();
+    }
+
+    private void SendFilter()
+    {
+        if (filterWanted is { } wanted && rig.FitFilter(wanted)) filterWanted = null; // sonst mit einem der nächsten Statuswerte
+    }
+
+    private void OnFilter(FilterResult result)
+    {
+        if (result.Outcome == FilterOutcome.WrongMode && result.Decoder == selection.Mode) filterWaits = result.Decoder;
+        if (DigitalFilter.Message(result) is { } message) transmit.Notice(message);
+    }
+
     private void OnRadioStatus(RadioStatus state)
     {
         spectrum.SetRadio(state);
@@ -743,6 +781,12 @@ internal sealed class DigitalPage : Panel
             if (receiveHz != 0 && receiveHz != state.FrequencyHz && (runner.Active || runner.Pause is not null)) StopRunner(L.T("Ablauf angehalten: Die Frequenz wurde geändert."));
             receiveHz = state.FrequencyHz;
         }
+        if (lastTuning?.Mode != state.Mode && filterWanted is null)
+        {
+            if (filterWaits is not null) (filterWanted, filterWaits) = (filterWaits, null);
+            else if (modeBar.AutoFilter is { Enabled: true, Checked: false } && rig.Filters.Any) filterWanted = ""; // je Betriebsart gemerkt
+        }
+        if (!state.Transmitting) SendFilter();
         lastTuning = current;
         // RTTY: Mark und Space liegen je nach Seitenband vertauscht
         var adjusted = selection.ForRadioMode(state.Mode);

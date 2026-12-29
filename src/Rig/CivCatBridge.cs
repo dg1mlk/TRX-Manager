@@ -554,6 +554,22 @@ namespace Ft991aBackup
                     return b.Set(Cat(new byte[] { 0x14, 0x07 }, v)) && b.Set(Cat(new byte[] { 0x14, 0x08 }, v));
                 }
             },
+            new CivFunc // Twin PBT innen (14 07) und außen (14 08) einzeln, je 000–255; nur für DigitalFilter
+            {
+                Prefix = DigitalFilter.Pbt,
+                Read = b =>
+                {
+                    var i = b.Query(0x14, 0x07); var o = i != null ? b.Query(0x14, 0x08) : null;
+                    int vi = i != null && i.Length >= 2 ? Bcd.FromBcd(i, 0, 2) : -1, vo = o != null && o.Length >= 2 ? Bcd.FromBcd(o, 0, 2) : -1;
+                    return vi < 0 || vo < 0 ? null : DigitalFilter.Pbt + vi.ToString("000", CultureInfo.InvariantCulture) + vo.ToString("000", CultureInfo.InvariantCulture) + ";";
+                },
+                Write = (b, s) =>
+                {
+                    int i, o;
+                    if (s.Length != 6 || !int.TryParse(s.Substring(0, 3), NumberStyles.None, CultureInfo.InvariantCulture, out i) || !int.TryParse(s.Substring(3), NumberStyles.None, CultureInfo.InvariantCulture, out o) || i > 255 || o > 255) return false;
+                    return b.Set(Cat(new byte[] { 0x14, 0x07 }, Bcd.ToBcd(i, 2))) && b.Set(Cat(new byte[] { 0x14, 0x08 }, Bcd.ToBcd(o, 2)));
+                }
+            },
             new CivFunc // ZF-Filterbreite 1A 03 (1 Byte BCD; SSB/CW 00–40, RTTY 00–31, AM 00–49) // ungeprüft am Gerät
             {
                 Prefix = "SH0",
