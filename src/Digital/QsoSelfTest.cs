@@ -296,7 +296,10 @@ internal static class QsoSelfTest
         Views(page);
         page.TestSelect("WSPR");
         Check(page.Results.Panel2Collapsed, "WSPR: volle Breite");
-        WideView(page);
+        var look = Relief.Style;
+        foreach (var style in Enum.GetValues<ReliefStyle>()) { page.SetRelief(style); WideView(page); }
+        Frames(page);
+        page.SetRelief(look);
     }
 
     /// <summary>FT8/FT4 im großen Fenster: Meldungen rechts über die ganze Höhe, Spektrum und Funkverkehr in der Mitte; hin und zurück.</summary>
@@ -324,12 +327,12 @@ internal static class QsoSelfTest
                 page.PerformLayout();
                 var qso = page.Contact;
                 var (list, own, table, spectrum, bar, card) = (At(page.Messages), At(qso), At(page.Table), At(page.Spectrum), At(page.TransmitBar), At(qso.Card));
-                string where = $"FT8 groß {width}×{height}, {view}: Liste {list}, Funkverkehr {own}, Spektrum {spectrum}, Tabelle {table}, Karte {card}";
+                string where = $"FT8 groß {width}×{height}, {view}, {Relief.Style}: Liste {list}, Funkverkehr {own}, Spektrum {spectrum}, Tabelle {table}, Karte {card}";
                 Check(page.FtxWide && qso.BubblesShown == (view == FtxView.Contact) && page.Tiles.Visible == (view == FtxView.Tiles), where);
-                Check(bar.Bottom <= table.Top && table.Right <= spectrum.Left && spectrum.Right <= list.Left && spectrum.Bottom <= own.Top && Math.Abs(own.X - spectrum.X) < 3, where + ", Anordnung");
+                Check(bar.Bottom <= table.Top && table.Right <= spectrum.Left && spectrum.Right <= list.Left && spectrum.Bottom <= own.Top && Math.Abs(own.X - spectrum.X) <= 3, where + ", Anordnung");
                 // ganze Spalte, nicht nur die Liste: über ihr kann die Uhrzeitwarnung stehen
                 var column = At(page.Results);
-                Check(column.Top <= spectrum.Top && column.Bottom >= own.Bottom && list.Bottom == column.Bottom && list.Top < own.Top && list.Width >= 460 && list.Right <= page.Width && list.Bottom <= page.Height, where + ", Liste");
+                Check(column.Top <= spectrum.Top && column.Bottom >= own.Bottom && list.Bottom == column.Bottom - Relief.Edge - Relief.Shadow && list.Top < own.Top && list.Width >= 460 && list.Right <= page.Width && list.Bottom <= page.Height, where + ", Liste");
                 var under = view == FtxView.Tiles ? At(page.Tiles) : card;
                 Check(under.Top >= table.Bottom && under.Right <= spectrum.Left && under.Width > 400 && under.Height >= QsoCard.LadderMinHeight, where + $", links unten {under}");
             }
@@ -364,6 +367,32 @@ internal static class QsoSelfTest
         page.Width = 1000;
         page.PerformLayout();
         Check(!page.FtxWide && page.Tiles.Parent == page.Messages.Parent && page.Contact.Parent == page.Results.Panel2 && !page.Results.Panel2Collapsed, "schmaler gezogen: Anordnung wie bisher");
+    }
+
+    /// <summary>Darstellungen der Bereiche: Rahmen und Schatten überdecken keinen Nachbarn, und es geht kaum Platz verloren.</summary>
+    private static void Frames(DigitalPage page)
+    {
+        (page.Width, page.Height) = (1514, 640);
+        page.Table.Mode = "FT8";
+        page.TestSelect("FT8");
+        page.SetFtxView(FtxView.Tiles);
+        int flatRows = 0, flatTiles = 0;
+        foreach (var style in new[] { ReliefStyle.Flat, ReliefStyle.Header, ReliefStyle.Raised, ReliefStyle.Sunken })
+        {
+            page.SetRelief(style);
+            page.PerformLayout();
+            System.Drawing.Rectangle At(System.Windows.Forms.Control c) => page.RectangleToClient(c.Parent!.RectangleToScreen(c.Bounds));
+            var tiles = At(page.Tiles);
+            var card = At(page.Contact.Card);
+            var spectrum = At(page.Spectrum);
+            var list = At(page.Messages);
+            string where = $"Darstellung {style}: Kacheln {tiles}, Karte {card}, Spektrum {spectrum}, Liste {list}";
+            int edge = Relief.Edge, below = edge + Relief.Shadow, rows = list.Height / page.Messages.ItemHeight, shown = page.Tiles.Places;
+            Check(card.Top - edge >= spectrum.Bottom + below && card.Left - edge >= tiles.Right + edge && list.Left - edge >= card.Right + edge && tiles.Bottom + below <= page.Height, where);
+            if (style == ReliefStyle.Flat) (flatRows, flatTiles) = (rows, shown);
+            Check(rows >= flatRows - 1 && shown == flatTiles, where + $", {rows} statt {flatRows} Zeilen, {shown} statt {flatTiles} Kacheln");
+            Check(Relief.Parse(style switch { ReliefStyle.Flat => "flach", ReliefStyle.Raised => "erhaben", ReliefStyle.Sunken => "versenkt", _ => "kopfzeilen" }) == style && Relief.Parse("unbekannt") == ReliefStyle.Header, "Darstellung gespeichert: " + style);
+        }
     }
 
     /// <summary>Ansichten „Kontakt“ und „CQ-Kacheln“: Umschalten, Klick auf einen Schritt, schmales Fenster, andere Betriebsarten.</summary>

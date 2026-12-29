@@ -73,7 +73,7 @@ internal sealed class DigitalPage : Panel
     private readonly FlowLayoutPanel resultTabs = new() { Dock = DockStyle.Top, Height = 28, WrapContents = false };
     private readonly CqTiles tiles;
     // Statuszeile, bei FT8/FT4 rechts daneben der Umschalter der Ansicht
-    private readonly Panel statusRow = new() { Dock = DockStyle.Top, Height = 28 };
+    private readonly HeadPanel statusRow = new() { Dock = DockStyle.Top, Height = 28 };
     private readonly FlowLayoutPanel viewSwitch = new() { Dock = DockStyle.Right, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Visible = false };
     private readonly ModernButton viewContact = new(L.T("Kontakt"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty }, viewTiles = new(L.T("CQ-Kacheln"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
     private readonly QsoFlow flow = new();
@@ -95,7 +95,7 @@ internal sealed class DigitalPage : Panel
     /// <summary>Wer das eigene WSPR-Signal gehört hat.</summary>
     private readonly WsprReportsPanel heard;
     private bool wsprOnAir;
-    private Action? fitLayout;
+    private Action? fitLayout, fitRelief;
     /// <summary>
     /// FT8/FT4 im großen Fenster (Wunsch DG1MLK 2026-12-29): Bedienzeilen oben, darunter drei Spalten über die ganze Höhe: Tabelle mit
     /// Kacheln bzw. Kontaktkarte, Spektrum mit eigenem Funkverkehr, Meldungen. underTable und underSpectrum sind die unteren Hälften.
@@ -221,6 +221,10 @@ internal sealed class DigitalPage : Panel
         split.MouseUp += (_, _) => { if (split.Width > 0) splitShares[ShareIndex] = split.SplitterDistance / (double)split.Width; };
         split.Panel1.Controls.AddRange([ftxView, wsprView, image, text, resultTabs, statusRow, mode, clockBar]);
         statusRow.Controls.AddRange([status, viewSwitch]);
+        split.Panel1.Paint += (_, e) => Relief.Paint(e.Graphics, split.Panel1.DisplayRectangle);
+        split.Panel1.SizeChanged += (_, _) => split.Panel1.Invalidate();
+        underTable.Paint += (_, e) => Relief.Paint(e.Graphics, underTable.DisplayRectangle);
+        underTable.SizeChanged += (_, _) => underTable.Invalidate();
         clockBar.Controls.AddRange([clockText, clockFix]);
         new ToolTip().SetToolTip(clockFix, L.T("Stellt die Programmzeit nach einem Zeitserver (PTB bzw. pool.ntp.org). Die Windows-Uhr bleibt unverändert."));
         clockFix.Click += async (_, _) => await FixClock();
@@ -237,15 +241,32 @@ internal sealed class DigitalPage : Panel
         modeBar.Dock = DockStyle.Fill;
         modeBar.Margin = Padding.Empty;
         spectrum.Dock = DockStyle.None;
-        var right = new Panel { Dock = DockStyle.Fill, Margin = new Padding(ColumnGap, 4, 0, 8) };
+        var right = new Panel { Dock = DockStyle.Fill };
         right.Controls.AddRange([spectrum, underSpectrum]);
         var left = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
         left.Controls.AddRange([modeBar, underTable]);
         // Tabelle nur so breit wie ihr Inhalt, Spektrum nur bis 3 kHz: 60 % der halben Breite, der Rest rechts bleibt frei
         // (Wünsche DG1MLK 2026-12-29); in schmalen Fenstern das Spektrum lesbar halten
         int SpectrumWidth() => Math.Max(MinSpectrumWidth, (top.Width / 2 - ColumnGap) * 3 / 5);
-        void FitSpectrum() => spectrum.SetBounds(0, 0, ftxWide ? right.ClientSize.Width : Math.Min(right.ClientSize.Width, SpectrumWidth()),
-            right.ClientSize.Height - (ftxWide ? underSpectrum.Height : 0));
+        void FitSpectrum()
+        {
+            int edge = Relief.Edge, height = right.ClientSize.Height - edge;
+            // mit Rahmen auf einer Höhe mit der Tabelle links
+            if (ftxWide) height -= underSpectrum.Height + (Relief.Flat ? 0 : 8);
+            else height -= edge + Relief.Shadow;
+            spectrum.SetBounds(edge, edge, (ftxWide ? right.ClientSize.Width : Math.Min(right.ClientSize.Width, SpectrumWidth())) - 2 * edge, height);
+            right.Invalidate();
+        }
+        right.Paint += (_, e) => Relief.Paint(e.Graphics, spectrum.Bounds);
+        // Die Rahmen liegen in den vorhandenen Abständen, damit keine Zeile verloren geht
+        Padding Beside() => Relief.Flat ? new Padding(ColumnGap, 4, 0, 8) : new Padding(ColumnGap, 0, 0, 8 - Relief.Edge - Relief.Shadow);
+        fitRelief = () =>
+        {
+            right.Margin = Beside();
+            if (split.Parent == top) split.Margin = Beside();
+            split.Panel1.Padding = Relief.Around;
+            underTable.Padding = new Padding(Relief.Edge, 6, Relief.Edge, 8);
+        };
         void FitColumns()
         {
             if (top.Width <= 0) return;
@@ -328,7 +349,7 @@ internal sealed class DigitalPage : Panel
             }
             if ((three || wide) != (split.Parent == top) || split.Parent == top && top.GetColumn(split) != (wide ? 2 : 1))
             {
-                split.Margin = three || wide ? new Padding(ColumnGap, 4, 0, 8) : Padding.Empty;
+                split.Margin = three || wide ? Beside() : Padding.Empty;
                 if (three || wide) top.Controls.Add(split, wide ? 2 : 1, 0);
                 else { below.Controls.Add(split); split.BringToFront(); } // vorn = bekommt den Rest neben den Rapporten
             }
@@ -342,7 +363,7 @@ internal sealed class DigitalPage : Panel
                 layout.RowStyles[1].Height = height - bars;
                 int table = Math.Clamp((height - bars) * 48 / 100, MinTopHeight, Math.Min(MaxTopHeight, height - bars - MinUnderTable));
                 underTable.Height = height - bars - table;
-                underSpectrum.Height = underTable.Height - 8; // der Rand der Spalte kommt dazu
+                underSpectrum.Height = underTable.Height - right.Margin.Bottom; // der Rand der Spalte kommt dazu
             }
             else
             {
@@ -360,7 +381,9 @@ internal sealed class DigitalPage : Panel
             layout.ResumeLayout(true);
             if (QsoFlow.IsFtx(selection.Mode)) ArrangeFtx();
         }
+        fitRelief();
         fitLayout = FitLayout;
+        modeBar.LookChosen += style => { Relief.Save(style); SetRelief(style); };
         modeBar.ContentWidthChanged += FitLayout;
         WsprBelow.ControlAdded += (_, _) => FitLayout();
         viewport.SizeChanged += (_, _) => FitLayout();
@@ -840,6 +863,7 @@ internal sealed class DigitalPage : Panel
     internal void DemoContact(string demoMode, bool question = false, bool running = false)
     {
         if (Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_ANSICHT") is { } wanted) SetFtxView(wanted == "kacheln" ? FtxView.Tiles : FtxView.Contact);
+        if (Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_DARSTELLUNG") is { } look) SetRelief(Relief.Parse(look));
         TxGuard.SetCallsign("W9XYZ");
         clockBar.Visible = false;
         modeBar.Mode = demoMode;
@@ -1322,6 +1346,17 @@ internal sealed class DigitalPage : Panel
     private readonly double[] splitShares = [0.58, 0.43, 0.64];
     private int ShareIndex => !QsoFlow.IsFtx(selection.Mode) ? 0 : qso.View == FtxView.Contact ? 1 : 2;
 
+    /// <summary>Andere Darstellung der Bereiche, sofort und ohne Neustart.</summary>
+    internal void SetRelief(ReliefStyle style)
+    {
+        Relief.Style = style;
+        SuspendLayout();
+        ApplyTheme();
+        fitLayout?.Invoke();
+        ResumeLayout(true);
+        Invalidate(true);
+    }
+
     internal void SetFtxView(FtxView view)
     {
         qso.View = view;
@@ -1339,7 +1374,7 @@ internal sealed class DigitalPage : Panel
         viewTiles.Invalidate();
         viewSwitch.Visible = ftx;
         resultTabs.Visible = !ftx; // nur ein Unterreiter, seine Anzahl steht im Tabellenkopf
-        int columns = !tiled ? 0 : ftxWide ? CqTiles.ColumnsIn(underTable.ClientSize.Width) : CqTiles.ColumnsFor(split.Panel1.ClientSize.Width);
+        int columns = !tiled ? 0 : ftxWide ? CqTiles.ColumnsIn(underTable.ClientSize.Width - (Relief.Flat ? 0 : 12)) : CqTiles.ColumnsFor(split.Panel1.ClientSize.Width);
         if (columns > 0) { if (!ftxWide) tiles.Width = CqTiles.WidthFor(columns); tiles.SetColumns(columns); }
         tiles.Visible = columns > 0;
         ftxHead.Invalidate();
@@ -1532,14 +1567,18 @@ internal sealed class DigitalPage : Panel
     public void ApplyTheme()
     {
         var theme = Theme.Current;
-        BackColor = theme.Bg;
+        BackColor = Relief.Ground;
+        fitRelief?.Invoke();
         ForeColor = mode.ForeColor = theme.Text;
-        status.ForeColor = theme.Muted;
+        status.ForeColor = Relief.Heads ? BarSurface.Caption : theme.Muted;
+        statusRow.BackColor = mode.BackColor = resultTabs.BackColor = Relief.Inside;
+        imageTools.BackColor = Relief.Inside;
+        status.BackColor = viewSwitch.BackColor = HeadPanel.On;
         clockBar.BackColor = theme.Warn;
         clockText.ForeColor = Color.White;
-        text.BackColor = image.BackColor = theme.Surface;
-        wsprList.BackColor = wsprView.BackColor = theme.Surface;
-        ftxList.BackColor = ftxView.BackColor = theme.Surface; ftxList.ForeColor = theme.Text; Theme.ApplyScrollbars(ftxList, theme.IsDark); ftxHead.Invalidate(); ftxList.Invalidate(); tiles.Invalidate(); resultFtx.Invalidate();
+        text.BackColor = image.BackColor = Relief.Field;
+        wsprList.BackColor = wsprView.BackColor = Relief.Field;
+        ftxList.BackColor = ftxView.BackColor = Relief.Field; ftxList.ForeColor = theme.Text; Theme.ApplyScrollbars(ftxList, theme.IsDark); ftxHead.Invalidate(); ftxList.Invalidate(); tiles.Invalidate(); resultFtx.Invalidate();
         wsprList.ForeColor = theme.Text;
         Theme.ApplyScrollbars(wsprList, theme.IsDark);
         wsprHead.Invalidate(); wsprList.Invalidate(); resultWspr.Invalidate();
@@ -1552,7 +1591,8 @@ internal sealed class DigitalPage : Panel
         transmit.ApplyTheme();
         qso.ApplyTheme();
         heard.ApplyTheme();
-        split.BackColor = theme.Bg;
+        split.BackColor = Relief.Ground;
+        spectrum.ApplyTheme();
         imageWindow?.ApplyTheme();
     }
 

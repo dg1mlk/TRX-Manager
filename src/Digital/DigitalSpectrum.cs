@@ -131,6 +131,16 @@ internal sealed class DigitalSpectrum : Control
     private static string SpeedName(SpectrumSpeed value) => value switch { SpectrumSpeed.Slow => L.T("langsam"), SpectrumSpeed.Fast => L.T("schnell"), _ => L.T("mittel") };
 
     private void ShowSpeed() { speedButton.Text = SpeedName(speed) + " ▾"; PlaceSpeed(); }
+    /// <summary>Kopfzeile wie bei den anderen Bereichen, 0 = Beschriftung im Bild.</summary>
+    private static int HeadHeight => Relief.Heads ? 26 : 0;
+
+    internal void ApplyTheme()
+    {
+        speedButton.ForeColor = Relief.Heads ? Theme.Current.Text : Color.FromArgb(178, 205, 220);
+        speedButton.BackColor = Relief.Heads ? Color.Transparent : Color.FromArgb(20, 38, 54);
+        Invalidate();
+    }
+
     private void PlaceSpeed() => speedButton.Location = new Point(Math.Max(0, ClientSize.Width - speedButton.Width - 2), 2);
     protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); PlaceSpeed(); }
 
@@ -214,9 +224,12 @@ internal sealed class DigitalSpectrum : Control
     {
         base.OnPaint(e);
         int width = Math.Max(1, ClientSize.Width - 1);
-        int waterfallHeight = Math.Min(2 * History, Height / 2);
-        int plotHeight = Math.Max(1, Height - waterfallHeight - 22);
+        int top = HeadHeight, height = Height - top;
+        int waterfallHeight = Math.Min(2 * History, height / 2);
+        int plotHeight = Math.Max(1, height - waterfallHeight - 22);
         var graphics = e.Graphics;
+        Relief.Head(graphics, Width, top);
+        graphics.TranslateTransform(0, top);
         using var grid = new Pen(Color.FromArgb(31, 66, 87));
         for (int i = 0; i <= Ticks; i++)
             graphics.DrawLine(grid, i * width / Ticks, 0, i * width / Ticks, plotHeight);
@@ -252,11 +265,12 @@ internal sealed class DigitalSpectrum : Control
 
         using var label = new SolidBrush(Color.FromArgb(178, 205, 220));
         for (int i = 0; i <= Ticks; i++)
-            graphics.DrawString($"{i} kHz", Font, label, i * Math.Max(0, width - 35) / (float)Ticks, Height - 19);
+            graphics.DrawString($"{i} kHz", Font, label, i * Math.Max(0, width - 35) / (float)Ticks, height - 19);
         string title = Transmitting ? "TX-Audio" : "Audio";
         var readout = levels.Length > 0 ? $"{title} · {20 * Math.Log10(Math.Max(.0001, rms)):0} dBFS" : title;
         if (radio.Length > 0) readout += "  ·  " + radio;
-        using var heading = new SolidBrush(Transmitting ? TxColor : label.Color);
+        graphics.TranslateTransform(0, -top);
+        using var heading = new SolidBrush(!Transmitting ? top > 0 ? Theme.Current.Text : label.Color : top > 0 ? Theme.Current.Danger : TxColor);
         graphics.DrawString(readout, Font, heading, 8, 6);
     }
 

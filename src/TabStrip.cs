@@ -44,31 +44,39 @@ namespace Ft991aBackup
     {
         /// <summary>Höhe der Zeile ab der Oberkante des Bedienelements.</summary>
         int BarSize { get; }
+        /// <summary>Höhe einer zweiten Zeile direkt darunter mit eigenem Verlauf, 0 = keine.</summary>
+        int SecondBar { get; }
     }
 
     /// <summary>Hintergrund der Reiterzeile für Bedienelemente, die auch tiefer verschachtelt darauf liegen.</summary>
     public static class BarSurface
     {
-        private static Control Find(Control c, out int top)
+        private static Control Find(Control c, out int top, out int size)
         {
-            top = 0;
+            top = size = 0;
             for (var at = c; at != null; at = at.Parent)
             {
                 var bar = at as IBarSurface;
-                if (bar != null) return top < bar.BarSize ? at : null;
+                if (bar != null)
+                {
+                    size = bar.BarSize;
+                    if (top < size) return at;
+                    top -= size;
+                    size = bar.SecondBar;
+                    return top < size ? at : null;
+                }
                 top += at.Top;
             }
             return null;
         }
 
-        public static bool On(Control c) { int top; return Find(c, out top) != null; }
+        public static bool On(Control c) { int top, size; return Find(c, out top, out size) != null; }
 
         /// <summary>Hintergrund hinter c malen: Ausschnitt der Zeile, sonst die Farbe des Elternteils.</summary>
         public static void PaintBehind(Graphics g, Control c)
         {
-            int top;
-            var bar = Find(c, out top);
-            if (bar != null) TabStrip.PaintBar(g, c.Width, top, ((IBarSurface)bar).BarSize);
+            int top, size;
+            if (Find(c, out top, out size) != null) TabStrip.PaintBar(g, c.Width, top, size);
             else g.Clear(c.Parent != null ? c.Parent.BackColor : Theme.Current.Bg);
         }
 
