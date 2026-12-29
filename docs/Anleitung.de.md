@@ -7,6 +7,7 @@ Was das Programm kann:
 - **Live-Betrieb:** Speicherkanäle aufrufen und alle wichtigen Funktionen (Filter, DNR, ATT, Leistung, CW …) vom PC aus schalten.
 - **DX-Cluster:** DX-Meldungen empfangen und per Klick die Frequenz einstellen.
 - **Digital:** CW, RTTY, Wetterfax, SSTV und WSPR über die USB-Soundkarte des Geräts dekodieren.
+- **Logbuch:** Funkkontakte aus dem Reiter Digital von selbst eintragen, andere von Hand, und als ADIF-Datei ausgeben.
 - **KW-Hörplan:** deutschsprachige Kurzwellensendungen anzeigen und per Klick einstellen.
 - **Speicherkanäle und Menü-Einstellungen:** aus dem Gerät lesen, bearbeiten, als Datei sichern und zurückschreiben.
 
@@ -218,6 +219,30 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
 - Lautstärke: Am FT-991A regelt AF GAIN nur den Lautsprecher, nicht den USB-Ton. Den USB-Pegel stellen die Menüpunkte für den Datenausgang (DATA OUT LEVEL bzw. USB OUT LEVEL, siehe Reiter Menü-Einstellungen) ein.
 - WSPR braucht eine genau gehende PC-Uhr. Ausgewertet wird am Ende jedes 2-Minuten-Zyklus; die Statuszeile nennt die Uhrzeit. Beginnt der Empfang mitten in einem Zyklus, kommt die erste Auswertung erst nach dem nächsten vollen Zyklus.
 - Wetterfax des Deutschen Wetterdienstes: in USB 1,9 kHz unter der angegebenen Trägerfrequenz einstellen.
+
+## Logbuch
+Der Reiter zeigt alle eingetragenen Funkkontakte, die neuesten oben. Zeiten sind immer UTC.
+
+**Was von selbst eingetragen wird** (nur Kontakte aus dem Reiter Digital):
+- **FT8 und FT4:** sobald beide Rapporte ausgetauscht sind und RR73, RRR oder 73 gesendet oder empfangen wurde. Bricht der Kontakt vorher ab, entsteht kein Eintrag. Wiederholte Meldungen zählen nicht doppelt.
+- **CW, RTTY und PSK31:** sobald du der gewählten Gegenstation 73 sendest. Den Rapport, den du erhalten hast, kennt das Programm dort nicht, bitte im Logbuch ergänzen.
+- Eingetragen werden Rufzeichen, Beginn und Ende, Band, Frequenz, Betriebsart und Rapporte, dazu, soweit bekannt, Locator der Gegenstation, eigener Locator, Gerät und eingestellte Leistung. Bei FT8 und FT4 ist die Frequenz die Gerätefrequenz plus Sendeton.
+- Mit simuliertem Gerät wird nichts eingetragen.
+
+**Von Hand:**
+- **„Neuer Eintrag …“** z. B. für SSB oder FM. Uhrzeit, Frequenz und Betriebsart sind vom Gerät vorbelegt.
+- **„Bearbeiten …“** oder ein Doppelklick ändert einen Eintrag, **„Löschen“** entfernt die markierten nach einer Rückfrage.
+- **Suchen** findet Rufzeichen, Band, Betriebsart, Datum, Name und Kommentar; mehrere Wörter grenzen weiter ein.
+
+**ADIF ausgeben:** ADIF (`.adi`) ist das Austauschformat der Logprogramme.
+- **„Neue als ADIF ausgeben …“** schreibt nur Kontakte, die noch in keiner Ausgabe waren oder danach geändert wurden. Ausgegebene tragen in der letzten Spalte ein ✓.
+- **„Alle ausgeben …“** schreibt das ganze Logbuch.
+- Umlaute werden umgeschrieben (ä wird ae), weil ADIF nur einfache Zeichen erlaubt.
+- **QRZ.com:** Das Programm überträgt nichts ins Internet. Auf der Webseite im eigenen Logbuch unter „Import/Export Tools“ die Datei mit „Import from ADI File“ einlesen. Schon vorhandene Kontakte ersetzt QRZ, bestätigte bleiben unverändert.
+
+**ADIF einlesen:** übernimmt Kontakte aus einem anderen Logprogramm, z. B. WSJT-X. Vorhandene (gleiches Rufzeichen, Band und Betriebsart, höchstens zehn Minuten auseinander) werden übersprungen.
+
+**Speicherort:** Das Logbuch liegt als `logbuch.adi` im Ordner `%AppData%\TRX-Manager`. Vor der ersten Änderung eines Tages legt das Programm daneben `logbuch-sicherung.adi` an. Sind zwei Geräte in eigenen Fenstern offen, schreiben beide in dasselbe Logbuch.
 
 ## KW-Hörplan
 Der Reiter listet Kurzwellensendungen aus dem EiBi-Sendeplan (eibispace.de) – wählbar nach Sprache.

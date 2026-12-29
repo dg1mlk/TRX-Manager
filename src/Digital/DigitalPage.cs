@@ -51,6 +51,8 @@ internal sealed class DigitalPage : Panel
     private static readonly int[] FtxColumns = [6, 76, 116, 156, 206, 476, 556], FtxColumnsNarrow = [6, 70, 104, 138, 178, 350, 424];
     private readonly QsoFlow flow = new();
     private readonly QsoPanel qso;
+    /// <summary>Meldet vollständige Kontakte für das Logbuch.</summary>
+    internal readonly Logbook.ContactTracker Contacts = new();
     // Ergebnisse links, eigener Funkverkehr rechts; Trennlinie mit der Maus verschiebbar
     private readonly SplitContainer split = new() { Dock = DockStyle.Fill, Margin = Padding.Empty, SplitterWidth = 6, TabStop = false };
     private double splitShare = 0.58;
@@ -434,6 +436,9 @@ internal sealed class DigitalPage : Panel
             text.AppendText($"[{SentMark}{now:HH:mm}] {signal.Text}{Environment.NewLine}");
             textFormatter.Reset();
         }
+        long hz = rig.CurrentFrequencyHz;
+        if (signal.Mode is "FT8" or "FT4") Contacts.Ftx(signal.Mode, signal.Text, true, now.UtcDateTime, hz > 0 ? hz + (long)signal.LowHz : 0, TxGuard.Callsign);
+        else if (signal.Mode != "WSPR") Contacts.Text(signal.Mode, signal.Text, flow.Partner, now.UtcDateTime, hz);
         flow.Sent(signal.Text, TxGuard.Callsign, ShortwaveInfo.MyLocator);
         qso.ShowFlow();
     }
@@ -495,6 +500,8 @@ internal sealed class DigitalPage : Panel
     /// <summary>Für den Selbsttest: Meldung empfangen bzw. anklicken.</summary>
     internal void TestReceive(FtxSpot spot) => AddFtxSpot(spot);
     internal void TestClick(FtxSpot spot) => AnswerSpot(spot);
+    /// <summary>Für den Selbsttest: eigene FT8-Sendung vermerken, ohne zu senden.</summary>
+    internal void TestSent(string message) => OnTransmitted(TxSignal.Create(new TxRequest("FT8", message, 1500), TxGuard.Callsign, out _)!);
     /// <summary>Für Bildschirmfotos: Kontakt in FT8 bzw. Text in PSK31; Rufzeichen nur für das Bild.</summary>
     internal void DemoContact(string demoMode)
     {
@@ -779,6 +786,7 @@ internal sealed class DigitalPage : Panel
         if (sent || QsoFlow.IsFor(spot.Message, TxGuard.Callsign) || flow.Partner.Length > 0 && QsoFlow.Parse(spot.Message)?.From == flow.Partner) qso.Add(spot);
         if (!sent)
         {
+            Contacts.Ftx(spot.Mode, spot.Message, false, spot.Time.UtcDateTime, rig.CurrentFrequencyHz, TxGuard.Callsign);
             if (flow.Receive(spot, TxGuard.Callsign)) { transmit.SetOppositeSlot(spot); PrepareStep(false); }
             else qso.ShowFlow();
         }

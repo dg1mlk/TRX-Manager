@@ -99,11 +99,13 @@ namespace Ft991aBackup
         private LiveController live;
         /// <summary>Gemeinsame Gerätesteuerung für DX-Cluster und Digital (Befehle laufen über den LiveController).</summary>
         private readonly RigControl rig;
+        private readonly ModernButton tabLog = new ModernButton(L.T("Logbuch"), ButtonKind.Tab);
         private readonly DxClusterPage dxPage;
         /// <summary>Digital-Reiter (Decoder aus dem Shortwave Decoder, Codex).</summary>
         private readonly Digital.DigitalPage digitalPage;
         private readonly KwSchedulePage kwPage;
         private readonly BeaconPage beaconPage;
+        private readonly Logbook.LogbookPage logbookPage;
         private readonly Panel memPage = new Panel { Dock = DockStyle.Fill, Visible = false };
         private readonly Panel menuPage = new Panel { Dock = DockStyle.Fill, Visible = false };
         private readonly DataGridView gridMem = NewGrid();
@@ -234,6 +236,9 @@ namespace Ft991aBackup
             digitalPage = new Digital.DigitalPage(rig);
             kwPage = new KwSchedulePage(rig);
             beaconPage = new BeaconPage(rig);
+            logbookPage = new Logbook.LogbookPage(rig, () => chkSim.Checked);
+            logbookPage.Info += (text, problem) => { Log(text); if (problem) Refused(text); };
+            digitalPage.Contacts.Completed += logbookPage.Record;
 
             BuildHeader();
             BuildBars();
@@ -408,6 +413,7 @@ namespace Ft991aBackup
             tabBar.Controls.Add(tabLive);
             tabBar.Controls.Add(tabDx);
             tabBar.Controls.Add(tabDigital);
+            tabBar.Controls.Add(tabLog);
             tabBar.Controls.Add(tabKw);
             tabBar.Controls.Add(tabBeacon);
             tabBar.Controls.Add(tabMem);
@@ -415,7 +421,7 @@ namespace Ft991aBackup
             foreach (ModernButton b in tabBar.Controls) b.OnTabBar = true;
             btnCancel.OnTabBar = true;
             tabBar.SizeChanged += (s, e) => FitTabs();
-            tabLive.Margin = tabDx.Margin = tabDigital.Margin = tabKw.Margin = tabBeacon.Margin = tabMem.Margin = tabMenu.Margin = new Padding(0, 0, 4, 0);
+            tabLive.Margin = tabDx.Margin = tabDigital.Margin = tabLog.Margin = tabKw.Margin = tabBeacon.Margin = tabMem.Margin = tabMenu.Margin = new Padding(0, 0, 4, 0);
         }
 
         private static Control Spacer(int w = 16)
@@ -521,6 +527,7 @@ namespace Ft991aBackup
             content.Controls.Add(digitalPage);
             content.Controls.Add(kwPage);
             content.Controls.Add(beaconPage);
+            content.Controls.Add(logbookPage);
             content.Controls.Add(memPage);
             content.Controls.Add(menuPage);
 
@@ -577,6 +584,7 @@ namespace Ft991aBackup
             tabMenu.Click += (s, e) => ShowPage(4);
             tabKw.Click += (s, e) => ShowPage(5);
             tabBeacon.Click += (s, e) => ShowPage(6);
+            tabLog.Click += (s, e) => ShowPage(7);
             btnConn.Click += (s, e) => ShowConnectionDialog();
             btnGear.Click += (s, e) => ManageStations();
             btnLang.Click += (s, e) => ShowLanguageMenu();
@@ -735,13 +743,13 @@ namespace Ft991aBackup
             Close();
         }
 
-        /// <summary>Reiter: 0 Live-Betrieb, 1 DX-Cluster, 2 Digital, 3 Speicherkanäle, 4 Menü-Einstellungen, 5 KW-Hörplan, 6 Baken (stehen in der Leiste hinter Digital).</summary>
+        /// <summary>Reiter: 0 Live-Betrieb, 1 DX-Cluster, 2 Digital, 3 Speicherkanäle, 4 Menü-Einstellungen, 5 KW-Hörplan, 6 Baken, 7 Logbuch (stehen in der Leiste hinter Digital).</summary>
         private void ShowPage(int i)
         {
             gridMem.EndEdit(); gridMenu.EndEdit();
             currentPage = i;
-            Control[] pages = { livePage, dxPage, digitalPage, memPage, menuPage, kwPage, beaconPage };
-            ModernButton[] tabs = { tabLive, tabDx, tabDigital, tabMem, tabMenu, tabKw, tabBeacon };
+            Control[] pages = { livePage, dxPage, digitalPage, memPage, menuPage, kwPage, beaconPage, logbookPage };
+            ModernButton[] tabs = { tabLive, tabDx, tabDigital, tabMem, tabMenu, tabKw, tabBeacon, tabLog };
             // Knopfleiste (Öffnen … CSV-Export) gehört zu Speicherkanälen und Menü – oben in die gerade sichtbare der beiden Seiten
             var host = i == 3 ? memPage : i == 4 ? menuPage : null;
             if (host != null && actions.Parent != host)
@@ -814,6 +822,7 @@ namespace Ft991aBackup
             digitalPage.ApplyTheme();
             kwPage.ApplyTheme();
             beaconPage.ApplyTheme();
+            logbookPage.ApplyTheme();
             foreach (DataGridViewRow r in gridMem.Rows) UpdateMemRowState(r);
             foreach (DataGridViewRow r in gridMenu.Rows) UpdateMenuRowState(r);
             mOrig.DefaultCellStyle.ForeColor = t.Muted;
@@ -2223,6 +2232,7 @@ namespace Ft991aBackup
             dxPage.DemoSpots();
             kwPage.Demo();
             beaconPage.Demo();
+            logbookPage.Demo();
             digitalPage.Demo();
             var contact = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_DIGITAL"); if (contact == "FT8" || contact == "PSK31") digitalPage.DemoContact(contact);
             receiverBar.Demo();

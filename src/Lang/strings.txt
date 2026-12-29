@@ -1164,3 +1164,47 @@ Vor dem Update bitte die anderen Fenster des TRX-Managers schließen und das Upd
 # ---------- Empfang läuft von selbst
 Kein Ton von „{0}“. Der Empfang geht von selbst weiter, sobald wieder Ton kommt.¦No sound from “{0}”. Reception continues by itself as soon as sound returns.¦Pas de son de « {0} ». La réception reprend toute seule dès que le son revient.¦Sin sonido de «{0}». La recepción continúa sola en cuanto vuelva el sonido.¦Nessun suono da «{0}». La ricezione riprende da sola quando torna il suono.
 Kein Empfang: {0} Neuer Versuch läuft von selbst.¦No reception: {0} Retrying automatically.¦Pas de réception : {0} Nouvel essai automatique.¦Sin recepción: {0} Se reintenta automáticamente.¦Nessuna ricezione: {0} Nuovo tentativo automatico.
+# ---------- Logbuch
+Logbuch¦Logbook¦Journal¦Log¦Log
+Neuer Eintrag …¦New entry …¦Nouvelle entrée …¦Nueva entrada …¦Nuova voce …
+Bearbeiten …¦Edit …¦Modifier …¦Editar …¦Modifica …
+Neue als ADIF ausgeben …¦Export new as ADIF …¦Exporter les nouveaux en ADIF …¦Exportar nuevos como ADIF …¦Esporta i nuovi in ADIF …
+Alle ausgeben …¦Export all …¦Tout exporter …¦Exportar todos …¦Esporta tutti …
+ADIF einlesen …¦Import ADIF …¦Importer ADIF …¦Importar ADIF …¦Importa ADIF …
+Rufzeichen, Band, Name …¦Callsign, band, name …¦Indicatif, bande, nom …¦Indicativo, banda, nombre …¦Nominativo, banda, nome …
+Nur Kontakte, die noch nicht oder nach einer Änderung noch nicht wieder ausgegeben wurden.¦Only contacts not yet exported, or changed since their last export.¦Seulement les contacts pas encore exportés ou modifiés depuis.¦Solo los contactos aún no exportados o modificados desde entonces.¦Solo i contatti non ancora esportati o modificati da allora.
+Kontakte aus einem anderen Logprogramm übernehmen. Schon vorhandene werden übersprungen.¦Take over contacts from another logging program. Existing ones are skipped.¦Reprendre des contacts d'un autre logiciel de journal. Ceux déjà présents sont ignorés.¦Importar contactos de otro programa de registro. Los ya existentes se omiten.¦Importa contatti da un altro programma di log. Quelli già presenti vengono saltati.
+Datum¦Date¦Date¦Fecha¦Data
+Gesendet¦Sent¦Envoyé¦Enviado¦Inviato
+Erhalten¦Received¦Reçu¦Recibido¦Ricevuto
+Kontakt eintragen¦Add contact¦Ajouter un contact¦Añadir contacto¦Aggiungi contatto
+Kontakt bearbeiten¦Edit contact¦Modifier le contact¦Editar contacto¦Modifica contatto
+Beginn (UTC)¦Start (UTC)¦Début (UTC)¦Inicio (UTC)¦Inizio (UTC)
+Frequenz (MHz)¦Frequency (MHz)¦Fréquence (MHz)¦Frecuencia (MHz)¦Frequenza (MHz)
+Rapport gesendet¦Report sent¦Report envoyé¦Reporte enviado¦Rapporto inviato
+Rapport erhalten¦Report received¦Report reçu¦Reporte recibido¦Rapporto ricevuto
+QTH¦QTH¦QTH¦QTH¦QTH
+Leistung (W)¦Power (W)¦Puissance (W)¦Potencia (W)¦Potenza (W)
+Bitte ein gültiges Rufzeichen eintragen.¦Please enter a valid callsign.¦Saisissez un indicatif valide.¦Introduzca un indicativo válido.¦Inserire un nominativo valido.
+Bitte den Beginn als Tag.Monat.Jahr Stunde:Minute eintragen, z. B. 29.12.2026 18:05.¦Please enter the start as day.month.year hour:minute, e.g. 29.12.2026 18:05.¦Saisissez le début sous la forme jour.mois.année heure:minute, p. ex. 29.12.2026 18:05.¦Introduzca el inicio como día.mes.año hora:minuto, p. ej. 29.12.2026 18:05.¦Inserire l'inizio come giorno.mese.anno ora:minuto, ad es. 29.12.2026 18:05.
+Bitte eine Frequenz in einem Amateurfunkband eintragen, z. B. 14,074.¦Please enter a frequency within an amateur band, e.g. 14.074.¦Saisissez une fréquence dans une bande amateur, p. ex. 14,074.¦Introduzca una frecuencia de una banda de aficionados, p. ej. 14,074.¦Inserire una frequenza in una banda amatoriale, ad es. 14,074.
+Bitte die Betriebsart wählen.¦Please choose the mode.¦Choisissez le mode.¦Elija el modo.¦Scegliere il modo.
+Der Locator ist ungültig, z. B. JO31 oder JO31NE.¦The locator is invalid; use e.g. JO31 or JO31NE.¦Le locator n'est pas valide, p. ex. JO31 ou JO31NE.¦El localizador no es válido, p. ej. JO31 o JO31NE.¦Il locatore non è valido, ad es. JO31 o JO31NE.
+Bitte die Leistung als Zahl in Watt eintragen.¦Please enter the power as a number in watts.¦Saisissez la puissance en watts, sous forme de nombre.¦Introduzca la potencia como número en vatios.¦Inserire la potenza come numero in watt.
+Das Logbuch lässt sich gerade nicht lesen: {0}¦The logbook cannot be read right now: {0}¦Le journal ne peut pas être lu pour le moment : {0}¦El registro no se puede leer en este momento: {0}¦Il log al momento non è leggibile: {0}
+Noch keine Kontakte. Fertige Verbindungen aus dem Reiter Digital erscheinen hier von selbst.¦No contacts yet. Completed contacts from the Digital tab appear here by themselves.¦Pas encore de contacts. Les liaisons terminées dans l'onglet Digital apparaissent ici d'elles-mêmes.¦Todavía no hay contactos. Los contactos terminados en la pestaña Digital aparecen aquí solos.¦Ancora nessun contatto. I collegamenti conclusi nella scheda Digital compaiono qui da soli.
+{0} Kontakte, davon {1} noch nicht ausgegeben¦{0} contacts, {1} not yet exported¦{0} contacts, dont {1} pas encore exportés¦{0} contactos, {1} aún sin exportar¦{0} contatti, di cui {1} non ancora esportati
+{0} gefunden¦{0} found¦{0} trouvés¦{0} encontrados¦{0} trovati
+Kontakt mit {0} nicht ins Logbuch eingetragen (Simulation).¦Contact with {0} not logged (simulation).¦Contact avec {0} non enregistré dans le journal (simulation).¦Contacto con {0} no registrado (simulación).¦Contatto con {0} non registrato nel log (simulazione).
+Kontakt mit {0} ist noch nicht gespeichert, das Logbuch ist nicht erreichbar. Neuer Versuch läuft von selbst.¦Contact with {0} is not saved yet, the logbook is not accessible. Retrying automatically.¦Le contact avec {0} n'est pas encore enregistré, le journal est inaccessible. Nouvel essai automatique.¦El contacto con {0} aún no está guardado, el registro no está accesible. Se reintenta automáticamente.¦Il contatto con {0} non è ancora salvato, il log non è accessibile. Nuovo tentativo automatico.
+Im Logbuch: {0}¦Logged: {0}¦Dans le journal : {0}¦En el registro: {0}¦Nel log: {0}
+erhaltenen Rapport bitte im Reiter Logbuch ergänzen¦please add the received report in the Logbook tab¦veuillez compléter le report reçu dans l'onglet Journal¦complete el reporte recibido en la pestaña Log¦completare il rapporto ricevuto nella scheda Log
+{0} steht mit gleichem Band, gleicher Betriebsart und fast gleicher Zeit schon im Logbuch.¦{0} is already in the logbook with the same band, mode and almost the same time.¦{0} figure déjà dans le journal avec la même bande, le même mode et presque la même heure.¦{0} ya está en el registro con la misma banda, el mismo modo y casi la misma hora.¦{0} è già nel log con la stessa banda, lo stesso modo e quasi la stessa ora.
+Der Eintrag wurde inzwischen in einem anderen Fenster gelöscht.¦The entry has meanwhile been deleted in another window.¦L'entrée a été supprimée entre-temps dans une autre fenêtre.¦La entrada se ha eliminado entretanto en otra ventana.¦La voce nel frattempo è stata eliminata in un'altra finestra.
+Kontakt mit {0} aus dem Logbuch löschen?¦Delete the contact with {0} from the logbook?¦Supprimer du journal le contact avec {0} ?¦¿Eliminar del registro el contacto con {0}?¦Eliminare dal log il contatto con {0}?
+{0} Kontakte aus dem Logbuch löschen?¦Delete {0} contacts from the logbook?¦Supprimer {0} contacts du journal ?¦¿Eliminar {0} contactos del registro?¦Eliminare {0} contatti dal log?
+ADIF-Logbuch (*.adi)|*.adi¦ADIF logbook (*.adi)|*.adi¦Journal ADIF (*.adi)|*.adi¦Registro ADIF (*.adi)|*.adi¦Log ADIF (*.adi)|*.adi
+{0} Kontakte als ADIF ausgegeben: {1}¦{0} contacts exported as ADIF: {1}¦{0} contacts exportés en ADIF : {1}¦{0} contactos exportados como ADIF: {1}¦{0} contatti esportati in ADIF: {1}
+Das ist die Logbuchdatei des Programms selbst. Bitte einen anderen Namen wählen.¦This is the program's own logbook file. Please choose another name.¦C'est le fichier journal du programme lui-même. Choisissez un autre nom.¦Es el archivo de registro del propio programa. Elija otro nombre.¦Questo è il file di log del programma stesso. Scegliere un altro nome.
+{0} Kontakte übernommen, {1} waren schon vorhanden.¦{0} contacts imported, {1} were already there.¦{0} contacts repris, {1} étaient déjà présents.¦{0} contactos importados, {1} ya existían.¦{0} contatti importati, {1} erano già presenti.
+{0} Stellen der Datei waren nicht lesbar oder unvollständig und wurden übergangen.¦{0} parts of the file were unreadable or incomplete and were skipped.¦{0} passages du fichier étaient illisibles ou incomplets et ont été ignorés.¦{0} partes del archivo eran ilegibles o estaban incompletas y se omitieron.¦{0} parti del file erano illeggibili o incomplete e sono state ignorate.
