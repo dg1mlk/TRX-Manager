@@ -22,11 +22,20 @@ internal sealed class QsoPanel : Panel
     private readonly Dictionary<QsoStep, ModernButton> buttons = [];
     private readonly ListBox list = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 22, BorderStyle = BorderStyle.None, IntegralHeight = false, Cursor = Cursors.Hand };
 
+    // Rückfrage nach drei Versuchen: bleibt stehen, bis sie beantwortet ist; solange wird nicht gesendet
+    private readonly Panel question = new() { Dock = DockStyle.Top, Height = 38, Visible = false, Padding = new Padding(8, 4, 4, 4) };
+    private readonly Label questionText = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+    private readonly ModernButton resume = new(L.T("Weiter versuchen")) { Dock = DockStyle.Right };
+    private readonly ModernButton cancel = new(L.T("Abbrechen")) { Dock = DockStyle.Right };
+    private readonly QsoRunner runner;
+
+    internal event Action? ResumeClicked, CancelClicked;
     internal event Action<QsoStep>? StepChosen;
     internal event Action<FtxSpot>? SpotClicked;
 
-    internal QsoPanel(QsoFlow flow)
+    internal QsoPanel(QsoFlow flow, QsoRunner runner)
     {
+        this.runner = runner;
         this.flow = flow;
         Dock = DockStyle.Fill;
         Padding = new Padding(10, 0, 0, 0);
@@ -36,7 +45,7 @@ internal sealed class QsoPanel : Panel
         {
             var button = new ModernButton(StepName(step), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
             button.Width = TextRenderer.MeasureText(button.Text, button.Font).Width + 14;
-            tip.SetToolTip(button, L.T("Diese Meldung in das Sendefeld einsetzen. Gesendet wird erst mit „Senden“."));
+            tip.SetToolTip(button, L.T("Diese Meldung in das Sendefeld einsetzen. Gesendet wird erst mit „Senden“, danach läuft der Kontakt bis 73 von selbst weiter."));
             button.Click += (_, _) => StepChosen?.Invoke(step);
             buttons.Add(step, button);
             steps.Controls.Add(button);
@@ -44,7 +53,10 @@ internal sealed class QsoPanel : Panel
         list.DrawItem += Draw;
         list.HandleCreated += (_, _) => Theme.ApplyScrollbars(list, Theme.Current.IsDark);
         OnItemClick(list, spot => SpotClicked?.Invoke(spot));
-        Controls.AddRange([list, steps, station]);
+        question.Controls.AddRange([questionText, resume, cancel]);
+        resume.Click += (_, _) => ResumeClicked?.Invoke();
+        cancel.Click += (_, _) => CancelClicked?.Invoke();
+        Controls.AddRange([list, question, steps, station]);
         ShowFlow();
     }
 
@@ -90,7 +102,20 @@ internal sealed class QsoPanel : Panel
             button.Invalidate();
         }
         station.Text = Describe();
+        question.Visible = runner.Pause is not null;
+        questionText.Text = runner.Pause switch
+        {
+            not null when runner.AnsweredLate => L.F("{0} hat doch noch geantwortet. Weitermachen?", flow.Partner),
+            QsoPause.NoAnswer => L.F("{0} antwortet nicht. Weiter versuchen?", flow.Partner),
+            QsoPause.Busy => L.F("{0} arbeitet gerade mit {1}. Weiter versuchen?", flow.Partner, runner.BusyWith),
+            QsoPause.NoReception => L.T("Angehalten: kein Empfang. Weiter versuchen?"),
+            _ => ""
+        };
     }
+
+    /// <summary>Für den Selbsttest: Text der sichtbaren Rückfrage, sonst leer.</summary>
+    internal string Question => runner.Pause is null ? "" : questionText.Text;
+    internal void TestAnswer(bool go) { if (go) ResumeClicked?.Invoke(); else CancelClicked?.Invoke(); }
 
     private string Describe()
     {
@@ -102,6 +127,7 @@ internal sealed class QsoPanel : Panel
             if (DigitalPage.Distance(flow.Locator, out var km, out var bearing)) { parts.Add(km); parts.Add(bearing); }
         }
         if (flow.Received.Length > 0) parts.Add(L.F("Rapport erhalten {0}", flow.Received));
+        if (runner.Active && runner.Attempts > 0) parts.Add(L.F("Versuch {0} von {1}", runner.Attempts, QsoRunner.MaxAttempts));
         if (flow.Done) parts.Add(L.T("Kontakt beendet"));
         return string.Join("  ·  ", parts);
     }
@@ -147,6 +173,8 @@ internal sealed class QsoPanel : Panel
         var t = Theme.Current;
         BackColor = steps.BackColor = t.Bg;
         station.ForeColor = t.Text;
+        question.BackColor = Theme.Mix(t.Bg, t.Warn, 0.45f);
+        questionText.ForeColor = t.Text;
         list.BackColor = t.Surface;
         list.ForeColor = t.Text;
         Theme.ApplyScrollbars(list, t.IsDark);
