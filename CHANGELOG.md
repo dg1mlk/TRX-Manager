@@ -8,7 +8,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ### Hinweis
 - Digitales Senden ist am IC-7110 über WLAN mit WSPR am Gerät ausprobiert: Es kommt Leistung heraus. Alle anderen Betriebsarten und Geräte sind beim Senden bisher nur mit simulierten Geräten geprüft.
-- Beim digitalen Senden den Pegel in der Sendezeile so weit zurückdrehen, dass ALC kaum ausschlägt. Beim ersten Versuch stand ALC auf Vollausschlag; das Signal wird dann breit und stört andere.
+- Beim digitalen Senden den Pegel in der Sendezeile so weit zurückdrehen, dass ALC kaum ausschlägt. Beim ersten Versuch zeigte ALC Vollausschlag; ein übersteuertes Signal wird breit und stört andere.
 - Ebenfalls nur mit simulierten Geräten geprüft: TX, VOX und Mic Gain in der Leiste, der IC-R8500, die Menülisten für Icom und Kenwood, der Knopf „AVG“ mit dem Zurücksetzen und das Auffüllen verlorener Pakete beim WLAN-Ton.
 
 ### Neu
