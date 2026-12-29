@@ -4,6 +4,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+## [0.0.18] – 2026-12-29
+
+### Hinweis
+- Am IC-7110 über WLAN ausprobiert: ein FT8-Kontakt mit dem automatischen Ablauf bis 73, Senden in WSPR, „Einmessen“ und der Abruf der WSPR-Rapporte. Alles andere und alle übrigen Geräte sind bisher nur mit simulierten Geräten geprüft.
+
 ### Neu
 - Live-Betrieb: Nach dem Programmstart stehen die zuletzt gelesenen Speicherkanäle wieder in der Liste links, je Gerät getrennt und mit Datum und Uhrzeit des Lesens. Ein abgebrochenes Lesen ersetzt den früheren Stand nicht. Die Tabellen in den Reitern bleiben leer, bis du liest oder eine Sicherung öffnest.
 - FT8/FT4: Der Bereich mit Meldungen und eigenem Funkverkehr ist neu gestaltet, mit größerer Schrift und zwei Ansichten zum Umschalten; die Wahl bleibt gespeichert.
@@ -37,10 +42,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Digital, WSPR: Unter den Ergebnissen steht eine Liste „Rapporte: Wer hat mich gehört?“ mit den Meldungen der letzten 24 Stunden: Rufzeichen, Locator, Entfernung, Richtung, SNR und Frequenzdrift.
   - Darüber steht die Drift des eigenen Signals, berechnet als Median aller Rapporte.
   - Zu jeder Station stehen Land und Ortszeit zum Zeitpunkt der Sendung, mit Sommerzeit. Nahe einer Zeitzonengrenze steht „ca.“ davor, Unbekanntes bleibt leer.
-  - Die Daten kommen von wspr.live. Abgefragt wird beim ersten Öffnen, einige Male nach jeder eigenen WSPR-Sendung und mit „Aktualisieren“. Übertragen wird nur das eigene Rufzeichen. Mit einer eigenen Sendung noch nicht geprüft.
+  - Die Daten kommen von wspr.live. Abgefragt wird beim ersten Öffnen, einige Male nach jeder eigenen WSPR-Sendung und mit „Aktualisieren“. Übertragen wird nur das eigene Rufzeichen.
 - Digital, WSPR: Die Leistung steht in beiden Listen in Watt mit dBm in Klammern, z. B. „5 W (37 dBm)“.
 - Digital, WSPR: Die Liste der selbst empfangenen Stationen zeigt jetzt auch deren Drift. Sie wird wie bei WSJT-X als Änderung in Hz über die ganze Sendung angegeben.
-- Vom Digital-Teil ist bisher nur das Einmessen am IC-7110 ausprobiert, der Rest nur mit simulierten Geräten.
 - Digital: Das Programm stellt die Filterbandbreite am Gerät passend zur Betriebsart ein, einmal beim Wechsel der Betriebsart und bei „Einstellen“: FT8/FT4 3000 Hz, WSPR, PSK31, RTTY, Wetterfax und SSTV 2400 Hz, CW 500 Hz. Ein verschobener Durchlass kommt dabei in die Mitte. Danach lässt sich der Filter von Hand ändern.
   - Wer den Haken „Filter automatisch“ entfernt, bekommt die vorherige Bandbreite zurück. Sie bleibt auch über einen Neustart gemerkt.
   - Der IC-R8500 hat dafür keinen Befehl, dort steht nur ein Hinweis. Bisher nur mit simulierten Geräten geprüft.
@@ -56,7 +60,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Icom: Die gemessene Sendeleistung wurde unter 50 W zu hoch angezeigt, z. B. 9,1 W bei eingestellten 7 W. Dazwischen gelten jetzt Messwerte vom IC-7300. Beim IC-7110 und IC-705 bleibt es eine Schätzung, im Reiter Digital steht deshalb „≈“ davor.
 - Digital: „Pegelton 10 s“ lag nach einer Sendung teilweise unter „Senden“, und der Hinweis über der Frequenztabelle war bei größerer Schrift abgeschnitten.
 - Digital: Warnungen in der Meldungszeile sind rot, fett und blinken langsam, z. B. bei falscher Frequenz, falschem DATA MOD oder 0 W. Hinweise und „Sendet …“ bleiben ruhig.
-- Kopf: Das Frequenzfeld ist schmaler. Rechts daneben stehen vier Tasten, oben Stumm und Ton am PC, unten TX und VOX. Sie waren bisher in der Leiste darunter. Ohne WLAN-Ton ist Stumm doppelt breit, beim IC-R8500 (reiner Empfänger) bleibt nur Stumm. „Live“ und Ein/Aus liegen im selben Raster, bündig mit dem Frequenzfeld; die Zeilen rechts daneben sind darauf ausgerichtet.
+- Kopf: Das Frequenzfeld ist schmaler. Rechts daneben stehen vier Tasten, oben Stumm und Ton am PC, unten TX und VOX. Sie waren bisher in der Leiste darunter. Ohne WLAN-Ton ist Stumm doppelt breit, beim IC-R8500 (reiner Empfänger) bleibt nur Stumm. „Live“ und Ein/Aus liegen im selben Raster, bündig mit dem Frequenzfeld; die Zeilen rechts daneben sind darauf ausgerichtet. Lange Betriebsarten wie „DATA-USB“ erscheinen dort in schmalerer Schrift.
 - Leiste oben: Regler RF PWR neben MIC GAIN, in jedem Reiter erreichbar. Er reicht bis zur Höchstleistung von Gerät und Band und entfällt dafür unten in der Karte „Senden“.
   - Kleine Tasten − und + am Regler verstellen die Leistung um 1 W je Klick, gedrückt halten läuft weiter.
 - Die Reiterzeile ist schmaler und hebt sich mit einem dezent plastischen Hintergrund vom Rest ab, die Namen der Reiter sind größer und besser lesbar.
