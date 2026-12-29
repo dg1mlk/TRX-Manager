@@ -350,12 +350,10 @@ namespace Ft991aBackup
                 if (d != null && d.Length > 1 && Width > 3)
                 {
                     int w = Width - 2;
-                    var pts = new PointF[w + 2];
-                    for (int x = 0; x < w; x++) pts[x + 1] = new PointF(x + 1, (float)(specH - Level(d, x, w) / 160.0 * (specH - 3)));
-                    pts[0] = new PointF(1, specH); pts[w + 1] = new PointF(w, specH);
-                    using (var b = new SolidBrush(Color.FromArgb(110, 60, 140, 230))) g.FillPolygon(b, pts);
-                    var top = new PointF[w]; Array.Copy(pts, 1, top, 0, w);
-                    using (var p = new Pen(Color.FromArgb(170, 215, 255), 1f)) g.DrawLines(p, top);
+                    var pts = new PointF[w];
+                    for (int x = 0; x < w; x++) pts[x] = new PointF(x + 1, (float)(specH - Level(d, x, w) / 160.0 * (specH - 3)));
+                    // Nur die Linie, keine Füllung; der Hintergrund ist in beiden Farbschemas schwarz
+                    using (var p = new Pen(Color.FromArgb(70, 230, 95), 1.2f)) g.DrawLines(p, pts);
                 }
                 if (highHz > lowHz && MarkerHz >= lowHz && MarkerHz <= highHz)
                 {
