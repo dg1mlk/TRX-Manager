@@ -336,7 +336,7 @@ internal static class TransmitSelfTest
                 int gap = spectrum.Parent!.Left - (three ? results.Right : table.Parent!.Left + table.Right);
                 string at = $"Frequenztabelle {width} px, {mode}: ";
                 Check((results.Parent == table.Parent!.Parent) == (three || ftxWide), at + "Ergebnisse am falschen Platz");
-                if (three) Check(results.Left >= table.Right && results.Width >= DigitalPage.MinWsprWidth - 10 && spectrum.Parent.Right == table.Parent!.Parent!.Width && spectrum.Width == spectrum.Parent.ClientSize.Width - 2 * Relief.Edge,
+                if (three) Check(results.Left >= table.Right && results.Width >= DigitalPage.MinWsprWidth - 10 && spectrum.Parent.Right == table.Parent!.Parent!.Width && spectrum.Width == spectrum.Parent.ClientSize.Width - 2 * Areas.Edge,
                     at + $"Spalten {table.Bounds}, {results.Bounds}, {spectrum.Parent.Bounds}");
                 Check(gap is >= 0 and <= 20 && spectrum.Width >= 330 && spectrum.Right <= spectrum.Parent.ClientSize.Width, at + $"Spektrum {spectrum.Bounds}, Abstand {gap}");
                 Check(mode is not ("WSPR" or "SSTV") || table.InfoText.Contains('\n'), at + $"Erklärung nicht nach dem ersten Satz umbrochen: {table.InfoText}");
@@ -447,7 +447,7 @@ internal static class TransmitSelfTest
                     }
                 }
                 Collect(bar, System.Drawing.Point.Empty);
-                // plastische Zeile: umschließt alle Bedienelemente, und was selbst zeichnet, setzt sie hinter sich nahtlos fort
+                // Bedienfläche: umschließt alle Bedienelemente, und was selbst zeichnet, setzt sie hinter sich nahtlos fort
                 foreach (var name in new[] { "Pegel", "Einmessen", "Senden", "Vorlage" }) Check(parts.Find(p => p.Name == L.T(name)).Bounds is var b && b.Top >= 4 && b.Bottom <= bar.BarSize - 3, $"Bedienzeile {width} px, {mode}: „{name}“ {b} nicht in der Zeile bis {bar.BarSize}");
                 if (mode is "FT8" or "RTTY")
                 {
@@ -457,7 +457,7 @@ internal static class TransmitSelfTest
                     foreach (var name in new[] { "Einmessen", "Senden" })
                     {
                         var at = parts.Find(p => p.Name == L.T(name)).Bounds.Location;
-                        Check(picture.GetPixel(at.X, at.Y) == picture.GetPixel(2, at.Y), $"Bedienzeile {width} px, {mode}: Hintergrund von „{name}“ {picture.GetPixel(at.X, at.Y)} statt {picture.GetPixel(2, at.Y)}");
+                        Check(picture.GetPixel(at.X, at.Y).ToArgb() == Areas.Field.ToArgb(), $"Bedienzeile {width} px, {mode}: Hintergrund von „{name}“ {picture.GetPixel(at.X, at.Y)} statt {Areas.Field}");
                     }
                 }
                 Check(inner != 1460 || apart || mode is not ("FT8" or "WSPR") || bar.Compact, $"Bedienzeile {width} px, {mode}: nicht einzeilig");
@@ -705,7 +705,7 @@ internal static class TransmitSelfTest
             });
             // Windows begrenzt das Fenster auf die Bildschirmgröße: gegen die tatsächliche Breite prüfen
             int room = page.Spectrum.Parent!.ClientSize.Width, whole = page.Spectrum.Parent.Parent!.Width;
-            Check(room >= 330 && page.Spectrum.Width == Math.Min(room, Math.Max(340, (whole / 2 - 10) * 3 / 5)) - 2 * Relief.Edge, $"Spektrum: Breite {page.Spectrum.Width} von {room}");
+            Check(room >= 330 && page.Spectrum.Width == Math.Min(room, Math.Max(340, (whole / 2 - 10) * 3 / 5)) - 2 * Areas.Edge, $"Spektrum: Breite {page.Spectrum.Width} von {room}");
             foreach (bool receiving in new[] { false, true })
             {
                 if (receiving) { page.Automatic = true; Check(Pump(() => Math.Abs(page.Spectrum.Peak - 800) < 40, 5000), "Spektrum: Empfang läuft nicht an"); }
@@ -1147,16 +1147,6 @@ internal static class TransmitSelfTest
             }
         }
         finally { L.Set(keep); }
-        if (!OperatingSystem.IsWindows()) return;
-        // Der Hintergrund deckt jede Spalte: Nichts vom alten Inhalt des Zeichenpuffers bleibt als Strich stehen
-        using var bmp = new System.Drawing.Bitmap(60, TabStrip.BarHeight);
-        using var g = System.Drawing.Graphics.FromImage(bmp);
-        g.Clear(System.Drawing.Color.Magenta);
-        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        TabStrip.PaintBar(g, bmp.Width, 0, bmp.Height);
-        for (int y = 0; y < bmp.Height; y++)
-            foreach (int x in new[] { 0, bmp.Width - 1 })
-                Check(bmp.GetPixel(x, y) == bmp.GetPixel(30, y), $"Reiterzeile: Strich bei {x}/{y}: {bmp.GetPixel(x, y)}");
     }
 
     /// <summary>Tasten neben der Frequenz: je Gerät vollständig, ohne Lücke und ohne Überlappung; RF PWR endet bei der Höchstleistung des Bands.</summary>

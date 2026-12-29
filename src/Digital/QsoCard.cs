@@ -105,16 +105,7 @@ internal sealed class QsoCard : Control
     {
         var t = Theme.Current;
         var g = e.Graphics;
-        if (Relief.Flat)
-        {
-            g.Clear(Parent?.BackColor ?? t.Bg);
-            FtxLook.Box(g, new Rectangle(0, 0, Width, Height), t.Surface, t.Border);
-        }
-        else
-        {
-            g.Clear(Relief.Field);
-            Relief.Head(g, Width, ladder ? 50 : 34);
-        }
+        g.Clear(Areas.Field);
         DrawHead(g);
         if (ladder) DrawLadder(g); else DrawChain(g);
         if (Focused && ShowFocusCues)
@@ -129,7 +120,7 @@ internal sealed class QsoCard : Control
     private void DrawHead(Graphics g)
     {
         var t = Theme.Current;
-        var quiet = Relief.Heads ? BarSurface.Caption : t.Muted;
+        var quiet = t.Muted;
         int right = Width - 10;
         if (flow.Partner.Length == 0)
         {
@@ -168,11 +159,11 @@ internal sealed class QsoCard : Control
         bool sent = flow.SentSteps.Contains(step), current = Current(step);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var r = new Rectangle(cx - radius, cy - radius, 2 * radius, 2 * radius);
-        using (var brush = new SolidBrush(current ? Active : sent ? t.Success : Relief.Field)) g.FillEllipse(brush, r);
+        using (var brush = new SolidBrush(current ? Active : sent ? t.Success : Areas.Field)) g.FillEllipse(brush, r);
         if (!current && !sent) { r.Inflate(-1, -1); using var pen = new Pen(Usable(step) ? t.Muted : t.Border, 2); g.DrawEllipse(pen, r); }
         else if (!current)
         {
-            using var pen = new Pen(Relief.Field, 2);
+            using var pen = new Pen(Areas.Field, 2);
             g.DrawLines(pen, [new PointF(cx - radius * 0.45f, cy), new PointF(cx - radius * 0.1f, cy + radius * 0.4f), new PointF(cx + radius * 0.5f, cy - radius * 0.35f)]);
         }
     }
@@ -209,8 +200,8 @@ internal sealed class QsoCard : Control
             var step = steps[i];
             var r = StepBounds(i);
             bool current = Current(step), sent = flow.SentSteps.Contains(step);
-            if (current) FtxLook.Box(g, r, FtxLook.Tint(Active, 0.22f), Active, 5);
-            else if (i == hover) FtxLook.Box(g, r, t.Surface2, t.Surface2, 5);
+            if (current) Areas.Fill(g, r, 6, FtxLook.Tint(Active, 0.22f));
+            else if (i == hover) Areas.Fill(g, r, 6, t.Surface2);
             Dot(g, step, 28, r.Y + r.Height / 2, r.Height >= 24 ? 8 : 6);
             var color = current || sent || i == hover ? t.Text : t.Muted;
             FtxLook.Text(g, QsoPanel.StepName(step), current ? FtxLook.Bold : FtxLook.Normal, new Rectangle(50, r.Y, nameWidth + 4, r.Height), color);
@@ -241,7 +232,7 @@ internal sealed class QsoCard : Control
         var strip = new Rectangle(8, 86, Width - 16, 28);
         if (strip.Bottom > Height) return;
         bool idle = flow.Partner.Length == 0 || flow.Done;
-        FtxLook.Box(g, strip, idle ? t.Surface2 : FtxLook.Tint(Active, 0.22f), idle ? t.Border : Active, 5);
+        Areas.Fill(g, strip, 6, idle ? Areas.Tile : FtxLook.Tint(Active, 0.22f));
         if (idle)
         {
             FtxLook.Text(g, flow.Done ? L.T("Kontakt beendet") : L.T("Links einen Ruf anklicken, um zu antworten."), FtxLook.Normal, new Rectangle(strip.X + 10, strip.Y, strip.Width - 20, strip.Height), t.Muted);

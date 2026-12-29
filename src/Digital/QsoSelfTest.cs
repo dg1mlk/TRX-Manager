@@ -296,10 +296,8 @@ internal static class QsoSelfTest
         Views(page);
         page.TestSelect("WSPR");
         Check(page.Results.Panel2Collapsed, "WSPR: volle Breite");
-        var look = Relief.Style;
-        foreach (var style in Enum.GetValues<ReliefStyle>()) { page.SetRelief(style); WideView(page); }
+        WideView(page);
         Frames(page);
-        page.SetRelief(look);
         SavedLook();
     }
 
@@ -328,13 +326,13 @@ internal static class QsoSelfTest
                 page.PerformLayout();
                 var qso = page.Contact;
                 var (list, own, table, spectrum, bar, card) = (At(page.Messages), At(qso), At(page.Table), At(page.Spectrum), At(page.TransmitBar), At(qso.Card));
-                string where = $"FT8 groß {width}×{height}, {view}, {Relief.Style}: Liste {list}, Funkverkehr {own}, Spektrum {spectrum}, Tabelle {table}, Karte {card}";
+                string where = $"FT8 groß {width}×{height}, {view}: Liste {list}, Funkverkehr {own}, Spektrum {spectrum}, Tabelle {table}, Karte {card}";
                 Check(page.FtxWide && qso.BubblesShown == (view == FtxView.Contact) && page.Tiles.Visible == (view == FtxView.Tiles), where);
                 Check(bar.Bottom <= table.Top && table.Right <= spectrum.Left && spectrum.Right <= list.Left && spectrum.Bottom <= own.Top && Math.Abs(own.X - spectrum.X) <= 3, where + ", Anordnung");
                 Check(bar.Left == 0 && bar.Right == page.Width && At(page.TopRow) is { Left: 0 } first && first.Right == page.Width && table.Left == DigitalPage.Side, where + $", Bedienzeile {bar} nicht bis zum Fensterrand");
                 // ganze Spalte, nicht nur die Liste: über ihr kann die Uhrzeitwarnung stehen
                 var column = At(page.Results);
-                Check(column.Top <= spectrum.Top && column.Bottom >= own.Bottom && list.Bottom == column.Bottom - Relief.Edge - Relief.Shadow && list.Top < own.Top && list.Width >= 460 && list.Right <= page.Width && list.Bottom <= page.Height, where + ", Liste");
+                Check(column.Top <= spectrum.Top && column.Bottom >= own.Bottom && list.Bottom == column.Bottom - Areas.Edge && list.Top < own.Top && list.Width >= 460 && list.Right <= page.Width && list.Bottom <= page.Height, where + ", Liste");
                 var under = view == FtxView.Tiles ? At(page.Tiles) : card;
                 Check(under.Top >= table.Bottom && under.Right <= spectrum.Left && under.Width > 400 && under.Height >= QsoCard.LadderMinHeight, where + $", links unten {under}");
             }
@@ -371,76 +369,62 @@ internal static class QsoSelfTest
         Check(!page.FtxWide && page.Tiles.Parent == page.Messages.Parent && page.Contact.Parent == page.Results.Panel2 && !page.Results.Panel2Collapsed, "schmaler gezogen: Anordnung wie bisher");
     }
 
-    /// <summary>Darstellungen der Bereiche: Rahmen und Schatten überdecken keinen Nachbarn, und es geht kaum Platz verloren.</summary>
+    /// <summary>Runde Flächen: Keine überdeckt eine andere oder reicht aus dem Fenster, und es ist Platz für so viele Kacheln und Zeilen wie in 0.19.</summary>
     private static void Frames(DigitalPage page)
     {
         (page.Width, page.Height) = (1514 + 2 * DigitalPage.Side, 660);
         page.Table.Mode = "FT8";
         page.TestSelect("FT8");
         page.SetFtxView(FtxView.Tiles);
-        int flatRows = 0, flatTiles = 0;
-        foreach (var style in new[] { ReliefStyle.Flat, ReliefStyle.Header, ReliefStyle.Raised, ReliefStyle.Sunken })
-        {
-            page.SetRelief(style);
-            page.PerformLayout();
-            System.Drawing.Rectangle At(System.Windows.Forms.Control c) => page.RectangleToClient(c.Parent!.RectangleToScreen(c.Bounds));
-            var tiles = At(page.Tiles);
-            var card = At(page.Contact.Card);
-            var spectrum = At(page.Spectrum);
-            var list = At(page.Messages);
-            string where = $"Darstellung {style}: Kacheln {tiles}, Karte {card}, Spektrum {spectrum}, Liste {list}";
-            int edge = Relief.Edge, below = edge + Relief.Shadow, rows = list.Height / page.Messages.ItemHeight, shown = page.Tiles.Places;
-            Check(card.Top - edge >= spectrum.Bottom + below && card.Left - edge >= tiles.Right + edge && list.Left - edge >= card.Right + edge && tiles.Bottom + below <= page.Height, where);
-            if (style == ReliefStyle.Flat) (flatRows, flatTiles) = (rows, shown);
-            Check(rows >= flatRows - 1 && shown == flatTiles, where + $", {rows} statt {flatRows} Zeilen, {shown} statt {flatTiles} Kacheln");
-            Check(Relief.Parse(style switch { ReliefStyle.Flat => "flach", ReliefStyle.Raised => "erhaben", ReliefStyle.Sunken => "versenkt", _ => "kopfzeilen" }) == style && Relief.Parse("unbekannt") == ReliefStyle.Header, "Darstellung gespeichert: " + style);
-        }
+        page.PerformLayout();
+        System.Drawing.Rectangle At(System.Windows.Forms.Control c) => page.RectangleToClient(c.Parent!.RectangleToScreen(c.Bounds));
+        var tiles = At(page.Tiles);
+        var card = At(page.Contact.Card);
+        var spectrum = At(page.Spectrum);
+        var list = At(page.Messages);
+        var bar = At(page.TransmitBar);
+        int gap = 2 * Areas.Edge, rows = list.Height / page.Messages.ItemHeight, shown = page.Tiles.Places;
+        string where = $"Flächen: Kacheln {tiles}, Karte {card}, Spektrum {spectrum}, Liste {list}, Bedienfläche bis {bar.Top + page.TransmitBar.AreaBottom}, {rows} Zeilen, {shown} Kacheln";
+        Check(card.Top - spectrum.Bottom > gap && card.Left - tiles.Right > gap && list.Left - card.Right > gap && tiles.Bottom + Areas.Edge <= page.Height, where);
+        Check(spectrum.Top - Areas.Edge > bar.Top + page.TransmitBar.AreaBottom && bar.Top == At(page.TopRow).Bottom, where + ", Bedienfläche");
+        Check(rows >= 19 && shown >= 8, where);
     }
 
     /// <summary>
-    /// Gespeicherte Darstellung nach einem Neustart: 0.19 stürzte beim Programmstart ab, sobald die Datei vorhanden war (Reihenfolge der
-    /// statischen Felder). Das zeigt sich nur beim ersten Zugriff, deshalb jedes Mal eine frisch geladene Kopie des Programms.
+    /// Start mit einer Darstellung, die 0.19 oder 0.19.1 gespeichert hat: Die Auswahl gibt es nicht mehr, die Datei darf nichts stören. 0.19 stürzte
+    /// ihretwegen beim ersten Zugriff ab, deshalb jedes Mal eine frisch geladene Kopie des Programms, die den Reiter Digital wirklich aufbaut.
     /// </summary>
     private static void SavedLook()
     {
         string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "trx-darstellung-" + Guid.NewGuid().ToString("N"));
-        string file = System.IO.Path.Combine(folder, "digital-darstellung.txt");
         System.IO.Directory.CreateDirectory(folder);
         try
         {
-            Restart("ohne Datei", ReliefStyle.Header);
-            foreach (var style in Enum.GetValues<ReliefStyle>())
+            foreach (var content in new[] { null, "kopfzeilen", "erhaben", "versenkt", "flach", "unbekannt", "" })
             {
-                var relief = Fresh(folder);
-                relief.GetMethod("Save", Hidden)!.Invoke(null, [Enum.ToObject(relief.GetProperty("Style", Hidden)!.PropertyType, (int)style)]);
-                Check(System.IO.File.Exists(file), "Darstellung gespeichert: " + style);
-                Restart(style.ToString(), style);
-            }
-            foreach (var content in new[] { "unbekannt", "", "\r\n", "versenkt\r\nerhaben" })
-            {
-                System.IO.File.WriteAllText(file, content);
-                Restart("Inhalt „" + content.ReplaceLineEndings("|") + "“", ReliefStyle.Header);
+                if (content is not null) System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "digital-darstellung.txt"), content);
+                string problem = "";
+                try { Restart(folder); }
+                catch (System.Reflection.TargetInvocationException ex) { problem = ex.GetBaseException().Message; }
+                Check(problem.Length == 0, $"Start mit gespeicherter Darstellung „{content}“: {problem}");
             }
         }
         finally { System.IO.Directory.Delete(folder, true); }
-
-        void Restart(string what, ReliefStyle expected)
-        {
-            string found;
-            try { found = Fresh(folder).GetProperty("Style", Hidden)!.GetValue(null)!.ToString()!; }
-            catch (System.Reflection.TargetInvocationException ex) { found = ex.GetBaseException().Message; }
-            Check(found == expected.ToString(), "Darstellung nach Neustart, " + what + ": " + found);
-        }
     }
 
-    private const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
-
-    /// <summary>Relief in einer frisch geladenen Kopie des Programms, deren Datenordner folder ist.</summary>
-    private static Type Fresh(string folder)
+    /// <summary>Reiter Digital in einer frisch geladenen Kopie des Programms aufbauen, deren Datenordner folder ist.</summary>
+    private static void Restart(string folder)
     {
-        var copy = new System.Runtime.Loader.AssemblyLoadContext("Neustart").LoadFromAssemblyPath(typeof(Relief).Assembly.Location);
-        copy.GetType(typeof(AppPaths).FullName!)!.GetField("data", Hidden)!.SetValue(null, folder);
-        return copy.GetType(typeof(Relief).FullName!)!;
+        var copy = new System.Runtime.Loader.AssemblyLoadContext("Neustart").LoadFromAssemblyPath(typeof(DigitalPage).Assembly.Location);
+        Type Of(Type known) => copy.GetType(known.FullName!)!;
+        Of(typeof(AppPaths)).GetField("data", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.SetValue(null, folder);
+        // new DigitalPage(new RigControl(() => null))
+        var none = System.Linq.Expressions.Expression.Lambda(System.Linq.Expressions.Expression.Constant(null, Of(typeof(LiveController)))).Compile();
+        var rig = Activator.CreateInstance(Of(typeof(RigControl)), none);
+        using var page = (System.Windows.Forms.Control)Activator.CreateInstance(Of(typeof(DigitalPage)), rig)!;
+        page.Size = new System.Drawing.Size(1200, 700);
+        Of(typeof(DigitalPage)).GetMethod("ApplyTheme")!.Invoke(page, null);
+        page.PerformLayout();
     }
 
     /// <summary>Ansichten „Kontakt“ und „CQ-Kacheln“: Umschalten, Klick auf einen Schritt, schmales Fenster, andere Betriebsarten.</summary>

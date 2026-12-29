@@ -1311,9 +1311,3 @@ ca. {0}¦approx. {0}¦env. {0}¦aprox. {0}¦ca. {0}
 Drift: 0 Hz je Sendung ({0} von {1} melden eine).¦Drift: 0 Hz per transmission ({0} of {1} report one).¦Dérive : 0 Hz par émission ({0} sur {1} en signalent une).¦Deriva: 0 Hz por transmisión ({0} de {1} indican una).¦Deriva: 0 Hz per trasmissione ({0} su {1} ne indicano una).
 Drift: {0:+0.#;-0.#} Hz je Sendung, {1:+0.0;-0.0} Hz/min ({2} von {3} melden eine).¦Drift: {0:+0.#;-0.#} Hz per transmission, {1:+0.0;-0.0} Hz/min ({2} of {3} report one).¦Dérive : {0:+0.#;-0.#} Hz par émission, {1:+0.0;-0.0} Hz/min ({2} sur {3} en signalent une).¦Deriva: {0:+0.#;-0.#} Hz por transmisión, {1:+0.0;-0.0} Hz/min ({2} de {3} indican una).¦Deriva: {0:+0.#;-0.#} Hz per trasmissione, {1:+0.0;-0.0} Hz/min ({2} su {3} ne indicano una).
 Schon gearbeitet: {0} am {1} UTC auf {2} in {3}. „Senden“ ruft trotzdem an.¦Worked before: {0} on {1} UTC, {2}, {3}. “Transmit” calls anyway.¦Déjà contacté : {0} le {1} UTC, {2}, {3}. « Émission » appelle quand même.¦Ya contactado: {0} el {1} UTC, {2}, {3}. «Transmisión» llama de todos modos.¦Già collegato: {0} il {1} UTC, {2}, {3}. «Trasmissione» chiama comunque.
-Darstellung¦Appearance¦Apparence¦Apariencia¦Aspetto
-Kopfzeilen¦Title bars¦Barres de titre¦Barras de título¦Barre del titolo
-Erhabene Felder¦Raised panels¦Panneaux en relief¦Paneles en relieve¦Riquadri in rilievo
-Versenkte Felder¦Recessed panels¦Panneaux en creux¦Paneles hundidos¦Riquadri incassati
-Flach¦Flat¦Plat¦Plano¦Piatto
-Darstellung der Bereiche im Reiter Digital. Die Wahl bleibt gespeichert.¦Appearance of the areas on the Digital tab. Your choice is saved.¦Apparence des zones dans l’onglet Numérique. Le choix est enregistré.¦Apariencia de las zonas en la pestaña Digital. La elección queda guardada.¦Aspetto delle aree nella scheda Digitale. La scelta viene salvata.
