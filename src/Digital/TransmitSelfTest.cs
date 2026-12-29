@@ -139,6 +139,11 @@ internal static class TransmitSelfTest
             Check(Ftx.Pack(R(m)!) is { } bits && Ftx.Unpack(bits, new FtxCallHash()) == R(m), "Antwort lässt sich senden: " + R(m));
         Check(TxSignal.Template("FT8", Call, "JO31AB", 0) == "CQ W9XYZ JO31" && TxSignal.Template("WSPR", Call, "JO31", 5) == "W9XYZ JO31 37"
             && TxSignal.Template("FT4", Call, "", 0) == "CQ W9XYZ" && TxSignal.Dbm(0.2) == 23 && TxSignal.Dbm(100) == 50, "Vorlagen");
+        Check(TxSignal.FillWspr("", "", Call, "JO31ab", 5) == "W9XYZ JO31 37" && TxSignal.FillWspr("W9XYZ JO31 37", "W9XYZ JO31 37", Call, "JO32", 10) == "W9XYZ JO32 40"
+            && TxSignal.FillWspr("W9XYZ JO31 23", "W9XYZ JO31 37", Call, "JO31", 5) == "W9XYZ JO31 23" && TxSignal.FillWspr("mein Text", "", Call, "JO31", 5) == "mein Text"
+            && TxSignal.FillWspr("", "", Call, "", 5) == "" && TxSignal.FillWspr("", "", "", "JO31", 5) == "", "WSPR-Text selbst einsetzen");
+        foreach (var mode in new[] { "CW", "RTTY", "PSK31", "FT8", "FT4", "WSPR" }) Check(TxSignal.Example(mode, Call, "JO31").Length > 0, "Beispieltext " + mode);
+        Check(TxSignal.Example("FAX", Call, "JO31") == "", "Beispieltext ohne Senden");
         bool Bad(string mode, string text, double hz) => TxSignal.Create(new TxRequest(mode, text, hz), Call, out var e) == null && e.Length > 0;
         Check(Bad("FT8", "DIES IST ZU LANG FUER FT8", 1500) && Bad("CW", "A#B", 700) && Bad("RTTY", "Ä", 2000) && Bad("PSK31", "Grüße", 1000) && Bad("CW", " ", 700)
             && Bad("WSPR", "K1ABC FN42 37", 1500) && Bad("WSPR", "W9XYZ JO31 36", 1500) && Bad("WSPR", "W9XYZ JO31 37", 1000) && Bad("SSTV", "X", 1500)

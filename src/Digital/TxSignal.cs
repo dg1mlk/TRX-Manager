@@ -43,14 +43,14 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
         error = "";
         string text = r.Text.Trim();
         double f = r.AudioHz;
-        if (text.Length == 0) { error = L.T("Bitte einen Sendetext eingeben."); return null; }
+        if (text.Length == 0) { error = L.T("Kein Sendetext: „Vorlage“ setzt einen fertigen Text ein, oder selbst etwas eintippen."); return null; }
         TxSignal? signal = null;
         switch (r.Mode)
         {
             case "CW":
                 f = Math.Round(f / 10) * 10;
                 if (Reject(CwEncoder.Unsupported(text), out error)) return null;
-                if (CwEncoder.Morse(text).Length == 0) { error = L.T("Bitte einen Sendetext eingeben."); return null; }
+                if (CwEncoder.Morse(text).Length == 0) { error = L.T("Kein Sendetext: „Vorlage“ setzt einen fertigen Text ein, oder selbst etwas eintippen."); return null; }
                 int wpm = Math.Clamp(r.Wpm, 5, 50);
                 signal = new("CW", text, f - 60, f + 60, (rate, _) => CwEncoder.Audio(text, rate, f, wpm)) { CwToneHz = (int)f };
                 break;
@@ -144,6 +144,27 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
             _ => $"CQ CQ CQ DE {myCall} {myCall} {myCall} PSE K"
         };
     }
+
+    /// <summary>Kurzes Beispiel für das leere Textfeld.</summary>
+    internal static string Example(string mode, string myCall, string? locator)
+    {
+        string call = myCall.Length > 0 ? myCall : "K1ABC";
+        return mode switch
+        {
+            "WSPR" => L.T("Rufzeichen Locator dBm"),
+            "FT8" or "FT4" => L.F("z. B. {0}", $"CQ {call} {(myCall.Length > 0 ? Grid4(locator) : "FN42")}".Trim()),
+            "CW" or "RTTY" or "PSK31" => L.F("z. B. {0}", $"CQ CQ DE {call} {call} PSE K"),
+            _ => ""
+        };
+    }
+
+    /// <summary>
+    /// WSPR-Text ist durch Rufzeichen, Locator und Leistung festgelegt: leeres Feld oder bisherige Vorlage durch den aktuellen Text ersetzen,
+    /// selbst Geschriebenes behalten. Ohne Rufzeichen oder Locator bleibt das Feld leer.
+    /// </summary>
+    internal static string FillWspr(string current, string lastTemplate, string myCall, string? locator, double watts)
+        => current.Trim().Length > 0 && current != lastTemplate ? current
+            : myCall.Length == 0 || Grid4(locator).Length == 0 ? "" : Template("WSPR", myCall, locator, watts);
 
     /// <summary>Leistung auf die bei WSPR erlaubten Stufen (0, 3, 7, 10 … 60 dBm); unbekannt: 37 dBm (5 W).</summary>
     internal static int Dbm(double watts)

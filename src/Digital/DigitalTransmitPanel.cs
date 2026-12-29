@@ -78,7 +78,13 @@ internal sealed class DigitalTransmitPanel : Panel
         speed.ValueChanged += (_, _) => Save();
         output.SelectedIndexChanged += (_, _) => { if (!loading && output.SelectedItem is AudioOutputDevice d) { savedOutput = d.Name; Save(); } };
         output.DropDown += (_, _) => { if (!transmitter.Active) RefreshOutputs(); };
-        VisibleChanged += (_, _) => { if (Visible && !transmitter.Active) RefreshOutputs(); };
+        VisibleChanged += (_, _) =>
+        {
+            if (!Visible || transmitter.Active) return;
+            RefreshOutputs();
+            RefreshText(); // Rufzeichen oder Locator können inzwischen in einem anderen Reiter eingetragen sein
+            if (selection.Mode == "WSPR") ShowIdle();
+        };
         TxGuard.TxEnabledChanged += OnTxEnabled;
         Load();
         SetSelection(selection);
@@ -129,6 +135,7 @@ internal sealed class DigitalTransmitPanel : Panel
         for (int i = 0; i < settingsOrder.Length; i++) settings.Controls.SetChildIndex(settingsOrder[i], i);
         // Vorlage der alten Betriebsart nicht stehen lassen; selbst Geschriebenes bleibt
         if (modeChanged && text.Text == lastTemplate) text.Text = lastTemplate = "";
+        RefreshText();
         UpdateButtons();
         if (!transmitter.Active) ShowIdle();
     }
@@ -155,7 +162,7 @@ internal sealed class DigitalTransmitPanel : Panel
     {
         var signal = TxSignal.Create(new TxRequest(selection.Mode, text.Text, (double)tone.Value, (int)speed.Value,
             selection.RttyBaudX100 > 0 ? selection.RttyBaudX100 : 4545, selection.RttyShiftHz > 0 ? selection.RttyShiftHz : 170), TxGuard.Callsign, out var error);
-        if (signal is null) { ShowStatus(error, true); return; }
+        if (signal is null) { ShowStatus(LocatorMissing && text.Text.Trim().Length == 0 ? MissingLocatorText : error, true); return; }
         Run(signal, slot.Visible ? slot.SelectedIndex - 1 : -1);
     }
 
@@ -177,10 +184,26 @@ internal sealed class DigitalTransmitPanel : Panel
     private void InsertTemplate()
     {
         if (!TxGuard.TxEnabled) { ShowIdle(); return; }
-        if (!TxSignal.CanSend(selection.Mode)) { ShowIdle(); return; }
+        if (!TxSignal.CanSend(selection.Mode) || LocatorMissing) { ShowIdle(); return; }
         text.Text = lastTemplate = TxSignal.Template(selection.Mode, TxGuard.Callsign, ShortwaveInfo.MyLocator, rig.LastStatus?.PowerW ?? -1);
         text.Focus();
         text.SelectionStart = text.TextLength;
+        if (selection.Mode is "FT8" or "FT4" && TxSignal.Grid4(ShortwaveInfo.MyLocator).Length == 0)
+            ShowStatus(L.T("Vorlage ohne Locator eingesetzt. Eintragen lässt er sich im Reiter KW-Hörplan oder Baken unter „Mein Locator“."));
+        else ShowIdle();
+    }
+
+    /// <summary>WSPR geht nicht ohne Locator.</summary>
+    private bool LocatorMissing => selection.Mode == "WSPR" && TxSignal.Grid4(ShortwaveInfo.MyLocator).Length == 0;
+    private static string MissingLocatorText => L.T("Für WSPR fehlt der Locator: Bitte im Reiter KW-Hörplan oder Baken unter „Mein Locator“ eintragen.");
+
+    /// <summary>Beispiel für das leere Feld; bei WSPR den festen Text selbst einsetzen. Gesendet wird dadurch nichts.</summary>
+    private void RefreshText()
+    {
+        text.PlaceholderText = TxSignal.Example(selection.Mode, TxGuard.Callsign, ShortwaveInfo.MyLocator);
+        if (selection.Mode != "WSPR") return;
+        string filled = TxSignal.FillWspr(text.Text, lastTemplate, TxGuard.Callsign, ShortwaveInfo.MyLocator, rig.LastStatus?.PowerW ?? -1);
+        if (filled != text.Text) text.Text = lastTemplate = filled;
     }
 
     private void RefreshOutputs()
@@ -205,12 +228,14 @@ internal sealed class DigitalTransmitPanel : Panel
     /// <summary>Für den Selbsttest: Mindestens ein Knopf, der sendet, ist bedienbar.</summary>
     internal bool CanTransmit => send.Enabled || tune.Enabled;
 
-    private void OnTxEnabled(bool on, string call) => OnUi(() => { if (!transmitter.Active) ShowIdle(); });
+    private void OnTxEnabled(bool on, string call) => OnUi(() => { if (!transmitter.Active) { RefreshText(); ShowIdle(); } });
 
     private void ShowIdle()
     {
         if (!TxGuard.TxEnabled) ShowStatus(L.T("Senden gesperrt: Bitte zuerst im Reiter DX-Cluster das eigene Rufzeichen eingeben."), true);
         else if (!TxSignal.CanSend(selection.Mode)) ShowStatus(L.T("Senden geht in CW, RTTY, PSK31, FT8, FT4 und WSPR – bitte oben eine dieser Betriebsarten wählen."));
+        else if (LocatorMissing) ShowStatus(MissingLocatorText, true);
+        else if (selection.Mode == "WSPR") ShowStatus(L.F("Bereit zum Senden als {0}. Die Zahl im Text ist die Leistung in dBm (23 = 0,2 W, 37 = 5 W) – bitte prüfen.", TxGuard.Callsign));
         else ShowStatus(L.F("Bereit zum Senden als {0}.", TxGuard.Callsign));
     }
 
