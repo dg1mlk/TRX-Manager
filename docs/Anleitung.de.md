@@ -198,7 +198,7 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
 - **Rufe beantworten (CW, RTTY, PSK31):** Ein Klick auf ein Rufzeichen im empfangenen Text (der Mauszeiger wird zur Hand) setzt einen Anruf in das Sendefeld. Rechts lassen sich Anruf, Rapport, 73 oder CQ wählen. Der Rapport 599 ist nur ein Vorschlag, bitte anpassen.
 - **WSPR** ist Bakenbetrieb, dort gibt es keine Antworten.
 - **Live-Anzeige** unter den Sendeelementen: beim Empfang die Restzeit des laufenden Zyklus (WSPR, FT8, FT4), nach „Senden“ in Orange die Zeit bis zum Sendebeginn, beim Senden in Rot die Restzeit der Sendung und die gemessene Leistung. CW, RTTY, PSK31 und der Pegelton haben keinen Zyklus.
-- **Audio-Spektrum beim Senden:** Es zeigt in Rot unter „TX-Audio“ den Ton, den das Programm an das Gerät schickt, danach wieder den Empfang. Was das Gerät daraus macht und abstrahlt, zeigt es nicht. Der Decoder wertet während der eigenen Sendung nichts aus.
+- **Audio-Spektrum beim Senden:** Es zeigt in Rot unter „TX-Audio“ den Ton, den das Programm an das Gerät schickt, danach wieder den Empfang (oder ohne laufenden Empfang das Bild von vorher). Was das Gerät daraus macht und abstrahlt, zeigt es nicht. Der Decoder wertet während der eigenen Sendung nichts aus.
 - **WSPR:** beginnt mit der nächsten geraden Minute und dauert 111 Sekunden.
 - **CW:** wird als Ton im Datenmodus gesendet, nicht über die Taste. Steht das Gerät in CW, liegt der Ton genau auf der angezeigten Frequenz.
 - Das Programm schaltet zum Senden selbst auf DATA-USB bzw. DATA-LSB und danach zurück. Außerhalb der Amateurfunkbänder und bei Durchgängen über 125 Sekunden (mit 3 Sekunden Reserve) sendet es nicht. Während des Sendens nimmt das Gerät keine anderen Befehle an.

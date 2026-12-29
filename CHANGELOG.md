@@ -7,8 +7,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ### Neu
 - Digital: Knopf „Einmessen“ neben dem Pegel: Ein höchstens 10 Sekunden langer, lauter werdender Ton findet den Pegel, bei dem die ALC noch nicht eingreift. Der Regler läuft dabei sichtbar mit. Am Gerät wird nichts verstellt. Eine Messung gilt für alle Betriebsarten; PSK31 bekommt einen eigenen, etwas kleineren Pegel und warnt schon ab 10 % ALC.
 - Digital, WSPR: Die am Gerät eingestellte Sendeleistung kommt automatisch als dBm-Zahl in den Sendetext. Selbst Eingetragenes bleibt stehen.
-- Digital: Beim Senden zeigt das Audio-Spektrum den eigenen Sendeton („TX-Audio“); der Decoder wertet ihn nicht aus.
-- Diese drei Punkte sind bisher nur mit simulierten Geräten geprüft.
+- Digital: Beim Senden zeigt das Audio-Spektrum den eigenen Sendeton („TX-Audio“); der Decoder wertet ihn nicht aus. Danach steht dort wieder der Empfang bzw. das Bild von vorher.
+- Digital: Das Audio-Spektrum endet bei 3 kHz statt 5 kHz und ist entsprechend schmaler; alle Decoder arbeiten darunter.
+- Am IC-7110 ausprobiert ist davon bisher das Einmessen, der Rest nur mit simulierten Geräten.
 
 ## [0.0.17] – 2026-12-29
 

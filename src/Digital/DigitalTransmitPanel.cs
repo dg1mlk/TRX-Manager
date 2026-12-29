@@ -59,6 +59,11 @@ internal sealed class DigitalTransmitPanel : Panel
 
     /// <summary>Ein Durchgang wird gesendet (Oberflächen-Thread).</summary>
     internal event Action<TxSignal>? Transmitted;
+    /// <summary>Tonausgabe; der Selbsttest setzt eine eigene ein.</summary>
+    internal Func<AudioOutputDevice, ITxAudioSink> OpenSink = TxAudioOutput.Open;
+    /// <summary>Für den Selbsttest: senden wie über die Knöpfe.</summary>
+    internal void Transmit(TxSignal signal) => Run(signal, -1);
+    internal bool Active => transmitter.Active;
     /// <summary>Das Gerät sendet jetzt (auch Pegelton).</summary>
     internal event Action? Keyed;
     /// <summary>Sendet das Programm gerade? Aus jedem Thread.</summary>
@@ -72,7 +77,7 @@ internal sealed class DigitalTransmitPanel : Panel
         receive = new FlowLayoutPanel { WrapContents = true, Margin = Padding.Empty };
         receive.Controls.AddRange(receiveControls);
         this.rig = rig;
-        transmitter = new DigitalTransmitter(rig.TransmitAsync, TxAudioOutput.Open);
+        transmitter = new DigitalTransmitter(rig.TransmitAsync, device => OpenSink(device));
         transmitter.StatusChanged += value => OnUi(() => ShowStatus(value));
         transmitter.Started += signal => OnUi(() =>
         {
