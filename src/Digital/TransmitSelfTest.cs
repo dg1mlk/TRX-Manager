@@ -413,9 +413,12 @@ internal static class TransmitSelfTest
     /// </summary>
     private static void Layout()
     {
-        foreach (int width in new[] { 1460, 1140, 860 })
+        // mit angenommenen Tongeräten, sonst hinge die Anordnung vom Rechner ab
+        foreach (var (width, apart) in new[] { (1460, false), (1460, true), (1140, false), (1140, true), (860, false), (860, true) })
         {
-            using var page = new DigitalPage(new RigControl(() => null)) { Dock = System.Windows.Forms.DockStyle.None, Width = width, Height = 560, Visible = true };
+            using var page = new DigitalPage(new RigControl(() => null)) { Automatic = false, Dock = System.Windows.Forms.DockStyle.None, Width = width, Height = 560, Visible = true };
+            page.TestAudio(new AudioInputDevice(1, "Mikrofon (USB Audio CODEC )"), new AudioOutputDevice(1, "Lautsprecher (USB Audio CODEC )"), apart);
+            Check(page.SeparateAudio == apart, $"Bedienzeile {width} px: Tonfelder " + (apart ? "nicht getrennt" : "getrennt"));
             page.ApplyTheme();
             page.PerformLayout();
             var bar = page.TransmitBar;
@@ -441,7 +444,7 @@ internal static class TransmitSelfTest
                     }
                 }
                 Collect(bar, System.Drawing.Point.Empty);
-                Check(width != 1460 || mode is not ("FT8" or "WSPR") || bar.Compact, $"Bedienzeile {width} px, {mode}: nicht einzeilig");
+                Check(width != 1460 || apart || mode is not ("FT8" or "WSPR") || bar.Compact, $"Bedienzeile {width} px, {mode}: nicht einzeilig");
                 if (width < 1140) Check(!bar.Compact, $"Bedienzeile {width} px, {mode}: einzeilig");
                 var measure = parts.Find(p => p.Name == L.T("Einmessen")).Bounds;
                 Check(parts.Find(p => p.Name == L.T("Pegel")).Bounds.Top / 42 == measure.Top / 42, $"Bedienzeile {width} px, {mode}: „Pegel“ und „Einmessen“ getrennt");
@@ -454,6 +457,8 @@ internal static class TransmitSelfTest
                 var listen = parts.Find(p => p.Name == L.T("Aktualisieren")).Bounds;
                 Check(width < 1400 || send.Top == listen.Top, $"Bedienzeile {width} px: Empfang und Senden nicht in einer Zeile");
                 Check(send.Top != listen.Top || send.Left - listen.Right > 150, $"Bedienzeile {width} px: „Senden“ zu nah am Empfang");
+                Check(parts.Exists(p => p.Name == L.T("Ton vom und zum Gerät")) != apart && parts.Exists(p => p.Name == L.T("Audioeingang")) == apart && parts.Exists(p => p.Name == L.T("Tonausgabe")) == apart,
+                    $"Bedienzeile {width} px, {mode}: falsche Tonfelder");
                 bool Shown(string name) => parts.Exists(p => p.Name == L.T(name));
                 Check(Shown("Erkennung neu starten") == (mode is "CW" or "RTTY" or "AUTO" or "FAX" or "SSTV"), $"Bedienzeile {mode}: „Erkennung neu starten“");
                 Check(Shown("Bild speichern …") == (mode is "FAX" or "SSTV"), $"Bedienzeile {mode}: „Bild speichern …“");
