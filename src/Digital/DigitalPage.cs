@@ -55,6 +55,11 @@ internal sealed class DigitalPage : Panel
     private readonly SplitContainer split = new() { Dock = DockStyle.Fill, Margin = Padding.Empty, SplitterWidth = 6, TabStop = false };
     private double splitShare = 0.58;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 65 };
+    /// <summary>Beim Senden: eigenen Ton ins Spektrum.</summary>
+    private readonly System.Windows.Forms.Timer txTimer = new() { Interval = 100 };
+    private DisplaySpectrum? txSpectrum;
+    private int txRate;
+    private long quietUntil;
     private readonly Panel clockBar = new() { Dock = DockStyle.Top, Height = 36, Visible = false, Padding = new Padding(10, 4, 4, 4) };
     private readonly Label clockText = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly ModernButton clockFix = new(L.T("Zeit korrigieren")) { Dock = DockStyle.Right, Width = 150 };
@@ -167,6 +172,8 @@ internal sealed class DigitalPage : Panel
         }
         viewport.SizeChanged += (_, _) => FitLayout();
         transmit.Transmitted += OnTransmitted;
+        transmit.Keyed += () => { txSpectrum = null; txTimer.Start(); ShowSentAudio(); };
+        txTimer.Tick += (_, _) => ShowSentAudio();
         Controls.Add(viewport);
         Controls.Add(modeBar.TopRow); // außerhalb des rollenden Bereichs: Betriebsart bleibt immer sichtbar
         UpdateModeLabel();
@@ -262,8 +269,30 @@ internal sealed class DigitalPage : Panel
                 current = next;
                 engine = CreateDecoder(rate, running, current);
             }
-            engine.Process(samples);
+            // Das eigene Signal (Mithören, Monitor) nicht auswerten: Stille, damit die Zeitzählung der Decoder weiterläuft
+            if (transmit.OnAir) quietUntil = Environment.TickCount64 + QuietAfterTxMs;
+            engine.Process(Environment.TickCount64 < quietUntil ? new short[samples.Length] : samples);
         });
+    }
+
+    /// <summary>So lange nach dem Sendeende kann noch eigener Ton ankommen (Verzögerung der Soundkarte bzw. des WLAN).</summary>
+    private const int QuietAfterTxMs = 300;
+
+    /// <summary>Eigenen Sendeton im Spektrum zeigen; nach dem Ende zurück auf Empfang.</summary>
+    private void ShowSentAudio()
+    {
+        if (transmit.SentAudio(8192) is not { } audio)
+        {
+            txTimer.Stop();
+            spectrum.SetTransmitting(false);
+            return;
+        }
+        if (txSpectrum is null || txRate != audio.Rate) { txSpectrum = new DisplaySpectrum(audio.Rate); txRate = audio.Rate; }
+        spectrum.SetTransmitting(true);
+        int recent = Math.Min(audio.Samples.Length, audio.Rate / 10);
+        double sum = 0;
+        for (int i = audio.Samples.Length - recent; i < audio.Samples.Length; i++) sum += audio.Samples[i] * (double)audio.Samples[i];
+        spectrum.UpdateData(txSpectrum.Process(audio.Samples), (float)(Math.Sqrt(sum / recent) / short.MaxValue));
     }
 
     private DecoderEngine CreateDecoder(int rate, ReceptionSession running, DecoderSelection configuration)
@@ -314,7 +343,7 @@ internal sealed class DigitalPage : Panel
         int frames = 0;
         engine.SpectrumReady += (bins, rms) =>
         {
-            if (++frames % 4 == 0) Report(() => spectrum.UpdateData(bins, rms));
+            if (++frames % 4 == 0) Report(() => { if (!spectrum.Transmitting) spectrum.UpdateData(bins, rms); });
         };
         return engine;
     }
@@ -958,6 +987,7 @@ internal sealed class DigitalPage : Panel
         {
             rig.StatusChanged -= OnRadioStatus;
             timer.Dispose();
+            txTimer.Dispose();
             if (capture is { } running)
             {
                 capture = null;

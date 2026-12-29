@@ -832,6 +832,7 @@ namespace Ft991aBackup
                 }
                 var pcFunc = FuncByKey("PWR");
                 int lastPower = -1;
+                long powerMHz = -1;
                 while (!s.Stop)
                 {
                     try
@@ -891,6 +892,14 @@ namespace Ft991aBackup
                     if (st.Transmitting) { st.SwrRaw = ReadMeter(radio, "RM6"); st.AlcRaw = ReadMeter(radio, "RM4"); }
                     if (DateTime.UtcNow >= nextDataMod) { dataMod = ReadDataMod(radio); nextDataMod = DateTime.UtcNow.AddSeconds(2); }
                     st.DataMod = dataMod;
+                    // anderes Band: Leistung sofort neu lesen, der alte Wert gilt dort nicht unbedingt
+                    if (pcFunc != null && st.FrequencyHz / 1000000 != powerMHz)
+                    {
+                        string pw = radio.QueryFast(pcFunc.ReadCmd + ";", pcFunc.Prefix);
+                        int watts;
+                        lastPower = pw != null && pw.StartsWith(pcFunc.Prefix, StringComparison.Ordinal) && int.TryParse(pw.Substring(pcFunc.Prefix.Length).TrimEnd(';'), out watts) ? watts : -1;
+                        powerMHz = st.FrequencyHz / 1000000;
+                    }
                     st.PowerW = lastPower;
                     if (s == session) { var sh = StatusChanged; if (sh != null) sh(st); }
 

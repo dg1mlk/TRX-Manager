@@ -10,9 +10,9 @@ internal sealed class TxPowerWatch
     private const double SettleSeconds = 1, JudgeSeconds = 3;
     private const int MinReadings = 4;
     /// <summary>ALC gilt ab diesem Anteil des ALC-Bereichs als hoch; einzelne Spitzen zählen nicht (Zähler auf und ab).</summary>
-    private const int HighAlcPercent = 50, HighAlcReadings = 4, MaxAlcCount = 8;
+    private const int HighAlcPercent = 50, HighAlcPercentLinear = 10, HighAlcReadings = 4, MaxAlcCount = 8;
     private int readings, alcCount;
-    private bool judged;
+    private bool judged, linear;
 
     /// <summary>Letzter und höchster Rohwert (Skala MeterCal), -1 = noch keiner.</summary>
     internal int Last { get; private set; } = -1;
@@ -25,7 +25,8 @@ internal sealed class TxPowerWatch
     internal bool HighAlc { get; private set; }
     internal bool HadHighAlc { get; private set; }
 
-    internal void Reset() { readings = alcCount = 0; judged = HighAlc = HadHighAlc = false; Last = Max = -1; }
+    /// <summary>linear: Signal mit schwankender Hüllkurve (PSK31), dort soll die ALC gar nicht eingreifen.</summary>
+    internal void Reset(bool linear = false) { this.linear = linear; readings = alcCount = 0; judged = HighAlc = HadHighAlc = false; Last = Max = -1; }
 
     internal void Feed(DateTimeOffset now, TxTiming? tx, int poRaw, int alcRaw = -1)
     {
@@ -36,7 +37,7 @@ internal sealed class TxPowerWatch
         if (tone < SettleSeconds) return;
         if (alcRaw >= 0)
         {
-            alcCount = Math.Clamp(alcCount + (MeterCal.AlcPercent(alcRaw) >= HighAlcPercent ? 1 : -1), 0, MaxAlcCount);
+            alcCount = Math.Clamp(alcCount + (MeterCal.AlcPercent(alcRaw) >= (linear ? HighAlcPercentLinear : HighAlcPercent) ? 1 : -1), 0, MaxAlcCount);
             HighAlc = alcCount >= HighAlcReadings || HighAlc && alcCount > 0;
             HadHighAlc |= HighAlc;
         }

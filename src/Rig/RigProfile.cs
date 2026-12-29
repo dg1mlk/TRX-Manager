@@ -64,6 +64,8 @@ namespace Ft991aBackup
         // ---- Senden
         /// <summary>false = reiner Empfänger: kein Knopf „TX“, keine Sendedurchgänge.</summary>
         public virtual bool CanTransmit { get { return true; } }
+        /// <summary>Lässt sich die eingestellte Sendeleistung auf dieser Frequenz sicher in Watt angeben (z. B. für die dBm-Zahl bei WSPR)?</summary>
+        public virtual bool SetPowerKnown(long hz) { return CanTransmit && hz > 0; }
         /// <summary>Befehl der Zwischensprache zum Tasten von Hand (Knopf „TX“); zurück auf Empfang immer mit TX0.</summary>
         public virtual string ManualKeyCommand { get { return "TX1;"; } }
 
@@ -277,6 +279,11 @@ namespace Ft991aBackup
         /// 14 0A und 15 11 sind Prozent der Höchstleistung des Bands. // ungeprüft am Gerät (IC-7110)
         /// </summary>
         public double MaxPowerWattsAt(long hz) { return IsIc7110 && hz >= 60000000 ? 50 : MaxPowerWatts; }
+        /// <summary>
+        /// IC-705: Höchstleistung hängt von der Versorgung ab (Akku höchstens 5 W, Menü „Max TX Power“). IC-7300 auf 70 MHz: weniger als 100 W,
+        /// hier nicht hinterlegt. In beiden Fällen lässt sich aus den Prozent des Geräts keine sichere Wattzahl rechnen.
+        /// </summary>
+        public override bool SetPowerKnown(long hz) { return base.SetPowerKnown(hz) && !IsIc705 && (IsIc7110 || hz < 60000000); }
         /// <summary>
         /// Wert für „Abschwächer ein“ (11 xx): 20 dB; IC-7110 auf VHF/UHF nur 10 dB (CI-V Reference Guide: 10 = VHF/UHF, 20 = KW/50/70 MHz).
         /// </summary>

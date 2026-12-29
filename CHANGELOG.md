@@ -16,6 +16,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
   - WSPR, FT8 und FT4: Liegt die Frequenz neben den üblichen Bereichen, fragt das Programm vor dem Senden nach.
   - Steht die ALC beim digitalen Senden anhaltend über 50 %, erscheint „ALC hoch: Pegel senken“. Startwert für den Pegel ist 15 % statt 30 %; ein gespeicherter Pegel bleibt.
   - Knopf „Einmessen“ neben dem Pegel: Ein höchstens 10 Sekunden langer, lauter werdender Ton findet den Pegel, bei dem die ALC noch nicht eingreift. Am Gerät wird nichts verstellt.
+  - WSPR: Die am Gerät eingestellte Sendeleistung kommt automatisch als dBm-Zahl in den Sendetext. Selbst Eingetragenes bleibt stehen.
+  - Beim Senden zeigt das Audio-Spektrum den eigenen Sendeton („TX-Audio“); der Decoder wertet ihn nicht aus.
   - Gesendet wird nur mit eingetragenem Rufzeichen, innerhalb der Amateurfunkbänder und mit Zeitgrenze (höchstens 125 s). Danach schaltet das Programm auf Empfang zurück und kontrolliert das am Gerät.
   - Reißt die Verbindung oder stürzt der PC ab, kann nur das Gerät selbst das Senden beenden: Sendezeitbegrenzung am Gerät einschalten (siehe Anleitung).
 - Digital: Rufe per Klick beantworten. In FT8/FT4 setzt ein Klick auf eine Meldung Rufzeichen, Rapport, Tonfrequenz und Gegentakt; antwortet die Station, steht die nächste Meldung bereit. In CW, RTTY und PSK31 genügt ein Klick auf das Rufzeichen im Text. Gesendet wird immer erst mit „Senden“. Meldungen an das eigene Rufzeichen sind rot hinterlegt.

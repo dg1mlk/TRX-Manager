@@ -6,8 +6,11 @@ namespace Ft991aBackup.Digital;
 
 internal enum CalibrationOutcome { Aborted, NoReadings, NoPower, AlwaysHigh, Found }
 
-/// <summary>Ergebnis: Pegel in Prozent mit den dort gemessenen Rohwerten (Skala MeterCal).</summary>
-internal sealed record CalibrationResult(CalibrationOutcome Outcome, int Level = 0, int PoRaw = -1, int AlcRaw = -1);
+/// <summary>
+/// Ergebnis: Pegel in Prozent mit den dort gemessenen Rohwerten (Skala MeterCal). LinearLevel: etwas niedrigerer Pegel ohne jeden
+/// ALC-Ausschlag für Signale mit schwankender Hüllkurve (PSK31).
+/// </summary>
+internal sealed record CalibrationResult(CalibrationOutcome Outcome, int Level = 0, int PoRaw = -1, int AlcRaw = -1, int LinearLevel = 0);
 
 /// <summary>
 /// Wertet die Messwerte eines Prüftons (<see cref="TxSignal.LevelSweep"/>) aus. Stellt nichts am Gerät ein und sendet nicht selbst.
@@ -81,8 +84,16 @@ internal sealed class LevelCalibration
         // ohne ALC-Ausschlag nur mit genügend Messwerten entscheiden
         if (!Done && measured < 3) return new(CalibrationOutcome.NoReadings);
         for (int i = 0; i < Steps.Length; i++)
-            if (Clean(i) && po[i] > 0 && MeterCal.PoWatts(po[i]) >= PowerShare * best) return new(CalibrationOutcome.Found, Steps[i], po[i], alc[i]);
+            if (Clean(i) && po[i] > 0 && MeterCal.PoWatts(po[i]) >= PowerShare * best) return new(CalibrationOutcome.Found, Steps[i], po[i], alc[i], LinearLevel(i));
         return new(CalibrationOutcome.AlwaysHigh); // Leistung kommt erst, wenn die ALC schon eingreift
+    }
+
+    /// <summary>Höchste Stufe bis zur gefundenen, auf der die ALC gar nicht ausschlug, mit rund 2 dB Reserve.</summary>
+    private int LinearLevel(int found)
+    {
+        int i = found;
+        while (i > 0 && alc[i] != 0) i--;
+        return Math.Max(1, (int)(Steps[i] * 0.8));
     }
 
     private bool Clean(int step) => po[step] >= 0 && MeterCal.AlcPercent(alc[step]) <= MaxAlcPercent;
