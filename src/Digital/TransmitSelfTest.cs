@@ -171,6 +171,12 @@ internal static class TransmitSelfTest
         string N(double at, string mode, int parity) => TxSignal.NextStart(t.AddSeconds(at), TxSignal.PeriodOf(mode), mode == "WSPR" ? 1 : 0.5, parity, 2).ToString("mm:ss.f", System.Globalization.CultureInfo.InvariantCulture);
         Check(N(1, "FT8", -1) == "00:15.5" && N(1, "FT8", 0) == "00:30.5" && N(1, "FT8", 1) == "00:15.5" && N(14, "FT8", 1) == "00:45.5"
             && N(1, "FT4", -1) == "00:08.0" && N(1, "FT4", 0) == "00:15.5" && N(1, "WSPR", -1) == "02:01.0" && N(-3, "WSPR", -1) == "00:01.0", "Taktanfang");
+        // FT8 darf bis 1,5 s nach dem regulären Beginn noch in den laufenden Takt, aber nur in den richtigen
+        double late = 1 - Signal("FT8", "CQ W9XYZ", 1500).MaxLateSeconds;
+        string L8(double at, int parity) => TxSignal.NextStart(t.AddSeconds(at), 15, 0.5, parity, late).ToString("mm:ss.f", System.Globalization.CultureInfo.InvariantCulture);
+        Check(L8(14.5, 1) == "00:15.5" && L8(16.9, 1) == "00:15.5" && L8(17.1, 1) == "00:45.5" && L8(16, 0) == "00:30.5" && Signal("WSPR", "W9XYZ JO31 37", 1500).MaxLateSeconds == 0, "verspäteter Sendebeginn");
+        var cut = TxSignal.CutStart(Enumerable.Repeat((short)1000, 1000).ToArray(), 1000, 0.25);
+        Check(cut.Length == 750 && cut[0] == 0 && cut[10] == 1000 && TxSignal.CutStart(new short[10], 1000, 5).Length == 0, "Anfang weglassen");
         Check(TxSignal.SlotIndex(t, 15) % 2 == 0 && TxSignal.SlotIndex(t.AddSeconds(15), 15) % 2 == 1, "gerader und ungerader Takt");
     }
 
@@ -396,6 +402,18 @@ internal static class TransmitSelfTest
         var r = Send(live, sink, Signal("FT4", "CQ W9XYZ", 1500));
         double phase = sink.PlayedAt.ToUnixTimeMilliseconds() / 1000.0 % 7.5;
         Check(r is { WasKeyed: true, Error: null } && sink.KeyedWhilePlaying && Math.Abs(phase - 0.5) < 0.25, $"FT4 im Takt: Beginn {phase:0.00} s nach Taktanfang, {r.Error}");
+        // Knapp vor dem Sendebeginn gedrückt und die Tonausgabe braucht zu lange: gleicher Takt, der Anfang fehlt, das Ende stimmt
+        double Phase() => TimeSync.UtcNow.ToUnixTimeMilliseconds() / 1000.0 % 7.5;
+        Thread.Sleep((int)((7.5 + 0.2 - Phase()) % 7.5 * 1000));
+        var slow = new FakeSink { Keyed = () => sim.Transmitting };
+        var ft4 = Signal("FT4", "CQ W9XYZ", 1500);
+        r = new DigitalTransmitter(live.TransmitAsync, _ => { Thread.Sleep(700); return slow; }).SendAsync(ft4, Device, 0.5).GetAwaiter().GetResult();
+        double began = slow.PlayedAt.ToUnixTimeMilliseconds() / 1000.0 % 7.5, whole = ft4.Render(48000, false).Length / 48000.0, played = (slow.Played?.Length ?? 0) / 48000.0;
+        Check(r is { WasKeyed: true, Error: null } && began is > 0.7 and < 1.6 && played < whole && Math.Abs(began + played - (0.5 + whole)) < 0.15, $"FT4 verspätet: Beginn {began:0.00} s, {played:0.00} von {whole:0.00} s, {r.Error}");
+        // viel zu spät: gar nicht tasten
+        Thread.Sleep((int)((7.5 + 0.2 - Phase()) % 7.5 * 1000));
+        r = new DigitalTransmitter(live.TransmitAsync, _ => { Thread.Sleep(1600); return new FakeSink(); }).SendAsync(ft4, Device, 0.5).GetAwaiter().GetResult();
+        Check(r is { WasKeyed: false, Error.Length: > 0 }, "FT4 zu spät: trotzdem gesendet");
         // Abbruch während des Wartens auf den Takt: es wird nicht getastet
         int before = sim.WrittenCommands.Count(c => c == "TX1;");
         var tx = new DigitalTransmitter(live.TransmitAsync, _ => sink);

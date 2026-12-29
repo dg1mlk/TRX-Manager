@@ -19,6 +19,12 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
     /// <summary>Beginn des Tons nach dem Taktanfang.</summary>
     internal double StartOffset => Mode == "WSPR" ? 1.0 : Period > 0 ? 0.5 : 0;
 
+    /// <summary>
+    /// FT8/FT4: So viel später als geplant darf der Ton noch einsetzen. Der Anfang fehlt dann, der Rest liegt genau im Takt;
+    /// die Fehlerkorrektur der Gegenstation gleicht das aus. 0 = nur pünktlich.
+    /// </summary>
+    internal double MaxLateSeconds => Mode switch { "FT8" => 2.5, "FT4" => 1.0, _ => 0 };
+
     internal static double PeriodOf(string mode) => mode switch { "FT8" => 15, "FT4" => 7.5, "WSPR" => 120, _ => 0 };
     internal static bool CanSend(string mode) => mode is "CW" or "RTTY" or "PSK31" or "FT8" or "FT4" or "WSPR";
 
@@ -122,6 +128,16 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
             pcm[i] = (short)Math.Round(Math.Clamp(signal[i] * level * env, -1, 1) * 32767);
         }
         return pcm;
+    }
+
+    /// <summary>Verspäteter Beginn: die ersten Sekunden weglassen, mit weicher Flanke.</summary>
+    internal static short[] CutStart(short[] pcm, int rate, double seconds)
+    {
+        int skip = Math.Clamp((int)Math.Round(seconds * rate), 0, pcm.Length);
+        var rest = pcm[skip..];
+        int ramp = Math.Min(rate / 200, rest.Length);
+        for (int i = 0; i < ramp; i++) rest[i] = (short)(rest[i] * (1 - Math.Cos(Math.PI * i / ramp)) / 2);
+        return rest;
     }
 
     // ---------------------------------------------------------------- Vorlagen

@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Neu
+- FT8/FT4 schneller beantworten: Meldungen werden schon kurz vor dem Taktende gelesen und am Taktende ein zweites Mal ausgewertet. Mit einem zügigen Druck auf „Senden“ geht die Antwort noch im direkt folgenden Takt hinaus, bei leicht verspätetem Beginn ohne den Anfang des Tons.
+
 ## [0.0.17] – 2026-12-29
 
 ### Hinweis
