@@ -81,7 +81,7 @@ namespace Ft991aBackup
         /// <summary>Länge des Namens am Ende eines Speichersatzes (IC-7300: 10, IC-705/IC-7110: 16 Zeichen).</summary>
         public int NameLength { get { return profile.IsR8500 ? 8 : profile.HasMemoryGroups ? 16 : 10; } }
 
-        /// <summary>Adressen aller Speicherkanäle: IC-7300 0001–0099, 0100/0101 (P1/P2); IC-705/IC-7110 Gruppe 00–99 × Kanal 00–99, IC-7110 dazu Gruppe 100 (Anrufkanäle 00–03).</summary>
+        /// <summary>Adressen aller Speicherkanäle: IC-7300 0001–0099, 0100/0101 (P1/P2); IC-705/IC-7110 Gruppe 00–99 × Kanal 00–99, dazu Gruppe 100 (Anrufkanäle 00–03; IC-705 CI-V Guide S. 17, IC-7110 S. 22).</summary>
         public IEnumerable<byte[]> MemoryAddresses()
         {
             if (profile.IsR8500)
@@ -94,9 +94,8 @@ namespace Ft991aBackup
                 for (int g = 0; g <= 99; g++)
                     for (int c = 0; c <= 99; c++)
                         yield return Bcd.ToBcd(g, 2).Concat(Bcd.ToBcd(c, 2)).ToArray();
-                if (profile.IsIc7110)
-                    for (int c = 0; c < CallLabels.Length; c++)
-                        yield return Bcd.ToBcd(100, 2).Concat(Bcd.ToBcd(c, 2)).ToArray();
+                for (int c = 0; c < CallLabels.Length; c++)
+                    yield return Bcd.ToBcd(100, 2).Concat(Bcd.ToBcd(c, 2)).ToArray();
             }
             else for (int c = 1; c <= 101; c++) yield return Bcd.ToBcd(c, 2);
         }
@@ -153,7 +152,7 @@ namespace Ft991aBackup
             return null;
         }
 
-        /// <summary>Anrufkanäle des IC-7110 (Gruppe 100, Kanal 00–03).</summary>
+        /// <summary>Anrufkanäle von IC-705 und IC-7110 (Gruppe 100, Kanal 00–03).</summary>
         private static readonly string[] CallLabels = { "144 C1", "144 C2", "430 C1", "430 C2" };
 
         private static string Label(string key)

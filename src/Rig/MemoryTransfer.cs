@@ -24,6 +24,10 @@ namespace Ft991aBackup
         /// <summary>Kanal der Quelle; null = Datensatz nicht lesbar.</summary>
         public MemoryChannel? Original;
         public bool Selected = true;
+        /// <summary>Anrufkanal der Quelle („144 C1“): kommt nur auf Wunsch mit, und zwar auf einen normalen Platz.</summary>
+        public bool IsCall { get { return MemoryTransfer.IsCall(Source.Channel); } }
+        /// <summary>Herkunft für die Anzeige („05-17“ oder „144 C1“).</summary>
+        public string From { get { return IsCall ? Source.Label : Source.Channel; } }
         /// <summary>Wahl des Benutzers, falls der vorgesehene Platz belegt ist.</summary>
         public OccupiedAction IfOccupied = OccupiedAction.NextFree;
         /// <summary>In der Vorschau abgewählt.</summary>
@@ -80,6 +84,7 @@ namespace Ft991aBackup
     /// Speicherkanäle von einem Gerät auf ein anderes übertragen: Planung (Platz und Ampel), Schreiben mit Kontrolle, Rücknahme.
     /// Quelle ist immer eine Sicherung, die Geräte müssen nicht gleichzeitig verbunden sein. Bisher IC-705 → IC-7110.
     /// Geschrieben werden nur Speicherinhalte (1A 00) der normalen Gruppen 00–99, nie Menüs und nie Anrufkanäle.
+    /// Anrufkanäle der Quelle lassen sich auf normale Plätze übernehmen (Entscheidung DG1MLK 2026-12-29).
     /// </summary>
     public sealed class MemoryTransfer
     {
@@ -117,15 +122,14 @@ namespace Ft991aBackup
             }
         }
 
-        private static bool IsCall(string key) { return key.StartsWith("100-", StringComparison.Ordinal); }
+        internal static bool IsCall(string key) { return key.StartsWith("100-", StringComparison.Ordinal); }
         private static string Key(int slot) { return (slot / 100).ToString("00") + "-" + (slot % 100).ToString("00"); }
 
-        /// <summary>Kanäle einer Sicherung als Auswahl; was sich nicht lesen lässt, steht mit Original = null in der Liste.</summary>
+        /// <summary>Kanäle einer Sicherung als Auswahl, Anrufkanäle nicht vorausgewählt; was sich nicht lesen lässt, steht mit Original = null in der Liste.</summary>
         public static List<TransferItem> Load(BackupData source)
         {
             var rig = (IcomProfile)RigProfiles.ById(source.RadioId);
-            return source.Memories.Where(m => !IsCall(m.Channel))
-                .Select(m => new TransferItem { Source = m, Original = IcomMemoryCodec.Parse(IcomBackup.FromHex(m.Raw), rig) }).ToList();
+            return source.Memories.Select(m => new TransferItem { Source = m, Selected = !IsCall(m.Channel), Original = IcomMemoryCodec.Parse(IcomBackup.FromHex(m.Raw), rig) }).ToList();
         }
 
         /// <summary>Beschreibung des bisherigen Inhalts für Tabelle und Protokoll.</summary>
@@ -161,7 +165,7 @@ namespace Ft991aBackup
                 string own = it.Source.Channel;
                 // schon vorhanden: am gewünschten Platz, ohne Überschreiben auch an jedem anderen (sonst entstünden Dubletten)
                 var same = known.Where(k => it.Channel.SameAs(k.Channel)).Select(k => k.Key).ToList();
-                string? there = place.SamePlace && same.Contains(own) ? own : it.IfOccupied == OccupiedAction.Overwrite ? null : same.FirstOrDefault();
+                string? there = place.SamePlace && same.Contains(own) ? own : it.IfOccupied == OccupiedAction.Overwrite && !(place.SamePlace && it.IsCall) ? null : same.FirstOrDefault();
                 if (there != null)
                 {
                     it.Target = there; it.Old = occupied[there]; it.Exists = true; taken.Add(there);
@@ -169,7 +173,7 @@ namespace Ft991aBackup
                     continue;
                 }
                 if (place.SamePlace && used.Contains(own)) it.Contested = true;
-                if (!place.SamePlace) search.Add(it);
+                if (!place.SamePlace || it.IsCall) search.Add(it); // für einen Anrufkanal gibt es keinen gleichen Platz
                 else if (it.Contested && it.IfOccupied == OccupiedAction.Skip) SkipOccupied(it, own);
                 else if (!taken.Contains(own) && (!it.Contested || it.IfOccupied == OccupiedAction.Overwrite)) Assign(it, own, taken);
                 else search.Add(it);
@@ -182,11 +186,12 @@ namespace Ft991aBackup
                 if (place.SamePlace)
                 {
                     // Platz belegt: zuerst in derselben Gruppe weitersuchen, dann in den folgenden Gruppen
-                    int start = int.Parse(it.Source.Channel.Substring(0, 2)) * 100 + int.Parse(it.Source.Channel.Substring(3));
+                    int start = it.IsCall ? 0 : int.Parse(it.Source.Channel.Substring(0, 2)) * 100 + int.Parse(it.Source.Channel.Substring(3));
                     int group = start / 100 * 100;
                     slot = Enumerable.Range(start, group + 100 - start).Concat(Enumerable.Range(group, start - group)).Concat(Enumerable.Range(group + 100, 10000 - group - 100)).Concat(Enumerable.Range(0, group))
                         .Cast<int?>().FirstOrDefault(s => !used.Contains(Key(s!.Value)) && !taken.Contains(Key(s.Value))) ?? -1;
-                    if (slot >= 0) Add(it, TransferLevel.Adjusted, L.F("Platz {0} ist belegt, weicht aus", it.Source.Channel));
+                    if (slot >= 0 && it.IsCall) Add(it, TransferLevel.Ok, L.T("Anrufkanal, kommt auf einen freien Platz"));
+                    else if (slot >= 0) Add(it, TransferLevel.Adjusted, L.F("Platz {0} ist belegt, weicht aus", it.Source.Channel));
                 }
                 else
                 {

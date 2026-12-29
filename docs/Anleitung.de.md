@@ -335,7 +335,9 @@ Die beiden Geräte müssen nicht gleichzeitig verbunden sein.
 
 Gut zu wissen:
 - Der IC-7110 fasst 500 Kanäle, verteilt auf 100 Gruppen.
-- Namen der Speichergruppen und die Anrufkanäle werden nicht übertragen.
+- Die Anrufkanäle des IC-705 (144 C1/C2, 430 C1/C2) stehen am Ende der Liste und sind nicht vorausgewählt. Hakst du sie an, kommen sie auf normale freie Plätze. Die Anrufkanäle des IC-7110 bleiben immer unverändert.
+- Sicherungen des IC-705 aus älteren Versionen enthalten noch keine Anrufkanäle. Lies das Gerät dafür neu ein.
+- Namen der Speichergruppen werden nicht übertragen.
 
 ## Menü-Einstellungen
 Der Reiter zeigt alle 153 Menüpunkte des FT-991A.

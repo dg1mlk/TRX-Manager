@@ -18,8 +18,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Speicherkanäle vom IC-705 auf den IC-7110 übertragen, bisher nur mit simulierten Geräten geprüft. Im Reiter Speicherkanäle beim IC-705 „Auf den IC-7110 übertragen …“, beim IC-7110 „Von anderem Gerät übernehmen …“. Beide Geräte müssen nicht gleichzeitig verbunden sein.
   - Kanäle auswählen, dann zeigt eine Vorschau je Kanal alt und neu mit Ampel. Übertragen werden Frequenz, Betriebsart, Filter, Relais-Ablage, Töne, Split, D-STAR-Rufzeichen und Name.
   - Ist ein Platz belegt, geht der Kanal auf den nächsten freien Platz, überschreibt oder wird übersprungen, einzeln wählbar oder für alle.
+  - Anrufkanäle des IC-705 lassen sich auf Wunsch auf normale Plätze übernehmen. Die Anrufkanäle des IC-7110 bleiben unverändert.
   - Vor dem Schreiben wird der Stand des IC-7110 gesichert, danach jeder Kanal zurückgelesen und verglichen.
   - „Zurücknehmen …“ stellt überschriebene Kanäle wieder her. Neu belegte Kanäle bleiben stehen, außer du wählst sie zum Löschen aus, einzeln oder alle. Sonst löscht das Programm nie einen Speicherkanal.
+- IC-705: Die vier Anrufkanäle (144 C1/C2, 430 C1/C2) werden jetzt mitgelesen, gesichert und beim Wiederherstellen zurückgeschrieben. Bisher nur mit simulierten Geräten geprüft.
 - Digital: Knopf „Einmessen“ neben dem Pegel: Ein höchstens 10 Sekunden langer, lauter werdender Ton findet den Pegel, bei dem die ALC noch nicht eingreift. Der Regler läuft dabei sichtbar mit. Am Gerät wird nichts verstellt. Eine Messung gilt für alle Betriebsarten; PSK31 bekommt einen eigenen, etwas kleineren Pegel und warnt schon ab 10 % ALC.
 - Digital: Beim Senden zeigt das Audio-Spektrum den eigenen Sendeton („TX-Audio“); der Decoder wertet ihn nicht aus. Danach steht dort wieder das Bild von vorher und der Empfang setzt es fort.
 - Digital: Der Empfang läuft jetzt von selbst, sobald der Reiter einmal geöffnet wurde, auch in anderen Reitern und nach einem Abriss. Die Knöpfe „Empfang starten“ und „Empfang stoppen“ entfallen, der gewählte Audioeingang bleibt gespeichert.
