@@ -42,7 +42,7 @@ internal static class TransmitSelfTest
             Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Timed), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio)];
             Task.WaitAll(tests);
             SilenceWhileSending(); // rechnet lange auf allen Kernen und würde die Zeitprüfungen stören
-            if (OperatingSystem.IsWindows()) { Layout(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
+            if (OperatingSystem.IsWindows()) { Layout(); Warnings(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
@@ -211,6 +211,47 @@ internal static class TransmitSelfTest
         Is(At("WSPR", 232, sending), CyclePhase.Transmit, L.T("TX · wird beendet …"), "1.00");
         Is(At("WSPR", 150, sending with { Stopping = true }), CyclePhase.Transmit, L.T("TX · wird beendet …"), "1.00");
         Is(At("CW", 5, null, true), CyclePhase.Transmit, L.T("TX? · Empfang nicht bestätigt, bitte am Gerät prüfen"), "1.00");
+    }
+
+    /// <summary>Meldungszeile: Warnungen fett, rot und blinkend, auch in der dunklen Phase lesbar; Hinweise und „Sendet …“ ruhig.</summary>
+    private static void Warnings()
+    {
+        using var parent = new System.Windows.Forms.Panel { Font = new System.Drawing.Font("Segoe UI", 9.5f) };
+        using var line = new StatusLine { Bounds = new System.Drawing.Rectangle(3, 5, 500, 40) };
+        parent.Controls.Add(line);
+        var bounds = line.Bounds;
+        line.ShowNote("Hinweis");
+        var calm = line.ForeColor;
+        line.Blink();
+        Check(!line.Font.Bold && line.ForeColor == calm && calm == Theme.Current.Muted, "Meldungszeile: Hinweis nicht ruhig");
+        line.ShowWarning("Warnung");
+        var bright = line.ForeColor;
+        Check(line.Font.Bold && line.Font.Size == parent.Font.Size && bright == Theme.Current.Danger, "Meldungszeile: Warnung nicht rot und fett");
+        line.Blink();
+        var dimmed = line.ForeColor;
+        line.ShowWarning("Warnung"); // dieselbe Warnung darf den Takt nicht neu beginnen
+        Check(dimmed != bright && line.ForeColor == dimmed, "Meldungszeile: Warnung blinkt nicht");
+        line.Blink();
+        Check(line.ForeColor == bright, "Meldungszeile: Warnung wird nicht wieder hell");
+        line.Blink();
+        line.ShowWarning("andere Warnung");
+        Check(line.ForeColor == bright, "Meldungszeile: neue Warnung beginnt nicht hell");
+        line.ShowActive("Sendet");
+        line.Blink();
+        Check(!line.Font.Bold && line.ForeColor == Theme.Current.Danger, "Meldungszeile: „Sendet“ blinkt");
+        line.ShowNote("Hinweis");
+        Check(!line.Font.Bold && line.ForeColor == calm && line.Bounds == bounds, "Meldungszeile: nach der Warnung nicht wie vorher");
+        foreach (var t in new[] { Theme.Dark, Theme.Light, Theme.Radio(0) })
+            foreach (bool dim in new[] { false, true })
+                Check(Contrast(StatusLine.WarnColor(t, dim), t.Bg) >= 3, $"Warnfarbe {t.Name}, {(dim ? "dunkel" : "hell")}: Kontrast nur {Contrast(StatusLine.WarnColor(t, dim), t.Bg):0.0}");
+
+        static double Contrast(System.Drawing.Color a, System.Drawing.Color b)
+        {
+            double x = Luminance(a), y = Luminance(b);
+            return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
+        }
+        static double Luminance(System.Drawing.Color c) => 0.2126 * Linear(c.R) + 0.7152 * Linear(c.G) + 0.0722 * Linear(c.B);
+        static double Linear(int v) => v / 255.0 is var s && s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
     }
 
     /// <summary>
