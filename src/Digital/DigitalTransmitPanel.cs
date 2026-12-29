@@ -421,6 +421,9 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         return true;
     }
 
+    /// <summary>Vorbereitete Meldung senden wie mit „Senden“, mit allen Prüfungen. Eine laufende Sendung bleibt unberührt.</summary>
+    internal void SendPrepared() { if (!transmitter.Active) Send(); }
+
     private void Send()
     {
         var signal = TxSignal.Create(new TxRequest(selection.Mode, text.Text, (double)tone.Value, (int)speed.Value,

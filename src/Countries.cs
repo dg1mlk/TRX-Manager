@@ -14,6 +14,13 @@ namespace Ft991aBackup;
 internal sealed record Country(string[] Names, string Iso)
 {
     internal string Name => Names[Math.Max(0, Array.IndexOf(L.Codes, L.Code))];
+    /// <summary>Code der Flagge, leer = keine. Iso gilt für die Ortszeit und passt bei Organisationen nicht zur Flagge.</summary>
+    internal string FlagCode => Names[1] switch
+    {
+        "United Nations (New York)" => "UN",
+        "Order of Malta" or "ITU (Geneva)" => "",
+        _ => Iso == "-" ? "" : Iso
+    };
 }
 
 /// <summary>Was sich nicht sicher bestimmen lässt, bleibt null: nichts raten.</summary>
