@@ -27,6 +27,8 @@ Menü-Einstellungen  ¦Menu settings  ¦Réglages du menu  ¦Ajustes del menú  
 Nur belegte Kanäle¦Used channels only¦Canaux occupés seulement¦Solo canales ocupados¦Solo canali occupati
 Nur geänderte¦Changed only¦Modifiés seulement¦Solo modificados¦Solo modificati
 PROTOKOLL¦LOG¦JOURNAL¦REGISTRO¦REGISTRO
+Klick: Protokoll aufklappen¦Click: expand the log¦Clic : déplier le journal¦Clic: desplegar el registro¦Clic: espandere il registro
+Klick: Protokoll zuklappen¦Click: collapse the log¦Clic : replier le journal¦Clic: plegar el registro¦Clic: comprimere il registro
 Suchen¦Search¦Rechercher¦Buscar¦Cerca
 Sprache¦Language¦Langue¦Idioma¦Lingua
 Die Sprache wird nach einem Neustart des Programms übernommen. Jetzt neu starten?¦The language will change after restarting the program. Restart now?¦La langue sera appliquée après le redémarrage du programme. Redémarrer maintenant ?¦El idioma se aplicará tras reiniciar el programa. ¿Reiniciar ahora?¦La lingua verrà applicata dopo il riavvio del programma. Riavviare ora?

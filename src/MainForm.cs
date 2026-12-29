@@ -114,13 +114,13 @@ namespace Ft991aBackup
         private readonly CheckBox chkOnlyChanged = new CheckBox { Text = L.T("Nur geänderte"), AutoSize = true, Margin = new Padding(16, 6, 3, 3), FlatStyle = FlatStyle.Flat };
 
         private readonly Panel logPanel = new Panel { Dock = DockStyle.Bottom, Height = 130, Padding = new Padding(20, 0, 20, 8) };
-        private readonly Label logHeader = new Label { Text = L.T("PROTOKOLL"), Dock = DockStyle.Top, Height = 26, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI Semibold", 8.5f) };
+        private readonly LogHeader logHeader = new LogHeader { Dock = DockStyle.Top, Height = 26 };
         private readonly TextBox txtLog = new TextBox
         {
             Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, WordWrap = false,
             BorderStyle = BorderStyle.None, Font = new Font("Cascadia Mono", 9f)
         };
-        private readonly Splitter logSplitter = new Splitter { Dock = DockStyle.Bottom, Height = 5 };
+        private readonly Splitter logSplitter = new Splitter { Dock = DockStyle.Bottom, Height = 5, MinSize = 70 };
 
         private readonly Panel statusBar = new Panel { Dock = DockStyle.Bottom, Height = 30, Padding = new Padding(20, 0, 20, 0) };
         private readonly Label lblStatus = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
@@ -214,7 +214,7 @@ namespace Ft991aBackup
             rig.Info += s => Log(s);
             receiverBar.Info += s => Log(s);
             // statische Ereignisse: benannte Handler, beim Schließen wieder lösen (sonst hält TxGuard alte Fenster fest)
-            txBlocked = s => Log(s);
+            txBlocked = s => { Log(s); Refused(s); };
             txEnabledChanged = (on, call) => Log(on ? L.F("Senden freigegeben für {0} (Rufzeichen eingegeben).", call)
                                                     : L.T("Senden gesperrt – kein gültiges Rufzeichen eingegeben."));
             TxGuard.Blocked += txBlocked;
@@ -497,6 +497,7 @@ namespace Ft991aBackup
 
             logPanel.Controls.Add(Card(txtLog));
             logPanel.Controls.Add(logHeader);
+            SetLogOpen(logHeader.Open);
 
             statusBar.Controls.Add(lblStatus);
             statusBar.Controls.Add(lblChanges);
@@ -515,6 +516,9 @@ namespace Ft991aBackup
 
         private void WireEvents()
         {
+            // diese Meldungen sind immer Ablehnungen (z. B. „Gerät nicht verbunden“, ungültige Frequenz)
+            display.Info += Refused; rig.Info += Refused; livePage.Info += Refused; receiverBar.Info += Refused;
+            logHeader.Click += (s, e) => { SetLogOpen(!logHeader.Open); SaveSettings(); };
             btnOpen.Click += (s, e) => OpenFileDialogAndLoad();
             btnSave.Click += (s, e) => Save(false);
             btnSaveAs.Click += (s, e) => Save(true);
@@ -741,7 +745,7 @@ namespace Ft991aBackup
             statusBar.BackColor = t.Surface;
             progress.BackColor = t.Bg;
             lblTitle.ForeColor = t.Text;
-            logHeader.ForeColor = t.Muted;
+            logHeader.BackColor = t.Bg; logHeader.Invalidate();
             lblStatus.ForeColor = t.Muted;
             lblChanges.ForeColor = t.Warn;
             foreach (var l in mutedLabels) l.ForeColor = t.Muted;
@@ -1965,12 +1969,32 @@ namespace Ft991aBackup
             Ui(() => { progress.Maximum = total; progress.Value = done; });
         }
 
+        /// <summary>Höhe des aufgeklappten Protokolls (mit der Trennlinie verstellbar).</summary>
+        private int logOpenHeight = 130;
+
+        /// <summary>Protokoll auf- oder zuklappen. Zu bleibt nur die Überschrift, der Platz geht an die Reiter; mitgeschrieben wird immer.</summary>
+        private void SetLogOpen(bool open)
+        {
+            if (!open && logHeader.Open) logOpenHeight = logPanel.Height;
+            logPanel.SuspendLayout();
+            logHeader.Open = open;
+            txtLog.Parent.Visible = logSplitter.Visible = open;
+            logPanel.Padding = new Padding(20, 0, 20, open ? 8 : 0);
+            logPanel.Height = open ? logOpenHeight : logHeader.Height;
+            logPanel.ResumeLayout(true);
+            if (open) { txtLog.SelectionStart = txtLog.TextLength; txtLog.ScrollToCaret(); }
+        }
+
+        /// <summary>Aktion abgelehnt: bei zugeklapptem Protokoll in der Überschrift zeigen (protokolliert wird getrennt).</summary>
+        private void Refused(string text) { Ui(() => logHeader.Report(DateTime.Now.ToString("HH:mm:ss"), text, true)); }
+
         private void Log(string text)
         {
-            string line = DateTime.Now.ToString("HH:mm:ss") + "   " + text;
+            string time = DateTime.Now.ToString("HH:mm:ss"), line = time + "   " + text;
             Action a = () =>
             {
                 txtLog.AppendText(line + Environment.NewLine);
+                logHeader.Report(time, text, false);
                 if (busy) lblStatus.Text = text.Trim();
             };
             if (InvokeRequired) Ui(a); else if (!ui.IsClosed) a();
@@ -2148,6 +2172,7 @@ namespace Ft991aBackup
                 if (s.DisplayColor.HasValue) displayColor = s.DisplayColor.Value;
                 if (s.MeterStyle.HasValue) meter.MeterStyle = s.MeterStyle.Value;
                 waterfall.UserOff = s.WaterfallOff;
+                logHeader.Open = s.LogOpen;
                 if (s.ScopeMode.HasValue) scope.Mode = s.ScopeMode.Value;
                 if (s.ScopeTimeBase.HasValue) scope.TimeBase = s.ScopeTimeBase.Value;
                 if (s.Favorites != null)
@@ -2200,7 +2225,7 @@ namespace Ft991aBackup
             {
                 Port = port, Baud = baud, Stop = stop, Theme = themeName, DisplayColor = displayColor,
                 Favorites = livePage.Favorites.ToList(), MeterStyle = meter.MeterStyle, WaterfallOff = waterfall.UserOff,
-                ScopeMode = scope.Mode, ScopeTimeBase = scope.TimeBase, RigLines = rigLines
+                ScopeMode = scope.Mode, ScopeTimeBase = scope.TimeBase, RigLines = rigLines, LogOpen = logHeader.Open
             };
         }
 

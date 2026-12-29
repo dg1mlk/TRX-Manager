@@ -43,6 +43,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
   - Wetterfax: Bild bei schwachem Empfang rauschärmer.
 - Band-Scope: Das Spektrum ist jetzt eine grüne Linie ohne Füllung.
 - KW-Hörplan: Der Filter heißt jetzt kurz „auf Sendung“ und ist beim Programmstart eingeschaltet.
+- Protokoll unten auf- und zuklappbar (Klick auf die Überschrift), ab Werk zugeklappt; die Wahl bleibt gespeichert. Zugeklappt zeigt die Überschrift die letzte Störung oder Ablehnung farbig, bis das Protokoll geöffnet wird oder das Gerät wieder antwortet.
 
 ### Behoben
 - Digital: In niedrigen Fenstern konnten die Betriebsart-Knöpfe oben aus dem Bild rollen.

@@ -12,7 +12,7 @@ Was das Programm kann:
 
 Das Programm sendet nur auf ausdrückliche Anforderung (Reiter **Digital** oder Knopf **TX** oben rechts) und nur mit eingetragenem Rufzeichen. Mehr dazu im Kapitel „Sicherheit“.
 
-Die Reiter oben wählen den Bereich. Rechts in der Reiterzeile stehen „Verbindung“, Sprache (🌐), „Hilfe“ und „Info“. Unten läuft das Protokoll mit allen Meldungen.
+Die Reiter oben wählen den Bereich. Rechts in der Reiterzeile stehen „Verbindung“, Sprache (🌐), „Hilfe“ und „Info“. Unten läuft das **Protokoll** mit allen Meldungen. Beim ersten Start ist es zugeklappt; ein Klick auf „PROTOKOLL“ klappt es auf und wieder zu, das Programm merkt sich die Wahl. Ist es zu, erscheint die letzte Störung oder Ablehnung farbig neben der Überschrift.
 
 ## Installation und Updates
 **Installieren:** `TRX-Manager-Setup-….exe` von dg1mlk.de ausführen. Administratorrechte sind nicht nötig. Das Programm braucht die kostenlose **.NET 10 Desktop Runtime** (x64); fehlt sie, öffnet das Setup die Download-Seite.
