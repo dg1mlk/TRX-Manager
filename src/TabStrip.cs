@@ -102,6 +102,10 @@ namespace Ft991aBackup
     /// <summary>Weicher Schatten unter der Reiterzeile.</summary>
     public sealed class TabShadow : Control
     {
+        private Color? back;
+        /// <summary>Fläche, auf die der Schatten fällt; sonst der Fensterhintergrund.</summary>
+        public Color Back { set { back = value; Invalidate(); } }
+
         public TabShadow()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
@@ -113,7 +117,7 @@ namespace Ft991aBackup
         {
             var t = Theme.Current;
             for (int y = 0; y < Height; y++)
-                using (var p = new Pen(Theme.Mix(t.Bg, Color.Black, (t.IsDark ? 0.4f : 0.11f) * (Height - y) / (Height + 1))))
+                using (var p = new Pen(Theme.Mix(back ?? t.Bg, Color.Black, (t.IsDark ? 0.4f : 0.11f) * (Height - y) / (Height + 1))))
                     e.Graphics.DrawLine(p, 0, y, Width, y);
         }
     }

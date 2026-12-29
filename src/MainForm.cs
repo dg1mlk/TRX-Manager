@@ -239,6 +239,7 @@ namespace Ft991aBackup
             beaconPage = new BeaconPage(rig);
             logbookPage = new Logbook.LogbookPage(rig, () => chkSim.Checked);
             logbookPage.Info += (text, problem) => { Log(text); if (problem) Refused(text); };
+            digitalPage.LookChanged += ColorLog;
             digitalPage.Contacts.Completed += logbookPage.Record;
             digitalPage.WorkedBefore = logbookPage.WorkedBefore;
 
@@ -765,6 +766,18 @@ namespace Ft991aBackup
                 tabs[k].Checked = k == i;
                 tabs[k].Invalidate();
             }
+            // Digital reicht bis an den Fensterrand wie Kopf und Reiterzeile und hält seine Abstände selbst (Wunsch DG1MLK 2026-12-29)
+            content.Padding = i == 2 ? Padding.Empty : new Padding(20, 10, 20, 10);
+            ColorLog();
+        }
+
+        /// <summary>Die Protokollzeile setzt die Fläche des Reiters darüber fort.</summary>
+        private void ColorLog()
+        {
+            var back = currentPage == 2 ? Digital.Relief.Ground : Theme.Current.Bg;
+            logPanel.BackColor = logSplitter.BackColor = logHeader.BackColor = back;
+            tabShadow.Back = back;
+            logHeader.Invalidate();
         }
 
         // ================================================================ Theme
@@ -783,12 +796,10 @@ namespace Ft991aBackup
             tabBar.Invalidate(); actionsRight.Invalidate(); tabShadow.Invalidate();
             content.BackColor = t.Bg;
             memPage.BackColor = menuPage.BackColor = t.Bg;
-            logPanel.BackColor = t.Bg;
-            logSplitter.BackColor = t.Bg;
+            ColorLog();
             statusBar.BackColor = t.Surface;
             progress.BackColor = t.Bg;
             lblTitle.ForeColor = t.Text;
-            logHeader.BackColor = t.Bg; logHeader.Invalidate();
             lblStatus.ForeColor = t.Muted;
             lblChanges.ForeColor = t.Warn;
             foreach (var l in mutedLabels) l.ForeColor = t.Muted;

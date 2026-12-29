@@ -264,7 +264,8 @@ internal sealed class CqTiles : Control
     private readonly CqCallers callers = new();
     private readonly Func<string> partner;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
-    private readonly ToolTip tip = new();
+    /// <summary>Kurz und erst, wenn die Maus stehen bleibt: Der Hinweis liegt sonst über der nächsten Kachelreihe (DG1MLK 2026-12-29).</summary>
+    private readonly ToolTip tip = new() { InitialDelay = 1500, ReshowDelay = 1500, AutoPopDelay = 4000 };
     private int columns = 2, hover = -1, page;
     private CqCallers.Caller[] browsing = [];
     private long left;
@@ -282,7 +283,7 @@ internal sealed class CqTiles : Control
         ResizeRedraw = true;
         TabStop = false; // mit der Tastatur geht dasselbe in der Liste daneben
         AccessibleName = L.T("Rufen CQ");
-        tip.SetToolTip(this, L.T("Klick bereitet die Antwort vor, Doppelklick ruft sofort an. Mausrad blättert durch alle Rufer."));
+        ShowTip(false);
         timer.Tick += (_, _) => Renew();
         VisibleChanged += (_, _) => { timer.Enabled = Visible; Renew(); };
         SizeChanged += (_, _) => Renew();
@@ -365,8 +366,17 @@ internal sealed class CqTiles : Control
         if (at == hover && more == overMore) return;
         hover = at;
         overMore = more;
+        ShowTip(at >= 0);
         Cursor = at >= 0 || more ? Cursors.Hand : Cursors.Default;
         Invalidate();
+    }
+
+    /// <summary>Hinweis zur Stelle unter der Maus; ein schon sichtbarer verschwindet und die Wartezeit beginnt neu.</summary>
+    private void ShowTip(bool onTile)
+    {
+        tip.Active = false;
+        tip.SetToolTip(this, onTile ? L.T("Doppelklick ruft sofort an.") : L.T("Mausrad blättert durch alle Rufer."));
+        tip.Active = true;
     }
 
     protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = -1; overMore = false; left = Environment.TickCount64; Invalidate(); }

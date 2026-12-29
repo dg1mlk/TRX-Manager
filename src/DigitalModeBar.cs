@@ -17,7 +17,7 @@ namespace Ft991aBackup
     {
         private readonly RigControl rig;
         private readonly List<ModernButton> chips = new List<ModernButton>();
-        private readonly FlowLayoutPanel topRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, WrapContents = true };
+        private readonly FlowLayoutPanel topRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 50, Padding = new Padding(DigitalPage.Side, 10, DigitalPage.Side, 0), WrapContents = true };
         private readonly FlowLayoutPanel bandGroup = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
         private readonly ModernCombo bandFilter = new ModernCombo { Width = 118 };
         private readonly CheckBox autoFilter = new CheckBox { Text = L.T("Filter automatisch"), AutoSize = true, Checked = true, Margin = new Padding(8, 10, 0, 0), FlatStyle = FlatStyle.Flat };
@@ -184,7 +184,7 @@ namespace Ft991aBackup
         private void FitTopRow()
         {
             if (topRow.Width <= 0) return;
-            int height = Math.Max(40, topRow.GetPreferredSize(new Size(topRow.Width, 0)).Height + 4);
+            int height = Math.Max(50, topRow.GetPreferredSize(new Size(topRow.Width, 0)).Height + 4);
             if (topRow.Height != height) topRow.Height = height;
         }
 

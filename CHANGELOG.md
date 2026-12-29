@@ -4,6 +4,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Geändert
+- Reiter Digital: Die Fläche mit Betriebsart und Bedienzeile reicht jetzt links und rechts bis an den Fensterrand wie Kopf und Reiterzeile, in allen vier Darstellungen. Die Zeile „Protokoll“ darunter hat dieselbe Farbe.
+- FT8/FT4: Der Hinweis an den CQ-Kacheln ist kürzer und erscheint erst, wenn die Maus eineinhalb Sekunden auf einer Kachel steht. Bisher verdeckte er sofort die Reihe darunter.
+
+### Behoben
+- Reiter Digital: Nach dem Verkleinern des Fensters blieb rechts manchmal ein Rollbalken stehen, obwohl alles hineinpasste.
+
 ## [0.19] – 2026-12-29
 
 ### Hinweis

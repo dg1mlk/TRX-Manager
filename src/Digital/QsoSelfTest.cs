@@ -308,7 +308,7 @@ internal static class QsoSelfTest
         page.Table.Mode = "FT8";
         page.TestSelect("FT8");
         page.SetFtxView(FtxView.Contact);
-        (page.Width, page.Height) = (1514, 440);
+        (page.Width, page.Height) = (1514 + 2 * DigitalPage.Side, 440);
         page.PerformLayout();
         Check(!page.FtxWide, "niedriges Fenster: Meldungen bleiben unten");
         System.Drawing.Rectangle At(System.Windows.Forms.Control c)
@@ -319,7 +319,7 @@ internal static class QsoSelfTest
         }
         foreach (var (width, height) in new[] { (1514, 760), (1900, 900), (1340, 760) })
         {
-            (page.Width, page.Height) = (width, height);
+            (page.Width, page.Height) = (width + 2 * DigitalPage.Side, height);
             page.PerformLayout();
             foreach (var view in new[] { FtxView.Contact, FtxView.Tiles, FtxView.Contact })
             {
@@ -330,6 +330,7 @@ internal static class QsoSelfTest
                 string where = $"FT8 groß {width}×{height}, {view}, {Relief.Style}: Liste {list}, Funkverkehr {own}, Spektrum {spectrum}, Tabelle {table}, Karte {card}";
                 Check(page.FtxWide && qso.BubblesShown == (view == FtxView.Contact) && page.Tiles.Visible == (view == FtxView.Tiles), where);
                 Check(bar.Bottom <= table.Top && table.Right <= spectrum.Left && spectrum.Right <= list.Left && spectrum.Bottom <= own.Top && Math.Abs(own.X - spectrum.X) <= 3, where + ", Anordnung");
+                Check(bar.Left == 0 && bar.Right == page.Width && At(page.TopRow) is { Left: 0 } first && first.Right == page.Width && table.Left == DigitalPage.Side, where + $", Bedienzeile {bar} nicht bis zum Fensterrand");
                 // ganze Spalte, nicht nur die Liste: über ihr kann die Uhrzeitwarnung stehen
                 var column = At(page.Results);
                 Check(column.Top <= spectrum.Top && column.Bottom >= own.Bottom && list.Bottom == column.Bottom - Relief.Edge - Relief.Shadow && list.Top < own.Top && list.Width >= 460 && list.Right <= page.Width && list.Bottom <= page.Height, where + ", Liste");
@@ -340,7 +341,7 @@ internal static class QsoSelfTest
         // FT4 sieht genauso aus wie FT8
         foreach (var (width, height) in new[] { (1514, 760), (1300, 760), (1000, 620) })
         {
-            (page.Width, page.Height) = (width, height);
+            (page.Width, page.Height) = (width + 2 * DigitalPage.Side, height);
             foreach (var view in new[] { FtxView.Contact, FtxView.Tiles })
             {
                 string Layout(string mode)
@@ -355,7 +356,7 @@ internal static class QsoSelfTest
                 Check(ft8 == ft4, $"FT4 anders angeordnet als FT8, {width}×{height}, {view}: {ft4} statt {ft8}");
             }
         }
-        (page.Width, page.Height) = (1514, 760);
+        (page.Width, page.Height) = (1514 + 2 * DigitalPage.Side, 760);
         page.Table.Mode = "FT8";
         // andere Betriebsarten und das kleine Fenster bekommen ihre Anordnung zurück
         page.TestSelect("PSK31");
@@ -364,7 +365,7 @@ internal static class QsoSelfTest
         page.TestSelect("FT8");
         page.SetFtxView(FtxView.Tiles);
         Check(page.FtxWide && page.Tiles.Visible, "zurück in FT8: großes Fenster");
-        page.Width = 1000;
+        page.Width = 1000 + 2 * DigitalPage.Side;
         page.PerformLayout();
         Check(!page.FtxWide && page.Tiles.Parent == page.Messages.Parent && page.Contact.Parent == page.Results.Panel2 && !page.Results.Panel2Collapsed, "schmaler gezogen: Anordnung wie bisher");
     }
@@ -372,7 +373,7 @@ internal static class QsoSelfTest
     /// <summary>Darstellungen der Bereiche: Rahmen und Schatten überdecken keinen Nachbarn, und es geht kaum Platz verloren.</summary>
     private static void Frames(DigitalPage page)
     {
-        (page.Width, page.Height) = (1514, 640);
+        (page.Width, page.Height) = (1514 + 2 * DigitalPage.Side, 660);
         page.Table.Mode = "FT8";
         page.TestSelect("FT8");
         page.SetFtxView(FtxView.Tiles);
@@ -418,7 +419,7 @@ internal static class QsoSelfTest
         qso.Card.TestClick(QsoStep.Report);
         Check(page.TransmitBar.Prepared.Text == "G4ABC W9XYZ +02", "Klick auf einen Schritt der Kette");
         int width = page.Width;
-        page.Width = 640;
+        page.Width = 640 + 2 * DigitalPage.Side;
         page.PerformLayout();
         Check(!page.Tiles.Visible && page.Results.Panel1.Width > 0, "CQ-Kacheln im schmalen Fenster: nur die Liste");
         page.Width = width;

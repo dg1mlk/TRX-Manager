@@ -217,16 +217,16 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
             // Was unter der Zeile steht, nutzt wieder die ganze Breite
             int edge = Compact ? RowHeight - 1 : settings.Bottom;
             BarSize = (Compact ? RowHeight : settings.Bottom) + BarExtra;
-            int gap = Relief.Flat ? BarGap : Relief.Heads ? BandPad : BandPad + 5, side = Relief.Flat ? 0 : BarPadX;
+            int gap = Relief.Flat ? BarGap : Relief.Heads ? BandPad : BandPad + 5, side = Relief.Flat || Relief.Heads ? BarPadX : BarPadX + 10;
             foreach (Control c in Controls)
                 if (c.Top < edge) c.Location = new Point(c.Left + BarPadX, c.Top + BarPadY);
                 else if (c.Left == 0) c.SetBounds(side, c.Top + BarExtra + gap, c.Width + 2 * (BarPadX - side), c.Height);
-                else c.Location = new Point(c.Left + 2 * BarPadX - side, c.Top + BarExtra + gap);
+                else c.Location = new Point(c.Left + BarPadX, c.Top + BarExtra + gap);
             band = Rectangle.Empty;
             if (!Relief.Flat)
                 foreach (Control c in Controls)
                     if (c.Visible && c.Top >= BarSize) band = band.IsEmpty ? c.Bounds : Rectangle.Union(band, c.Bounds);
-            if (!band.IsEmpty) band = Rectangle.FromLTRB(0, band.Top - BandPad, width, band.Bottom + BandPad);
+            if (!band.IsEmpty) band = Rectangle.FromLTRB(Relief.Heads ? 0 : BarPadX, band.Top - BandPad, Relief.Heads ? width : width - BarPadX, band.Bottom + BandPad);
             PaintParts();
             Invalidate(true);
             return Math.Max(height + BarExtra + gap, band.IsEmpty ? 0 : band.Bottom + 6);
@@ -235,7 +235,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     }
 
     /// <summary>Rand der Bedienzeile links und rechts, oben, zusätzliche Höhe und Abstand zu Takt und Meldung darunter.</summary>
-    private const int BarPadX = 10, BarPadY = 6, BarExtra = 4, BarGap = 4;
+    private const int BarPadX = DigitalPage.Side, BarPadY = 6, BarExtra = 4, BarGap = 4;
     /// <summary>Höhe der plastisch abgesetzten Bedienzeile, auch zweizeilig (Auswahl DG1MLK 2026-12-29: wie die Reiterzeile).</summary>
     public int BarSize { get; private set; }
     /// <summary>Takt und Meldung unter der Bedienzeile: in der Darstellung „Kopfzeilen“ eine zweite Zeile, sonst ein Feld; leer = flach.</summary>

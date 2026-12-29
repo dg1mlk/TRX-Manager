@@ -322,7 +322,7 @@ internal static class TransmitSelfTest
     {
         foreach (int width in new[] { 1900, 1460, 1140, 860 })
         {
-            using var page = new DigitalPage(new RigControl(() => null)) { Dock = System.Windows.Forms.DockStyle.None, Width = width, Height = 700, Visible = true };
+            using var page = new DigitalPage(new RigControl(() => null)) { Dock = System.Windows.Forms.DockStyle.None, Width = width + 2 * DigitalPage.Side, Height = 700, Visible = true };
             page.PerformLayout();
             foreach (var mode in DigitalPresets.Modes.Select(m => m[0]))
             {
@@ -416,8 +416,9 @@ internal static class TransmitSelfTest
     private static void Layout()
     {
         // mit angenommenen Tongeräten, sonst hinge die Anordnung vom Rechner ab
-        foreach (var (width, apart) in new[] { (1460, false), (1460, true), (1140, false), (1140, true), (860, false), (860, true) })
+        foreach (var (inner, apart) in new[] { (1460, false), (1460, true), (1140, false), (1140, true), (860, false), (860, true) })
         {
+            int width = inner + 2 * DigitalPage.Side; // mit dem Abstand zum Fensterrand
             using var page = new DigitalPage(new RigControl(() => null)) { Automatic = false, Dock = System.Windows.Forms.DockStyle.None, Width = width, Height = 560, Visible = true };
             page.TestAudio(new AudioInputDevice(1, "Mikrofon (USB Audio CODEC )"), new AudioOutputDevice(1, "Lautsprecher (USB Audio CODEC )"), apart);
             Check(page.SeparateAudio == apart, $"Bedienzeile {width} px: Tonfelder " + (apart ? "nicht getrennt" : "getrennt"));
@@ -459,8 +460,8 @@ internal static class TransmitSelfTest
                         Check(picture.GetPixel(at.X, at.Y) == picture.GetPixel(2, at.Y), $"Bedienzeile {width} px, {mode}: Hintergrund von „{name}“ {picture.GetPixel(at.X, at.Y)} statt {picture.GetPixel(2, at.Y)}");
                     }
                 }
-                Check(width != 1460 || apart || mode is not ("FT8" or "WSPR") || bar.Compact, $"Bedienzeile {width} px, {mode}: nicht einzeilig");
-                if (width < 1140) Check(!bar.Compact, $"Bedienzeile {width} px, {mode}: einzeilig");
+                Check(inner != 1460 || apart || mode is not ("FT8" or "WSPR") || bar.Compact, $"Bedienzeile {width} px, {mode}: nicht einzeilig");
+                if (inner < 1140) Check(!bar.Compact, $"Bedienzeile {width} px, {mode}: einzeilig");
                 var measure = parts.Find(p => p.Name == L.T("Einmessen")).Bounds;
                 Check(parts.Find(p => p.Name == L.T("Pegel")).Bounds.Top / 42 == measure.Top / 42, $"Bedienzeile {width} px, {mode}: „Pegel“ und „Einmessen“ getrennt");
                 if (mode == "FT8") Check(parts.FindIndex(p => p.Name == L.T("Takt")) is >= 0 and var label && parts[label].Bounds.Right <= parts[label + 1].Bounds.Left, "Bedienzeile: „Takt“ steht nicht vor der Auswahl");
@@ -470,7 +471,7 @@ internal static class TransmitSelfTest
                         Check(!parts[i].Bounds.IntersectsWith(parts[j].Bounds), $"Bedienzeile {width} px, {mode}: „{parts[i].Name}“ und „{parts[j].Name}“ überdecken sich");
                 var send = parts.Find(p => p.Name == L.T("Senden")).Bounds;
                 var listen = parts.Find(p => p.Name == L.T("Aktualisieren")).Bounds;
-                Check(width < 1400 || send.Top == listen.Top, $"Bedienzeile {width} px: Empfang und Senden nicht in einer Zeile");
+                Check(inner < 1400 || send.Top == listen.Top, $"Bedienzeile {width} px: Empfang und Senden nicht in einer Zeile");
                 Check(send.Top != listen.Top || send.Left - listen.Right > 150, $"Bedienzeile {width} px: „Senden“ zu nah am Empfang");
                 Check(parts.Exists(p => p.Name == L.T("Ton vom und zum Gerät")) != apart && parts.Exists(p => p.Name == L.T("Audioeingang")) == apart && parts.Exists(p => p.Name == L.T("Tonausgabe")) == apart,
                     $"Bedienzeile {width} px, {mode}: falsche Tonfelder");
