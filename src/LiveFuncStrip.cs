@@ -142,7 +142,7 @@ namespace Ft991aBackup
                         var c = Controller(); if (c != null && c.Running) c.SetLive(f, v.ToString(CultureInfo.InvariantCulture));
                     };
                     it.Slider.Committed += v => Send(it, v.ToString(CultureInfo.InvariantCulture));
-                    if (f.Key == "PWR") // − und + links und rechts vom Regler, 1 W je Klick
+                    if (f.Key == "PWR") // Wahl DG1MLK 2026-12-29: − und + links und rechts vom Regler, 1 W je Klick
                     {
                         it.Minus = new StepButton("−") { AccessibleName = L.T("Leistung verringern") };
                         it.Plus = new StepButton("+") { AccessibleName = L.T("Leistung erhöhen") };
