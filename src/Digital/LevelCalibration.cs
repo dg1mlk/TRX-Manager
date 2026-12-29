@@ -4,13 +4,14 @@ using System;
 
 namespace Ft991aBackup.Digital;
 
-internal enum CalibrationOutcome { Aborted, NoReadings, NoPower, AlwaysHigh, Found }
+internal enum CalibrationOutcome { Aborted, NoReadings, NoPower, AlwaysHigh, HighSwr, Found }
 
 /// <summary>
 /// Ergebnis: Pegel in Prozent mit den dort gemessenen Rohwerten (Skala MeterCal). LinearLevel: etwas niedrigerer Pegel ohne jeden
 /// ALC-Ausschlag für Signale mit schwankender Hüllkurve (PSK31).
+/// Swr: höchstes gemessenes SWR; 0 = das Gerät hat keines gemeldet, es wurde also nicht überwacht.
 /// </summary>
-internal sealed record CalibrationResult(CalibrationOutcome Outcome, int Level = 0, int PoRaw = -1, int AlcRaw = -1, int LinearLevel = 0);
+internal sealed record CalibrationResult(CalibrationOutcome Outcome, int Level = 0, int PoRaw = -1, int AlcRaw = -1, int LinearLevel = 0, double Swr = 0);
 
 /// <summary>
 /// Wertet die Messwerte eines Prüftons (<see cref="TxSignal.LevelSweep"/>) aus. Stellt nichts am Gerät ein und sendet nicht selbst.
@@ -27,12 +28,21 @@ internal sealed class LevelCalibration
     /// <summary>Kleinster Pegel, der noch diesen Anteil der höchsten sauberen Leistung bringt.</summary>
     private const double PowerShare = 0.9;
 
+    /// <summary>Steigt das SWR darüber, endet das Einmessen sofort (Wunsch DG1MLK 2026-12-29).</summary>
+    internal const double MaxSwr = 3;
+    /// <summary>Beim Anlaufen und bei kaum Leistung ist das SWR ungenau: einzelne Ausreißer zählen nicht, unter 0,5 W sind mehr Messwerte nötig.</summary>
+    private const double SwrFromSeconds = 0.3, SureWatts = 0.5;
+    private const int HighReadings = 2, HighReadingsWeak = 4;
+    private int highCount;
+    private bool lastSure, swrTooHigh;
+    private double swr;
+
     private readonly int[] po = new int[Steps.Length], alc = new int[Steps.Length];
     private int current = -1;
 
     internal LevelCalibration() { Array.Fill(po, -1); Array.Fill(alc, -1); }
 
-    /// <summary>Die ALC hat eingegriffen, der Ton kann enden.</summary>
+    /// <summary>Die ALC hat eingegriffen oder das SWR ist zu hoch: Ton sofort beenden.</summary>
     internal bool Done { get; private set; }
 
     /// <summary>Pegel der laufenden Stufe in Prozent, 0 = Ton läuft noch nicht.</summary>
@@ -54,11 +64,14 @@ internal sealed class LevelCalibration
     }
 
     /// <summary>Messwerte übernehmen; true = fertig, Ton beenden.</summary>
-    internal bool Feed(DateTimeOffset now, TxTiming? tx, int poRaw, int alcRaw)
+    internal bool Feed(DateTimeOffset now, TxTiming? tx, int poRaw, int alcRaw, int swrRaw = -1)
     {
         if (Done || tx is null or { Stopping: true }) return false;
         int step = StepAt(now, tx, out double inside);
-        if (step < 0 || inside < SettleSeconds) return false;
+        if (step < 0) return false;
+        // in jeder Stufe von Anfang an prüfen, nicht erst nach dem Einschwingen der ALC
+        if (HighSwr((now - tx.Start!.Value).TotalSeconds, poRaw, swrRaw)) return swrTooHigh = Done = true;
+        if (inside < SettleSeconds) return false;
         current = step;
         if (poRaw < 0 || alcRaw < 0) return false;
         po[step] = Math.Max(po[step], poRaw);
@@ -66,8 +79,23 @@ internal sealed class LevelCalibration
         return Done = MeterCal.AlcPercent(alcRaw) > MaxAlcPercent;
     }
 
-    internal CalibrationResult Result()
+    private bool HighSwr(double seconds, int poRaw, int swrRaw)
     {
+        // ohne Leistung gibt es kein SWR; fehlt nur der Leistungswert, zählt es trotzdem
+        if (seconds < SwrFromSeconds || swrRaw < 0 || poRaw == 0) return false;
+        double value = MeterCal.SwrValue(swrRaw);
+        swr = Math.Max(swr, value);
+        if (value <= MaxSwr + 0.005) { highCount = 0; return false; }
+        lastSure = MeterCal.PoWatts(poRaw) >= SureWatts;
+        return ++highCount >= (lastSure ? HighReadings : HighReadingsWeak);
+    }
+
+    internal CalibrationResult Result() => Evaluate() with { Swr = swr };
+
+    private CalibrationResult Evaluate()
+    {
+        // auch wenn der Ton gerade nach dem ersten hohen Messwert endete: keinen Pegel übernehmen
+        if (swrTooHigh || Done && highCount > 0 && lastSure) return new(CalibrationOutcome.HighSwr);
         // Ton vorzeitig zu Ende (Verbindung weg, Zeitgrenze, Rufzeichen gelöscht): nichts übernehmen
         if (!Done && current < Steps.Length - 2) return new(CalibrationOutcome.Aborted);
         double best = -1;
