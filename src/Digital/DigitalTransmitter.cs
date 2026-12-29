@@ -15,6 +15,10 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
 {
     /// <summary>Vorlauf vor dem Tasten für Betriebsart und Signalberechnung.</summary>
     private const double PrepareSeconds = 2.0;
+    /// <summary>Knapper Vorlauf, wenn ein leicht verspäteter Beginn erlaubt ist (FT8, FT4).</summary>
+    private const double LatePrepareSeconds = 1.0;
+    /// <summary>Bis zu dieser Verspätung den Ton unverkürzt abspielen.</summary>
+    private const double CutFromSeconds = 0.1;
     /// <summary>Zeit zwischen Tasten und Tonbeginn.</summary>
     private const double KeyLeadSeconds = 0.2;
     /// <summary>Reserve der Zeitgrenze über die Signaldauer hinaus.</summary>
@@ -67,16 +71,18 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
         DateTimeOffset? start = null;
         if (signal.Period > 0)
         {
-            var next = TxSignal.NextStart(TimeSync.UtcNow, signal.Period, signal.StartOffset, parity, PrepareSeconds);
+            var next = TxSignal.NextStart(TimeSync.UtcNow, signal.Period, signal.StartOffset, parity,
+                signal.MaxLateSeconds > 0 ? LatePrepareSeconds - signal.MaxLateSeconds : PrepareSeconds);
             start = next;
             lock (gate) timing = timing! with { Start = next };
-            StatusChanged?.Invoke(L.F("Senden vorgemerkt: {0} beginnt um {1} UTC.", signal.Mode, next.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)));
+            StatusChanged?.Invoke(next <= TimeSync.UtcNow ? L.T("Senden wird vorbereitet …") : L.F("Senden vorgemerkt: {0} beginnt um {1} UTC.", signal.Mode, next.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)));
             var wait = next - TimeSync.UtcNow - TimeSpan.FromSeconds(PrepareSeconds);
             if (wait > TimeSpan.Zero) await Task.Delay(wait, cancel).ConfigureAwait(false); // Gerät bleibt bis dahin bedienbar
         }
 
         using var sink = openSink(device); // Fehler hier: es wird gar nicht getastet
         short[] pcm = [];
+        bool missed = false;
         var keyed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var job = new TxJob
         {
@@ -85,6 +91,8 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
             Keyed = () => keyed.TrySetResult(),
             Prepare = lsb =>
             {
+                // Vorbereitung hat zu lange gedauert: gar nicht erst tasten
+                if (start is { } planned && signal.MaxLateSeconds > 0 && (TimeSync.UtcNow - planned).TotalSeconds + sink.LatencySeconds > signal.MaxLateSeconds) { missed = true; return 0; }
                 pcm = TxSignal.ToPcm(signal.Render(sink.SampleRate, lsb), sink.SampleRate, level);
                 return pcm.Length == 0 ? 0 : pcm.Length / (double)sink.SampleRate + MarginSeconds;
             }
@@ -98,9 +106,10 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
         string? audioError = null;
         if (await Task.WhenAny(keyed.Task, completion).ConfigureAwait(false) == keyed.Task)
         {
-            // Beginn des hörbaren Tons: im Takt bzw. gleich nach dem Tasten; ein verspäteter Ton endet entsprechend später
+            // Beginn des hörbaren Tons: im Takt bzw. gleich nach dem Tasten. Bei Verspätung fehlt in FT8/FT4 der Anfang, sonst endet der Ton später
             var soonest = TimeSync.UtcNow.AddSeconds(sink.LatencySeconds + (start is null ? KeyLeadSeconds : 0));
             var begin = start is { } planned && planned > soonest ? planned : soonest;
+            if (start is { } onTime && signal.MaxLateSeconds > 0 && (begin - onTime).TotalSeconds is > CutFromSeconds and var late) pcm = TxSignal.CutStart(pcm, sink.SampleRate, late);
             lock (gate) timing = timing! with { Start = begin, End = begin.AddSeconds(pcm.Length / (double)sink.SampleRate) };
             Started?.Invoke(signal);
             var player = Task.Factory.StartNew(() =>
@@ -119,6 +128,7 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
             await player.ConfigureAwait(false);
         }
         var result = await completion.ConfigureAwait(false);
+        if (missed) result.Error ??= L.T("Nicht gesendet: Für diesen Takt war es zu spät. Bitte noch einmal „Senden“ drücken.");
         result.Error ??= audioError ?? (result.TimedOut ? L.T("Senden durch die Zeitbegrenzung beendet.") : null);
         return result;
     }

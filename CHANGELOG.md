@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Neu
+- FT8/FT4 schneller beantworten: Meldungen werden schon kurz vor dem Taktende gelesen und am Taktende ein zweites Mal ausgewertet. Mit einem zügigen Druck auf „Senden“ geht die Antwort noch im direkt folgenden Takt hinaus, bei leicht verspätetem Beginn ohne den Anfang des Tons.
+
 ### Geändert
 - Kopf: Das Frequenzfeld ist schmaler. Rechts daneben stehen vier Tasten, oben Stumm und Ton am PC, unten TX und VOX. Sie waren bisher in der Leiste darunter. Ohne WLAN-Ton ist Stumm doppelt breit, beim IC-R8500 (reiner Empfänger) bleibt nur Stumm.
 - Leiste oben: Regler RF PWR neben MIC GAIN, in jedem Reiter erreichbar. Er reicht bis zur Höchstleistung von Gerät und Band und entfällt dafür unten in der Karte „Senden“.
