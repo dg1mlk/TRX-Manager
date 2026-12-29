@@ -249,7 +249,7 @@ namespace Ft991aBackup
             port = new SerialPort(portName, baud, Parity.None, 8, stopBits);
             port.Handshake = Handshake.None;
             // WICHTIG: RTS und DTR bleiben AUS. Am IC-7300/IC-705/IC-7110 kann über „USB SEND“ bzw. „USB Keying (CW/RTTY)“
-            // eine dieser Leitungen das Gerät auf Senden schalten oder tasten – das Programm sendet nie.
+            // eine dieser Leitungen das Gerät auf Senden schalten oder tasten – das Programm sendet nur per Befehl (TxJob), nie über Leitungen.
             port.RtsEnable = false;
             port.DtrEnable = false;
             port.ReadTimeout = 500;

@@ -1,0 +1,105 @@
+#nullable enable
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Ft991aBackup
+{
+    /// <summary>
+    /// Ein einzelner Sendedurchgang (digitale Betriebsarten). Er läuft auf dem Thread des LiveControllers, dem die Verbindung gehört:
+    /// Betriebsart/Frequenz vorbereiten, tasten, auf das Ende warten, zurück auf Empfang, Betriebsart wiederherstellen.
+    /// Der Ton kommt von außen (Keyed → Ton abspielen → Release). Unabhängig davon endet das Senden spätestens nach der in
+    /// Prepare genannten Dauer; diese Grenze überwacht der Thread der Verbindung selbst.
+    /// </summary>
+    public sealed class TxJob
+    {
+        /// <summary>Längste erlaubte Sendezeit eines Durchgangs (WSPR braucht 111 s).</summary>
+        public const double HardLimitSeconds = 125;
+
+        /// <summary>Kurzname für das Protokoll, z. B. „FT8“.</summary>
+        public string Name = "";
+        /// <summary>Tonbereich des Signals in Hz (für die Prüfung der Bandgrenzen).</summary>
+        public double LowHz, HighHz;
+        /// <summary>Nur oberes Seitenband zulassen (FT8, FT4, WSPR).</summary>
+        public bool UsbOnly;
+        /// <summary>CW: Tonhöhe. Steht das Gerät in CW, wird so umgestellt, dass der Ton genau auf der angezeigten Frequenz liegt.</summary>
+        public int CwToneHz;
+        /// <summary>Frühester Zeitpunkt zum Tasten (PC-Uhr, UTC); DateTime.MinValue = sofort.</summary>
+        public DateTime KeyAtUtc = DateTime.MinValue;
+        /// <summary>Vor dem Tasten: Signal für dieses Seitenband bereitstellen (true = unteres). Ergebnis: höchste Sendezeit in Sekunden.</summary>
+        public Func<bool, double>? Prepare;
+        /// <summary>Gerät ist auf Senden. Darf nicht warten (läuft auf dem Thread der Verbindung).</summary>
+        public Action? Keyed;
+
+        internal readonly ManualResetEvent ReleaseSignal = new ManualResetEvent(false);
+        private readonly TaskCompletionSource<TxResult> done = new TaskCompletionSource<TxResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Senden beenden (Ton zu Ende oder Abbruch). Vor dem Tasten: gar nicht erst senden.</summary>
+        public void Release() { ReleaseSignal.Set(); }
+        internal bool Released { get { return ReleaseSignal.WaitOne(0); } }
+
+        /// <summary>Endet, wenn das Gerät wieder auf Empfang ist bzw. der Durchgang nicht zustande kam.</summary>
+        public Task<TxResult> Completion { get { return done.Task; } }
+        internal void Complete(TxResult r) { done.TrySetResult(r); }
+    }
+
+    /// <summary>Ergebnis eines Sendedurchgangs.</summary>
+    public sealed class TxResult
+    {
+        /// <summary>Das Gerät war (vermutlich) auf Senden.</summary>
+        public bool WasKeyed;
+        /// <summary>null = ohne Fehler beendet.</summary>
+        public string? Error;
+        /// <summary>true: Das Gerät hat die Rückkehr auf Empfang nicht bestätigt – am Gerät nachsehen!</summary>
+        public bool MayStillTransmit;
+        /// <summary>Durch die Zeitbegrenzung beendet.</summary>
+        public bool TimedOut;
+    }
+
+    /// <summary>Was vor dem Senden am Gerät einzustellen ist. Gesendet wird nur im Datenmodus: sonst käme der Ton vom Mikrofon.</summary>
+    public sealed class TxPlan
+    {
+        public char Mode;
+        public long DialHz;
+        public bool Lsb;
+        public string? Error;
+
+        /// <summary>Amateurfunkbänder (Hz), IARU-Region 1 bzw. deutscher Frequenzplan. Außerhalb wird nicht gesendet.</summary>
+        private static readonly double[,] Bands =
+        {
+            { 135700, 137800 }, { 472000, 479000 }, { 1810000, 2000000 }, { 3500000, 3800000 }, { 5351500, 5366500 }, { 7000000, 7200000 },
+            { 10100000, 10150000 }, { 14000000, 14350000 }, { 18068000, 18168000 }, { 21000000, 21450000 }, { 24890000, 24990000 },
+            { 28000000, 29700000 }, { 50000000, 52000000 }, { 144000000, 146000000 }, { 430000000, 440000000 }
+        };
+
+        public static bool InHamBand(double lowHz, double highHz)
+        {
+            for (int i = 0; i < Bands.GetLength(0); i++)
+                if (lowHz >= Bands[i, 0] && highHz <= Bands[i, 1]) return true;
+            return false;
+        }
+
+        /// <summary>Aus dem Stand des Geräts (Betriebsart, Frequenz) den Sendezustand bestimmen.</summary>
+        public static TxPlan For(RadioStatus st, TxJob job)
+        {
+            var p = new TxPlan { DialHz = st.FrequencyHz };
+            if (st.State != '0') { p.Error = L.T("Zum Senden bitte in den VFO-Betrieb wechseln (das Gerät steht auf einem Speicherkanal)."); return p; }
+            switch (st.Mode)
+            {
+                case '2': case 'C': p.Mode = 'C'; break;                 // USB, DATA-USB
+                case '1': case '8': p.Mode = '8'; p.Lsb = true; break;   // LSB, DATA-LSB
+                case '3': case '7':                                       // CW: Anzeige = Trägerfrequenz
+                    if (job.CwToneHz > 0) { p.Mode = 'C'; p.DialHz = st.FrequencyHz - job.CwToneHz; }
+                    break;
+            }
+            if (p.Mode == '\0' || (p.Lsb && job.UsbOnly))
+            {
+                p.Error = L.F("{0} lässt sich in der Betriebsart {1} nicht senden – bitte USB bzw. DATA-USB einstellen.", job.Name, MemoryFields.ModeText(st.Mode));
+                return p;
+            }
+            double lo = p.Lsb ? p.DialHz - job.HighHz : p.DialHz + job.LowHz, hi = p.Lsb ? p.DialHz - job.LowHz : p.DialHz + job.HighHz;
+            if (!InHamBand(lo, hi)) p.Error = L.F("Nicht gesendet: {0} MHz liegt nicht vollständig in einem Amateurfunkband.", RigControl.FormatMHz((long)Math.Round((lo + hi) / 2)));
+            return p;
+        }
+    }
+}

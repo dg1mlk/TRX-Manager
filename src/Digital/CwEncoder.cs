@@ -1,6 +1,6 @@
 // CW als Audiosignal (für Betrieb in DATA-USB oder Tests): Morse nach PARIS-Zeitmaß, wahlweise Farnsworth,
 // Ein-/Ausschwingen mit 5 ms Kosinusflanke gegen Tastklicks.
-// Das Programm sendet damit nichts – nur Selbsttest; Senden erst nach Freigabe (TxGuard, Konzept „Senden“).
+// Gesendet wird nur über DigitalTransmitter (Rufzeichen nötig, siehe TxGuard).
 // Hinweis: Normal-CW tastet der FT-991A selbst (eingebauter Keyer); dieser Encoder ist für Audio-Betrieb gedacht.
 #nullable enable
 using System;

@@ -1,0 +1,411 @@
+// Selbsttest „Senden“: Signale erzeugen und zurückdecodieren, Ablauf mit simulierten Geräten, Sicherheitsfälle. Sendet nie wirklich.
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Ft991aBackup.Digital;
+
+internal static class TransmitSelfTest
+{
+    private const string Call = "W9XYZ";
+    private static readonly AudioOutputDevice Device = new(0, "Test");
+    private static readonly object gate = new();
+    private static TextWriter log = TextWriter.Null;
+    private static bool ok;
+
+    private static void Check(bool condition, string what)
+    {
+        lock (gate) if (!condition) { ok = false; log.WriteLine("  Senden FEHLER: " + what); }
+    }
+
+    public static bool Run(TextWriter output)
+    {
+        log = output; ok = true;
+        string keep = TxGuard.Callsign;
+        try
+        {
+            TxGuard.SetCallsign("");
+            Locked();
+            TxGuard.SetCallsign(Call);
+            Plans();
+            Texts();
+            Slots();
+            // Signale und Geräteabläufe sind unabhängig voneinander: gleichzeitig prüfen
+            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Timed), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network)];
+            Task.WaitAll(tests);
+            if (OperatingSystem.IsWindows()) Layout();
+            CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
+        }
+        catch (Exception ex) { Check(false, ex.ToString()); }
+        finally { TxGuard.SetCallsign(keep); }
+        log.WriteLine("Senden: Bandgrenzen, Vorlagen, Takt, Rückdecodieren, FT-991A/Icom/Kenwood simuliert, Zeitgrenze, Abbruch, Fehlerfälle, WLAN-Ton " + (ok ? "OK" : "FEHLER"));
+        return ok;
+    }
+
+    // ---------------------------------------------------------------- Hilfen
+
+    /// <summary>Tonausgabe, die nur mitschreibt.</summary>
+    private sealed class FakeSink : ITxAudioSink
+    {
+        public Func<bool>? Keyed;
+        public Action<CancellationToken>? OnPlay;
+        public short[]? Played;
+        public bool KeyedWhilePlaying;
+        public DateTimeOffset PlayedAt;
+        public int SampleRate => 48000;
+        public double LatencySeconds => 0;
+        public void Play(short[] pcm, CancellationToken cancel)
+        {
+            PlayedAt = TimeSync.UtcNow;
+            KeyedWhilePlaying = Keyed?.Invoke() ?? false;
+            Played = pcm;
+            OnPlay?.Invoke(cancel);
+        }
+        public void Dispose() { }
+    }
+
+    private static LiveController Live(ICatTransport transport, RigProfile rig, Action<string>? messages = null)
+    {
+        var live = new LiveController(() => transport, messages ?? (_ => { }), rig);
+        using var ready = new ManualResetEventSlim();
+        live.StatusChanged += _ => { try { ready.Set(); } catch (ObjectDisposedException) { } };
+        live.Start();
+        Check(ready.Wait(10000), rig.Name + ": Live-Betrieb startet nicht");
+        return live;
+    }
+
+    private static TxSignal Signal(string mode, string text, double hz)
+    {
+        var signal = TxSignal.Create(new TxRequest(mode, text, hz), Call, out var error);
+        return signal ?? throw new InvalidOperationException(mode + ": " + error);
+    }
+
+    private static TxResult Send(LiveController live, FakeSink sink, TxSignal signal)
+        => new DigitalTransmitter(live.TransmitAsync, _ => sink).SendAsync(signal, Device, 0.5).GetAwaiter().GetResult();
+
+    // ---------------------------------------------------------------- Prüfungen
+
+    private static void Locked()
+    {
+        var sim = new SimulatedRadio { SimVfo = true };
+        var live = Live(sim, RigProfiles.Ft991a);
+        var sink = new FakeSink();
+        var r = Send(live, sink, Signal("CW", "TEST", 700));
+        var direct = live.TransmitAsync(new TxJob { LowHz = 1000, HighHz = 1100, Prepare = _ => 1 }).GetAwaiter().GetResult();
+        Check(r.Error != null && !r.WasKeyed && direct.Error != null && !direct.WasKeyed && sink.Played == null && !sim.WrittenCommands.Contains("TX1;"), "ohne Rufzeichen gesendet");
+        live.Stop();
+    }
+
+    private static void Plans()
+    {
+        TxPlan Plan(char mode, long hz, TxJob job, char state = '0') => TxPlan.For(new RadioStatus { Valid = true, Mode = mode, FrequencyHz = hz, State = state }, job);
+        var ft8 = new TxJob { Name = "FT8", LowHz = 1500, HighHz = 1550, UsbOnly = true };
+        var rtty = new TxJob { Name = "RTTY", LowHz = 1900, HighHz = 2200 };
+        var cw = new TxJob { Name = "CW", LowHz = 640, HighHz = 760, CwToneHz = 700 };
+        var a = Plan('2', 14074000, ft8);
+        Check(a.Error == null && a.Mode == 'C' && a.DialHz == 14074000 && !a.Lsb, "USB → DATA-USB");
+        Check(Plan('1', 7074000, ft8).Error != null && Plan('4', 145500000, ft8).Error != null && Plan('3', 14060000, ft8).Error != null, "FT8 nur in USB");
+        var b = Plan('1', 7045000, rtty);
+        Check(b.Error == null && b.Mode == '8' && b.Lsb, "RTTY in LSB → DATA-LSB");
+        var c = Plan('3', 14060000, cw);
+        Check(c.Error == null && c.Mode == 'C' && c.DialHz == 14059300, "CW: Träger bleibt auf der angezeigten Frequenz");
+        Check(Plan('C', 14074000, ft8, '1').Error != null, "Speicherbetrieb: nicht senden");
+        // Bandgrenzen gelten für das ausgesendete Signal, nicht für die Anzeige
+        Check(Plan('C', 14348600, ft8).Error != null && Plan('C', 13998600, ft8).Error == null && Plan('1', 7001000, rtty).Error != null
+            && Plan('1', 4585000, rtty).Error != null && Plan('C', 27000000, ft8).Error != null && Plan('C', 5357000, ft8).Error == null, "Bandgrenzen");
+        foreach (var p in DigitalPresets.All.Where(p => p.Band != "DWD" && TxSignal.CanSend(p.Mode)))
+        {
+            var s = Signal(p.Mode, p.Mode == "WSPR" ? Call + " JO31 37" : p.Mode.StartsWith("FT", StringComparison.Ordinal) ? "CQ " + Call : "TEST", p.Mode == "CW" ? 700 : p.AudioCenterHz);
+            char mode = RigControl.ModeCode(p.RigMode, p.DialHz);
+            var plan = Plan(mode, p.DialHz, new TxJob { Name = p.Mode, LowHz = s.LowHz, HighHz = s.HighHz, UsbOnly = s.UsbOnly, CwToneHz = s.CwToneHz });
+            Check(plan.Error == null, $"Frequenzliste {p.Mode} {p.DialHz}: {plan.Error}");
+        }
+    }
+
+    private static void Texts()
+    {
+        string? R(string m, int snr = -7) => TxSignal.Reply(m, Call, "jo31ab", snr);
+        Check(R("CQ K1ABC FN42") == "K1ABC W9XYZ JO31" && R("CQ DX K1ABC FN42") == "K1ABC W9XYZ JO31" && R("CQ W9XYZ JO31") == null, "Antwort auf CQ");
+        Check(R("W9XYZ K1ABC FN42") == "K1ABC W9XYZ -07" && R("W9XYZ K1ABC -12", 3) == "K1ABC W9XYZ R+03" && R("W9XYZ K1ABC R-12") == "K1ABC W9XYZ RR73"
+            && R("W9XYZ K1ABC RR73") == "K1ABC W9XYZ 73" && R("W9XYZ K1ABC RRR") == "K1ABC W9XYZ 73" && R("W9XYZ K1ABC 73") == null, "Antworten im QSO");
+        Check(R("G4ABC K1ABC FN42") == null && R("▲ CQ W9XYZ JO31") == null && R("TNX BOB 73 GL") == null && R("W9XYZ K1ABC RABC") == null, "keine Antwort auf fremde Meldungen");
+        foreach (var m in new[] { "CQ K1ABC FN42", "W9XYZ K1ABC FN42", "W9XYZ K1ABC -12", "W9XYZ K1ABC R-12", "W9XYZ K1ABC RR73" })
+            Check(Ftx.Pack(R(m)!) is { } bits && Ftx.Unpack(bits, new FtxCallHash()) == R(m), "Antwort lässt sich senden: " + R(m));
+        Check(TxSignal.Template("FT8", Call, "JO31AB", 0) == "CQ W9XYZ JO31" && TxSignal.Template("WSPR", Call, "JO31", 5) == "W9XYZ JO31 37"
+            && TxSignal.Template("FT4", Call, "", 0) == "CQ W9XYZ" && TxSignal.Dbm(0.2) == 23 && TxSignal.Dbm(100) == 50, "Vorlagen");
+        bool Bad(string mode, string text, double hz) => TxSignal.Create(new TxRequest(mode, text, hz), Call, out var e) == null && e.Length > 0;
+        Check(Bad("FT8", "DIES IST ZU LANG FUER FT8", 1500) && Bad("CW", "A#B", 700) && Bad("RTTY", "Ä", 2000) && Bad("PSK31", "Grüße", 1000) && Bad("CW", " ", 700)
+            && Bad("WSPR", "K1ABC FN42 37", 1500) && Bad("WSPR", "W9XYZ JO31 36", 1500) && Bad("WSPR", "W9XYZ JO31 37", 1000) && Bad("SSTV", "X", 1500)
+            && Bad("FT8", "CQ W9XYZ", 2880) && Bad("CW", "E", 210), "ungültige Eingaben abgelehnt");
+        AudioOutputDevice speaker = new(0, "Lautsprecher"), usb = new(1, "USB Audio CODEC"), usb2 = new(2, "2- USB Audio CODEC");
+        Check(TxAudioOutput.Preferred([speaker, usb], "", false) == usb && TxAudioOutput.Preferred([speaker], "", false) == null
+            && TxAudioOutput.Preferred([speaker, usb, usb2], "", false) == null && TxAudioOutput.Preferred([speaker, usb, usb2], usb2.Name, false) == usb2
+            && TxAudioOutput.Preferred([speaker, usb], "", true) == null, "Tonausgabe nie von selbst auf die Lautsprecher");
+    }
+
+    private static void Slots()
+    {
+        var t = new DateTimeOffset(2026, 12, 29, 12, 0, 0, TimeSpan.Zero);
+        string N(double at, string mode, int parity) => TxSignal.NextStart(t.AddSeconds(at), TxSignal.PeriodOf(mode), mode == "WSPR" ? 1 : 0.5, parity, 2).ToString("mm:ss.f", System.Globalization.CultureInfo.InvariantCulture);
+        Check(N(1, "FT8", -1) == "00:15.5" && N(1, "FT8", 0) == "00:30.5" && N(1, "FT8", 1) == "00:15.5" && N(14, "FT8", 1) == "00:45.5"
+            && N(1, "FT4", -1) == "00:08.0" && N(1, "FT4", 0) == "00:15.5" && N(1, "WSPR", -1) == "02:01.0" && N(-3, "WSPR", -1) == "00:01.0", "Taktanfang");
+        Check(TxSignal.SlotIndex(t, 15) % 2 == 0 && TxSignal.SlotIndex(t.AddSeconds(15), 15) % 2 == 1, "gerader und ungerader Takt");
+    }
+
+    /// <summary>Sendeleiste: alle Elemente passen beim kleinsten Fenster (900 px) in die Zeile. Es werden keine Einstellungen geschrieben.</summary>
+    private static void Layout()
+    {
+        using var panel = new DigitalTransmitPanel(new RigControl(() => null)) { Dock = System.Windows.Forms.DockStyle.None, Width = 850, Height = DigitalTransmitPanel.ShownHeight };
+        panel.ApplyTheme();
+        foreach (var mode in new[] { "CW", "FT8", "WSPR", "RTTY", "AUTO" })
+        {
+            panel.SetSelection(new DecoderSelection(mode));
+            foreach (System.Windows.Forms.Control row in panel.Controls)
+            {
+                int width = 0;
+                foreach (System.Windows.Forms.Control c in row.Controls) if (c.Visible) width += c.Margin.Horizontal + (c is System.Windows.Forms.Label ? c.PreferredSize.Width : c.Width);
+                Check(width <= 850, $"Sendeleiste {mode}: {width} px breit");
+            }
+        }
+    }
+
+    /// <summary>Jedes Sendesignal mit niedrigem Pegel und Rauschen durch den eigenen Empfänger schicken.</summary>
+    private static void RoundTrips()
+    {
+        const int rate = 48000;
+        const string line = "CQ CQ DE W9XYZ W9XYZ PSE K 599";
+        Parallel.ForEach(new[] { "CW", "RTTY", "PSK31", "FT8", "FT4", "WSPR", "LSB" }, item =>
+        {
+            string mode = item == "LSB" ? "RTTY" : item;
+            string text = mode switch { "FT8" or "FT4" => "K1ABC W9XYZ R-09", "WSPR" => "W9XYZ JO31 37", _ => line };
+            double hz = mode switch { "CW" => 700, "RTTY" => 2000, "PSK31" => 1000, "WSPR" => 1480, _ => 1500 };
+            var signal = Signal(mode, text, hz);
+            var pcm = TxSignal.ToPcm(signal.Render(rate, item == "LSB"), rate, 0.2);
+            Check(pcm.Max(v => Math.Abs((int)v)) <= 0.2 * 32767 + 1 && pcm[0] == 0 && pcm[^1] == 0, mode + ": Pegel oder Flanken");
+            var random = new Random(4);
+            float[] Noisy(double before, double total)
+            {
+                var a = new float[(int)(total * rate)];
+                for (int i = 0; i < a.Length; i++)
+                    a[i] = (float)(0.02 * (random.NextDouble() - 0.5)) + (i >= (int)(before * rate) && i - (int)(before * rate) < pcm.Length ? pcm[i - (int)(before * rate)] / 32768f : 0);
+                return a;
+            }
+            const double slot = 1_800_000_000;
+            if (mode is "FT8" or "FT4")
+            {
+                var protocol = mode == "FT8" ? FtxProtocol.Ft8 : FtxProtocol.Ft4;
+                var spots = new List<FtxSpot>();
+                var decoder = new FtxDecoder(rate, protocol) { DecodeSynchronously = true };
+                decoder.SpotDecoded += spots.Add;
+                var audio = Noisy(signal.StartOffset, protocol.SlotSeconds);
+                for (int p = 0; p < audio.Length; p += 4800) decoder.ProcessAt(audio[p..Math.Min(audio.Length, p + 4800)], slot + p / (double)rate);
+                decoder.Flush();
+                Check(spots.Any(s => s.Message == text && Math.Abs(s.AudioHz - hz) < 5 && Math.Abs(s.Dt) < 0.3), $"{mode} zurückdecodiert: {string.Join(" | ", spots)}");
+                return;
+            }
+            if (mode == "WSPR")
+            {
+                var spots = new List<WsprSpot>();
+                var decoder = new WsprDecoder(rate, new WsprSettings(1500, 200, 20, 2000)) { DecodeSynchronously = true };
+                decoder.SpotDecoded += spots.Add;
+                var audio = Array.ConvertAll(Noisy(signal.StartOffset, 120), v => (short)(v * 32767));
+                for (int p = 0; p < audio.Length; p += 4800) decoder.ProcessAt(audio[p..Math.Min(audio.Length, p + 4800)], slot + p / (double)rate);
+                decoder.Flush();
+                Check(spots.Any(s => s is { Call: Call, Locator: "JO31", Dbm: 37 } && Math.Abs(s.AudioHz - hz) < 3), "WSPR zurückdecodiert: " + string.Join(" | ", spots));
+                return;
+            }
+            var settings = new DecoderSelection(mode, AudioCenterHz: (int)hz).Settings(rate);
+            if (item == "LSB") settings = settings with { RttyReverse = true }; // unteres Seitenband: Mark ist der tiefere Ton
+            var received = new StringBuilder();
+            var engine = new DecoderEngine(settings);
+            engine.TextDecoded += value => { lock (received) received.Append(value); };
+            var samples = Array.ConvertAll(Noisy(1, pcm.Length / (double)rate + 3), v => (short)(v * 32767));
+            for (int p = 0; p < samples.Length; p += 1024) engine.Process(samples[p..Math.Min(samples.Length, p + 1024)]);
+            Check(received.ToString().Contains("DE W9XYZ W9XYZ PSE K 599", StringComparison.Ordinal), item + " zurückdecodiert: " + received);
+        });
+    }
+
+    /// <summary>Ein kurzer Durchgang je Gerätefamilie: umstellen, tasten, Ton, Empfang, alte Einstellung.</summary>
+    private static void Rigs()
+    {
+        var yaesu = new SimulatedRadio { SimVfo = true, SimMode = '3', SimFrequencyHz = 14060000 };
+        Cycle("FT-991A", yaesu, RigProfiles.Ft991a, () => yaesu.Transmitting, Signal("CW", "TEST", 700), () => yaesu.SimMode == '3' && yaesu.SimFrequencyHz == 14060000);
+        int on = yaesu.WrittenCommands.IndexOf("TX1;");
+        Check(on > 0 && yaesu.WrittenCommands.Take(on).Reverse().Take(2).SequenceEqual(["FA014059300;", "MD0C;"]) && yaesu.WrittenCommands.Count(c => c == "TX1;") == 1,
+            "FT-991A: Reihenfolge " + string.Join(" ", yaesu.WrittenCommands));
+
+        var icom = new SimulatedCivRadio(0xA4, 4) { Mode = CivMode.Usb, Data = false, FrequencyHz = 14070000 };
+        Cycle("IC-705", new CivCatBridge(icom, RigProfiles.Ic705), RigProfiles.Ic705, () => icom.Transmitting, Signal("PSK31", "TEST", 1000), () => icom.Mode == CivMode.Usb && !icom.Data && icom.FrequencyHz == 14070000);
+        Check(icom.Written.Contains("1C 00 01") && icom.Written.Contains("1C 00 00"), "IC-705: 1C 00 01 / 1C 00 00");
+
+        var kenwood = new SimulatedKenwoodRadio { FrequencyHz = 7045000, Mode = '1', Data = false };
+        Cycle("TS-590S", new KenwoodCatBridge(kenwood, RigProfiles.Ts590s), RigProfiles.Ts590s, () => kenwood.Transmitting, Signal("RTTY", "TEST", 2000), () => kenwood.Mode == '1' && !kenwood.Data && kenwood.FrequencyHz == 7045000);
+        Check(kenwood.Written.Contains("TX1") && kenwood.Written.Contains("RX") && !kenwood.Written.Contains("TX0"), "TS-590S: TX1 / RX, nie TX0");
+    }
+
+    private static void Cycle(string name, ICatTransport transport, RigProfile rig, Func<bool> keyed, TxSignal signal, Func<bool> restored)
+    {
+        var live = Live(transport, rig);
+        int power = 0;
+        live.StatusChanged += st => { if (keyed() && st.PoRaw > 8) Interlocked.Increment(ref power); };
+        var sink = new FakeSink { Keyed = keyed, OnPlay = c => c.WaitHandle.WaitOne(700) };
+        var r = Send(live, sink, signal);
+        Check(r is { WasKeyed: true, Error: null, MayStillTransmit: false, TimedOut: false }, $"{name}: {r.Error}");
+        Check(sink.KeyedWhilePlaying && sink.Played is { Length: > 1000 } && !keyed(), name + ": Ton nur bei getastetem Gerät, danach Empfang");
+        Check(restored(), name + ": Betriebsart und Frequenz danach wie vorher");
+        Check(power > 0, name + ": Leistungsanzeige beim Senden");
+        Check(!live.Transmitting && live.Stop(), name + ": Live-Betrieb läuft weiter und endet");
+    }
+
+    /// <summary>FT4 im echten Takt: erst tasten, Ton 0,5 s nach Taktanfang.</summary>
+    private static void Timed()
+    {
+        var sim = new SimulatedRadio { SimVfo = true, SimMode = 'C', SimFrequencyHz = 14080000 };
+        var live = Live(sim, RigProfiles.Ft991a);
+        var sink = new FakeSink { Keyed = () => sim.Transmitting };
+        var r = Send(live, sink, Signal("FT4", "CQ W9XYZ", 1500));
+        double phase = sink.PlayedAt.ToUnixTimeMilliseconds() / 1000.0 % 7.5;
+        Check(r is { WasKeyed: true, Error: null } && sink.KeyedWhilePlaying && Math.Abs(phase - 0.5) < 0.25, $"FT4 im Takt: Beginn {phase:0.00} s nach Taktanfang, {r.Error}");
+        // Abbruch während des Wartens auf den Takt: es wird nicht getastet
+        int before = sim.WrittenCommands.Count(c => c == "TX1;");
+        var tx = new DigitalTransmitter(live.TransmitAsync, _ => sink);
+        var waiting = tx.SendAsync(Signal("WSPR", "W9XYZ JO31 37", 1500), Device, 0.5);
+        Thread.Sleep(100);
+        tx.Stop();
+        Check(waiting.Wait(2000) && !waiting.Result.WasKeyed && sim.WrittenCommands.Count(c => c == "TX1;") == before, "Abbruch vor dem Takt");
+        live.Stop();
+    }
+
+    private static void Failures()
+    {
+        var sim = new SimulatedRadio { SimVfo = true, SimMode = 'C', SimFrequencyHz = 14074000 };
+        var live = Live(sim, RigProfiles.Ft991a);
+        int Keyings() => sim.WrittenCommands.Count(c => c == "TX1;");
+        var psk = Signal("PSK31", "TEST", 1000);
+
+        // Tonausgabe lässt sich nicht öffnen: gar nicht tasten
+        var r = new DigitalTransmitter(live.TransmitAsync, _ => throw new InvalidOperationException("kein Gerät")).SendAsync(psk, Device, 0.5).GetAwaiter().GetResult();
+        Check(r is { WasKeyed: false, Error: "kein Gerät" } && Keyings() == 0, "ohne Tonausgabe getastet");
+        // Ton bricht mit Fehler ab: sofort Empfang, Fehler gemeldet
+        r = Send(live, new FakeSink { OnPlay = _ => throw new InvalidOperationException("Ton weg") }, psk);
+        Check(r is { WasKeyed: true, Error: "Ton weg", MayStillTransmit: false } && !sim.Transmitting, "Tonfehler: " + r.Error);
+        // außerhalb der Bänder
+        sim.SimFrequencyHz = 13900000;
+        int before = Keyings();
+        r = Send(live, new FakeSink(), psk);
+        Check(r is { WasKeyed: false, Error: not null } && Keyings() == before, "außerhalb des Bandes getastet");
+        sim.SimFrequencyHz = 14074000;
+        // zu langer Durchgang
+        r = Send(live, new FakeSink(), Signal("CW", new string('0', 200), 700));
+        Check(r is { WasKeyed: false, Error: not null } && Keyings() == before, "überlanger Text getastet");
+
+        // Stopp: Gerät geht rasch auf Empfang, auch wenn der Ton noch hängt
+        using (var playing = new ManualResetEventSlim())
+        {
+            var tx = new DigitalTransmitter(live.TransmitAsync, _ => new FakeSink { OnPlay = c => { playing.Set(); c.WaitHandle.WaitOne(20000); } });
+            var task = tx.SendAsync(psk, Device, 0.5);
+            Check(playing.Wait(5000) && sim.Transmitting && live.Transmitting, "Stopp: vorher auf Senden");
+            Check(tx.SendAsync(psk, Device, 0.5).GetAwaiter().GetResult().Error != null, "zweiter Durchgang gleichzeitig");
+            live.Enqueue("FA007000000;", "Test"); // Befehle während des Sendens werden verworfen
+            var clock = Stopwatch.StartNew();
+            tx.Stop();
+            Check(task.Wait(3000) && !sim.Transmitting && clock.ElapsedMilliseconds < 1500, "Stopp dauert " + clock.ElapsedMilliseconds + " ms");
+            Check(sim.SimFrequencyHz == 14074000, "Frequenz während des Sendens verstellt");
+        }
+
+        // Niemand gibt frei (Oberfläche und Ton hängen): die Zeitgrenze beendet das Senden
+        var stuck = Stopwatch.StartNew();
+        var job = live.TransmitAsync(new TxJob { Name = "Test", LowHz = 1000, HighHz = 1100, Prepare = _ => 1.0 });
+        Check(job.Wait(5000) && job.Result is { WasKeyed: true, TimedOut: true, MayStillTransmit: false } && !sim.Transmitting && stuck.ElapsedMilliseconds < 3000, "Zeitgrenze");
+
+        // Live-Betrieb wird beendet (Fenster schließen): erst Empfang, dann Verbindung zu
+        using (var keyed = new ManualResetEventSlim())
+        {
+            var last = live.TransmitAsync(new TxJob { Name = "Test", LowHz = 1000, HighHz = 1100, Prepare = _ => 60, Keyed = keyed.Set });
+            Check(keyed.Wait(5000) && live.Stop(5000) && !sim.Transmitting && last.Wait(1000) && last.Result.WasKeyed, "Live-Betrieb beendet: Gerät sendet weiter");
+        }
+        Check(live.TransmitAsync(new TxJob()).GetAwaiter().GetResult().Error != null, "nach Stop kein Senden");
+    }
+
+    private static void CallsignRemoved()
+    {
+        var sim = new SimulatedRadio { SimVfo = true, SimMode = 'C' };
+        var live = Live(sim, RigProfiles.Ft991a);
+        using var keyed = new ManualResetEventSlim();
+        var job = live.TransmitAsync(new TxJob { Name = "Test", LowHz = 1000, HighHz = 1100, Prepare = _ => 60, Keyed = keyed.Set });
+        Check(keyed.Wait(5000), "Rufzeichen löschen: vorher auf Senden");
+        TxGuard.SetCallsign("");
+        Check(job.Wait(3000) && !sim.Transmitting, "Rufzeichen gelöscht: Gerät sendet weiter");
+        live.Stop();
+    }
+
+    /// <summary>FT-991A mit gestörter Verbindung: die ersten TX0 gehen verloren bzw. lösen Fehler aus; oder das Gerät tastet nicht.</summary>
+    private sealed class FaultyTransport(SimulatedRadio radio) : ICatTransport
+    {
+        public int LoseRelease, FailRelease;
+        public bool RefuseKey, NeverRelease;
+        public volatile bool FailMeters;
+        public void Send(string command)
+        {
+            if (command == "TX1;" && RefuseKey) return;
+            if (command == "TX0;" && NeverRelease) return;
+            if (command == "TX0;" && FailRelease > 0) { FailRelease--; throw new IOException("Störung"); }
+            if (command == "TX0;" && LoseRelease > 0) { LoseRelease--; return; }
+            if (command == "RM5;" && FailMeters && radio.Transmitting) throw new IOException("Störung");
+            radio.Send(command);
+        }
+        public string? ReadAnswer(int timeoutMs) => radio.ReadAnswer(timeoutMs);
+        public void DiscardInput() => radio.DiscardInput();
+        public bool IsSimulation => true;
+        public void Dispose() { }
+    }
+
+    private static void ReleaseRetries()
+    {
+        TxResult Try(string what, Action<FaultyTransport> setup, out bool stillOn, out bool warned)
+        {
+            var sim = new SimulatedRadio { SimVfo = true, SimMode = 'C' };
+            var faulty = new FaultyTransport(sim);
+            var messages = new List<string>();
+            var live = Live(faulty, RigProfiles.Ft991a, m => { lock (messages) messages.Add(m); });
+            setup(faulty);
+            var job = live.TransmitAsync(new TxJob { Name = "Test", LowHz = 1000, HighHz = 1100, Prepare = _ => 0.4 });
+            Check(job.Wait(8000), what + ": endet nicht");
+            stillOn = sim.Transmitting;
+            lock (messages) warned = messages.Any(m => m.StartsWith('⚠'));
+            live.Stop();
+            return job.Result;
+        }
+        Check(Try("verlorene Befehle", f => f.LoseRelease = 3, out var on, out var warned) is { MayStillTransmit: false } && !on && !warned, "TX0 verloren: nicht wiederholt");
+        Check(Try("Schreibfehler", f => f.FailRelease = 3, out on, out _) is { MayStillTransmit: false } && !on, "TX0 mit Fehler: nicht wiederholt");
+        Check(Try("Messfehler", f => f.FailMeters = true, out on, out _) is { WasKeyed: true, Error: not null } && !on, "Fehler beim Senden: Gerät sendet weiter");
+        Check(Try("Gerät tastet nicht", f => f.RefuseKey = true, out on, out _) is { Error: not null } && !on, "nicht getastet: kein Fehler gemeldet");
+        Check(Try("Gerät bleibt auf Senden", f => f.NeverRelease = true, out on, out warned) is { MayStillTransmit: true } && on && warned, "hängendes Senden: keine Warnung");
+    }
+
+    /// <summary>WLAN: Sendeton kommt vollständig und in der richtigen Reihenfolge beim simulierten Gerät an.</summary>
+    private static void Network()
+    {
+        var sim = new SimulatedCivRadio(0xBA, 4, true);
+        using var server = new IcomNetSimServer(sim, "dg1test", "geheim1", "IC-7110");
+        var settings = new IcomNetSettings { Host = "127.0.0.1", ControlPort = server.ControlPort, SerialPort = server.SerialPort, AudioPort = server.AudioPort, User = "dg1test", Password = "geheim1" };
+        using var port = new IcomNetCivPort(settings, "IC-7110");
+        Check(server.TxAudioRequested == 1 && port.TxAudioEnabled, "WLAN: Ton senden mit Rufzeichen angefordert");
+        using var sink = new WlanTxSink();
+        var pcm = Enumerable.Range(0, 48000 / 2 + 100).Select(i => (short)(i % 20011)).ToArray();
+        var clock = Stopwatch.StartNew();
+        sink.Play(pcm, CancellationToken.None);
+        double seconds = clock.Elapsed.TotalSeconds;
+        Thread.Sleep(200);
+        short[] got;
+        lock (server.TxAudio) got = server.TxAudio.ToArray();
+        Check(server.BadTxAudio == 0 && got.Length == (pcm.Length + 959) / 960 * 960 && got.Take(pcm.Length).SequenceEqual(pcm), $"WLAN-Ton: {got.Length} Werte, {server.BadTxAudio} fehlerhafte Pakete");
+        Check(seconds is > 0.7 and < 1.5, $"WLAN-Ton: Dauer {seconds:0.00} s");
+    }
+}

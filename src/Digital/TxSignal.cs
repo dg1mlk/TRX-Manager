@@ -1,0 +1,181 @@
+// Sendesignale der digitalen Betriebsarten: Text prüfen, Tonbereich, Takt und Signalerzeugung; Vorlagen und FT8/FT4-Antworten.
+#nullable enable
+using System;
+using System.Globalization;
+using System.Linq;
+
+namespace Ft991aBackup.Digital;
+
+/// <summary>Angaben aus der Bedienung. AudioHz: Tonlage (CW/PSK31 Träger, RTTY Mitte, WSPR Mitte, FT8/FT4 tiefster Ton).</summary>
+internal sealed record TxRequest(string Mode, string Text, double AudioHz, int Wpm = 20, int RttyBaudX100 = 4545, int RttyShiftHz = 170);
+
+/// <summary>Fertig geprüftes Sendesignal. Render(Abtastrate, unteres Seitenband) liefert den Ton mit Amplitude 1.</summary>
+internal sealed record TxSignal(string Mode, string Text, double LowHz, double HighHz, Func<int, bool, float[]> Render)
+{
+    internal bool UsbOnly => Mode is "FT8" or "FT4" or "WSPR";
+    internal int CwToneHz { get; init; }
+    /// <summary>Takt in Sekunden (FT8 15, FT4 7,5, WSPR 120); 0 = Beginn jederzeit.</summary>
+    internal double Period => PeriodOf(Mode);
+    /// <summary>Beginn des Tons nach dem Taktanfang.</summary>
+    internal double StartOffset => Mode == "WSPR" ? 1.0 : Period > 0 ? 0.5 : 0;
+
+    internal static double PeriodOf(string mode) => mode switch { "FT8" => 15, "FT4" => 7.5, "WSPR" => 120, _ => 0 };
+    internal static bool CanSend(string mode) => mode is "CW" or "RTTY" or "PSK31" or "FT8" or "FT4" or "WSPR";
+
+    /// <summary>Nummer des Takts seit 1970 (gerade/ungerade wie bei WSJT-X: FT8 gerade = Sekunde 0 und 30).</summary>
+    internal static long SlotIndex(DateTimeOffset time, double period) => (long)Math.Floor(time.ToUnixTimeMilliseconds() / (period * 1000));
+
+    /// <summary>Beginn des nächsten Tons, der mindestens lead Sekunden entfernt ist. parity: 0/1 = nur gerade/ungerade Takte, sonst jeder.</summary>
+    internal static DateTimeOffset NextStart(DateTimeOffset now, double period, double offset, int parity, double lead)
+    {
+        long n = SlotIndex(now, period);
+        while (true)
+        {
+            var start = DateTimeOffset.FromUnixTimeMilliseconds((long)Math.Round((n * period + offset) * 1000));
+            if ((parity is not (0 or 1) || n % 2 == parity) && (start - now).TotalSeconds >= lead) return start;
+            n++;
+        }
+    }
+
+    /// <summary>Prüft Text und Tonlage. Bei Fehlern null und eine Meldung für die Anzeige.</summary>
+    internal static TxSignal? Create(TxRequest r, string myCall, out string error)
+    {
+        error = "";
+        string text = r.Text.Trim();
+        double f = r.AudioHz;
+        if (text.Length == 0) { error = L.T("Bitte einen Sendetext eingeben."); return null; }
+        TxSignal? signal = null;
+        switch (r.Mode)
+        {
+            case "CW":
+                f = Math.Round(f / 10) * 10;
+                if (Reject(CwEncoder.Unsupported(text), out error)) return null;
+                if (CwEncoder.Morse(text).Length == 0) { error = L.T("Bitte einen Sendetext eingeben."); return null; }
+                int wpm = Math.Clamp(r.Wpm, 5, 50);
+                signal = new("CW", text, f - 60, f + 60, (rate, _) => CwEncoder.Audio(text, rate, f, wpm)) { CwToneHz = (int)f };
+                break;
+            case "RTTY":
+                if (Reject(RttyEncoder.Unsupported(text), out error)) return null;
+                double half = r.RttyShiftHz / 2.0;
+                // Üblich ist: Mark = höhere Sendefrequenz. Im unteren Seitenband ist das der tiefere Ton.
+                signal = new("RTTY", text, f - half - 100, f + half + 100, (rate, lsb) =>
+                    RttyEncoder.Audio("\n" + text + "\n", rate, f + half, r.RttyShiftHz, r.RttyBaudX100 / 100.0, reverse: lsb));
+                break;
+            case "PSK31":
+                if (Reject(new string(text.Where(c => c > 126 || c < 32 && c != '\n' && c != '\r').Distinct().ToArray()), out error)) return null;
+                signal = new("PSK31", text, f - 40, f + 40, (rate, _) => Array.ConvertAll(Psk31Encoder.Audio(text + "\n", rate, f, 1.0), v => v / 32768f));
+                break;
+            case "FT8" or "FT4":
+                var protocol = r.Mode == "FT8" ? FtxProtocol.Ft8 : FtxProtocol.Ft4;
+                text = text.ToUpperInvariant();
+                if (FtxEncoder.Tones(protocol, text) is not { } tones)
+                {
+                    error = L.F("Dieser Text passt nicht in eine {0}-Meldung (freier Text: höchstens 13 Zeichen).", r.Mode);
+                    return null;
+                }
+                signal = new(r.Mode, text, f, f + (r.Mode == "FT8" ? 50 : 84), (rate, _) => FtxEncoder.Audio(protocol, tones, rate, f));
+                break;
+            case "WSPR":
+                var p = text.ToUpperInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                byte[]? symbols = p.Length == 3 && int.TryParse(p[2], NumberStyles.None, CultureInfo.InvariantCulture, out int dbm) ? WsprEncoder.Symbols(p[0], p[1], dbm) : null;
+                if (symbols is null) { error = L.T("WSPR braucht „Rufzeichen Locator dBm“, z. B. K1ABC FN42 37 (Leistung: 0, 3, 7, 10 … 60 dBm; Rufzeichen ohne Zusatz)."); return null; }
+                if (p[0] != myCall) { error = L.T("WSPR: Das Rufzeichen im Text ist nicht das eigene."); return null; }
+                if (f is < 1400 or > 1600) { error = L.T("WSPR: Der Ton muss zwischen 1400 und 1600 Hz liegen."); return null; }
+                signal = new("WSPR", string.Join(' ', p), f - 5, f + 5, (rate, _) => WsprEncoder.Audio(symbols, rate, f));
+                break;
+            default:
+                error = L.T("Senden geht in CW, RTTY, PSK31, FT8, FT4 und WSPR – bitte oben eine dieser Betriebsarten wählen.");
+                return null;
+        }
+        if (signal.LowHz < 200 || signal.HighHz > 2900) { error = L.T("Der Ton liegt außerhalb des Sendebereichs (200–2900 Hz)."); return null; }
+        return signal;
+
+        static bool Reject(string bad, out string message)
+        {
+            message = bad.Length == 0 ? "" : L.F("Diese Zeichen lassen sich nicht senden: {0}", bad);
+            return bad.Length > 0;
+        }
+    }
+
+    /// <summary>Dauerton zum Einstellen des Pegels (ALC), höchstens 10 s.</summary>
+    internal static TxSignal LevelTone(double hz)
+    {
+        hz = Math.Clamp(hz, 300, 2800);
+        return new("TUNE", "", hz - 10, hz + 10, (rate, _) =>
+        {
+            var tone = new float[rate * 10];
+            for (int i = 0; i < tone.Length; i++) tone[i] = (float)Math.Sin(2 * Math.PI * hz * i / rate);
+            return tone;
+        });
+    }
+
+    /// <summary>Signal auf 16 Bit mit Pegel (0 … 1); 5 ms weiche Flanken an Anfang und Ende gegen Knackser.</summary>
+    internal static short[] ToPcm(float[] signal, int rate, double level)
+    {
+        level = Math.Clamp(level, 0, 1);
+        int ramp = Math.Min(rate / 200, signal.Length / 2);
+        var pcm = new short[signal.Length];
+        for (int i = 0; i < pcm.Length; i++)
+        {
+            int edge = Math.Min(i, signal.Length - 1 - i);
+            double env = edge >= ramp ? 1 : (1 - Math.Cos(Math.PI * edge / ramp)) / 2;
+            pcm[i] = (short)Math.Round(Math.Clamp(signal[i] * level * env, -1, 1) * 32767);
+        }
+        return pcm;
+    }
+
+    // ---------------------------------------------------------------- Vorlagen
+
+    /// <summary>Vierstelliger Locator oder "".</summary>
+    internal static string Grid4(string? locator)
+    {
+        string l = (locator ?? "").Trim().ToUpperInvariant();
+        return l.Length >= 4 && l[0] is >= 'A' and <= 'R' && l[1] is >= 'A' and <= 'R' && char.IsAsciiDigit(l[2]) && char.IsAsciiDigit(l[3]) ? l[..4] : "";
+    }
+
+    /// <summary>CQ-Ruf bzw. WSPR-Bakentext mit eigenem Rufzeichen und Locator.</summary>
+    internal static string Template(string mode, string myCall, string? locator, double watts)
+    {
+        string grid = Grid4(locator);
+        return mode switch
+        {
+            "FT8" or "FT4" => $"CQ {myCall} {grid}".Trim(),
+            "WSPR" => $"{myCall} {(grid.Length > 0 ? grid : "????")} {Dbm(watts)}",
+            _ => $"CQ CQ CQ DE {myCall} {myCall} {myCall} PSE K"
+        };
+    }
+
+    /// <summary>Leistung auf die bei WSPR erlaubten Stufen (0, 3, 7, 10 … 60 dBm); unbekannt: 37 dBm (5 W).</summary>
+    internal static int Dbm(double watts)
+    {
+        if (watts <= 0) return 37;
+        double exact = 10 * Math.Log10(watts * 1000);
+        return Enumerable.Range(0, 61).Where(v => v % 10 is 0 or 3 or 7).MinBy(v => Math.Abs(v - exact));
+    }
+
+    /// <summary>
+    /// Nächste Meldung im üblichen FT8/FT4-Ablauf auf eine empfangene Meldung (null = keine Antwort vorgesehen):
+    /// CQ → Locator, Locator → Rapport, Rapport → R-Rapport, R-Rapport → RR73, RR73/RRR → 73.
+    /// </summary>
+    internal static string? Reply(string received, string myCall, string? locator, int snr)
+    {
+        var p = received.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(t => t.Trim('<', '>')).ToArray();
+        if (myCall.Length == 0 || p.Length < 2) return null;
+        string report = Math.Clamp(snr, -30, 49).ToString("+00;-00;+00", CultureInfo.InvariantCulture);
+        if (p[0] == "CQ")
+        {
+            // „CQ DX CALL LOC“ und „CQ CALL“: Rufzeichen ist das erste gültige nach CQ
+            var call = p.Skip(1).FirstOrDefault(TxGuard.IsValidTxCall);
+            return call is null || call == myCall ? null : $"{call} {myCall} {Grid4(locator)}".Trim();
+        }
+        if (p[0] != myCall || p[1] == myCall || !TxGuard.IsValidTxCall(p[1])) return null;
+        string head = $"{p[1]} {myCall} ", last = p.Length > 2 ? p[2] : "";
+        if (last is "RR73" or "RRR") return head + "73";
+        if (last == "73") return null;
+        if (last.Length == 0 || Grid4(last) == last) return head + report;
+        bool rogered = last[0] == 'R';
+        string number = rogered ? last[1..] : last;
+        if (number.Length < 2 || number[0] is not ('+' or '-') || !number[1..].All(char.IsAsciiDigit)) return null;
+        return head + (rogered ? "RR73" : "R" + report);
+    }
+}

@@ -1,5 +1,5 @@
 // WSPR-Sendesignal: 162 Symbole, 4-FSK mit 1,46 Hz Tonabstand, 0,683 s je Symbol, phasenstetig.
-// Das Programm sendet damit nichts – nur Selbsttest; Senden erst nach Freigabe (TxGuard, Konzept „Senden“).
+// Gesendet wird nur über DigitalTransmitter (Rufzeichen nötig, siehe TxGuard).
 #nullable enable
 using System;
 

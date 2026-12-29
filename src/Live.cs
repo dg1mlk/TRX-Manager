@@ -196,6 +196,8 @@ namespace Ft991aBackup
             public readonly ConcurrentQueue<Exclusive> Exclusives = new ConcurrentQueue<Exclusive>();
             /// <summary>Eine exklusive Operation läuft: keine Befehle aus den Reitern annehmen.</summary>
             public volatile bool ExclusiveActive;
+            /// <summary>Sendedurchgang (höchstens einer), ausgeführt vom Thread der Sitzung.</summary>
+            public TxJob Tx;
             /// <summary>Sitzung nur für eine exklusive Operation (ohne Live-Betrieb): danach Verbindung schließen.</summary>
             public Exclusive OneShot;
             public Thread Thread;
@@ -358,6 +360,164 @@ namespace Ft991aBackup
         {
             x.Radio = radio;
             if (x.Canceled) radio.CancelRequested = true;
+        }
+
+        // ------------------------------------------------------------ Senden (digitale Betriebsarten)
+
+        /// <summary>Ein Sendedurchgang ist angefordert oder läuft; Befehle aus den Reitern werden dann nicht angenommen.</summary>
+        public bool Transmitting { get { var s = session; return s != null && !s.Ended && Volatile.Read(ref s.Tx) != null; } }
+
+        /// <summary>Einen Sendedurchgang ausführen. Der Task endet immer mit einem Ergebnis, nie mit einer Ausnahme.</summary>
+        public Task<TxResult> TransmitAsync(TxJob job)
+        {
+            var s = Active;
+            string error = s == null ? L.T("Gerät nicht verbunden – bitte im Reiter Live-Betrieb „Live starten“.")
+                : !TxGuard.TxEnabled ? L.T("Senden gesperrt – kein gültiges Rufzeichen eingegeben.")
+                : Interlocked.CompareExchange(ref s.Tx, job, null) != null ? L.T("Es wird bereits gesendet.") : null;
+            if (error != null) { job.Complete(new TxResult { Error = error }); return job.Completion; }
+            s.Wake.Set();
+            if (s.Ended) FailTransmit(s); // gerade beendet: nicht ewig warten
+            return job.Completion;
+        }
+
+        private static void FailTransmit(Session s)
+        {
+            var job = Interlocked.Exchange(ref s.Tx, null);
+            if (job != null) job.Complete(new TxResult { Error = L.T("Abgebrochen.") });
+        }
+
+        /// <summary>Sendet das Gerät? null = nicht feststellbar. TX2 heißt beim FT-991A: am Gerät getastet, nicht vom Programm.</summary>
+        private static bool? QueryKeyed(Ft991a radio)
+        {
+            string a = radio.QueryFast("TX;", "TX");
+            return a == null || a.Length < 4 ? (bool?)null : a[2] == '1' ? true : a[2] == '0' || a[2] == '2' ? false : (bool?)null;
+        }
+
+        /// <summary>
+        /// Zurück auf Empfang: mehrfach versuchen, bis das Gerät es bestätigt. false = nicht bestätigt.
+        /// Kann das Gerät die Abfrage nicht beantworten („?;“), genügen zwei fehlerfrei gesendete Befehle.
+        /// </summary>
+        private static bool Unkey(Ft991a radio)
+        {
+            int sent = 0;
+            for (int i = 0; i < 6; i++)
+            {
+                if (i > 0) Thread.Sleep(80 * i);
+                try
+                {
+                    radio.SendCommand("TX0;");
+                    string a = radio.QueryFast("TX;", "TX");
+                    if (a != null && a.Length >= 4 && (a[2] == '0' || a[2] == '2')) return true;
+                    if (a == "?;" && ++sent >= 2) return true;
+                }
+                catch (Exception) { } // Verbindung gestört: weiter versuchen
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Sendedurchgang auf dem Thread der Verbindung. Was auch passiert (Fehler, Stop, Zeitablauf, Rufzeichen gelöscht,
+        /// Programmende): Sobald getastet wurde, folgt der Befehl zurück auf Empfang.
+        /// </summary>
+        private void RunTransmit(Session s, Ft991a radio, bool connected, TxJob job, int powerW)
+        {
+            s.ExclusiveActive = true;
+            var result = new TxResult();
+            RadioStatus before = null;
+            bool changed = false;
+            var finished = new ManualResetEvent(false);
+            // Programm endet oder stürzt ab, während gesendet wird: kurz warten, bis das Gerät wieder auf Empfang ist
+            EventHandler onExit = (o, e) => { job.Release(); finished.WaitOne(3000); };
+            UnhandledExceptionEventHandler onCrash = (o, e) => { job.Release(); finished.WaitOne(3000); };
+            AppDomain.CurrentDomain.ProcessExit += onExit;
+            AppDomain.CurrentDomain.UnhandledException += onCrash;
+            try
+            {
+                try
+                {
+                    if (!connected) throw new RadioSilentException(L.T("Das Gerät antwortet nicht – vermutlich ausgeschaltet. Mit ⏻ oben rechts lässt es sich einschalten."));
+                    Drain(s, radio); // vorher angeforderte Befehle (z. B. Frequenz) noch ausführen
+                    var st = radio.ReadIf();
+                    if (!st.Valid) throw new InvalidOperationException(L.T("Nicht gesendet: Das Gerät meldet Frequenz und Betriebsart nicht."));
+                    var plan = TxPlan.For(st, job);
+                    if (plan.Error != null) throw new InvalidOperationException(plan.Error);
+                    before = st;
+                    if (plan.Mode != st.Mode || plan.DialHz != st.FrequencyHz)
+                    {
+                        changed = true;
+                        SetModeAndFrequency(radio, plan.Mode, plan.DialHz);
+                        var now = radio.ReadIf();
+                        if (!now.Valid || now.Mode != plan.Mode || now.FrequencyHz != plan.DialHz)
+                            throw new InvalidOperationException(L.F("Nicht gesendet: Das Gerät hat {0} nicht übernommen.", MemoryFields.ModeText(plan.Mode) + " " + RigControl.FormatMHz(plan.DialHz) + " MHz"));
+                    }
+                    double limit = Math.Max(0, job.Prepare == null ? 0 : job.Prepare(plan.Lsb));
+                    if (limit > TxJob.HardLimitSeconds)
+                        throw new InvalidOperationException(L.F("Nicht gesendet: Der Durchgang würde {0:0} s dauern, erlaubt sind {1:0} s.", limit, TxJob.HardLimitSeconds));
+                    while (!Ending(s, job))
+                    {
+                        double ms = (job.KeyAtUtc - DateTime.UtcNow).TotalMilliseconds;
+                        if (ms <= 0) break;
+                        WaitForEnd(s, job, (int)Math.Min(ms + 1, 1000));
+                    }
+                    if (!Ending(s, job) && limit > 0)
+                    {
+                        result.WasKeyed = true; // ab hier gilt das Gerät als sendend, auch wenn der Befehl scheitert
+                        var clock = System.Diagnostics.Stopwatch.StartNew();
+                        radio.SendCommand("TX1;");
+                        if (QueryKeyed(radio) == false) throw new InvalidOperationException(L.T("Das Gerät hat nicht auf Senden geschaltet (Sendesperre am Gerät?)."));
+                        log("▲ " + L.F("Senden: {0}", job.Name + "  " + RigControl.FormatMHz(plan.DialHz) + " MHz"));
+                        if (job.Keyed != null) job.Keyed();
+                        while (!Ending(s, job))
+                        {
+                            double left = limit * 1000 - clock.ElapsedMilliseconds;
+                            if (left <= 0) { result.TimedOut = true; break; }
+                            WaitForEnd(s, job, (int)Math.Min(left + 1, 200));
+                            if (Ending(s, job)) break;
+                            var tx = new RadioStatus { Valid = true, Channel = st.Channel, FrequencyHz = st.FrequencyHz, Mode = st.Mode, State = st.State, SMeter = 0, PowerW = powerW };
+                            tx.PoRaw = ReadMeter(radio, "RM5");
+                            if (!Ending(s, job)) tx.SwrRaw = ReadMeter(radio, "RM6");
+                            if (!Ending(s, job)) tx.AlcRaw = ReadMeter(radio, "RM4");
+                            if (s == session) { var sh = StatusChanged; if (sh != null) sh(tx); }
+                        }
+                    }
+                }
+                catch (Exception ex) { result.Error = ex.Message; }
+                finally
+                {
+                    if (result.WasKeyed)
+                    {
+                        result.MayStillTransmit = !Unkey(radio);
+                        if (result.MayStillTransmit) log("⚠ " + L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!"));
+                        else log("▼ " + L.T("Senden beendet, Empfang."));
+                    }
+                }
+                if (changed && !result.MayStillTransmit)
+                    try { SetModeAndFrequency(radio, before.Mode, before.FrequencyHz); }
+                    catch (Exception ex) { if (result.Error == null) result.Error = ex.Message; }
+            }
+            catch (Exception ex) { if (result.Error == null) result.Error = ex.Message; } // z. B. Fehler im Protokoll
+            finally
+            {
+                finished.Set();
+                AppDomain.CurrentDomain.ProcessExit -= onExit;
+                AppDomain.CurrentDomain.UnhandledException -= onCrash;
+                s.ExclusiveActive = false;
+                Volatile.Write(ref s.Tx, null);
+                job.Complete(result);
+            }
+        }
+
+        private static bool Ending(Session s, TxJob job) { return s.Stop || job.Released || !TxGuard.TxEnabled; }
+
+        /// <summary>Warten, bis der Durchgang enden soll oder die Zeit um ist.</summary>
+        private static void WaitForEnd(Session s, TxJob job, int ms) { WaitHandle.WaitAny(new WaitHandle[] { job.ReleaseSignal, s.Wake }, Math.Max(1, ms)); }
+
+        /// <summary>Erst Betriebsart, dann Frequenz (wie RigControl.Tune: der Moduswechsel kann die Frequenz verschieben).</summary>
+        private static void SetModeAndFrequency(Ft991a radio, char mode, long hz)
+        {
+            radio.SendCommand("MD0" + mode + ";");
+            radio.SendCommand("FA" + hz.ToString("D9") + ";");
+            Thread.Sleep(100);
         }
 
         private void OneShotLoop(Session s)
@@ -605,6 +765,8 @@ namespace Ft991aBackup
                     if (radio == null && (radio = Reopen(s, null)) == null) continue;
                     Exclusive ex1;
                     if (s.Exclusives.TryDequeue(out ex1)) { RunExclusive(s, radio, ref connected, ex1); if (connected) { misses = 0; SetPower(s, true); } continue; }
+                    var txJob = Volatile.Read(ref s.Tx);
+                    if (txJob != null) { RunTransmit(s, radio, connected, txJob, lastPower); continue; }
                     if (s.PowerOffRequested)
                     {
                         s.PowerOffRequested = false;
@@ -654,7 +816,7 @@ namespace Ft991aBackup
 
                     // pro Durchlauf drei Funktionen lesen (rundum)
                     var readable = rig.LiveFuncs.Where(f => f.Kind != LiveKind.Fixed).ToList();
-                    for (int i = 0; i < 3 && !s.Stop && s.Commands.IsEmpty; i++)
+                    for (int i = 0; i < 3 && !s.Stop && s.Commands.IsEmpty && Volatile.Read(ref s.Tx) == null; i++)
                     {
                         Drain(s, radio);
                         var f = readable[next++ % readable.Count];
@@ -698,6 +860,7 @@ namespace Ft991aBackup
                 if (s.Stop) Raise(s, false, "pausiert");
                 FailPending(s);
                 s.Done.TrySetResult(true);
+                FailTransmit(s);
             }
         }
 

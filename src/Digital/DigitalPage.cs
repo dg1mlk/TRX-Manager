@@ -24,6 +24,8 @@ internal sealed class DigitalPage : Panel
     private readonly ModernButton listen = new(L.T("Empfang starten"), ButtonKind.Primary);
     private readonly ModernButton reset = new(L.T("Erkennung neu starten"));
     private readonly ModernButton saveImage = new(L.T("Bild speichern …"));
+    private readonly ModernButton transmitToggle = new("");
+    private readonly DigitalTransmitPanel transmit;
     private readonly Label status = new() { Dock = DockStyle.Top, Height = 22, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly Label mode = new() { Dock = DockStyle.Top, Height = 22, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly TextBox text = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None };
@@ -62,6 +64,7 @@ internal sealed class DigitalPage : Panel
     {
         this.rig = rig;
         rig.StatusChanged += OnRadioStatus;
+        transmit = new DigitalTransmitPanel(rig) { Visible = false };
         modeBar = new DigitalModeBar(rig);
         modeBar.ModeChanged += selected => SelectDecoder(new DecoderSelection(selected));
         modeBar.PresetTuned += preset =>
@@ -74,7 +77,7 @@ internal sealed class DigitalPage : Panel
         Visible = false;
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, WrapContents = false };
         devices.Margin = new Padding(3, 5, 6, 3);
-        actions.Controls.AddRange([devices, refresh, listen, reset, saveImage]);
+        actions.Controls.AddRange([devices, refresh, listen, reset, saveImage, transmitToggle]);
         var resultTabs = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 28, WrapContents = false };
         resultTabs.Controls.AddRange([resultText, resultImage, resultWspr, resultFtx]);
         resultFtx.Width = TextRenderer.MeasureText(resultFtx.Text, resultFtx.Font).Width + 24;
@@ -106,29 +109,42 @@ internal sealed class DigitalPage : Panel
         reception.Controls.Add(resultPanel, 0, 0);
         reception.Controls.Add(spectrum, 1, 0);
 
-        var layout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, RowCount = 4, Margin = Padding.Empty };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         // 112 px for the controls, 24 for the header, 104 for four full rows, and 10 for padding.
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 250));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 45));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 0)); // Sendeleiste, anfangs eingeklappt
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         modeBar.Dock = DockStyle.Fill;
         modeBar.Margin = Padding.Empty;
         layout.Controls.Add(modeBar, 0, 0);
         layout.Controls.Add(actions, 0, 1);
-        layout.Controls.Add(reception, 0, 2);
+        layout.Controls.Add(transmit, 0, 2);
+        layout.Controls.Add(reception, 0, 3);
         var viewport = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
         viewport.Controls.Add(layout);
         // Mindesthöhe: 455 mit Frequenzliste; ohne Liste entsprechend weniger, der Ergebnisbereich bekommt den Platz
-        int MinimumHeight() => 455 - (modeBar.ListShown ? 0 : DigitalModeBar.HeightWithList - DigitalModeBar.HeightWithoutList);
+        int MinimumHeight() => 455 - (modeBar.ListShown ? 0 : DigitalModeBar.HeightWithList - DigitalModeBar.HeightWithoutList)
+            + (transmitShown ? DigitalTransmitPanel.ShownHeight : 0);
         void FitLayout()
         {
             layout.RowStyles[0].Height = modeBar.ListShown ? DigitalModeBar.HeightWithList : DigitalModeBar.HeightWithoutList;
+            layout.RowStyles[2].Height = transmitShown ? DigitalTransmitPanel.ShownHeight : 0;
             layout.Height = Math.Max(MinimumHeight(), viewport.ClientSize.Height);
         }
         viewport.SizeChanged += (_, _) => FitLayout();
         modeBar.ListToggled += FitLayout;
-        FitLayout();
+        void ShowTransmit(bool shown)
+        {
+            transmitShown = transmit.Visible = shown;
+            transmitToggle.Text = shown ? L.T("▴  Senden ausblenden") : L.T("▾  Senden");
+            FitLayout();
+        }
+        transmitToggle.Click += (_, _) => ShowTransmit(!transmitShown);
+        ShowTransmit(false);
+        transmit.Transmitted += OnTransmitted;
+        ftxList.SelectedIndexChanged += (_, _) => { if (transmitShown && ftxList.SelectedItem is FtxSpot spot) transmit.PrepareReply(spot); };
         Controls.Add(viewport);
         UpdateModeLabel();
         spectrum.EnableTuning(selection.CanSelectAudio);
@@ -280,6 +296,27 @@ internal sealed class DigitalPage : Panel
         return engine;
     }
 
+    /// <summary>Esc beendet das Senden, egal wo im Reiter der Eingabefokus steht.</summary>
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        => keyData == Keys.Escape && transmit.StopTransmission() || base.ProcessCmdKey(ref msg, keyData);
+
+    /// <summary>Eigene Sendung im Ergebnis vermerken: Text (CW, RTTY, PSK31) bzw. Meldungsliste (FT8, FT4).</summary>
+    private void OnTransmitted(TxSignal signal)
+    {
+        var now = TimeSync.UtcNow;
+        if (signal.Mode is "FT8" or "FT4") AddFtxSpot(new FtxSpot(signal.Mode, now, 0, 0, signal.LowHz, SentMark + signal.Text));
+        else if (signal.Mode != "WSPR")
+        {
+            if (text.TextLength > 0) text.AppendText(Environment.NewLine);
+            text.AppendText($"[{SentMark}{now:HH:mm}] {signal.Text}{Environment.NewLine}");
+            textFormatter.Reset();
+        }
+    }
+
+    /// <summary>Kennzeichen eigener Sendungen in der Meldungsliste.</summary>
+    private const string SentMark = "▲ ";
+    private bool transmitShown;
+
     private void OnRadioStatus(RadioStatus state)
     {
         spectrum.SetRadio(state);
@@ -306,6 +343,7 @@ internal sealed class DigitalPage : Panel
     {
         if (selection == next) return;
         selection = next;
+        transmit.SetSelection(next);
         spectrum.EnableTuning(selection.CanSelectAudio);
         UpdateResultTabs();
         ResetRecognition(clearSpectrum);
@@ -558,10 +596,11 @@ internal sealed class DigitalPage : Panel
             distance = km.ToString("#,0", CultureInfo.CurrentCulture) + " km"; bearing = deg.ToString("0", CultureInfo.InvariantCulture) + "°";
         }
         bool cq = s.Message.StartsWith("CQ", StringComparison.Ordinal);
+        bool own = s.Message.StartsWith(SentMark, StringComparison.Ordinal);
         string[] cells =
         [
-            s.Time.UtcDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture), s.Snr.ToString("+0;-0;0", CultureInfo.InvariantCulture),
-            s.Dt.ToString("0.0", CultureInfo.CurrentCulture), s.AudioHz.ToString("0", CultureInfo.InvariantCulture), s.Message,
+            s.Time.UtcDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture), own ? "TX" : s.Snr.ToString("+0;-0;0", CultureInfo.InvariantCulture),
+            own ? "" : s.Dt.ToString("0.0", CultureInfo.CurrentCulture), s.AudioHz.ToString("0", CultureInfo.InvariantCulture), s.Message,
             distance.Length > 0 ? distance : "–", bearing.Length > 0 ? bearing : "–"
         ];
         using var bold = new Font("Segoe UI Semibold", 9f);
@@ -569,7 +608,7 @@ internal sealed class DigitalPage : Panel
         {
             int right = i + 1 < FtxColumns.Length ? FtxColumns[i + 1] - 4 : e.Bounds.Right;
             var r = new Rectangle(e.Bounds.X + FtxColumns[i], e.Bounds.Y, Math.Max(10, right - FtxColumns[i]), e.Bounds.Height);
-            TextRenderer.DrawText(e.Graphics, cells[i], i == 4 ? bold : ftxList.Font, r, i == 4 ? (cq ? t.Success : t.Accent) : t.Text,
+            TextRenderer.DrawText(e.Graphics, cells[i], i == 4 ? bold : ftxList.Font, r, i == 4 ? (own ? t.Warn : cq ? t.Success : t.Accent) : t.Text,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
         }
     }
@@ -710,6 +749,7 @@ internal sealed class DigitalPage : Panel
         Theme.ApplyScrollbars(devices, theme.IsDark);
         Theme.ApplyScrollbars(text, theme.IsDark);
         modeBar.ApplyTheme();
+        transmit.ApplyTheme();
     }
 
     protected override void Dispose(bool disposing)
