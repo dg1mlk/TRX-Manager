@@ -62,7 +62,7 @@ jobs:
             if (-not $gone) {
               # wie ein Nutzer schließen, damit die Einstellungen beim Beenden gespeichert werden
               $null = $p.CloseMainWindow(); $closed = $p.WaitForExit(10000)
-              if (-not $closed) { $p.Kill(); $p.WaitForExit(); if ($expect) { $script:bad++ } }
+              if (-not $closed) { $p.Kill(); $p.WaitForExit(); if ($ver -ne $old) { $script:bad++ } } # 0.19 selbst zeigt beim Start den Update-Hinweis und bleibt dann offen
             }
             $kept = if (Test-Path $file) { [IO.File]::ReadAllText($file).Trim() } else { '-' }
             $ok = $up -eq $expect; if (-not $ok) { $script:bad++ }
