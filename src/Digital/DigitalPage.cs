@@ -800,6 +800,36 @@ internal sealed class DigitalPage : Panel
     internal QsoPanel Contact => qso;
     internal QsoRunner Runner => runner;
     internal void TestClick(FtxSpot spot) => AnswerSpot(spot);
+    internal void DemoWeb(string scene)
+    {
+        Automatic = false;
+        var rnd = new Random(3);
+        if (scene == "wspr")
+        {
+            DemoReports();
+            var t = new DateTimeOffset(TimeSync.UtcNow.Date.AddHours(19).AddMinutes(4), TimeSpan.Zero);
+            foreach (var (call, grid, dbm, hz, sync, drift, back) in new[] { ("VK2XYZ", "QF56", 37, 1502.0, 38, -1.0, 4), ("EA8XYZ", "IL18", 23, 1478.0, 61, 0.0, 4), ("OH8XYZ", "KP34", 30, 1534.0, 57, 0.0, 2), ("G4XYZ", "IO91", 23, 1421.0, 72, 0.0, 2), ("K1ABC", "FN42", 37, 1465.0, 80, 0.0, 0), ("JA1XYZ", "PM95", 37, 1549.0, 41, 1.0, 0) })
+                AddWsprSpot(new WsprSpot(t.AddMinutes(-back), hz, 0.3, call, grid, dbm, sync, drift));
+        }
+        else DemoContact("FT8", running: true);
+        // Audiobild: 8-FSK in 15-Sekunden-Takten bzw. schmale WSPR-Signale, nur gerechnet
+        var tones = scene == "wspr" ? new[] { 1421, 1465, 1478, 1502, 1534, 1549 } : new[] { 410, 640, 900, 980, 1240, 1530, 1810, 2080, 2210, 2310, 2560 };
+        var level = tones.Select(_ => .012 + .1 * Math.Pow(rnd.NextDouble(), 2)).ToArray();
+        for (int n = 0; n < DigitalSpectrum.History + 20; n++)
+        {
+            var bins = new float[256];
+            for (int i = 0; i < bins.Length; i++) bins[i] = (float)(.0012 + .0016 * rnd.NextDouble());
+            if (scene == "wspr" || n % 38 < 32)
+                for (int k = 0; k < tones.Length; k++)
+                {
+                    if (scene != "wspr" && (n / 38 + k) % 3 == 0) continue;
+                    double at = (tones[k] + (scene == "wspr" ? 0 : rnd.Next(8) * 6.25)) * 256 / DigitalSpectrum.MaxHz;
+                    for (int i = Math.Max(0, (int)at - 3); i < Math.Min(256, at + 4); i++) bins[i] += (float)(level[k] * Math.Exp(-Math.Pow(i - at, 2) / 1.2));
+                }
+            spectrum.UpdateData(bins, .08f);
+        }
+    }
+
     /// <summary>Für den Selbsttest: eigene FT8-Sendung vermerken, ohne zu senden.</summary>
     internal void TestSent(string message) => OnTransmitted(TxSignal.Create(new TxRequest("FT8", message, 1500), TxGuard.Callsign, out _)!);
     /// <summary>Für Bildschirmfotos: Kontakt in FT8 bzw. Text in PSK31; Rufzeichen nur für das Bild. FT991A_SNAPSHOT_ANSICHT=kacheln|kontakt wählt die Ansicht.</summary>
@@ -834,12 +864,14 @@ internal sealed class DigitalPage : Panel
                 runner.Sent(call, flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), t0.AddSeconds(15 * n));
                 flow.Sent(call, TxGuard.Callsign, ShortwaveInfo.MyLocator);
                 n++;
-                foreach (var (m, snr, hz) in new[] { ("G4ABC OH8XYZ -09", -12, 640.0), ("CQ DX SP2WMU JO92", -3, 1810), ("VK2XYZ F5ABC RR73", -1, 980), ("DL1XYZ SM5ABC R-11", -16, 1530), ("CQ I2XYZ", 4, 2310), ("CQ G3XYZ IO91", 2, 900) }) AddFtxSpot(S(m, snr, hz));
+                foreach (var (m, snr, hz) in new[] { ("G4XYZ OH8XYZ -09", -12, 640.0), ("CQ DX SP3XYZ JO82", -3, 1810), ("VK2XYZ F5XYZ RR73", -1, 980), ("DL1XYZ SM5XYZ R-11", -16, 1530), ("CQ I2XYZ", 4, 2310), ("CQ G3XYZ IO91", 2, 900) }) AddFtxSpot(S(m, snr, hz));
                 AddFtxSpot(S("W9XYZ K1ABC -12", -9, 1240));
                 runner.SlotDecoded(t0.AddSeconds(15 * n));
                 n--;
             }
-            foreach (int i in Enumerable.Range(0, 24)) AddFtxSpot(S($"CQ K{i % 10}{(char)('A' + i / 10)}XYZ EN{i + 10}", i - 20, 500 + 80 * i));
+            int mix = 0;
+            foreach (string m in new[] { "G4XYZ OH8XYZ -09", "CQ LA2XYZ JO59", "PA3XYZ I2XYZ R-14", "CQ ZL1XYZ RF72", "CQ OE3XYZ JN88", "F5XYZ SM5XYZ RR73", "CQ JA1XYZ PM95", "CQ PY2XYZ GG66", "VK2XYZ OK1XYZ JN79", "CQ DX EA8XYZ IL18", "SP3XYZ ON4XYZ 73", "CQ G3XYZ IO91", "CQ HB9XYZ JN47", "ZS6XYZ F5XYZ -17", "CQ SP3XYZ JO82", "CQ VK2XYZ QF56", "CQ LU4XYZ GF05", "DL1XYZ SM5XYZ R-11", "CQ I2XYZ JN45", "CQ ZS6XYZ KG33", "CQ OH8XYZ KP34" })
+                AddFtxSpot(S(m, new[] { -12, 3, -18, -6, 8, -15, -21, 1, -9 }[mix % 9], 420 + mix++ * 97));
             ShowRunner();
             return;
         }
@@ -858,7 +890,7 @@ internal sealed class DigitalPage : Panel
         foreach (var (m, snr, hz) in new[] { ("CQ OH8XYZ KP34", -14, 640.0), ("CQ K1ABC FN42", -7, 1240), ("VK2XYZ EA8XYZ IL18", -19, 2210) }) AddFtxSpot(S(m, snr, hz));
         AnswerSpot(S("CQ K1ABC FN42", -7, 1240));
         n = 1; OnTransmitted(TxSignal.Create(new TxRequest("FT8", transmit.Prepared.Text, 1240), "W9XYZ", out _)!);
-        n = 2; AddFtxSpot(S("CQ DX SP2WMU JO92", -3, 1810)); AddFtxSpot(S("W9XYZ G4ABC IO91", 2, 900)); AddFtxSpot(S("W9XYZ K1ABC -12", -9, 1240));
+        n = 2; AddFtxSpot(S("CQ DX SP3XYZ JO82", -3, 1810)); AddFtxSpot(S("W9XYZ G4ABC IO91", 2, 900)); AddFtxSpot(S("W9XYZ K1ABC -12", -9, 1240));
     }
 
     internal void TestSelect(string mode) => SelectDecoder(new DecoderSelection(mode));
@@ -1224,7 +1256,7 @@ internal sealed class DigitalPage : Panel
         resultFtx.Width = TextRenderer.MeasureText(resultFtx.Text, resultFtx.Font).Width + 24;
     }
 
-    /// <summary>Locator (4-stellig) am Ende einer FT8/FT4-Nachricht, z. B. „CQ DX SP2WMU JO92“; "" wenn keiner (RR73 zählt nicht).</summary>
+    /// <summary>Locator (4-stellig) am Ende einer FT8/FT4-Nachricht, z. B. „CQ DX SP3XYZ JO82“; "" wenn keiner (RR73 zählt nicht).</summary>
     internal static string FtxLocator(string message)
     {
         var parts = message.Split(' ', StringSplitOptions.RemoveEmptyEntries);

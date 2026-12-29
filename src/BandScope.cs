@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Drawing;
+using System.Linq;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Globalization;
@@ -149,6 +150,27 @@ namespace Ft991aBackup
             var f = LiveFuncs.ByKey(key);
             if (c == null || !c.Running || f == null) return;
             c.Set(f, value); // meldet den neuen Wert über ValueChanged zurück
+        }
+
+        internal void Demo(long hz)
+        {
+            var rnd = new Random(7);
+            var stations = Enumerable.Range(0, 13).Select(i => (Pos: 20 + i * 34 + rnd.Next(18), Width: 9 + rnd.Next(14), Level: 40 + rnd.Next(75), Phase: rnd.NextDouble() * 9, Speed: 3 + rnd.NextDouble() * 9)).ToArray();
+            for (int n = 0; n < 400; n++)
+            {
+                var d = new byte[475];
+                for (int i = 0; i < d.Length; i++) d[i] = (byte)(10 + rnd.Next(14));
+                foreach (var s in stations.Append((Pos: 238, Width: 20, Level: 128, Phase: 1, Speed: 5)))
+                {
+                    if (Math.Sin(n / s.Speed / 6 + s.Phase) < -0.45) continue;
+                    double talk = 0.45 + 0.55 * Math.Abs(Math.Sin(n / 3.1 + s.Phase));
+                    for (int i = 0; i < s.Width; i++)
+                        if (s.Pos + i < d.Length) d[s.Pos + i] = (byte)Math.Max(d[s.Pos + i], Math.Min(150, s.Level * talk * Math.Exp(-i * 1.6 / s.Width) * (0.65 + 0.35 * rnd.NextDouble()) + 12));
+                }
+                view.AddLine(new ScopeLine { LowHz = hz - 25000, HighHz = hz + 25000, Mode = 0, Data = d });
+            }
+            view.Commit();
+            info.Text = Mhz(hz - 25000) + " – " + Mhz(hz + 25000) + " MHz";
         }
 
         private static string Mhz(long hz) { return (hz / 1e6).ToString("0.000", CultureInfo.CurrentCulture); }

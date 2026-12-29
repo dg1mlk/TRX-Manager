@@ -2257,6 +2257,8 @@ namespace Ft991aBackup
         public void SetThemeForSnapshot(string name) { themeName = name; Theme.Current = Theme.ByName(name, displayColor); ApplyTheme(); }
         public void DemoLive()
         {
+            var web = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_WEB");
+            if (!string.IsNullOrEmpty(web)) { DemoWeb(web); return; }
             foreach (var f in LiveFuncs.All) if (f.SimDefault != null) livePage.ShowValue(f.Key, f.SimDefault);
             livePage.ShowValue("PWR", "050");
             livePage.SetLive(true, null);
@@ -2278,6 +2280,40 @@ namespace Ft991aBackup
             filter.Demo();
             var st = new RadioStatus { Valid = true, Channel = "000", FrequencyHz = 7012500, Mode = '3', State = '0', SMeter = 90 };
             rig.OnStatus(st);
+        }
+
+        /// <summary>Bildschirmfotos für die Programmseite, nur erfundene Daten: live, kontakt, kacheln, wspr, log.</summary>
+        private void DemoWeb(string scene)
+        {
+            ShortwaveInfo.MyLocator = "EN50";
+            foreach (var f in LiveFuncs.All) if (f.SimDefault != null) livePage.ShowValue(f.Key, f.SimDefault);
+            livePage.SetLive(true, null);
+            bool live = scene == "live", wspr = scene == "wspr";
+            long hz = live ? 14285000 : wspr ? 14095600 : 14074000;
+            var mems = new (string Name, string Mode, long Hz)[] { ("DL-Runde 80m", "LSB", 3685000), ("40m Ortsrunde", "LSB", 7105000), ("20m QRP", "USB", 14285000), ("20m FT8", "USB-D", 14074000), ("17m FT8", "USB-D", 18100000), ("10m FM Anruf", "FM", 29600000),
+                ("6m SSB Anruf", "USB", 50150000), ("2m SSB Anruf", "USB", 144300000), ("2m FM Anruf", "FM", 145500000), ("Relais A", "FM", 145600000), ("Relais B", "FM", 145750000), ("70cm FM Anruf", "FM", 433500000), ("Relais C", "FM", 438800000), ("Relais D", "FM", 439100000), ("Wetterfax", "USB", 3853100), ("Zeitzeichen", "AM", 9996000) };
+            livePage.SetMemories(mems.Select((m, i) => new MemItem { Key = "00-" + (i + 1).ToString("00"), Label = "00-" + (i + 1).ToString("00"), Name = m.Name, Mode = m.Mode, FrequencyHz = m.Hz }));
+            lblStatus.Text = ""; tabMem.Text = L.T("Speicherkanäle  ") + mems.Length;
+            SetConn(true, "IC-7110 live  ·  WLAN");
+            var st = new RadioStatus { Valid = true, Channel = live ? "003" : "000", MemoryKey = "00-03", FrequencyHz = hz, Mode = live ? '2' : 'C', State = live ? '1' : '0', SMeter = live ? 132 : 105, PowerW = live ? 50 : 5 };
+            livePage.ShowStatus(st);
+            ShowRadioStatus(st);
+            meter.SetValues(true, st.SMeter, 0, -1, -1, hz);
+            meterBars.SetValues(true, 0, -1, -1);
+            waterfall.Demo(); scope.Demo();
+            receiverBar.Demo();
+            LiveFuncStrip.Publish("PWR", live ? "050" : "005"); livePage.ShowValue("PWR", live ? "050" : "005");
+            tuning.Demo(hz, "USB"); filter.Demo();
+            rig.OnStatus(st);
+            digitalPage.DemoWeb(scene);
+            if (scene == "log") logbookPage.Demo();
+            if (bandScope == null) return;
+            bandScope.SetConnected(true);
+            foreach (var (k, v) in new[] { ("SREF", "+000"), ("SSPD", "1"), ("SVBW", "0"), ("SAVG", "00"), ("SHLD", "0") }) bandScope.ShowValue(k, v);
+            bandScope.MarkerHz = hz;
+            var late = new Timer { Interval = 700 };
+            late.Tick += (s, e) => { late.Dispose(); bandScope.Demo(hz); };
+            late.Start();
         }
 
         public void DemoStatus() { ShowRadioStatus(new RadioStatus { Valid = true, Channel = "010", FrequencyHz = 145600000, Mode = '4', State = '1' }); }

@@ -269,7 +269,7 @@ internal sealed class WsprReportsPanel : Panel
         {
             (0, "K1ABC", "FN42aa", -24, 0), (0, "EA8XYZ", "IL18rj", -17, 0), (0, "OH8XYZ", "KP34ra", -19, -1), (0, "G4ABC", "IO91wm", -9, 0),
             (10, "EA8XYZ", "IL18rj", -20, 0), (10, "SM0XYZ", "JO89wi", -14, 1), (10, "G4ABC", "IO91wm", -11, 0), (24, "VK2XYZ", "QF56od", -27, -2), (24, "G4ABC", "IO91wm", -8, 0)
-        }.Select(p => new WsprReport(sent.AddMinutes(-p.Back), p.Call, p.Grid, "JO31", 14097100 + p.Back, 23, p.Snr, p.Drift)).ToList();
+        }.Select(p => new WsprReport(sent.AddMinutes(-p.Back), p.Call, p.Grid, "EN50", 14097100 + p.Back, 23, p.Snr, p.Drift)).ToList();
         Fill();
         ShowState();
     }
