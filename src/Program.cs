@@ -291,6 +291,9 @@ namespace Ft991aBackup
                     && rejects("{\"version\":\"0.0.03\",\"setupUrl\":\"https://www.dg1mlk.de:8443/x.exe\",\"sha256\":\"" + h + "\"}")
                     && rejects("{\"version\":\"0.0.03\",\"setupUrl\":\"https://www.dg1mlk.de/downloads/x.exe\",\"sha256\":\"abc\"}")
                     && rejects("{\"version\":\"x\",\"setupUrl\":\"https://www.dg1mlk.de/downloads/x.exe\",\"sha256\":\"" + h + "\"}");
+                // Zweistellige Nummern ab 0.19: neuer als 0.0.18, 0.20 neuer als 0.19, Anzeige bleibt zweistellig
+                var two = Updater.ParseManifest("{\"version\":\"0.19\",\"setupUrl\":\"https://www.dg1mlk.de/downloads/TRX-Manager-Setup-0.19.exe\",\"sha256\":\"" + h + "\"}");
+                upOk &= two.Version > new Version("0.0.18") && new Version("0.20") > two.Version && two.Display == "0.19" && Updater.Current > new Version("0.0.18");
                 // Versionshinweise: eigener Abschnitt im eingebetteten CHANGELOG, lesbar formatiert, Fenster lässt sich zeichnen
                 string sec = Updater.ChangelogSection(AppInfo.Version);
                 string fmt = Updater.FormatNotes(sec);

@@ -1,8 +1,14 @@
 # Änderungen
 
-Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … aufsteigend.
+Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … bis 0.0.18, ab dann zweistellig: 0.19, 0.20, …
 
 ## [Unveröffentlicht]
+
+## [0.19] – 2026-12-29
+
+### Hinweis
+- Die Versionsnummer hat ab jetzt zwei Stellen: Auf 0.0.18 folgt 0.19. Es fehlt keine Version dazwischen.
+- Die Neuerungen dieser Version sind bisher nur mit simulierten Geräten geprüft, nicht am Funkgerät.
 
 ### Neu
 - KW-Hörplan: Umschalter „Rundfunk / Zahlensender“. Die neue Ansicht zeigt die Zahlensender des laufenden Monats samt „The Buzzer“ und „The Pip“, dazu die nächste Sendung. Ein Klick stellt Frequenz und Betriebsart ein. Quelle ist wie bisher EiBi, „Aktualisieren“ lädt beides. In der Ansicht „Rundfunk“ stehen Zahlensender nicht mehr.
