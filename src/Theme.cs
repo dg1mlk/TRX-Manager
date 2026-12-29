@@ -166,7 +166,8 @@ namespace Ft991aBackup
     {
         public ButtonKind Kind = ButtonKind.Normal;
         public bool Checked; // für Tab-Schaltflächen
-        public bool OnTabBar; // liegt in der Reiterzeile des Hauptfensters (Theme.TabBar): kräftigere Farben, damit Schrift und Knopf sich abheben
+        /// <summary>Liegt in der Reiterzeile des Hauptfensters: kräftigere Farben, damit Schrift und Knopf sich abheben.</summary>
+        private bool OnTabBar { get { return Parent is TabStrip; } }
         private bool hover, down;
 
         public ModernButton(string text, ButtonKind kind = ButtonKind.Normal)
@@ -202,7 +203,8 @@ namespace Ft991aBackup
             var t = Theme.Current;
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Parent != null ? Parent.BackColor : t.Bg);
+            if (OnTabBar) TabStrip.PaintBar(g, Width, Top, Parent.Height);
+            else g.Clear(Parent != null ? Parent.BackColor : t.Bg);
 
             Color bg, fg;
             switch (Kind)
