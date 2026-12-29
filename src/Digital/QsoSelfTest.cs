@@ -309,6 +309,26 @@ internal static class QsoSelfTest
                 Check(under.Top >= table.Bottom && under.Right <= spectrum.Left && under.Width > 400 && under.Height >= QsoCard.LadderMinHeight, where + $", links unten {under}");
             }
         }
+        // FT4 sieht genauso aus wie FT8
+        foreach (var (width, height) in new[] { (1514, 760), (1300, 760), (1000, 620) })
+        {
+            (page.Width, page.Height) = (width, height);
+            foreach (var view in new[] { FtxView.Contact, FtxView.Tiles })
+            {
+                string Layout(string mode)
+                {
+                    page.Table.Mode = mode;
+                    page.TestSelect(mode);
+                    page.SetFtxView(view);
+                    page.PerformLayout();
+                    return $"{page.FtxWide} {page.Tiles.Visible} {page.Contact.BubblesShown} " + string.Join(" ", new System.Windows.Forms.Control[] { page.TransmitBar, page.Table, page.Spectrum, page.Messages, page.Contact, page.Contact.Card }.Select(c => At(c)));
+                }
+                string ft8 = Layout("FT8"), ft4 = Layout("FT4");
+                Check(ft8 == ft4, $"FT4 anders angeordnet als FT8, {width}×{height}, {view}: {ft4} statt {ft8}");
+            }
+        }
+        (page.Width, page.Height) = (1514, 760);
+        page.Table.Mode = "FT8";
         // andere Betriebsarten und das kleine Fenster bekommen ihre Anordnung zurück
         page.TestSelect("PSK31");
         page.PerformLayout();

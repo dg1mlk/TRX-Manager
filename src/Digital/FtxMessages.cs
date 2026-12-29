@@ -21,8 +21,10 @@ internal static class FtxLook
     private const TextFormatFlags Flat = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter;
 
     // Nur vom Oberflächen-Thread benutzt, bleiben bis zum Programmende
+    /// <summary>Zeilenhöhe der Meldungslisten.</summary>
+    internal const int ListRow = 20;
     internal static readonly Font Small = new("Segoe UI", 8.5f), SmallBold = new("Segoe UI Semibold", 8.5f), Normal = new("Segoe UI", 10.5f), Bold = new("Segoe UI Semibold", 10.5f),
-        Large = new("Segoe UI", 11.25f), LargeBold = new("Segoe UI Semibold", 11.25f), Title = new("Segoe UI Semibold", 14f), Partner = new("Segoe UI Semibold", 19f);
+        List = DigitalModeBar.TableFont, ListBold = new("Segoe UI Semibold", DigitalModeBar.TableFont.Size), LargeBold = new("Segoe UI Semibold", 11.25f), Title = new("Segoe UI Semibold", 14f), Partner = new("Segoe UI Semibold", 19f);
 
     /// <summary>Eigene Sendungen: im Design „radio“ ist Warn rot wie Meldungen an mich, deshalb dort Bernstein.</summary>
     internal static Color Own => Theme.Current is { RadioStyle: true } ? Color.FromArgb(0xE0, 0xA0, 0x2B) : Theme.Current.IsDark ? Theme.Current.Warn : Theme.Current.WarnHover;
@@ -124,12 +126,12 @@ internal readonly record struct FtxColumns(int SnrRight, int Dt, int Hz, int Tex
     /// <summary>−1 = Spalte entfällt.</summary>
     internal static FtxColumns For(int width)
     {
-        bool dt = width >= 900, hz = width >= 400, far = width >= 480;
-        int x = 126, dtAt = -1, hzAt = -1;
-        if (dt) { dtAt = x; x += 48; }
-        if (hz) { hzAt = x; x += 52; }
-        int bearing = far ? width - 46 : -1, distance = far ? width - 136 : -1;
-        return new(110, dtAt, hzAt, x, far ? distance - 6 : width - 6, distance, bearing);
+        bool dt = width >= 900, hz = width >= 360, far = width >= 460;
+        int x = 112, dtAt = -1, hzAt = -1;
+        if (dt) { dtAt = x; x += 42; }
+        if (hz) { hzAt = x; x += 44; }
+        int bearing = far ? width - 44 : -1, distance = far ? width - 130 : -1;
+        return new(98, dtAt, hzAt, x, far ? distance - 6 : width - 6, distance, bearing);
     }
 }
 
