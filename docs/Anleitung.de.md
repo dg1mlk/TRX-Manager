@@ -172,6 +172,8 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
 - **FT4:** wie FT8, aber im 7,5-Sekunden-Takt (Contest-Betriebsart).
 - Es erscheinen nur die passenden Unterreiter: **Text** für CW, RTTY und PSK31, **Bild** für Wetterfax und SSTV, **WSPR** für WSPR, **Meldungen** für FT8 und FT4; bei Automatik alle.
 - Unterreiter **WSPR**: jede empfangene Bake als Zeile mit Uhrzeit (UTC), Rufzeichen, Locator, Leistung (dBm und Watt), Tonfrequenz und Sync-Güte. Ist unter „Mein Locator“ (Reiter KW-Hörplan oder Baken) der eigene Locator eingetragen, stehen auch Entfernung und Richtung dabei. Die neueste Meldung steht oben. **„Bild speichern …“** legt das Bild als PNG ab.
+- **Wetterfax und SSTV vergrößern und drehen:** **„Vergrößern“** über dem Bild oder ein Doppelklick darauf öffnet ein eigenes Fenster, das sich z. B. auf einen zweiten Bildschirm legen lässt. Neue Zeilen erscheinen dort während des Empfangs. **Mausrad** ändert die Größe, **Ziehen** verschiebt den Ausschnitt, **Doppelklick** wechselt zwischen Originalgröße und eingepasst. Ist die neueste Zeile zu sehen, läuft der Ausschnitt mit.
+- **↺ und ↻** drehen die Ansicht um je 90°, im Reiter und im Fenster gemeinsam. Die Drehung bleibt für die nächsten Bilder erhalten. **„Bild speichern …“** speichert das Bild so gedreht, wie es angezeigt wird.
 
 **Senden (CW, RTTY, PSK31, FT8, FT4, WSPR):**
 - **„▾ Senden“** blendet die Sendeleiste ein. Gesendet wird nur, wenn im Reiter DX-Cluster ein gültiges eigenes Rufzeichen steht, und nur nach einem Klick auf **„Senden“** (oder Enter im Textfeld). Jeder Klick ist genau ein Durchgang, nichts wiederholt sich von selbst. **„Stopp“** oder **Esc** bricht sofort ab.

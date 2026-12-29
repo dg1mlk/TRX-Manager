@@ -29,7 +29,13 @@ internal sealed class DigitalPage : Panel
     private readonly Label status = new() { Dock = DockStyle.Top, Height = 22, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly Label mode = new() { Dock = DockStyle.Top, Height = 22, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly TextBox text = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None };
-    private readonly PictureBox image = new() { Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom };
+    private Bitmap? picture;
+    private readonly ImageView image = new() { Dock = DockStyle.Fill };
+    private ImageWindow? imageWindow;
+    private readonly FlowLayoutPanel imageTools = new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new Padding(12, 0, 0, 0), Visible = false }; // nur beim Bild
+    private readonly ModernButton openImage = new(L.T("Vergrößern")) { Height = 26, Margin = new Padding(0, 0, 6, 0) };
+    private readonly ModernButton turnLeft = new("↺") { Width = 32, Height = 26, Margin = new Padding(0, 0, 6, 0), AccessibleName = L.T("Links drehen") };
+    private readonly ModernButton turnRight = new("↻") { Width = 32, Height = 26, Margin = Padding.Empty, AccessibleName = L.T("Rechts drehen") };
     private readonly ModernButton resultText = new(L.T("Text"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
     private readonly ModernButton resultImage = new(L.T("Bild"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
     private readonly ModernButton resultWspr = new("WSPR", ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
@@ -81,6 +87,16 @@ internal sealed class DigitalPage : Panel
         var resultTabs = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 28, WrapContents = false };
         resultTabs.Controls.AddRange([resultText, resultImage, resultWspr, resultFtx]);
         resultFtx.Width = TextRenderer.MeasureText(resultFtx.Text, resultFtx.Font).Width + 24;
+        imageTools.Controls.AddRange([openImage, turnLeft, turnRight]);
+        resultTabs.Controls.Add(imageTools);
+        openImage.Click += (_, _) => OpenImageWindow();
+        image.DoubleClick += (_, _) => OpenImageWindow();
+        turnLeft.Click += (_, _) => TurnImage(-1);
+        turnRight.Click += (_, _) => TurnImage(1);
+        var imageTips = new ToolTip();
+        imageTips.SetToolTip(openImage, L.T("Bild in einem eigenen Fenster zeigen, auch während des Empfangs (oder Doppelklick auf das Bild)."));
+        imageTips.SetToolTip(turnLeft, L.T("Links drehen"));
+        imageTips.SetToolTip(turnRight, L.T("Rechts drehen"));
         resultFtx.Click += (_, _) => ShowView(3);
         ftxView.Controls.AddRange([ftxList, ftxHead]);
         ftxHead.Paint += (_, e) => DrawFtxHead(e.Graphics);
@@ -164,7 +180,7 @@ internal sealed class DigitalPage : Panel
             }
         };
         reset.Click += (_, _) => ResetRecognition();
-        saveImage.Click += (_, _) => SaveImage();
+        saveImage.Click += (_, _) => SaveImage(this);
         timer.Tick += (_, _) => ReadResults();
         VisibleChanged += (_, _) =>
         {
@@ -209,6 +225,7 @@ internal sealed class DigitalPage : Panel
         ReplaceImage(null);
         imageRows = 0;
         resultImage.Text = L.T("Bild");
+        ShowImageTitle();
         ShowResult(false);
         UpdateModeLabel();
         status.Text = L.T("Audioeingang wird geöffnet …");
@@ -472,14 +489,16 @@ internal sealed class DigitalPage : Panel
         }
     }
 
-    private void StartImage(int width, int height, string caption)
+    internal void StartImage(int width, int height, string caption)
     {
+        if (fax != (height == 0)) image.Turns = 0; // Drehung bleibt von Bild zu Bild, aber nicht zwischen Fax und SSTV
         fax = height == 0;
         imageRows = 0;
         var bitmap = new Bitmap(width, fax ? 400 : height, PixelFormat.Format24bppRgb);
         using (var graphics = Graphics.FromImage(bitmap)) graphics.Clear(fax ? Color.White : Color.Black);
         ReplaceImage(bitmap);
         resultImage.Text = caption;
+        ShowImageTitle();
         ShowResult(true);
     }
 
@@ -514,6 +533,7 @@ internal sealed class DigitalPage : Panel
     {
         text.Visible = resultText.Checked = view == 0;
         image.Visible = resultImage.Checked = view == 1;
+        imageTools.Visible = view == 1;
         wsprView.Visible = resultWspr.Checked = view == 2;
         ftxView.Visible = resultFtx.Checked = view == 3;
         resultFtx.Invalidate();
@@ -673,14 +693,14 @@ internal sealed class DigitalPage : Panel
         }
     }
 
-    private void AddImageLine(int row, byte[] pixels)
+    internal void AddImageLine(int row, byte[] pixels)
     {
-        if (image.Image is not Bitmap bitmap || row < 0 || row >= 8000 || pixels.Length != bitmap.Width * (fax ? 1 : 3))
+        if (picture is not { } bitmap || row < 0 || row >= 8000 || pixels.Length != bitmap.Width * (fax ? 1 : 3))
             return;
 
         if (fax && row >= bitmap.Height)
         {
-            var larger = new Bitmap(bitmap.Width, Math.Min(8000, Math.Max(row + 1, bitmap.Height * 2)), PixelFormat.Format24bppRgb);
+            var larger = new Bitmap(bitmap.Width, Math.Min(8000, Math.Max(row + 1, bitmap.Height + 400)), PixelFormat.Format24bppRgb);
             using (var graphics = Graphics.FromImage(larger))
             {
                 graphics.Clear(Color.White);
@@ -704,24 +724,80 @@ internal sealed class DigitalPage : Panel
         finally { bitmap.UnlockBits(data); }
         imageRows = Math.Max(imageRows, row + 1);
         saveImage.Enabled = true;
-        image.Invalidate();
+        image.RowsReceived(imageRows);
+        if (imageWindow is null) return;
+        imageWindow.CanSave = true;
+        imageWindow.View.RowsReceived(imageRows);
     }
 
-    private void SaveImage()
+    /// <summary>Bild im eigenen Fenster zeigen; ist es schon offen, nach vorn holen.</summary>
+    internal ImageWindow OpenImageWindow()
     {
-        if (image.Image is not Bitmap bitmap || imageRows == 0) return;
-        using var snapshot = bitmap.Clone(new Rectangle(0, 0, bitmap.Width, fax ? imageRows : bitmap.Height), bitmap.PixelFormat);
+        if (imageWindow is { } open)
+        {
+            if (open.WindowState == FormWindowState.Minimized) open.WindowState = FormWindowState.Normal;
+            open.Activate();
+            return open;
+        }
+        var window = new ImageWindow { CanSave = saveImage.Enabled };
+        imageWindow = window;
+        window.RotateRequested += TurnImage;
+        window.SaveRequested += () => SaveImage(window);
+        window.FormClosed += (_, _) => { if (imageWindow == window) imageWindow = null; };
+        window.View.Turns = image.Turns;
+        window.View.SetImage(picture, imageRows);
+        ShowImageTitle();
+        window.Show();
+        return window;
+    }
+
+    private void ShowImageTitle()
+    {
+        if (imageWindow is not null) imageWindow.Text = resultImage.Text + " – TRX-Manager";
+    }
+
+    /// <summary>Anzeige im Reiter und im eigenen Fenster gemeinsam drehen (+1 = Viertel rechts herum).</summary>
+    internal void TurnImage(int quarters)
+    {
+        image.Turns += quarters;
+        if (imageWindow is not null) imageWindow.View.Turns = image.Turns;
+    }
+
+    /// <summary>Empfangener Teil des Bildes, gedreht wie angezeigt.</summary>
+    internal Bitmap? ImageSnapshot()
+    {
+        if (picture is not { } bitmap || imageRows == 0) return null;
+        var snapshot = bitmap.Clone(new Rectangle(0, 0, bitmap.Width, fax ? imageRows : bitmap.Height), bitmap.PixelFormat);
+        snapshot.RotateFlip((RotateFlipType)image.Turns); // Rotate90FlipNone = 1 … Rotate270FlipNone = 3
+        return snapshot;
+    }
+
+    private void SaveImage(IWin32Window owner)
+    {
+        using var snapshot = ImageSnapshot();
+        if (snapshot is null) return;
         using var dialog = new SaveFileDialog { Filter = L.T("PNG-Bild|*.png"), FileName = $"{(fax ? "fax" : "sstv")}-{DateTime.Now:yyyyMMdd-HHmmss}.png" };
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (dialog.ShowDialog(owner) != DialogResult.OK) return;
         try { snapshot.Save(dialog.FileName, ImageFormat.Png); }
-        catch (Exception ex) { status.Text = L.T("Bild konnte nicht gespeichert werden.") + " " + ex.Message; }
+        catch (Exception ex)
+        {
+            status.Text = L.T("Bild konnte nicht gespeichert werden.") + " " + ex.Message;
+            if (owner is ImageWindow) MessageBox.Show(owner, status.Text, "TRX-Manager", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private void ReplaceImage(Bitmap? replacement)
     {
-        var previous = image.Image;
-        image.Image = replacement;
+        var previous = picture;
+        picture = replacement;
+        int received = replacement is null ? 0 : imageRows;
+        image.SetImage(replacement, received);
         saveImage.Enabled = false;
+        if (imageWindow is not null)
+        {
+            imageWindow.CanSave = false;
+            imageWindow.View.SetImage(replacement, received);
+        }
         previous?.Dispose();
     }
 
@@ -755,6 +831,7 @@ internal sealed class DigitalPage : Panel
         Theme.ApplyScrollbars(text, theme.IsDark);
         modeBar.ApplyTheme();
         transmit.ApplyTheme();
+        imageWindow?.ApplyTheme();
     }
 
     protected override void Dispose(bool disposing)
@@ -780,6 +857,8 @@ internal sealed class DigitalPage : Panel
                     }, TaskScheduler.Default);
                 }
             }
+            imageWindow?.Dispose();
+            imageWindow = null;
             ReplaceImage(null);
         }
         base.Dispose(disposing);

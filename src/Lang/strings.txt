@@ -343,6 +343,18 @@ Audioeingang wird geöffnet …¦Opening audio input …¦Ouverture de l'entrée
 Audioempfang aktiv  ·  {0}  ·  {1:0.#} kHz¦Audio reception active  ·  {0}  ·  {1:0.#} kHz¦Réception audio active  ·  {0}  ·  {1:0.#} kHz¦Recepción de audio activa  ·  {0}  ·  {1:0.#} kHz¦Ricezione audio attiva  ·  {0}  ·  {1:0.#} kHz
 PNG-Bild|*.png¦PNG image|*.png¦Image PNG|*.png¦Imagen PNG|*.png¦Immagine PNG|*.png
 Bild konnte nicht gespeichert werden.¦Could not save the image.¦Impossible d'enregistrer l'image.¦No se pudo guardar la imagen.¦Impossibile salvare l'immagine.
+Vergrößern¦Enlarge¦Agrandir¦Ampliar¦Ingrandisci
+Verkleinern¦Zoom out¦Réduire¦Reducir¦Riduci
+Links drehen¦Rotate left¦Tourner à gauche¦Girar a la izquierda¦Ruota a sinistra
+Rechts drehen¦Rotate right¦Tourner à droite¦Girar a la derecha¦Ruota a destra
+↺  Links drehen¦↺  Rotate left¦↺  Tourner à gauche¦↺  Girar a la izquierda¦↺  Ruota a sinistra
+↻  Rechts drehen¦↻  Rotate right¦↻  Tourner à droite¦↻  Girar a la derecha¦↻  Ruota a destra
+Einpassen¦Fit¦Ajuster¦Ajustar¦Adatta
+Originalgröße¦Actual size¦Taille réelle¦Tamaño real¦Dimensioni reali
+{0:0} %¦{0:0} %¦{0:0} %¦{0:0} %¦{0:0} %
+Noch kein Bild empfangen.¦No image received yet.¦Aucune image reçue pour l'instant.¦Aún no se ha recibido ninguna imagen.¦Nessuna immagine ancora ricevuta.
+Mausrad: Größe  ·  Ziehen: verschieben  ·  Doppelklick: Originalgröße oder einpassen¦Mouse wheel: zoom  ·  Drag: move  ·  Double-click: actual size or fit¦Molette : zoom  ·  Glisser : déplacer  ·  Double-clic : taille réelle ou ajuster¦Rueda: tamaño  ·  Arrastrar: mover  ·  Doble clic: tamaño real o ajustar¦Rotella: zoom  ·  Trascinare: spostare  ·  Doppio clic: dimensioni reali o adatta
+Bild in einem eigenen Fenster zeigen, auch während des Empfangs (oder Doppelklick auf das Bild).¦Show the image in its own window, also while receiving (or double-click the image).¦Afficher l'image dans sa propre fenêtre, même pendant la réception (ou double-clic sur l'image).¦Mostrar la imagen en una ventana propia, también durante la recepción (o doble clic en la imagen).¦Mostra l'immagine in una finestra separata, anche durante la ricezione (o doppio clic sull'immagine).
 Audioeingang konnte nicht geöffnet werden¦Could not open the audio input¦Impossible d'ouvrir l'entrée audio¦No se pudo abrir la entrada de audio¦Impossibile aprire l'ingresso audio
 Audioaufnahme konnte nicht gestartet werden¦Could not start audio recording¦Impossible de démarrer l'enregistrement audio¦No se pudo iniciar la grabación de audio¦Impossibile avviare la registrazione audio
 Audiopuffer konnte nicht vorbereitet werden¦Could not prepare the audio buffer¦Impossible de préparer le tampon audio¦No se pudo preparar el búfer de audio¦Impossibile preparare il buffer audio
