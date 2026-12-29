@@ -354,6 +354,14 @@ internal sealed class DigitalTransmitPanel : Panel
 
     /// <summary>Für den Selbsttest: Sendetext, Ton und Taktauswahl.</summary>
     internal (string Text, int Tone, int Slot) Prepared => (text.Text, (int)tone.Value, slot.SelectedIndex);
+    internal void TestOutput(AudioOutputDevice device)
+    {
+        loading = true;
+        output.Items.Clear();
+        output.Items.Add(device);
+        output.SelectedItem = device;
+        loading = false;
+    }
     internal void TestType(string value) => text.Text = value;
     internal void TestSend(AudioOutputDevice device)
     {

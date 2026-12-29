@@ -26,6 +26,23 @@ internal sealed class DigitalPage : Panel
     private readonly ToolTip deviceTips = new();
     private AudioPair[] pairs = [];
     private bool wantSeparate = AudioPair.LoadSeparate(), separate;
+    /// <summary>Die Eingänge wurden schon gelesen; vorher ist nicht zu entscheiden, ob Ein- und Ausgang zusammengehören.</summary>
+    private bool inputsKnown;
+    internal bool SeparateAudio => separate;
+
+    /// <summary>Für den Selbsttest: angenommene Tongeräte statt derer des Rechners; keine Einstellungen werden gelesen oder geschrieben.</summary>
+    internal void TestAudio(AudioInputDevice input, AudioOutputDevice output, bool apart)
+    {
+        Automatic = false;
+        filling = true;
+        devices.Items.Clear();
+        devices.Items.Add(input);
+        devices.SelectedItem = input;
+        filling = false;
+        (chosen, wantSeparate, inputsKnown) = (input.Name, apart, true);
+        transmit.TestOutput(output);
+        ShowPair();
+    }
     private readonly ModernButton refresh = new("⟳") { Width = 34, AccessibleName = L.T("Aktualisieren") };
     private readonly ModernButton reset = new(L.T("Erkennung neu starten"));
     private readonly ModernButton saveImage = new(L.T("Bild speichern …")) { Enabled = false };
@@ -425,7 +442,7 @@ internal sealed class DigitalPage : Panel
     /// <summary>Auswahlfelder nach dem richten, was wirklich eingestellt ist; das gemeinsame Feld behauptet nie ein anderes Gerät.</summary>
     private void ShowPair()
     {
-        if (pair.DroppedDown || filling) return;
+        if (pair.DroppedDown || filling || !inputsKnown) return;
         var inputs = devices.Items.OfType<AudioInputDevice>().ToArray();
         var input = devices.SelectedItem as AudioInputDevice ?? Array.Find(inputs, d => d.Name == chosen);
         var output = transmit.Output;
@@ -516,6 +533,7 @@ internal sealed class DigitalPage : Panel
             devices.SelectedItem = wanted;
             filling = false;
         }
+        inputsKnown = true;
         ShowPair();
         if (capture is not null || wanted is not null) return;
         status.Text = entries.Length == 0 ? L.T("Windows meldet keine Audioeingänge.")
