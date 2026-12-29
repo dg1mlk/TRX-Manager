@@ -43,6 +43,16 @@ internal static class WsprReportsSelfTest
                 Check(refused, "unlesbare Antwort: " + bad);
             }
 
+            WsprReport[] Drifts(params int[] hz) => Array.ConvertAll(hz, d => list[0] with { Drift = d });
+            Check(WsprReport.MedianDrift(Drifts(0, -1, -1, -1, 4)) == -1 && WsprReport.MedianDrift(Drifts(0, 1)) == 0.5 && WsprReport.MedianDrift([]) == 0, "Median der Drift");
+            Check(WsprReportsPanel.DriftText(Drifts(-2, -2, 0)) == L.F("Drift: {0:+0.#;-0.#} Hz je Sendung, {1:+0.0;-0.0} Hz/min ({2} von {3} melden eine).", -2.0, -1.1, 2, 3)
+                && WsprReportsPanel.DriftText(Drifts(0, 0, 3)) == L.F("Drift: 0 Hz je Sendung ({0} von {1} melden eine).", 1, 3), "Drift in der Zusammenfassung");
+
+            Check(string.Join("|", Array.ConvertAll([0, 10, 23, 27, 33, 37, 40, 50, 60], WsprSpot.PowerText)) ==
+                FormattableString.Invariant($"{0.001} W (0 dBm)|{0.01} W (10 dBm)|{0.2} W (23 dBm)|{0.5} W (27 dBm)|2 W (33 dBm)|5 W (37 dBm)|10 W (40 dBm)|100 W (50 dBm)|1000 W (60 dBm)")
+                    .Replace(".", System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator), "Leistung in Watt und dBm");
+            Places(Check);
+
             var plan = new WsprReportPlan();
             var end = new DateTimeOffset(2026, 12, 29, 19, 4, 0, TimeSpan.Zero);
             Check(plan.Next is null && !plan.Take(end), "ohne Sendung keine Abfrage");
@@ -52,13 +62,37 @@ internal static class WsprReportsSelfTest
             for (int m = 0; m < 60; m++) { if (m % 2 == 0) plan.Sent(end.AddMinutes(m)); if (plan.Take(end.AddMinutes(m))) asked++; }
             Check(asked is > 20 and <= 60, "Dauersendung: Abfragen kommen, höchstens eine je Minute");
 
-            Check(WsprReportsPanel.ColumnsFor(1200).Count == 9 && WsprReportsPanel.ColumnsFor(300) is { Count: 5 } narrow && narrow.Contains("Drift") && narrow.Contains("SNR"), "Spalten je nach Breite");
+            Check(WsprReportsPanel.ColumnsFor(1200).Count == 11 && WsprReportsPanel.ColumnsFor(700).Contains("Land") && WsprReportsPanel.ColumnsFor(700).Contains("Ortszeit") && WsprReportsPanel.ColumnsFor(300) is { Count: 5 } narrow && narrow.Contains("Drift") && narrow.Contains("SNR"), "Spalten je nach Breite");
             if (OperatingSystem.IsWindows()) Panel(Check);
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
         finally { TxGuard.SetCallsign(keep); }
         log.WriteLine("WSPR-Rapporte: Abfrage, Antwort, Zeitplan und Anzeige ohne Internet " + (ok ? "OK" : "FEHLER"));
         return ok;
+    }
+
+    /// <summary>Land und Ortszeit der Station: Winter und Sommer, mehrere Zonen, Tageswechsel, unsichere Fälle.</summary>
+    private static void Places(Action<bool, string> check)
+    {
+        foreach (var (call, iso, name) in new[]
+        {
+            ("DL1ABC", "DE", "Germany"), ("ZL2BBR", "NZ", "New Zealand"), ("K1ABC", "US", "USA"), ("KH6ABC", "US", "Hawaii"), ("EA8/DL1ABC", "ES", "Canary Islands"), ("EA8XYZ", "ES", "Canary Islands"), ("G4ABC/P", "GB", "England"),
+            ("VK2AMF-20", "AU", "Australia"), ("W1AW/3", "US", "USA"), ("DP0GVN", "-", "Antarctica"), ("UA9ABC", "RU", "Russia"), ("OE9GHV", "AT", "Austria"), ("HB9ABC", "CH", "Switzerland")
+        }) check(Countries.Of(call) is { } c && c.Iso == iso && c.Names[1] == name, "Land von " + call + ": " + Countries.Of(call)?.Names[1]);
+        foreach (string call in new[] { "KPH", "KFS/OMNI", "SWL", "", "DL1ABC/MM", "12345", "QQ1ABC" }) check(Countries.Of(call) is null, "kein Land für " + call + ": " + Countries.Of(call)?.Names[1]);
+
+        DateTime winter = new(2026, 12, 29, 19, 2, 0, DateTimeKind.Utc), summer = new(2026, 7, 1, 19, 2, 0, DateTimeKind.Utc);
+        void Time(string call, string locator, DateTime utc, string expected)
+        {
+            string got = Countries.LocalTimeText(Countries.Of(call), locator, utc);
+            check(got == expected, $"Ortszeit {call} {locator} {utc:MM-dd}: {got} statt {expected}");
+        }
+        Time("DL1ABC", "", winter, "20:02"); Time("DL1ABC", "JO31aa", summer, "21:02");
+        Time("ZL2BBR", "RF70aa", winter, "08:02 (+1)"); Time("ZL2BBR", "RF70aa", summer, "07:02 (+1)");
+        Time("K1ABC", "FN42aa", winter, "14:02"); Time("W6ABC", "CM87wj", summer, "12:02"); Time("KH6ABC", "BL11ch", winter, "09:02"); Time("K7ABC", "DM33xl", summer, "12:02");
+        Time("EA8XYZ", "IL18rj", winter, "19:02"); Time("VK6ABC", "OF78wb", winter, "03:02 (+1)"); Time("VK5ABC", "PF95ht", winter, "05:32 (+1)"); Time("VU2ABC", "MK82", winter, "00:32 (+1)");
+        Time("K1ABC", "", winter, ""); Time("KPH", "CM88mc", winter, ""); Time("DP0GVN", "IB59uh", winter, ""); Time("DL1ABC", "RF70aa", winter, "");
+        Time("K9ABC", "EM68", winter, L.F("ca. {0}", "14:02")); // Indiana, zwei Zonen im selben Feld
     }
 
     private static void Panel(Action<bool, string> check)
@@ -76,7 +110,7 @@ internal static class WsprReportsSelfTest
         check(calls == 1 && panel.Reports.Count == 0 && panel.EmptyText.Contains("W9XYZ", StringComparison.Ordinal), "keine Rapporte, Grund steht da");
         answer = () => Task.FromResult(Rows);
         Load();
-        check(panel.Reports.Count == 4 && panel.StateText.Length > 0, "Rapporte in der Liste");
+        check(panel.Reports.Count == 4 && panel.StateText.Length > 0 && panel.PlaceText(panel.Reports[1]) == Countries.Of("EA8XYZ")!.Name + "|18:58", "Rapporte in der Liste, mit Land und Ortszeit");
         answer = () => Task.FromException<string>(new HttpRequestException("aus"));
         Load();
         check(panel.Reports.Count == 4 && panel.StateText == L.T("wspr.live ist nicht erreichbar. Besteht eine Internetverbindung?"), "Ausfall: Liste bleibt, Hinweis steht da");
