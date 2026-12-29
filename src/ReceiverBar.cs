@@ -373,11 +373,14 @@ namespace Ft991aBackup
             UpdatePcAudio();
         }
 
+        /// <summary>Raster aller Tasten im Kopf (auch Live und Ein/Aus): zwei Reihen, oben und unten bündig mit dem Frequenzfeld.</summary>
+        public const int HeadGap = 4, HeadRowGap = 10, HeadKeyHeight = (RadioDisplay.HeaderBoxHeight - HeadRowGap) / 2;
+
         /// <summary>Tasten im Kopf anordnen. Zwischen den Reihen bleibt mehr Abstand, damit man TX nicht trifft, wenn man Stumm meint.</summary>
         private void PlaceHeadButtons()
         {
-            const int w = 44, gap = 4, rowGap = 10;
-            int h = (HeadButtons.Height - rowGap) / 2, both = 2 * w + gap;
+            const int w = 44, gap = HeadGap, rowGap = HeadRowGap, h = HeadKeyHeight;
+            int both = 2 * w + gap;
             bool pc = IcomNetAudio.Selected;
             pcAudio.Visible = pc;
             mute.SetBounds(0, 0, pc || !canTransmit ? w : both, h);

@@ -41,7 +41,7 @@ internal static class TransmitSelfTest
             // Signale und Geräteabläufe sind unabhängig voneinander: gleichzeitig prüfen
             Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Timed), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(KeyedAtRadio)];
             Task.WaitAll(tests);
-            if (OperatingSystem.IsWindows()) { Layout(); BarLayout(); BarRows(); HeadButtons(); NothingTwice(); TxLamp(); }
+            if (OperatingSystem.IsWindows()) { Layout(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
@@ -618,6 +618,23 @@ internal static class TransmitSelfTest
             Check(tx.Controls.Cast<System.Windows.Forms.Control>().Where(c => c is not System.Windows.Forms.Label { Text: var s } || s != L.T("Empfänger")).All(c => c.Right <= tx.Width && c.Bottom <= bar.Height)
                 && rx.Controls.OfType<ModernButton>().All(c => c.Bottom <= rx.Height), $"Leiste {width}: etwas abgeschnitten");
         }
+    }
+
+    /// <summary>Reiterzeile: bei der Mindestbreite passen alle Reiter samt Zählern in jeder Sprache in eine Zeile, mit größerer Schrift als sonst.</summary>
+    private static void TabRow()
+    {
+        string keep = L.Code;
+        try
+        {
+            foreach (var lang in L.Codes)
+            {
+                L.Set(lang);
+                string[] tabs = [L.T("Live-Betrieb"), "DX-Cluster", "Digital", L.T("KW-Hörplan"), L.T("Baken"), L.T("Speicherkanäle  ") + "505", L.T("Menü-Einstellungen  ") + "430"];
+                float size = MainForm.TabFontSize(tabs, 900 - 16 - 36); // Fensterrand, Innenabstand
+                Check(size >= 10, $"Reiterzeile {lang}: Schrift nur {size} Punkt");
+            }
+        }
+        finally { L.Set(keep); }
     }
 
     /// <summary>Tasten neben der Frequenz: je Gerät vollständig, ohne Lücke und ohne Überlappung; RF PWR endet bei der Höchstleistung des Bands.</summary>

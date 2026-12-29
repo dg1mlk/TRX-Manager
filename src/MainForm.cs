@@ -362,7 +362,7 @@ namespace Ft991aBackup
             actionsRight.Controls.Add(btnUpdate);
 
             // Sprache, Info, Hilfe: klein oben rechts im Kopfbereich, über Gerät und Verbindungsanzeige
-            foreach (var b in new[] { btnLang, btnInfo, btnHelp }) { b.Font = new Font("Segoe UI", 9f); b.Height = 26; header.Controls.Add(b); }
+            foreach (var b in new[] { btnLang, btnInfo, btnHelp }) { b.Font = new Font("Segoe UI", 9f); b.Height = 20; header.Controls.Add(b); }
             btnTheme.Kind = ButtonKind.Ghost;
             tabBar.Dock = DockStyle.Fill;
             actionsRow.Controls.Add(tabBar);       // füllt den Rest
@@ -401,6 +401,7 @@ namespace Ft991aBackup
             tabBar.Controls.Add(tabMenu);
             foreach (ModernButton b in tabBar.Controls) b.OnTabBar = true;
             btnCancel.OnTabBar = true;
+            tabBar.SizeChanged += (s, e) => FitTabs();
             tabLive.Margin = tabDx.Margin = tabDigital.Margin = tabKw.Margin = tabBeacon.Margin = tabMem.Margin = tabMenu.Margin = new Padding(0, 0, 4, 0);
         }
 
@@ -858,52 +859,75 @@ namespace Ft991aBackup
             return TextRenderer.MeasureText(l.Text, l.Font, Size.Empty, TextFormatFlags.NoPadding).Width;
         }
 
+        private const int TabGap = 4;
+
+        /// <summary>Schriftgröße der Reiter: so groß, dass alle in eine Zeile passen (11 bis 9,5 Punkt).</summary>
+        internal static float TabFontSize(IEnumerable<string> texts, int room)
+        {
+            for (float size = 11f; size > 9.5f; size -= 0.5f)
+                using (var f = new Font("Segoe UI", size))
+                    if (texts.Sum(s => TextRenderer.MeasureText(s, f).Width + ModernButton.TabPadding + TabGap) <= room) return size;
+            return 9.5f;
+        }
+
+        private void FitTabs()
+        {
+            var tabs = tabBar.Controls.OfType<ModernButton>().ToList();
+            int room = tabBar.ClientSize.Width - tabBar.Padding.Horizontal;
+            if (tabs.Count == 0 || room <= 0) return;
+            float size = TabFontSize(tabs.Select(b => b.Text), room);
+            if (tabs[0].Font.Size == size) return;
+            var font = new Font("Segoe UI", size);
+            tabBar.SuspendLayout();
+            foreach (var b in tabs) { b.Font = font; b.FitWidth(); }
+            tabBar.ResumeLayout(true);
+        }
+
         private void PlaceHeader()
         {
+            // Raster im Kopf: Mitte der oberen und der unteren Tastenreihe, beide zusammen so hoch wie das Frequenzfeld
+            int top = (header.Height - display.Height) / 2, btnH = ReceiverBar.HeadKeyHeight;
+            int upperMid = top + btnH / 2, lowerMid = top + btnH + ReceiverBar.HeadRowGap + btnH / 2;
             PlaceTitle();
-            // obere Zeile rechts: Sprache · Info · Hilfe
+            // rechts oben, mittig zur oberen Tastenreihe: Sprache · Info · Hilfe
             int topX = header.Width - 12;
             foreach (var b in new[] { btnHelp, btnInfo, btnLang })
             {
                 b.Width = TextRenderer.MeasureText(b.Text, b.Font).Width + 18;
                 topX -= b.Width;
-                b.Location = new Point(topX, 2);
+                b.Location = new Point(topX, upperMid - b.Height / 2);
                 topX -= 2;
             }
-            // darunter: Gerät, Verbindungsanzeige, ⚙ (mittig im Rest des Kopfbereichs)
-            int rowTop = 28, rowMid = rowTop + (header.Height - rowTop) / 2;
             // ⚙ etwas größer, unten rechts (auf Höhe der Verbindungszeile)
-            btnGear.Location = new Point(header.Width - btnGear.Width - 12, header.Height - btnGear.Height - 6);
+            btnGear.Location = new Point(header.Width - btnGear.Width - 12, lowerMid - btnGear.Height / 2);
             int connRight = btnGear.Left - 8;
             int connLeft;
             if (btnStation.Visible)
             {
-                // Geräteauswahl als erste Zeile der Verbindungsanzeige, darunter einzeilig „● live · WLAN …“
-                btnStation.Height = 26;
-                int colWidth = Math.Max(btnStation.Width, lblConn.Width);
+                // Geräteauswahl genau zwischen den beiden Reihen, darunter einzeilig die Verbindung, mittig zur unteren Tastenreihe
+                btnStation.Height = 20;
+                int colWidth = Math.Max(btnStation.Width - 12, lblConn.Width);
                 connLeft = connRight - colWidth;
-                btnStation.Location = new Point(connLeft - 6, rowTop);
-                lblConn.Location = new Point(connLeft, btnGear.Bottom - lblConn.Height - 2);
-                btnStation.Top = Math.Min(btnStation.Top, lblConn.Top - btnStation.Height);
+                btnStation.Location = new Point(connLeft - 12, (upperMid + lowerMid - btnStation.Height) / 2); // Schrift bündig mit der Zeile darunter
+                lblConn.Location = new Point(connLeft, lowerMid - lblConn.Height / 2);
             }
             else
             {
-                lblConn.Location = new Point(connRight - lblConn.Width, Math.Max(rowTop, rowMid - lblConn.Height / 2));
+                lblConn.Location = new Point(connRight - lblConn.Width, Math.Min(btnHelp.Bottom, header.Height - lblConn.Height));
                 connLeft = lblConn.Left;
             }
-            // ▶/⏸ Live und ⏻ klein übereinander links neben dem Geräteknopf (spart Breite für Wasserfall und Oszi)
-            int colW = 66, btnH = 26, gap = 4;
+            // ▶/⏸ Live und ⏻ übereinander links neben dem Geräteknopf, im Raster der Tasten daneben (Stumm, Ton am PC, TX, VOX)
+            const int colW = 66;
             btnLive.Size = new Size(colW, btnH);
             btnPower.Size = new Size(colW, btnH);
-            int colX = connLeft - colW - 14;
+            int colX = Math.Min(connLeft - 14, topX - 4) - colW; // Live reicht bis in die Höhe der oberen Zeile: links davon bleiben
             // Lage und Größe bleiben immer gleich (auch ohne Live-Betrieb), ⏻ ist dann nur ausgegraut
-            int top = btnGear.Bottom - 2 * btnH - gap; // unten bündig mit ⚙ und der Verbindungszeile
             btnLive.Location = new Point(colX, top);
-            btnPower.Location = new Point(colX, top + btnH + gap);
+            btnPower.Location = new Point(colX, top + btnH + ReceiverBar.HeadRowGap);
             // links daneben Stumm, Ton am PC, TX und VOX, dann die Frequenz
             var keys = receiverBar.HeadButtons;
-            keys.Location = new Point(colX - keys.Width - 14, (header.Height - keys.Height) / 2);
-            display.Location = new Point(keys.Left - display.Width - 8, (header.Height - display.Height) / 2);
+            keys.Location = new Point(colX - keys.Width - ReceiverBar.HeadGap, top);
+            display.Location = new Point(keys.Left - display.Width - 8, top);
             // S-Meter zwischen Titel und Display, nur wenn genug Platz ist
             meter.Location = new Point(Math.Max(lblSubtitle.Right, lblBy.Right) + 14, (header.Height - meter.Height) / 2);
             int room = display.Left - 12;
@@ -911,7 +935,7 @@ namespace Ft991aBackup
             meter.Visible = showMeter;
             int x = meter.Right + 12;
             meterBars.Location = new Point(x, meter.Top);
-            meterBars.Width = Math.Max(140, Math.Min(170, room - x)); // schmales Fenster: lieber schmalere Balken als keine
+            meterBars.Width = Math.Max(120, Math.Min(170, room - x)); // schmales Fenster: lieber schmalere Balken als keine
             bool showBars = showMeter && meter.MeterStyle != SMeterControl.BarStyle && meterBars.Right <= room;
             meterBars.Visible = showBars;
             if (showBars) x = meterBars.Right + 12;
@@ -2030,6 +2054,7 @@ namespace Ft991aBackup
             lblChanges.Text = memChanged + menuChanged > 0 ? L.F("● Geändert: {0} Kanäle, {1} Menüpunkte", memChanged, menuChanged) : "";
             tabMem.Text = L.T("Speicherkanäle  ") + used + (memChanged > 0 ? "  •" : "");
             tabMenu.Text = L.T("Menü-Einstellungen  ") + menuRows + (menuChanged > 0 ? "  •" : "");
+            FitTabs();
             Text = AppInfo.Name + " " + AppInfo.Version + " – " + where + (dirty ? " *" : "");
         }
 
