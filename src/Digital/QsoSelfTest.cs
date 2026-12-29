@@ -3,6 +3,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 
 namespace Ft991aBackup.Digital;
@@ -27,7 +28,7 @@ internal static class QsoSelfTest
             TxGuard.SetCallsign(Call);
             Flow();
             Runner();
-            if (OperatingSystem.IsWindows()) { Clicks(); Follow(); }
+            if (OperatingSystem.IsWindows()) { Callers(); Clicks(); Follow(); }
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
         finally { TxGuard.SetCallsign(keep); }
@@ -245,7 +246,8 @@ internal static class QsoSelfTest
         page.PerformLayout();
         Check(page.Results.Panel2Collapsed, "Automatik: volle Breite");
         page.TestSelect("FT8");
-        Check(!page.Results.Panel2Collapsed && page.Results.Panel1.Width > 700 && page.Results.Panel2.Width > 500, "Aufteilung links/rechts");
+        page.SetFtxView(FtxView.Contact);
+        Check(!page.Results.Panel2Collapsed && page.Results.Panel1.Width > 550 && page.Results.Panel2.Width > 700, "Aufteilung links/rechts");
         var bar = page.TransmitBar;
         var even = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
         var cq = new FtxSpot("FT8", even, -7, 0, 2100, "CQ K1ABC FN42");
@@ -262,7 +264,75 @@ internal static class QsoSelfTest
         Check(bar.Prepared is ("G4ABC W9XYZ +02", 2100, 1), "Klick auf Ruf an mich: eigene Sendefrequenz bleibt");
         page.TestClick(cq with { Mode = "FT4" });
         Check(bar.Prepared.Text == "G4ABC W9XYZ +02", "Meldung einer anderen Betriebsart");
+        Views(page);
         page.TestSelect("WSPR");
         Check(page.Results.Panel2Collapsed, "WSPR: volle Breite");
+    }
+
+    /// <summary>Ansichten „Kontakt“ und „CQ-Kacheln“: Umschalten, Klick auf einen Schritt, schmales Fenster, andere Betriebsarten.</summary>
+    private static void Views(DigitalPage page)
+    {
+        var qso = page.Contact;
+        Check(qso.Card.Ladder && qso.BubblesShown && !page.Tiles.Visible, "Ansicht Kontakt: Leiter und Verlauf");
+        qso.Card.TestClick(QsoStep.Bye);
+        Check(page.TransmitBar.Prepared.Text == "G4ABC W9XYZ 73", "Klick auf einen Schritt der Leiter");
+        page.SetFtxView(FtxView.Tiles);
+        Check(!qso.Card.Ladder && !qso.BubblesShown && page.Results.Panel1.Width > page.Results.Panel2.Width, "Ansicht CQ-Kacheln: kompakte Karte");
+        qso.Card.TestClick(QsoStep.Report);
+        Check(page.TransmitBar.Prepared.Text == "G4ABC W9XYZ +02", "Klick auf einen Schritt der Kette");
+        int width = page.Width;
+        page.Width = 640;
+        page.PerformLayout();
+        Check(!page.Tiles.Visible && page.Results.Panel1.Width > 0, "CQ-Kacheln im schmalen Fenster: nur die Liste");
+        page.Width = width;
+        page.PerformLayout();
+        page.SetFtxView(FtxView.Contact);
+        page.TestSelect("PSK31");
+        Check(!qso.Card.Visible && !qso.BubblesShown, "PSK31: Knöpfe und Liste wie bisher");
+        page.TestSelect("FT8");
+
+        Check(CqTiles.ColumnsFor(1400) == 3 && CqTiles.ColumnsFor(950) == 2 && CqTiles.ColumnsFor(600) == 1 && CqTiles.ColumnsFor(500) == 0, "Kacheln je nach Breite");
+        for (int w = 200; w < 1200; w += 50)
+        {
+            var c = FtxColumns.For(w);
+            Check(c.TextRight - c.Text >= (w >= 350 ? 160 : 60) && (c.Distance < 0 || c.Distance >= c.TextRight), $"Spalten bei Breite {w}");
+        }
+    }
+
+    /// <summary>CQ-Rufer: feste Plätze, Ablauf, Gegenstation, besetzte Stationen.</summary>
+    private static void Callers()
+    {
+        var t0 = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
+        FtxSpot S(string m, int snr, int slot) => new("FT8", t0.AddSeconds(15 * slot), snr, 0, 1000, m);
+        string Shown(CqCallers c) => string.Join(",", c.Places.Select(p => p?.Call ?? "-"));
+        var list = new CqCallers();
+        list.Add(S("CQ K1ABC FN42", -10, 0), "W9XYZ");
+        list.Add(S("CQ DX G4ABC IO91", -3, 0), "W9XYZ");
+        list.Add(S("CQ W9XYZ EN61", 0, 0), "W9XYZ");
+        list.Add(S(QsoPanel.SentMark + "CQ W9XYZ EN61", 0, 0), "W9XYZ");
+        list.Add(S("K1ABC OH8XYZ KP34", 5, 0), "W9XYZ");
+        list.Arrange(3, t0, "");
+        Check(Shown(list) == "G4ABC,K1ABC,-", "CQ-Rufer: stärkste zuerst, eigene Rufe nicht, " + Shown(list));
+        list.Add(S("CQ OH8XYZ KP34", 9, 2), "W9XYZ");
+        list.Add(S("CQ K1ABC FN42", 12, 2), "W9XYZ");
+        list.Add(S("CQ EA8XYZ IL18", 1, 2), "W9XYZ");
+        list.Arrange(3, t0.AddSeconds(30), "");
+        Check(Shown(list) == "G4ABC,K1ABC,OH8XYZ" && list.Hidden == 1, "CQ-Rufer: Plätze springen nicht, " + Shown(list));
+        list.Add(S("VK2XYZ K1ABC -12", 3, 4), "W9XYZ");
+        Check(list.Places[1]!.With == "VK2XYZ", "CQ-Rufer: arbeitet mit anderer Station");
+        list.Arrange(3, t0.AddSeconds(15 * (CqCallers.KeepSlots + 1) + 1), "");
+        Check(Shown(list) == "EA8XYZ,K1ABC,OH8XYZ" && list.Hidden == 0, "CQ-Rufer: Abgelaufener macht Platz, " + Shown(list));
+        list.Arrange(1, t0.AddSeconds(120), "OH8XYZ");
+        Check(Shown(list) == "OH8XYZ", "CQ-Rufer: Gegenstation immer sichtbar, " + Shown(list));
+        list.Arrange(2, t0.AddSeconds(600), "OH8XYZ");
+        Check(Shown(list) == "OH8XYZ,-", "CQ-Rufer: Gegenstation bleibt, übrige laufen ab, " + Shown(list));
+
+        var flow = new QsoFlow();
+        flow.Reset("FT8");
+        flow.Click(S("CQ K1ABC FN42", -10, 0), "W9XYZ");
+        flow.Sent(flow.Text(QsoStep.Call, "W9XYZ", "EN61"), "W9XYZ", "EN61");
+        Check(flow.SentSteps.SetEquals([QsoStep.Call]) && !flow.ReportSent, "gesendete Schritte");
+        flow.Click(S("CQ G4ABC IO91", -10, 0), "W9XYZ");
+        Check(flow.SentSteps.Count == 0, "neue Gegenstation: Schritte leer");
     }
 }

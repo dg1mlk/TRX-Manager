@@ -30,6 +30,8 @@ internal sealed class QsoRunner(QsoFlow flow)
     internal QsoPause? Pause { get; private set; }
     /// <summary>Die Gegenstation hat während der Rückfrage doch noch geantwortet.</summary>
     internal bool AnsweredLate { get; private set; }
+    /// <summary>Schritt, zu dem <see cref="Attempts"/> gehört.</summary>
+    internal QsoStep Step => step;
     /// <summary>So oft wurde die aktuelle Meldung schon gesendet.</summary>
     internal int Attempts { get; private set; }
     /// <summary>Gerader (0) oder ungerader (1) eigener Takt.</summary>

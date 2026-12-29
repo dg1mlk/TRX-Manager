@@ -37,6 +37,7 @@ namespace Ft991aBackup
                 if (!string.IsNullOrEmpty(snapRig)) RigProfiles.Current = RigProfiles.Selected = RigProfiles.ById(snapRig) ?? RigProfiles.Ft991a;
                 var f = new MainForm(args[1]);
                 int snapW; if (int.TryParse(Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_WIDTH"), out snapW)) f.Width = snapW;
+                int snapH; if (int.TryParse(Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_HEIGHT"), out snapH)) f.Height = snapH;
                 if (args.Length > 5) { f.SetThemeForSnapshot(args[5]); f.DemoLive(); }
                 f.Shown += (s, e) =>
                 {

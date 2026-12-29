@@ -1040,6 +1040,22 @@ CQ-Ruf bzw. WSPR-Text mit eigenem Rufzeichen und Locator einsetzen.¦Insert a CQ
 Dauerton zum Einstellen: Pegel so wählen, dass die ALC gerade nicht ausschlägt. Das Gerät sendet dabei!¦Steady tone for adjustment: set the level so that the ALC just does not deflect. The radio transmits!¦Tonalité continue pour le réglage : choisir le niveau pour que l'ALC ne dévie juste pas. La radio émet !¦Tono continuo para ajustar: elija el nivel de modo que el ALC justo no se mueva. ¡La radio transmite!¦Tono continuo per la regolazione: scegliere il livello in modo che l'ALC non si muova. La radio trasmette!
 Wiedergabegerät des Funkgeräts, meist „USB Audio CODEC“ – nicht die PC-Lautsprecher.¦Playback device of the radio, usually "USB Audio CODEC" – not the PC speakers.¦Périphérique de lecture de la radio, en général « USB Audio CODEC » – pas les haut-parleurs du PC.¦Dispositivo de reproducción de la radio, normalmente «USB Audio CODEC», no los altavoces del PC.¦Dispositivo di riproduzione della radio, di solito «USB Audio CODEC», non gli altoparlanti del PC.
 FT8/FT4: in welchem Takt gesendet wird. Beim Anklicken einer Meldung wird der Gegentakt gewählt.¦FT8/FT4: the slot used for transmitting. Clicking a message selects the opposite slot.¦FT8/FT4 : créneau d'émission. Un clic sur un message choisit le créneau opposé.¦FT8/FT4: turno en el que se transmite. Al hacer clic en un mensaje se elige el turno contrario.¦FT8/FT4: turno di trasmissione. Un clic su un messaggio sceglie il turno opposto.
+Kontakt¦Contact¦Contact¦Contacto¦Collegamento
+CQ-Kacheln¦CQ tiles¦Tuiles CQ¦Mosaicos CQ¦Riquadri CQ
+Große Liste, daneben der laufende Kontakt mit allen Schritten und dem Verlauf.¦Large list, next to it the current contact with all steps and its history.¦Grande liste, à côté le contact en cours avec toutes les étapes et l'historique.¦Lista grande y, al lado, el contacto en curso con todos los pasos y el historial.¦Elenco grande, accanto il collegamento in corso con tutti i passi e lo storico.
+Stationen, die gerade CQ rufen, als Kacheln neben der Liste. In einem schmalen Fenster bleibt nur die Liste.¦Stations currently calling CQ as tiles next to the list. In a narrow window only the list remains.¦Stations qui appellent CQ, en tuiles à côté de la liste. Dans une fenêtre étroite, seule la liste reste.¦Estaciones que llaman CQ, como mosaicos junto a la lista. En una ventana estrecha solo queda la lista.¦Stazioni che chiamano CQ, come riquadri accanto all'elenco. In una finestra stretta resta solo l'elenco.
+Rufen CQ¦Calling CQ¦Appellent CQ¦Llaman CQ¦Chiamano CQ
+Zurzeit ruft niemand CQ.¦Nobody is calling CQ right now.¦Personne n'appelle CQ pour l'instant.¦Ahora nadie llama CQ.¦Al momento nessuno chiama CQ.
++{0} weitere¦+{0} more¦+{0} autres¦+{0} más¦+{0} altri
+ohne Locator¦no locator¦sans locator¦sin locator¦senza locator
+im Kontakt¦in contact¦en contact¦en contacto¦in collegamento
+arbeitet mit {0}¦working {0}¦en contact avec {0}¦en contacto con {0}¦in collegamento con {0}
+jetzt¦now¦maintenant¦ahora¦adesso
+vor {0} s¦{0} s ago¦il y a {0} s¦hace {0} s¦{0} s fa
+bereit¦ready¦prêt¦listo¦pronto
+gesendet¦sent¦envoyé¦enviado¦inviato
+Rapport gesendet {0}¦Report sent {0}¦Report envoyé {0}¦Reporte enviado {0}¦Rapporto inviato {0}
+Rapport erhalten {0}, gesendet {1}¦Report received {0}, sent {1}¦Report reçu {0}, envoyé {1}¦Reporte recibido {0}, enviado {1}¦Rapporto ricevuto {0}, inviato {1}
 Eigener Funkverkehr¦Own traffic¦Mon trafic¦Tráfico propio¦Traffico proprio
 Anruf¦Call¦Appel¦Llamada¦Chiamata
 Rapport¦Report¦Report¦Reporte¦Rapporto
