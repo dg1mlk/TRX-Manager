@@ -415,6 +415,15 @@ namespace Ft991aBackup
         }
 
         /// <summary>
+        /// Sendezustand für die Anzeige, egal wer getastet hat (TX1 = Programm, TX2 = am Gerät: PTT, VOX). null = nicht feststellbar.
+        /// </summary>
+        private static bool? OnAir(string answer)
+        {
+            return answer == null || answer.Length < 4 || !answer.StartsWith("TX", StringComparison.Ordinal) ? (bool?)null
+                : answer[2] == '1' || answer[2] == '2' ? true : answer[2] == '0' ? false : (bool?)null;
+        }
+
+        /// <summary>
         /// Zurück auf Empfang: mehrfach versuchen, bis das Gerät es bestätigt. false = nicht bestätigt.
         /// Kann das Gerät die Abfrage nicht beantworten („?;“), genügen zwei fehlerfrei gesendete Befehle.
         /// </summary>
@@ -446,6 +455,13 @@ namespace Ft991aBackup
             var result = new TxResult();
             RadioStatus before = null;
             bool changed = false;
+            // Anzeige „TX“ sofort mit dem Tasten und mit dem Ende umschalten, nicht erst bei der nächsten Abfrage
+            Action<bool, bool> report = (on, unconfirmed) =>
+            {
+                if (s != session || before == null) return;
+                var h = StatusChanged;
+                if (h != null) h(new RadioStatus { Valid = true, Channel = before.Channel, FrequencyHz = before.FrequencyHz, Mode = before.Mode, State = before.State, SMeter = 0, PowerW = powerW, Transmitting = on, TxUnconfirmed = unconfirmed });
+            };
             var finished = new ManualResetEvent(false);
             // Programm endet oder stürzt ab, während gesendet wird: kurz warten, bis das Gerät wieder auf Empfang ist
             EventHandler onExit = (o, e) => { job.Release(); finished.WaitOne(3000); };
@@ -488,6 +504,7 @@ namespace Ft991aBackup
                         if (QueryKeyed(radio) == false) throw new InvalidOperationException(L.T("Das Gerät hat nicht auf Senden geschaltet (Sendesperre am Gerät?)."));
                         log("▲ " + L.F("Senden: {0}", job.Name + "  " + RigControl.FormatMHz(plan.DialHz) + " MHz"));
                         if (job.Keyed != null) job.Keyed();
+                        report(true, false);
                         int released = 0;
                         while (!Ending(s, job))
                         {
@@ -495,14 +512,15 @@ namespace Ft991aBackup
                             if (left <= 0) { result.TimedOut = true; break; }
                             WaitForEnd(s, job, (int)Math.Min(left + 1, 200));
                             if (Ending(s, job)) break;
+                            if (job.Manual) SendLiveValues(s, radio);
+                            string keyed = radio.QueryFast("TX;", "TX");
                             if (job.Manual)
                             {
-                                SendLiveValues(s, radio);
                                 // am Gerät beendet (Sendezeitbegrenzung, Taste): nicht weiter „Senden“ anzeigen
-                                released = radio.QueryFast("TX;", "TX") == "TX0;" ? released + 1 : 0;
+                                released = keyed == "TX0;" ? released + 1 : 0;
                                 if (released >= 2) { log(L.T("Das Gerät hat das Senden selbst beendet.")); break; }
                             }
-                            var tx = new RadioStatus { Valid = true, Channel = st.Channel, FrequencyHz = st.FrequencyHz, Mode = st.Mode, State = st.State, SMeter = 0, PowerW = powerW };
+                            var tx = new RadioStatus { Valid = true, Channel = st.Channel, FrequencyHz = st.FrequencyHz, Mode = st.Mode, State = st.State, SMeter = 0, PowerW = powerW, Transmitting = OnAir(keyed) ?? true };
                             tx.PoRaw = ReadMeter(radio, "RM5");
                             if (!Ending(s, job)) tx.SwrRaw = ReadMeter(radio, "RM6");
                             if (!Ending(s, job)) tx.AlcRaw = ReadMeter(radio, "RM4");
@@ -518,6 +536,7 @@ namespace Ft991aBackup
                         result.MayStillTransmit = !Unkey(radio);
                         if (result.MayStillTransmit) log("⚠ " + L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!"));
                         else log("▼ " + L.T("Senden beendet, Empfang."));
+                        report(result.MayStillTransmit, result.MayStillTransmit);
                     }
                 }
                 if (changed && !result.MayStillTransmit)
@@ -852,6 +871,8 @@ namespace Ft991aBackup
                     // Messinstrument: Ausgangsleistung immer, SWR nur beim Senden (beides reine Lesebefehle)
                     st.PoRaw = ReadMeter(radio, "RM5");
                     if (st.PoRaw > 8) { st.SwrRaw = ReadMeter(radio, "RM6"); st.AlcRaw = ReadMeter(radio, "RM4"); }
+                    // Sendezustand vom Gerät (auch PTT, VOX). Zusätzlich die Leistung: gilt auch, wenn das Gerät die Abfrage nicht beantwortet
+                    st.Transmitting = rig.CanTransmit && (OnAir(radio.QueryFast("TX;", "TX")) == true || st.PoRaw > 8);
                     st.PowerW = lastPower;
                     if (s == session) { var sh = StatusChanged; if (sh != null) sh(st); }
 

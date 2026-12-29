@@ -37,9 +37,9 @@ internal static class TransmitSelfTest
             Texts();
             Slots();
             // Signale und Geräteabläufe sind unabhängig voneinander: gleichzeitig prüfen
-            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Timed), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice)];
+            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Timed), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(KeyedAtRadio)];
             Task.WaitAll(tests);
-            if (OperatingSystem.IsWindows()) { Layout(); BarLayout(); NothingTwice(); }
+            if (OperatingSystem.IsWindows()) { Layout(); BarLayout(); NothingTwice(); TxLamp(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
@@ -257,14 +257,59 @@ internal static class TransmitSelfTest
     {
         var live = Live(transport, rig);
         int power = 0;
-        live.StatusChanged += st => { if (keyed() && st.PoRaw > 8) Interlocked.Increment(ref power); };
+        var shown = new System.Collections.Concurrent.ConcurrentQueue<bool>(); // Anzeige „TX“
+        live.StatusChanged += st => { if (keyed() && st.PoRaw > 8) Interlocked.Increment(ref power); shown.Enqueue(st.Transmitting); };
         var sink = new FakeSink { Keyed = keyed, OnPlay = c => c.WaitHandle.WaitOne(700) };
         var r = Send(live, sink, signal);
         Check(r is { WasKeyed: true, Error: null, MayStillTransmit: false, TimedOut: false }, $"{name}: {r.Error}");
         Check(sink.KeyedWhilePlaying && sink.Played is { Length: > 1000 } && !keyed(), name + ": Ton nur bei getastetem Gerät, danach Empfang");
         Check(restored(), name + ": Betriebsart und Frequenz danach wie vorher");
         Check(power > 0, name + ": Leistungsanzeige beim Senden");
+        var steps = shown.Where((on, i) => i == 0 || on != shown.ElementAt(i - 1)).SkipWhile(on => !on).ToArray();
+        Check(steps.SequenceEqual([true, false]), name + ": Anzeige TX genau einmal an und wieder aus: " + string.Join(" ", steps));
         Check(!live.Transmitting && live.Stop(), name + ": Live-Betrieb läuft weiter und endet");
+    }
+
+    /// <summary>Anzeige „TX“, wenn am Gerät getastet wird (PTT, VOX, Tuner) statt vom Programm.</summary>
+    private static void KeyedAtRadio()
+    {
+        var yaesu = new SimulatedRadio { SimVfo = true };
+        var icom = new SimulatedCivRadio(0xA4, 4);
+        var kenwood = new SimulatedKenwoodRadio();
+        (RigProfile Rig, ICatTransport Port, Action<bool> Key)[] rigs =
+        [
+            (RigProfiles.Ft991a, yaesu, on => yaesu.KeyedAtRadio = on),
+            (RigProfiles.Ic705, new CivCatBridge(icom, RigProfiles.Ic705), on => icom.Transmitting = on),
+            (RigProfiles.Ts590s, new KenwoodCatBridge(kenwood, RigProfiles.Ts590s), on => kenwood.Transmitting = on),
+        ];
+        foreach (var (rig, port, key) in rigs)
+        {
+            var live = Live(port, rig);
+            bool shown = false;
+            live.StatusChanged += st => Volatile.Write(ref shown, st.Transmitting);
+            foreach (bool on in new[] { true, false })
+            {
+                key(on);
+                Check(SpinWait.SpinUntil(() => Volatile.Read(ref shown) == on, 5000), $"{rig.Name}: am Gerät {(on ? "getastet" : "losgelassen")}, Anzeige TX folgt nicht");
+            }
+            live.Stop();
+        }
+    }
+
+    /// <summary>Anzeige „TX“ im Kopfbereich: bleibt nach Verbindungsverlust nicht stehen, außer das Ende ist unbestätigt.</summary>
+    private static void TxLamp()
+    {
+        using var display = new RadioDisplay();
+        RadioStatus St(bool on, bool unconfirmed = false) => new() { Valid = true, Channel = "000", FrequencyHz = 7038600, Mode = '2', Transmitting = on, TxUnconfirmed = unconfirmed };
+        display.SetStatus(St(true), "USB");
+        Check(display.TxLit, "Anzeige TX leuchtet nicht");
+        display.TxOff();
+        Check(!display.TxLit, "Anzeige TX bleibt nach Verbindungsverlust stehen");
+        display.SetStatus(St(true, true), "USB");
+        display.TxOff();
+        Check(display.TxLit, "Anzeige TX: unbestätigtes Ende muss stehen bleiben");
+        display.SetStatus(St(false), "USB");
+        Check(!display.TxLit, "Anzeige TX erlischt nicht");
     }
 
     /// <summary>FT4 im echten Takt: erst tasten, Ton 0,5 s nach Taktanfang.</summary>

@@ -1659,7 +1659,7 @@ namespace Ft991aBackup
             if (!ok && text != "pausiert") SetConn(false, L.T(text));
             if (ok && lastConnOk == false) SetConn(true, simulate ? L.T("Simulation live") : liveConnText ?? RigProfiles.Brand("FT-991A live"));
             UpdatePowerButton();
-            if (!ok) { meter.SetValues(false, -1, -1, -1); meterBars.SetValues(false, -1, -1, -1); }
+            if (!ok) { display.TxOff(); meter.SetValues(false, -1, -1, -1); meterBars.SetValues(false, -1, -1, -1); }
             if (simulate && ok) SetConn(true, L.T("Simulation live"));
         }
 

@@ -70,7 +70,7 @@ Das S-Meter ist nur ein Anhaltswert: Das Handbuch nennt keine Zuordnung zu S-Stu
 
 ## Kopfbereich
 Oben im Fenster zeigt das Programm laufend den Zustand des Geräts:
-- **Frequenzanzeige:** VFO, MEM oder MT (Memory Tune), Kanal, Frequenz und Betriebsart.
+- **Frequenzanzeige:** VFO, MEM oder MT (Memory Tune), Kanal, Frequenz und Betriebsart. Darunter leuchtet links ein rotes **TX**, solange das Gerät sendet, egal ob mit dem Knopf TX, der PTT-Taste am Mikrofon, VOX oder digital. Das Programm fragt den Zustand laufend ab, die Anzeige folgt deshalb mit kurzer Verzögerung. Ohne Verbindung und während Lesen oder Schreiben einer Sicherung ist der Zustand unbekannt, dann bleibt sie aus.
 - **S-Meter:** vier Ansichten (klassisch beleuchtet, dunkel mit Zahlenwert, Doppelskala S/PO, Kantenzeiger) und „Balken“. Ein **Doppelklick** schaltet weiter, die Wahl bleibt gespeichert. Beim Senden zeigt es Ausgangsleistung und SWR.
 - **PO, SWR und ALC** als Balken.
 - **NF-Spektrum mit Wasserfall** (0–3 kHz aus dem USB-Audio). Ein Klick schaltet es ein oder aus.

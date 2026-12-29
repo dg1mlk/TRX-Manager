@@ -103,6 +103,8 @@ namespace Ft991aBackup
         public char SimMode = 'C';
         /// <summary>Simuliertes Gerät ist per CAT auf Senden (TX1).</summary>
         public volatile bool Transmitting;
+        /// <summary>Am Gerät getastet (PTT, VOX): Antwort TX2.</summary>
+        public volatile bool KeyedAtRadio;
 
         public SimulatedRadio()
         {
@@ -183,7 +185,7 @@ namespace Ft991aBackup
                 SimMode = nm; WrittenCommands.Add(command); return;
             }
             if (c == "SM0") { answers.Enqueue("SM0" + rnd.Next(20, 140).ToString("000") + ";"); return; }
-            if (c == "TX") { answers.Enqueue(Transmitting ? "TX1;" : "TX0;"); return; }
+            if (c == "TX") { answers.Enqueue(Transmitting ? "TX1;" : KeyedAtRadio ? "TX2;" : "TX0;"); return; }
             if (c == "TX0" || c == "TX1") { Transmitting = c == "TX1"; WrittenCommands.Add(command); return; }
             if (c == "RM4" || c == "RM5" || c == "RM6") { answers.Enqueue(c + (Transmitting ? c == "RM5" ? "100;" : "020;" : "000;")); return; }
             foreach (var f in LiveFuncs.Ft991a) // die Simulation ist immer ein FT-991A
