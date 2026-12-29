@@ -25,7 +25,7 @@ namespace Ft991aBackup
         private readonly Font f13 = new Font("Segoe UI Semibold", 13f, GraphicsUnit.Pixel);
         private readonly Font f9 = new Font("Segoe UI", 9f, GraphicsUnit.Pixel);
         private readonly Font f10 = new Font("Segoe UI", 10f, GraphicsUnit.Pixel);
-        private readonly ToolTip tip = new ToolTip();
+        private readonly ToolTip tip = new ModernTip();
 
         public event Action MeterStyleChanged;
 

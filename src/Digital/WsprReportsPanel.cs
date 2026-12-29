@@ -70,7 +70,7 @@ internal sealed class WsprReportsPanel : Panel
         top.Controls.AddRange([state, refresh, title]);
         Controls.AddRange([list, empty, head, top]);
         list.AccessibleName = title.Text;
-        var tips = new ToolTip { AutoPopDelay = 20000 };
+        var tips = new ModernTip { AutoPopDelay = 20000 };
         tips.SetToolTip(refresh, L.T("Fragt wspr.live nach den Meldungen der letzten 24 Stunden. Übertragen wird nur das eigene Rufzeichen."));
         tips.SetToolTip(head, L.T("Land nach dem Rufzeichen. Ortszeit der Station zum Zeitpunkt der Sendung, mit Sommerzeit; „ca.“ nahe einer Zeitzonengrenze, (+1) am nächsten Tag.\nEntfernung und Richtung gelten vom gesendeten Locator aus.\nSNR: Signal-Rausch-Abstand beim Empfänger, bezogen auf 2500 Hz.\nDrift: Frequenzänderung in Hz vom Anfang bis zum Ende der Sendung (knapp 2 Minuten), + steigend, - fallend. Mehr als ±1 kommt meist vom Sender.\nDie Empfänger melden ganze Zahlen. 0 heißt meist weniger als 1 Hz, kann aber auch „nicht gemessen“ bedeuten."));
         tips.SetToolTip(state, L.T("Drift: Median aller Rapporte, damit einzelne driftende Empfänger nicht stören. Dahinter steht, wie viele Rapporte überhaupt eine Drift nennen.\nDie übrigen melden 0: meist weniger als 1 Hz, vielleicht auch nicht gemessen."));

@@ -12,7 +12,7 @@ namespace Ft991aBackup
     /// </summary>
     public sealed class LogHeader : Control
     {
-        private readonly ToolTip tip = new ToolTip();
+        private readonly ToolTip tip = new ModernTip();
         private bool open, connectionProblem;
         private string problem = "";
 

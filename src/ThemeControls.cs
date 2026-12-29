@@ -110,13 +110,27 @@ namespace Ft991aBackup
                     int bw = SystemInformation.VerticalScrollBarWidth;
                     var btn = new Rectangle(r.Right - bw - 1, 1, bw, r.Height - 2);
                     bool hot = box.Focused || box.ClientRectangle.Contains(box.PointToClient(Cursor.Position));
-                    using (var b = new SolidBrush(box.Enabled ? t.Surface2 : t.Surface)) g.FillRectangle(b, btn);
+                    using (var b = new SolidBrush(BarSurface.On(box) ? BarSurface.Field : box.Enabled ? t.Surface2 : t.Surface)) g.FillRectangle(b, btn);
                     float cx = btn.X + btn.Width / 2f, cy = btn.Y + btn.Height / 2f;
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     using (var p = new Pen(box.Enabled ? t.Muted : t.Border, 1.6f))
                         g.DrawLines(p, new[] { new PointF(cx - 4, cy - 2), new PointF(cx, cy + 2), new PointF(cx + 4, cy - 2) });
                     g.SmoothingMode = SmoothingMode.None;
                     using (var p = new Pen(box.BackColor, 2)) g.DrawRectangle(p, 1, 1, r.Width - 3, r.Height - 3);
+                    if (BarSurface.On(box))
+                    {
+                        // auf der Bedienzeile runde Ecken wie die übrigen Felder
+                        using (var path = FieldPanel.Outline(box.Size))
+                        using (var corners = new Region(r))
+                        {
+                            corners.Exclude(path);
+                            g.Clip = corners;
+                            BarSurface.PaintBehind(g, box);
+                            g.ResetClip();
+                        }
+                        FieldPanel.Border(g, box.Size, hot && box.Enabled);
+                        return;
+                    }
                     using (var p = new Pen(hot ? t.Accent : t.Border)) g.DrawRectangle(p, 0, 0, r.Width - 1, r.Height - 1);
                 }
             }

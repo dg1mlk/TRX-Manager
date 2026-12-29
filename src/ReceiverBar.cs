@@ -21,7 +21,7 @@ namespace Ft991aBackup
         private readonly ModernButton mute = new ModernButton("\uE74F") { Enabled = false, AutoSize = false, Font = new Font("Segoe MDL2 Assets", 11f) };
         // Laptop + Lautsprecher (Segoe MDL2 Assets U+E7F8, U+E767): WLAN-Empfangston am PC hören; blau = an. Nur bei Port WLAN sichtbar.
         private readonly ModernButton pcAudio = new ModernButton("\uE7F8\uE767") { Visible = false, AutoSize = false, Font = new Font("Segoe MDL2 Assets", 11f) };
-        private readonly ToolTip tip = new ToolTip();
+        private readonly ToolTip tip = new ModernTip();
         // Senden, immer am rechten Rand; fehlt bei reinen Empfängern (IC-R8500)
         private readonly LiveFuncStrip txStrip = new LiveFuncStrip(TxKeys);
         private readonly bool canTransmit = RigProfiles.Current.CanTransmit;
@@ -33,7 +33,7 @@ namespace Ft991aBackup
         /// Ohne Ton am PC ist Stumm doppelt breit, beim reinen Empfänger bleibt nur Stumm.
         /// </summary>
         public readonly Panel HeadButtons = new Panel { Height = RadioDisplay.HeaderBoxHeight };
-        private readonly ToolTip hint = new ToolTip();
+        private readonly ToolTip hint = new ModernTip();
         private TxJob txJob;
         /// <summary>Das Gerät hat die Rückkehr auf Empfang nicht bestätigt: Knopf bleibt rot, Klick oder Esc schickt den Befehl noch einmal.</summary>
         private bool txUnconfirmed;
