@@ -13,6 +13,14 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ### Behoben
 - Reiter Digital: Nach dem Verkleinern des Fensters blieb rechts manchmal ein Rollbalken stehen, obwohl alles hineinpasste.
 
+## [0.19.1] – 2026-12-29
+
+### Hinweis
+- Startet 0.19 nicht mehr, kann sich das Programm nicht selbst aktualisieren. Dann das Setup von dg1mlk.de laden und darüber installieren. Einstellungen, Logbuch und Sicherungen bleiben erhalten.
+
+### Behoben
+- Das Programm startet wieder, nachdem im Reiter Digital die „Darstellung“ umgestellt wurde. In 0.19 stürzte es danach bei jedem Start ab. Die gewählte Darstellung bleibt erhalten.
+
 ## [0.19] – 2026-12-29
 
 ### Hinweis
