@@ -39,8 +39,9 @@ internal static class TransmitSelfTest
             Cycle();
             Power();
             // Signale und Geräteabläufe sind unabhängig voneinander: gleichzeitig prüfen
-            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Timed), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(SilenceWhileSending), Task.Run(KeyedAtRadio)];
+            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Timed), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio)];
             Task.WaitAll(tests);
+            SilenceWhileSending(); // rechnet lange auf allen Kernen und würde die Zeitprüfungen stören
             if (OperatingSystem.IsWindows()) { Layout(); BarLayout(); BarRows(); NothingTwice(); TxLamp(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
