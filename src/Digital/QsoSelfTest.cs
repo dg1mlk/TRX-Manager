@@ -245,7 +245,7 @@ internal static class QsoSelfTest
     /// <summary>Klick im Reiter: Sendetext, Ton und Gegentakt, Weiterschalten, eigener Text bleibt, Aufteilung. Es wird nie gesendet.</summary>
     private static void Clicks()
     {
-        using var page = new DigitalPage(new RigControl(() => null)) { Dock = System.Windows.Forms.DockStyle.None, Width = 1460, Height = 700, Visible = true };
+        using var page = new DigitalPage(new RigControl(() => null)) { Dock = System.Windows.Forms.DockStyle.None, Width = 1420, Height = 700, Visible = true };
         page.ApplyTheme();
         page.PerformLayout();
         Check(page.Results.Panel2Collapsed, "Automatik: volle Breite");
@@ -271,6 +271,52 @@ internal static class QsoSelfTest
         Views(page);
         page.TestSelect("WSPR");
         Check(page.Results.Panel2Collapsed, "WSPR: volle Breite");
+        WideView(page);
+    }
+
+    /// <summary>FT8/FT4 im großen Fenster: Meldungen rechts über die ganze Höhe, Spektrum und Funkverkehr in der Mitte; hin und zurück.</summary>
+    private static void WideView(DigitalPage page)
+    {
+        page.Table.Mode = "FT8";
+        page.TestSelect("FT8");
+        page.SetFtxView(FtxView.Contact);
+        (page.Width, page.Height) = (1514, 440);
+        page.PerformLayout();
+        Check(!page.FtxWide, "niedriges Fenster: Meldungen bleiben unten");
+        System.Drawing.Rectangle At(System.Windows.Forms.Control c)
+        {
+            var r = c.Bounds;
+            for (var p = c.Parent; p is not null && p != page; p = p.Parent) r.Offset(p.Location);
+            return r;
+        }
+        foreach (var (width, height) in new[] { (1514, 760), (1900, 900), (1340, 760) })
+        {
+            (page.Width, page.Height) = (width, height);
+            page.PerformLayout();
+            foreach (var view in new[] { FtxView.Contact, FtxView.Tiles, FtxView.Contact })
+            {
+                page.SetFtxView(view);
+                page.PerformLayout();
+                var qso = page.Contact;
+                var (list, own, table, spectrum, bar, card) = (At(page.Messages), At(qso), At(page.Table), At(page.Spectrum), At(page.TransmitBar), At(qso.Card));
+                string where = $"FT8 groß {width}×{height}, {view}: Liste {list}, Funkverkehr {own}, Spektrum {spectrum}, Tabelle {table}, Karte {card}";
+                Check(page.FtxWide && qso.BubblesShown == (view == FtxView.Contact) && page.Tiles.Visible == (view == FtxView.Tiles), where);
+                Check(bar.Bottom <= table.Top && table.Right <= spectrum.Left && spectrum.Right <= list.Left && spectrum.Bottom <= own.Top && Math.Abs(own.X - spectrum.X) < 3, where + ", Anordnung");
+                Check(list.Height > 1.6 * own.Height && list.Width >= 460 && list.Right <= page.Width && list.Bottom <= page.Height, where + ", Liste");
+                var under = view == FtxView.Tiles ? At(page.Tiles) : card;
+                Check(under.Top >= table.Bottom && under.Right <= spectrum.Left && under.Width > 400 && under.Height >= QsoCard.LadderMinHeight, where + $", links unten {under}");
+            }
+        }
+        // andere Betriebsarten und das kleine Fenster bekommen ihre Anordnung zurück
+        page.TestSelect("PSK31");
+        page.PerformLayout();
+        Check(!page.FtxWide && !page.Results.Panel2Collapsed && page.Contact.Parent == page.Results.Panel2 && page.Contact.Card.Parent == page.Contact && At(page.TransmitBar).Top >= At(page.Table).Bottom, "PSK31 nach FT8: Anordnung wie bisher");
+        page.TestSelect("FT8");
+        page.SetFtxView(FtxView.Tiles);
+        Check(page.FtxWide && page.Tiles.Visible, "zurück in FT8: großes Fenster");
+        page.Width = 1000;
+        page.PerformLayout();
+        Check(!page.FtxWide && page.Tiles.Parent == page.Messages.Parent && page.Contact.Parent == page.Results.Panel2 && !page.Results.Panel2Collapsed, "schmaler gezogen: Anordnung wie bisher");
     }
 
     /// <summary>Ansichten „Kontakt“ und „CQ-Kacheln“: Umschalten, Klick auf einen Schritt, schmales Fenster, andere Betriebsarten.</summary>
@@ -306,7 +352,7 @@ internal static class QsoSelfTest
         Check(!qso.Card.Visible && !qso.BubblesShown, "PSK31: Knöpfe und Liste wie bisher");
         page.TestSelect("FT8");
 
-        Check(CqTiles.ColumnsFor(1400) == 3 && CqTiles.ColumnsFor(950) == 2 && CqTiles.ColumnsFor(600) == 1 && CqTiles.ColumnsFor(500) == 0, "Kacheln je nach Breite");
+        Check(CqTiles.ColumnsIn(432) == 2 && CqTiles.ColumnsIn(452) == 2 && CqTiles.ColumnsIn(300) == 1 && CqTiles.ColumnsFor(1400) == 3 && CqTiles.ColumnsFor(950) == 2 && CqTiles.ColumnsFor(600) == 1 && CqTiles.ColumnsFor(500) == 0, "Kacheln je nach Breite");
         for (int w = 200; w < 1200; w += 50)
         {
             var c = FtxColumns.For(w);
@@ -368,11 +414,13 @@ internal static class QsoSelfTest
 
         var note = new TxPowerNote();
         Check(note.Text == "", "Leistung während der Sendung");
-        note.Set("4,2 W", 10);
-        Check(note.Text == "4,2 W", "gemessene Leistung");
-        note.Set("", 10);
-        Check(note.Text == L.F("einst. {0} W", 10), "eingestellte Leistung");
-        note.Set("", 0);
+        note.Set("4,2 W", 4.2, 10);
+        Check(note.Text == "4,2 W (36 dBm)", "gemessene Leistung");
+        note.Set("0 W", 0, 10);
+        Check(note.Text == "0 W", "keine Leistung gemessen");
+        note.Set("", 0, 10);
+        Check(note.Text == L.F("einst. {0} W", 10) + " (40 dBm)", "eingestellte Leistung");
+        note.Set("", 0, 0);
         Check(note.Text == "", "Leistung unbekannt");
 
         var flow = new QsoFlow();

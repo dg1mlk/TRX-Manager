@@ -35,6 +35,7 @@ internal sealed class QsoPanel : Panel
     private readonly ListBox bubbles = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 48, BorderStyle = BorderStyle.None, IntegralHeight = false, Cursor = Cursors.Hand, Visible = false };
     private readonly Panel gap = new() { Visible = false };
     private FtxView view;
+    private Control? cardHost;
 
     internal event Action? ResumeClicked, CancelClicked;
     internal event Action<QsoStep>? StepChosen;
@@ -116,6 +117,16 @@ internal sealed class QsoPanel : Panel
 
     /// <summary>Gewählte Ansicht für FT8/FT4; andere Betriebsarten behalten Knöpfe und Liste.</summary>
     internal FtxView View { get => view; set { view = value; Arrange(); } }
+    /// <summary>
+    /// FT8/FT4 im großen Fenster: eigener Platz für die Kontaktkarte in der Ansicht „Kontakt“; hier bleibt dann nur der Verlauf.
+    /// null = alles in diesem Bereich.
+    /// </summary>
+    internal Control? CardHost
+    {
+        get => cardHost;
+        set { cardHost = value; Padding = new Padding(value is null ? 10 : 0, 0, 0, 0); Arrange(); }
+    }
+
     /// <summary>Für den Selbsttest.</summary>
     internal QsoCard Card => card;
     internal bool BubblesShown { get; private set; }
@@ -127,13 +138,22 @@ internal sealed class QsoPanel : Panel
         int width = ClientSize.Width - Padding.Horizontal;
         question.Height = width < 560 ? 52 : 38; // schmal: Rückfrage zweizeilig, damit sie ganz zu lesen ist
         int height = ClientSize.Height - (runner.Pause is null ? 0 : question.Height);
-        BubblesShown = ftx && view == FtxView.Contact && width >= LadderMinWidth + CardGap + BubblesMinWidth && height >= QsoCard.LadderMinHeight;
+        bool apart = ftx && cardHost is not null && view == FtxView.Contact;
+        BubblesShown = apart || ftx && view == FtxView.Contact && width >= LadderMinWidth + CardGap + BubblesMinWidth && height >= QsoCard.LadderMinHeight;
         SuspendLayout();
         station.Visible = steps.Visible = !ftx;
-        card.Visible = gap.Visible = ftx;
+        if (apart != (card.Parent != this))
+        {
+            if (apart) cardHost!.Controls.Add(card);
+            else { Controls.Add(card); Controls.SetChildIndex(card, Controls.GetChildIndex(gap) + 1); }
+        }
+        card.Visible = ftx;
+        gap.Visible = ftx && !apart;
         card.Ladder = BubblesShown;
-        card.Dock = gap.Dock = BubblesShown ? DockStyle.Left : DockStyle.Top;
-        if (BubblesShown) { card.Width = Math.Max(LadderMinWidth, Math.Min(470, (width - CardGap) / 2)); gap.Width = CardGap; }
+        card.Dock = apart ? DockStyle.Fill : BubblesShown ? DockStyle.Left : DockStyle.Top;
+        gap.Dock = BubblesShown ? DockStyle.Left : DockStyle.Top;
+        if (apart) { }
+        else if (BubblesShown) { card.Width = Math.Max(LadderMinWidth, Math.Min(470, (width - CardGap) / 2)); gap.Width = CardGap; }
         else { card.Height = QsoCard.ChainHeight; gap.Height = 4; }
         bool shown = bubbles.Visible;
         bubbles.Visible = BubblesShown;
