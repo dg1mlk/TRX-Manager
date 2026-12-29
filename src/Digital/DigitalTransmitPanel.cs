@@ -235,6 +235,7 @@ internal sealed class DigitalTransmitPanel : Panel
         if (result.MayStillTransmit) ShowStatus(L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!"), true);
         else if (result.Error is not null) ShowStatus(result.Error, true);
         else if (power.NoPower) ShowStatus(NoPowerText, true);
+        else if (result.WasKeyed && power.HadHighAlc) ShowStatus(L.F("Senden beendet, Empfang. Gemessene Leistung: bis {0}.", MeterCal.WattsText(power.Max)) + " " + L.T("ALC hoch: Pegel senken"), true);
         else ShowStatus(result.WasKeyed && power.Max >= 0 ? L.F("Senden beendet, Empfang. Gemessene Leistung: bis {0}.", MeterCal.WattsText(power.Max))
             : result.WasKeyed ? L.T("Senden beendet, Empfang.") : L.T("Nicht gesendet (abgebrochen)."));
     }
@@ -254,7 +255,7 @@ internal sealed class DigitalTransmitPanel : Panel
         if (transmitter.Timing is { Keyed: true } timing)
         {
             bool before = power.NoPower;
-            if (state.Transmitting) power.Feed(TimeSync.UtcNow, timing, state.PoRaw);
+            if (state.Transmitting) power.Feed(TimeSync.UtcNow, timing, state.PoRaw, state.AlcRaw);
             if (power.NoPower && !before) ShowStatus(NoPowerText, true);
             return;
         }
@@ -300,7 +301,7 @@ internal sealed class DigitalTransmitPanel : Panel
         var timing = transmitter.Timing;
         var view = CycleView.At(selection.Mode, TimeSync.UtcNow, timing, unconfirmed);
         if (timing is not { Keyed: true, Stopping: false } || power.Last < 0) return view;
-        return view with { Text = view.Text + "  ·  " + (power.NoPower ? L.T("keine Ausgangsleistung!") : L.F("Leistung {0}", MeterCal.WattsText(power.Last))) };
+        return view with { Text = view.Text + "  ·  " + (power.NoPower ? L.T("keine Ausgangsleistung!") : L.F("Leistung {0}", MeterCal.WattsText(power.Last)) + (power.HighAlc ? "  ·  " + L.T("ALC hoch: Pegel senken") : "")) };
     }
 
     private void InsertTemplate()
@@ -393,7 +394,7 @@ internal sealed class DigitalTransmitPanel : Panel
     private void Load()
     {
         loading = true;
-        level.Value = 30; // vorsichtiger Anfangswert
+        level.Value = 15; // vorsichtiger Anfangswert (am IC-7110 über WLAN stand die ALC bei 30 % schon hoch)
         try
         {
             if (File.Exists(SettingsFile))

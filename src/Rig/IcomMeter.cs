@@ -34,7 +34,7 @@ namespace Ft991aBackup
         /// <summary>Po: Icom-Rohwert → Rohwert der Programmskala, über die Höchstleistung des Geräts in Watt.</summary>
         public static int PoRaw(int raw, double maxWatts) { return raw <= 0 ? 0 : MeterCal.RawFromWatts(PoPercent(raw) / 100.0 * maxWatts); }
         public static int SwrRaw(int raw) { return MeterCal.RawFromSwr(SwrValue(raw)); }
-        /// <summary>ALC: Icom 0000–0120 = Bereich → 0–255. // ungeprüft am Gerät</summary>
-        public static int AlcRaw(int raw) { return Math.Min(255, (int)Math.Round(raw * 255.0 / 120)); }
+        /// <summary>ALC: Icom 0000–0120 (Maximum) → 0–MeterCal.AlcFull.</summary>
+        public static int AlcRaw(int raw) { return Math.Min(MeterCal.AlcFull, (int)Math.Round(raw * MeterCal.AlcFull / 120.0)); }
     }
 }

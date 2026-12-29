@@ -14,6 +14,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
   - Kommt beim Senden keine Leistung heraus (0 W), warnt das Programm nach etwa 3 Sekunden und nennt die üblichen Ursachen. PO und ALC erscheinen beim Senden auch bei kleiner Leistung, 0 W als „0 W“ statt „–“.
   - IC-7110 und IC-705: Die Sendezeile zeigt, woher das Gerät im Datenmodus den Ton nimmt (DATA MOD) und dessen Pegel. Passt der Eingang nicht zur Tonausgabe, stellt ein Knopf ihn um; ohne Klick ändert das Programm nichts. Kommt der Ton über WLAN und steht DATA MOD anders, wird nicht gesendet.
   - WSPR, FT8 und FT4: Liegt die Frequenz neben den üblichen Bereichen, fragt das Programm vor dem Senden nach.
+  - Steht die ALC beim digitalen Senden anhaltend über 50 %, erscheint „ALC hoch: Pegel senken“. Startwert für den Pegel ist 15 % statt 30 %; ein gespeicherter Pegel bleibt.
   - Gesendet wird nur mit eingetragenem Rufzeichen, innerhalb der Amateurfunkbänder und mit Zeitgrenze (höchstens 125 s). Danach schaltet das Programm auf Empfang zurück und kontrolliert das am Gerät.
   - Reißt die Verbindung oder stürzt der PC ab, kann nur das Gerät selbst das Senden beenden: Sendezeitbegrenzung am Gerät einschalten (siehe Anleitung).
 - Digital: Rufe per Klick beantworten. In FT8/FT4 setzt ein Klick auf eine Meldung Rufzeichen, Rapport, Tonfrequenz und Gegentakt; antwortet die Station, steht die nächste Meldung bereit. In CW, RTTY und PSK31 genügt ein Klick auf das Rufzeichen im Text. Gesendet wird immer erst mit „Senden“. Meldungen an das eigene Rufzeichen sind rot hinterlegt.
@@ -44,6 +45,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ### Behoben
 - Digital: In niedrigen Fenstern konnten die Betriebsart-Knöpfe oben aus dem Bild rollen.
 - FT4: Sender, die später als etwa 0,9 s nach Taktbeginn anfingen, wurden nie dekodiert.
+- ALC-Balken bei Icom und Kenwood: 100 % standen schon bei einem Viertel des Skalenbereichs da.
 - Ton über WLAN (IC-705, IC-7110): Ging unterwegs ein Tonpaket verloren, rückte aller folgende Ton nach vorn; beim Wetterfax stand der Text danach versetzt. Fehlende Pakete werden jetzt beim Gerät nachgefordert, vertauschte einsortiert und endgültig verlorene durch gleich lange Stille ersetzt. Das hilft auch SSTV, WSPR, FT8 und FT4. Bisher nur mit simuliertem Gerät geprüft.
 - RTTY, CW und PSK31 schreiben bei reinem Rauschen keine Zufallszeichen mehr.
 - RTTY fest gewählt: Mark und Space waren bei Amateurfunk in LSB und beim DWD in USB vertauscht (nur Zeichensalat). Die Lage richtet sich jetzt nach dem Seitenband am Gerät und der Art des Signals (450 Hz Shift = DWD, sonst Amateurfunk).

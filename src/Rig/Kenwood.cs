@@ -141,7 +141,7 @@ namespace Ft991aBackup
 
         public static int SwrRaw(int dots) { return MeterCal.RawFromSwr(Swr(dots)); }
 
-        public static int AlcRaw(int dots) { return (int)Math.Round(Clamp(dots) * 255.0 / 30.0); }
+        public static int AlcRaw(int dots) { return (int)Math.Round(Clamp(dots) * MeterCal.AlcFull / 30.0); }
 
         private static int Clamp(int d) { return Math.Max(0, Math.Min(30, d)); }
 
