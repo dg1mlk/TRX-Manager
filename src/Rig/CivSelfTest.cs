@@ -369,7 +369,7 @@ namespace Ft991aBackup
                 r.SendCommand("MA;");
                 Check(!sim.MemoryMode && r.ReadIf().State == '0', "VFO-Betrieb 07");
                 r.SendCommand("MC099;"); r.SendCommand("CH0;");
-                Check(sim.MemoryMode && sim.FrequencyHz == 7001000 && r.ReadIf().Channel == "001", "Kanal ▲ (99 → 1)");
+                Check(sim.MemoryMode && sim.FrequencyHz == 7074000 && r.ReadIf().Channel == "001", "Kanal ▲ (99 → 1)");
                 r.SendCommand("CH1;");
                 Check(sim.FrequencyHz == 7099000 && r.ReadIf().Channel == "099", "Kanal ▼ (1 → 99)");
                 r.SendCommand("MA;");

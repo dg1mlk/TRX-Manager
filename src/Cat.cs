@@ -14,6 +14,13 @@ namespace Ft991aBackup
         void PowerOff();
     }
 
+    /// <summary>Icom/Kenwood: zuletzt aufgerufener Speicherkanal in der Schreibweise der Sicherung („00-01“, „100-00“, „005“).</summary>
+    public interface ICatMemory
+    {
+        /// <summary>null = unbekannt (noch kein Kanal vom Programm aufgerufen).</summary>
+        string MemoryKey { get; }
+    }
+
     public interface ICatTransport : IDisposable
     {
         void Send(string command);

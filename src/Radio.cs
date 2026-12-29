@@ -16,6 +16,8 @@ namespace Ft991aBackup
     {
         public bool Valid;
         public string Channel = "";
+        /// <summary>Speicherkanal in der Schreibweise der Speicherliste; null = unbekannt. Gilt nur im Speicherbetrieb (State).</summary>
+        public string MemoryKey;
         public long FrequencyHz;
         public char Mode = '0';
         /// <summary>IF P7: 0 = VFO, 1 = Speicher, 2 = Memory Tune, 3 = QMB, 5 = PMS.</summary>
@@ -426,6 +428,9 @@ namespace Ft991aBackup
             if (p != null) p.PowerOff(); else Write("PS0;");
         }
 
+        /// <summary>FT-991A: Kanal aus der IF-Antwort; Icom/Kenwood: der vom Programm aufgerufene (das IF-Feld kennt keine Gruppen).</summary>
+        private string MemoryKey(string channel) { var m = io as ICatMemory; return m != null ? m.MemoryKey : channel; }
+
         /// <summary>Nur IF lesen (schnell).</summary>
         public RadioStatus ReadIf()
         {
@@ -435,6 +440,7 @@ namespace Ft991aBackup
             if (m != null && m.Success)
             {
                 s.Channel = m.Groups[1].Value;
+                s.MemoryKey = MemoryKey(s.Channel);
                 s.FrequencyHz = long.Parse(m.Groups[2].Value);
                 s.Mode = m.Groups[6].Value[0];
                 s.State = m.Groups[7].Value[0];
@@ -452,6 +458,7 @@ namespace Ft991aBackup
             if (m != null && m.Success)
             {
                 s.Channel = m.Groups[1].Value;
+                s.MemoryKey = MemoryKey(s.Channel);
                 s.FrequencyHz = long.Parse(m.Groups[2].Value);
                 s.Mode = m.Groups[6].Value[0];
                 s.State = m.Groups[7].Value[0];

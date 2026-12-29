@@ -493,7 +493,7 @@ namespace Ft991aBackup
             using (var b = new SolidBrush(acc)) g.FillPath(b, path);
             TextRenderer.DrawText(g, st, tag, Rectangle.Round(tagRect), on ? Color.Black : panel,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            string ch = on && status.State != '0' ? "CH " + Ft991a.ChannelLabel(int.Parse(status.Channel)) : on ? "VFO-A" : "";
+            string ch = on && status.State != '0' ? "CH " + (status.MemoryKey != null && status.MemoryKey.Contains("-") ? status.MemoryKey : Ft991a.ChannelLabel(int.Parse(status.Channel))) : on ? "VFO-A" : "";
             TextRenderer.DrawText(g, ch, small, new Point(10, 27 + dy), acc, TextFormatFlags.NoPadding);
 
             // darunter: rot „TX“, nur beim Senden. Der Platz ist immer frei, beim Umschalten verschiebt sich nichts

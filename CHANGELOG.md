@@ -38,6 +38,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
   - IC-7110 und IC-705: Sind alle 500 Speicherplätze gefunden, endet das Lesen der Kanäle früher.
 
 ### Behoben
+- Live-Betrieb: Die Speicherliste links blieb bei allen Geräten außer dem FT-991A leer. Sie zeigt jetzt die Kanäle aller Geräte und wächst beim Lesen mit. Bisher nur mit simulierten Geräten geprüft.
+  - Ein Klick ruft den Kanal am Gerät auf, beim IC-705 und IC-7110 samt Gruppe und Anrufkanälen, beim IC-R8500 samt Bank. Im Speicher des Geräts wird nichts geändert. Lehnt das Gerät ab, steht das im Protokoll.
+  - ▲/▼ gehen bei Icom und Kenwood durch die angezeigte Liste statt auf die nächste, oft leere Kanalnummer.
+  - Bandauswahl: „2 m“ zeigt nur noch 144 bis 148 MHz und „70 cm“ 420 bis 450 MHz. Alles andere steht unter „Alle“. Ist ein Band leer, sagt das der Hinweis unter der Liste.
 - Hilfe: F1 und „Hilfe“ öffnen wieder das Kapitel zum gerade sichtbaren Reiter; seit dem neuen Kapitel zum IC-R8500 war es das jeweils vorige.
 
 ### Entfernt

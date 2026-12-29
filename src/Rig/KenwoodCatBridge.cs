@@ -12,7 +12,7 @@ namespace Ft991aBackup
     /// damit ein Fehler („?;“) dem richtigen Befehl zugeordnet wird, folgt jedem Set-Befehl ein „ID;“ als Abschluss.
     /// Nicht unterstützte, gesperrte und fehlerhafte Befehle ergeben „?;“ (wie beim FT-991A).
     /// </summary>
-    public sealed class KenwoodCatBridge : ICatTransport, ICatPower
+    public sealed class KenwoodCatBridge : ICatTransport, ICatPower, ICatMemory
     {
         /// <summary>Wartezeit je Abfrage. Bei 115200 Bd (USB) antwortet das Gerät in wenigen Millisekunden. // ungeprüft am Gerät</summary>
         public int TimeoutMs = 400;
@@ -22,6 +22,7 @@ namespace Ft991aBackup
         private readonly Queue<string> answers = new Queue<string>();
         private bool memoryMode, transmitting;
         private int memoryChannel;
+        public string MemoryKey { get { return KenwoodBackup.ChannelKey(memoryChannel); } }
         private char mode = '\0';
         private DateTime modeTime = DateTime.MinValue;
 

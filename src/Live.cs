@@ -460,7 +460,7 @@ namespace Ft991aBackup
             {
                 if (s != session || before == null) return;
                 var h = StatusChanged;
-                if (h != null) h(new RadioStatus { Valid = true, Channel = before.Channel, FrequencyHz = before.FrequencyHz, Mode = before.Mode, State = before.State, SMeter = 0, PowerW = powerW, DataMod = dataMod, Transmitting = on, TxUnconfirmed = unconfirmed });
+                if (h != null) h(new RadioStatus { Valid = true, Channel = before.Channel, MemoryKey = before.MemoryKey, FrequencyHz = before.FrequencyHz, Mode = before.Mode, State = before.State, SMeter = 0, PowerW = powerW, DataMod = dataMod, Transmitting = on, TxUnconfirmed = unconfirmed });
             };
             var finished = new ManualResetEvent(false);
             // Programm endet oder stürzt ab, während gesendet wird: kurz warten, bis das Gerät wieder auf Empfang ist
@@ -523,7 +523,7 @@ namespace Ft991aBackup
                                 released = keyed == "TX0;" ? released + 1 : 0;
                                 if (released >= 2) { log(L.T("Das Gerät hat das Senden selbst beendet.")); break; }
                             }
-                            var tx = new RadioStatus { Valid = true, Channel = st.Channel, FrequencyHz = st.FrequencyHz, Mode = st.Mode, State = st.State, SMeter = 0, PowerW = powerW, Transmitting = OnAir(keyed) ?? true, DataMod = mod };
+                            var tx = new RadioStatus { Valid = true, Channel = st.Channel, MemoryKey = st.MemoryKey, FrequencyHz = st.FrequencyHz, Mode = st.Mode, State = st.State, SMeter = 0, PowerW = powerW, Transmitting = OnAir(keyed) ?? true, DataMod = mod };
                             tx.PoRaw = ReadMeter(radio, "RM5");
                             if (!Ending(s, job)) tx.SwrRaw = ReadMeter(radio, "RM6");
                             if (!Ending(s, job)) tx.AlcRaw = ReadMeter(radio, "RM4");
@@ -703,6 +703,9 @@ namespace Ft991aBackup
         /// <summary>Text-Präfix für Enqueue: nicht protokollieren und nicht zurücklesen (schnelles Abstimmen mit dem Mausrad).</summary>
         public const string Quiet = "\u0002";
 
+        /// <summary>false: Enqueue verwirft Befehle, weil kein Live-Betrieb läuft oder das Gerät gerade gelesen wird bzw. sendet.</summary>
+        public bool AcceptsCommands { get { return Active != null; } }
+
         public void Enqueue(string command, string text)
         {
             var s = Active;
@@ -726,6 +729,14 @@ namespace Ft991aBackup
         {
             string fa = sent.LastOrDefault(x => x.StartsWith("FA") && (x.Length == 11 || x.Length == 12)); // 12: ab 1 GHz (IC-R8500)
             string md = sent.LastOrDefault(x => x.StartsWith("MD0") && x.Length == 4);
+            string mc = rig.Protocol == RigProtocol.YaesuCat ? null : sent.LastOrDefault(x => x.StartsWith("MC") && x.Length >= 5);
+            if (mc != null)
+            {
+                // Icom/Kenwood: Lehnt das Gerät den Kanal ab, kennt die Brücke danach keinen aufgerufenen Kanal
+                Thread.Sleep(150);
+                var st = radio.ReadIf();
+                log(st.Valid && st.State != '0' && rig.MemoryRecall(st.MemoryKey) == mc + ";" ? "✓ " + L.T("Gerät bestätigt") + "   (" + st.FrequencyHz / 1e6 + " MHz)" : "⚠ " + L.T("Das Gerät hat den Kanal nicht aufgerufen."));
+            }
             if (fa == null && md == null) return;
             Thread.Sleep(150); // dem Gerät Zeit zum Umschalten geben
             var wrong = new List<string>();

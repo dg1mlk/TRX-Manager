@@ -151,7 +151,7 @@ namespace Ft991aBackup
                 case 0x05: return len == 6 ? null : "unbekannt";                  // Frequenz setzen (5 Byte BCD)
                 case 0x06: return len == 2 || len == 3 ? null : "unbekannt";      // Mode (+ Filter) setzen
                 case 0x07: return len <= 2 ? null : "unbekannt";                  // VFO-Betrieb wählen (kein Speichern)
-                case 0x08: return len <= 3 ? null : "unbekannt";                  // Speicherkanal aufrufen (kein Speichern)
+                case 0x08: return len <= 3 || (len == 4 && sub == 0xA0) ? null : "unbekannt"; // Speicherkanal bzw. -gruppe (A0) aufrufen (kein Speichern)
                 case 0x11: return len <= 2 ? null : "unbekannt";                  // Abschwächer
                 case 0x14: return sub >= 0x01 && sub <= 0x12 && (len == 2 || len == 4) ? null : "unbekannt"; // Pegel lesen/setzen
                 case 0x15: return len == 2 ? null : "unbekannt";                  // Messwerte nur lesen

@@ -73,6 +73,14 @@ namespace Ft991aBackup
                 if (!int.TryParse(c.Substring(2), NumberStyles.None, CultureInfo.InvariantCulture, out ch) || ch >= IcomBackup.R8500Channels) return "?;";
                 return SelectR8500Channel(ch) == Result.Ok ? null : "?;";
             }
+            if (c.StartsWith("MC") && c.Length == 8) // MC<Bank 3><Kanal 3>
+            {
+                int bank, ch;
+                if (!int.TryParse(c.Substring(2, 3), NumberStyles.None, CultureInfo.InvariantCulture, out bank) || !int.TryParse(c.Substring(5), NumberStyles.None, CultureInfo.InvariantCulture, out ch)
+                    || bank >= IcomBackup.R8500Banks || ch >= IcomBackup.R8500MaxChannels) return "?;";
+                var a = HandleR8500("BK0" + bank.ToString("00"));
+                return a ?? (SelectR8500Channel(ch) == Result.Ok ? null : "?;");
+            }
 
             // nur setzbare Funktionen
             foreach (var prefix in SetOnly)
@@ -189,7 +197,12 @@ namespace Ft991aBackup
         {
             byte[] data;
             var r = Exchange(Cat(new byte[] { 0x08 }, Bcd.ToBcd(ch, 2)), false, out data);
-            if (r == Result.Ok) { memoryMode = true; memoryChannel = ch.ToString("D3"); }
+            if (r == Result.Ok)
+            {
+                string bank;
+                memoryMode = true; memoryChannel = ch.ToString("D3");
+                MemoryKey = known.TryGetValue("BK0", out bank) ? int.Parse(bank, CultureInfo.InvariantCulture).ToString("00") + "-" + ch.ToString("00") : null;
+            }
             return r;
         }
 

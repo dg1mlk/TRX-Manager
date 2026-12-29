@@ -355,6 +355,9 @@ Kanal ▼¦Channel ▼¦Canal ▼¦Canal ▼¦Canale ▼
 Kanal {0} aufrufen¦Recall channel {0}¦Rappeler le canal {0}¦Recuperar canal {0}¦Richiama canale {0}
 Klick = Kanal am Gerät aufrufen¦Click = recall channel on the radio¦Clic = rappeler le canal sur la radio¦Clic = recuperar canal en la radio¦Clic = richiama canale sulla radio
 {0} Kanäle¦{0} channels¦{0} canaux¦{0} canales¦{0} canali
+Kein Kanal in diesem Band. Unter „Alle“ stehen {0}.¦No channel in this band. “All” lists {0}.¦Aucun canal dans cette bande. « Tous » en affiche {0}.¦Ningún canal en esta banda. «Todos» muestra {0}.¦Nessun canale in questa banda. «Tutti» ne mostra {0}.
+Das Gerät hat den Kanal nicht aufgerufen.¦The radio did not recall the channel.¦La radio n'a pas rappelé le canal.¦La radio no ha recuperado el canal.¦La radio non ha richiamato il canale.
+Das Gerät ist gerade beschäftigt (Lesen, Schreiben oder Senden). Bitte danach noch einmal klicken.¦The radio is busy (reading, writing or transmitting). Please click again afterwards.¦La radio est occupée (lecture, écriture ou émission). Veuillez cliquer de nouveau ensuite.¦La radio está ocupada (lectura, escritura o transmisión). Vuelva a pulsar después.¦La radio è occupata (lettura, scrittura o trasmissione). Fare di nuovo clic dopo.
 Noch keine Kanäle – „Aus Gerät lesen“ oder eine Sicherung öffnen.¦No channels yet – “Read from radio” or open a backup.¦Pas encore de canaux – « Lire la radio » ou ouvrez une sauvegarde.¦Aún no hay canales – «Leer de la radio» o abra una copia.¦Ancora nessun canale – «Leggi dalla radio» o apri un backup.
 Alle¦All¦Tous¦Todos¦Tutti
 KW¦HF¦HF¦HF¦HF

@@ -1068,6 +1068,7 @@ namespace Ft991aBackup
         private void LoadDocument(BackupData data, string source, string file)
         {
             menusIncomplete = data.MenusIncomplete; memoriesIncomplete = data.MemoriesIncomplete; menuGaps = data.MenuGaps;
+            livePage.SetMemories(data.Memories.Select(MemItem.From));
             if (rigView != null)
             {
                 rigView.Show(data);
@@ -1092,12 +1093,6 @@ namespace Ft991aBackup
             gridMenu.Rows.Clear();
             foreach (var key in data.Menus.Keys.OrderBy(k => k)) AddMenuRow(key, data.Menus[key]);
             loading = false;
-
-            livePage.SetMemories(byChannel.Values.Where(f => f.FrequencyHz > 0).Select(f => new MemItem
-            {
-                Channel = f.Channel, Label = Ft991a.ChannelLabel(f.Channel), Name = (f.Name ?? "").Trim(),
-                Mode = MemoryFields.ModeText(f.Mode), FrequencyHz = f.FrequencyHz
-            }));
 
             foreach (DataGridViewRow r in gridMem.Rows) UpdateMemRowState(r);
             foreach (DataGridViewRow r in gridMenu.Rows) UpdateMenuRowState(r);
@@ -1189,6 +1184,8 @@ namespace Ft991aBackup
             if (menusBegin) { menuGaps = new Dictionary<string, MenuGap>(); menusIncomplete = false; }
             if (memsBegin) memoriesIncomplete = false;
             foreach (var g in u.Gaps) menuGaps[g.Key] = g.Value;
+            if (memsBegin) livePage.SetMemories(new MemItem[0]);
+            if (u.Memories.Count > 0) livePage.AddMemories(u.Memories.Select(MemItem.From));
             if (rigView != null)
             {
                 if (menusBegin) rigView.ClearMenus();
@@ -2222,7 +2219,7 @@ namespace Ft991aBackup
             foreach (var f in LiveFuncs.All) if (f.SimDefault != null) livePage.ShowValue(f.Key, f.SimDefault);
             livePage.ShowValue("PWR", "050");
             livePage.SetLive(true, null);
-            livePage.ShowStatus(new RadioStatus { Valid = true, Channel = "010", State = '1' });
+            livePage.ShowStatus(new RadioStatus { Valid = true, Channel = "010", MemoryKey = "010", State = '1' });
             SetConn(true, "FT-991A live  ·  COM4  ·  4800 Bd");
             ShowRadioStatus(new RadioStatus { Valid = true, Channel = "010", FrequencyHz = 145600000, Mode = '4', State = '1', SMeter = 120, PowerW = 50 });
             meter.SetValues(true, 150, 0, -1, -1, 145600000);
