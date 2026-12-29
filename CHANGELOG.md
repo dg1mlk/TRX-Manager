@@ -4,6 +4,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Behoben
+- DX-Cluster: Nach dem Verbinden kommen jetzt die letzten 30 Meldungen aller Bänder. Beim CC Cluster (z. B. dxc.ve7cc.net) kamen bisher nur Meldungen vom 30-m-Band.
+- DX-Cluster: Blenden die Filter alle Meldungen aus, steht das jetzt über der Liste, mit „Filter zurücksetzen“.
+
 ## [0.0.17] – 2026-12-29
 
 ### Hinweis
