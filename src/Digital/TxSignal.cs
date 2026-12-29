@@ -109,6 +109,24 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
         });
     }
 
+    /// <summary>Prüfton zum Einmessen: gleiche Tonhöhe, Pegel steigt in den Stufen von LevelCalibration; insgesamt unter 10 s. Mit Pegel 1 senden.</summary>
+    internal static TxSignal LevelSweep(double hz)
+    {
+        hz = Math.Clamp(hz, 300, 2800);
+        return new("TUNE", "", hz - 10, hz + 10, (rate, _) =>
+        {
+            int step = (int)(rate * LevelCalibration.StepSeconds);
+            var tone = new float[step * LevelCalibration.Steps.Length];
+            double level = 0, slope = 1.0 / (rate / 100); // weiche Übergänge, höchstens 10 ms
+            for (int i = 0; i < tone.Length; i++)
+            {
+                level = Math.Min(level + slope, LevelCalibration.Steps[i / step] / 100.0);
+                tone[i] = (float)(level * Math.Sin(2 * Math.PI * hz * i / rate));
+            }
+            return tone;
+        });
+    }
+
     /// <summary>Signal auf 16 Bit mit Pegel (0 … 1); 5 ms weiche Flanken an Anfang und Ende gegen Knackser.</summary>
     internal static short[] ToPcm(float[] signal, int rate, double level)
     {

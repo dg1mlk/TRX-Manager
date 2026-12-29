@@ -39,7 +39,7 @@ internal static class TransmitSelfTest
             Cycle();
             Power();
             // Signale und Geräteabläufe sind unabhängig voneinander: gleichzeitig prüfen
-            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Timed), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(KeyedAtRadio)];
+            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Timed), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio)];
             Task.WaitAll(tests);
             if (OperatingSystem.IsWindows()) { Layout(); BarLayout(); BarRows(); NothingTwice(); TxLamp(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
@@ -498,6 +498,63 @@ internal static class TransmitSelfTest
         Check(DigitalPresets.TxHint("WSPR", 21094600, 1500) == null && DigitalPresets.TxHint("FT8", 14074000, 200) == null && DigitalPresets.TxHint("CW", 21340000, 700) == null
             && DigitalPresets.TxHint("WSPR", 0, 1500) == null, "Frequenz passt, trotzdem Hinweis");
         Check(DigitalPresets.TxHint("WSPR", 21340000, 1500)?.Contains("15 m") == true && DigitalPresets.TxHint("WSPR", 21074000, 1500) != null && DigitalPresets.TxHint("FT8", 144174000, 1500) != null, "Hinweis bei unüblicher Frequenz fehlt");
+    }
+
+    /// <summary>Pegel einmessen: Auswertung mit gedachten Kennlinien und ein vollständiger Durchgang mit simuliertem IC-7110.</summary>
+    private static void Calibrate()
+    {
+        var start = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
+        double seconds = LevelCalibration.Steps.Length * LevelCalibration.StepSeconds;
+        var timing = new TxTiming(start, start, start.AddSeconds(seconds));
+        Check(seconds <= 10 && TxSignal.LevelSweep(1500).Render(48000, false) is var tone && Math.Abs(tone.Length / 48000.0 - seconds) < 0.01
+            && Math.Abs(tone.Take(4800).Max() - 0.03) < 0.002 && Math.Abs(tone.Skip(tone.Length - 4800).Max() - 0.8) < 0.01, "Einmesston: Länge oder Pegel");
+        // Kennlinie: Leistung steigt mit dem Quadrat des Pegels bis zur eingestellten Leistung, darüber greift die ALC ein
+        CalibrationResult Curve(double knee, double watts, Func<int, int>? alcRaw = null, double until = 99)
+        {
+            var c = new LevelCalibration();
+            double t = 0;
+            for (; t < Math.Min(seconds, until) && !c.Done; t += 0.3)
+            {
+                int l = LevelCalibration.LevelAt(start.AddSeconds(t), timing);
+                double x = l / knee;
+                c.Feed(start.AddSeconds(t), timing, MeterCal.RawFromWatts(watts * Math.Min(1, x * x)), alcRaw?.Invoke(l) ?? (x <= 1 ? 0 : 40));
+            }
+            return c.Result();
+        }
+        Check(Curve(12, 30) is { Outcome: CalibrationOutcome.Found, Level: 10, AlcRaw: 0 }, "Einmessen: Knick bei 12 %");
+        Check(Curve(50, 30) is { Outcome: CalibrationOutcome.Found, Level: 45 }, "Einmessen: Knick bei 50 %");
+        Check(Curve(25, 30, _ => 0) is { Outcome: CalibrationOutcome.Found, Level: 25 }, "Einmessen: ohne ALC-Ausschlag nicht unnötig laut");
+        Check(Curve(2, 30).Outcome == CalibrationOutcome.AlwaysHigh, "Einmessen: ALC schon bei kleinstem Pegel");
+        Check(Curve(12, 0, _ => 0).Outcome == CalibrationOutcome.NoPower, "Einmessen: keine Leistung");
+        Check(Curve(12, 30, _ => -1).Outcome == CalibrationOutcome.NoReadings, "Einmessen: keine Messwerte");
+        Check(Curve(50, 30, null, 2).Outcome == CalibrationOutcome.Aborted, "Einmessen: Abbruch übernimmt einen Pegel");
+
+        // Gerät folgt dem Ton, den es gerade bekommt: ab 12 % Aussteuerung greift die ALC ein
+        var sim = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 21094600 };
+        sim.Menus[128] = [5];
+        var live = Live(new CivCatBridge(sim, RigProfiles.Ic7110), RigProfiles.Ic7110);
+        var sink = new FakeSink();
+        sink.OnPlay = cancel =>
+        {
+            var clock = Stopwatch.StartNew();
+            sim.TxMeter = sub =>
+            {
+                int at = (int)Math.Min(clock.Elapsed.TotalSeconds * 48000, sink.Played!.Length - 480);
+                double x = sink.Played!.Skip(at).Take(480).Max(v => (int)v) / 32767.0 / 0.12;
+                return sub == 0x11 ? (int)(60 * Math.Min(1, x * x)) : sub == 0x13 && x > 1 ? 70 : 0;
+            };
+            cancel.WaitHandle.WaitOne((int)(sink.Played!.Length / 48.0));
+        };
+        var tx = new DigitalTransmitter(live.TransmitAsync, _ => sink);
+        var calibration = new LevelCalibration();
+        live.StatusChanged += st => { if (st.Transmitting && calibration.Feed(TimeSync.UtcNow, tx.Timing, st.PoRaw, st.AlcRaw)) tx.Stop(); };
+        var spent = Stopwatch.StartNew();
+        var sent = tx.SendAsync(TxSignal.LevelSweep(1500), Device, 1).GetAwaiter().GetResult();
+        var found = calibration.Result();
+        Check(sent is { WasKeyed: true, Error: null, MayStillTransmit: false } && !sim.Transmitting && spent.Elapsed.TotalSeconds < 8, "Einmessen endet nicht, sobald die ALC eingreift: " + sent.Error);
+        Check(found is { Outcome: CalibrationOutcome.Found, Level: 10 }, "Einmessen am simulierten Gerät: " + found);
+        Check(sim.Written.ToArray().All(w => !w.StartsWith("1A 05", StringComparison.Ordinal) && !w.StartsWith("14 ", StringComparison.Ordinal)), "Einmessen verstellt etwas am Gerät");
+        live.Stop();
     }
 
     /// <summary>DATA MOD (IC-7110, IC-705): lesen, bei falschem Eingang nicht tasten, umstellen nur auf Netzwerk oder USB und nur über die Brücke.</summary>
