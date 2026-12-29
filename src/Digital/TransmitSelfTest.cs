@@ -839,7 +839,7 @@ internal static class TransmitSelfTest
                 L.Set(lang);
                 string[] tabs = [L.T("Live-Betrieb"), "DX-Cluster", "Digital", L.T("Logbuch"), L.T("KW-Hörplan"), L.T("Baken"), L.T("Speicherkanäle  ") + "505", L.T("Menü-Einstellungen  ") + "430"];
                 var fit = MainForm.TabFit(tabs, 900 - 16 - 36); // Fensterrand, Innenabstand
-                Check(fit.Size >= 10, $"Reiterzeile {lang}: Schrift nur {fit.Size} Punkt");
+                Check(fit.Size > 10, $"Reiterzeile {lang}: Schrift nur {fit.Size} Punkt");
             }
         }
         finally { L.Set(keep); }

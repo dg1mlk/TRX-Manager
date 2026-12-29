@@ -46,10 +46,10 @@ namespace Ft991aBackup
 
         // Reiterzeile: links die Reiter, rechts Verbindung/Sprache/Info (die Dateiknöpfe stehen in den Reitern Speicherkanäle und Menü)
         private readonly ReceiverBar receiverBar = new ReceiverBar();
-        private readonly Panel actionsRow = new Panel { Dock = DockStyle.Top, Height = 48 };
+        private readonly Panel actionsRow = new Panel { Dock = DockStyle.Top, Height = TabStrip.BarHeight };
         // Datei- und Geräteknöpfe: nur in den Reitern Speicherkanäle und Menü-Einstellungen (wandert beim Reiterwechsel mit)
         private readonly FlowLayoutPanel actions = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 50, Padding = new Padding(0, 2, 0, 10), WrapContents = false };
-        private readonly FlowLayoutPanel actionsRight = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, Padding = new Padding(0, 6, 12, 4), WrapContents = false };
+        private readonly TabStrip actionsRight = new TabStrip { Dock = DockStyle.Right, AutoSize = true, Padding = new Padding(0, 4, 12, 0) };
         private readonly ModernButton btnConn = new ModernButton(L.T("⚙  Verbindung"), ButtonKind.Ghost);
         private readonly ModernButton btnHelp = new ModernButton(L.T("❔  Hilfe"), ButtonKind.Ghost);
         private int currentPage;
@@ -84,7 +84,7 @@ namespace Ft991aBackup
         private readonly ModernButton btnTest = new ModernButton(L.T("Verbindung prüfen"));
         private readonly Label lblConn = new Label { AutoSize = true, Margin = new Padding(10, 9, 0, 0), Text = L.T("○  nicht geprüft") };
 
-        private readonly FlowLayoutPanel tabBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(16, 4, 20, 0), WrapContents = false };
+        private readonly TabStrip tabBar = new TabStrip { Dock = DockStyle.Fill, Padding = new Padding(16, 2, 20, 0) };
         private readonly ModernButton tabLive = new ModernButton(L.T("Live-Betrieb"), ButtonKind.Tab) { Checked = true };
         private readonly ModernButton tabDx = new ModernButton("DX-Cluster", ButtonKind.Tab);
         private readonly ModernButton tabDigital = new ModernButton("Digital", ButtonKind.Tab);
@@ -92,7 +92,7 @@ namespace Ft991aBackup
         private readonly ModernButton tabBeacon = new ModernButton(L.T("Baken"), ButtonKind.Tab);
         private readonly ModernButton tabMem = new ModernButton(L.T("Speicherkanäle"), ButtonKind.Tab);
         private readonly ModernButton tabMenu = new ModernButton(L.T("Menü-Einstellungen"), ButtonKind.Tab);
-        private readonly Panel tabLine = new Panel { Dock = DockStyle.Top, Height = 1 }, tabLineTop = new Panel { Dock = DockStyle.Top, Height = 1 };
+        private readonly TabShadow tabShadow = new TabShadow { Dock = DockStyle.Top };
 
         private readonly Panel content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(20, 10, 20, 10) };
         private readonly LivePage livePage = new LivePage();
@@ -382,10 +382,8 @@ namespace Ft991aBackup
             // Sprache, Info, Hilfe: klein oben rechts im Kopfbereich, über Gerät und Verbindungsanzeige
             foreach (var b in new[] { btnLang, btnInfo, btnHelp }) { b.Font = new Font("Segoe UI", 9f); b.Height = 20; header.Controls.Add(b); }
             btnTheme.Kind = ButtonKind.Ghost;
-            tabBar.Dock = DockStyle.Fill;
             actionsRow.Controls.Add(tabBar);       // füllt den Rest
             actionsRow.Controls.Add(actionsRight); // zuletzt hinzugefügt = zuerst angedockt -> rechts
-            actionsRow.Controls.Add(tabLineTop);   // feine Linie über die ganze Breite
 
             cbBaud.Items.AddRange(RigProfiles.Current.Bauds); // FT-991A: 4800, 9600, 19200, 38400 wie bisher
             cbStop.Items.AddRange(new object[] { "1", "2" });
@@ -418,8 +416,8 @@ namespace Ft991aBackup
             tabBar.Controls.Add(tabBeacon);
             tabBar.Controls.Add(tabMem);
             tabBar.Controls.Add(tabMenu);
-            foreach (ModernButton b in tabBar.Controls) b.OnTabBar = true;
-            btnCancel.OnTabBar = true;
+            foreach (ModernButton b in tabBar.Controls) b.Height = TabStrip.BarHeight - 4;
+            btnCancel.Height = btnUpdate.Height = TabStrip.BarHeight - 8;
             tabBar.SizeChanged += (s, e) => FitTabs();
             tabLive.Margin = tabDx.Margin = tabDigital.Margin = tabLog.Margin = tabKw.Margin = tabBeacon.Margin = tabMem.Margin = tabMenu.Margin = new Padding(0, 0, 4, 0);
         }
@@ -544,7 +542,7 @@ namespace Ft991aBackup
             Controls.Add(logPanel);
             Controls.Add(progress);
             Controls.Add(statusBar);
-            Controls.Add(tabLine);
+            Controls.Add(tabShadow);
             Controls.Add(actionsRow);
             Controls.Add(receiverBar);
             Controls.Add(header);
@@ -779,7 +777,7 @@ namespace Ft991aBackup
             actionsRight.BackColor = actionsRow.BackColor = tabBar.BackColor = t.TabBar;
             actions.BackColor = t.Bg;
             connBar.BackColor = t.Surface;
-            tabLine.BackColor = tabLineTop.BackColor = t.IsDark ? Theme.Mix(t.Border, Color.White, 0.08f) : Theme.Mix(t.Border, Color.Black, 0.06f);
+            tabBar.Invalidate(); actionsRight.Invalidate(); tabShadow.Invalidate();
             content.BackColor = t.Bg;
             memPage.BackColor = menuPage.BackColor = t.Bg;
             logPanel.BackColor = t.Bg;
@@ -902,12 +900,12 @@ namespace Ft991aBackup
         private const int TabGap = 4;
 
         /// <summary>
-        /// Schriftgröße der Reiter (11 bis 9,5 Punkt) und Platz neben der Schrift, sodass alle in eine Zeile passen.
+        /// Schriftgröße der Reiter (10,25 bis 9,5 Punkt, Wunsch DG1MLK 2026-12-29) und Platz neben der Schrift, sodass alle in eine Zeile passen.
         /// Im schmalen Fenster rücken sie zuerst zusammen, erst dann wird die Schrift kleiner.
         /// </summary>
         internal static (float Size, int Padding) TabFit(IEnumerable<string> texts, int room)
         {
-            for (float size = 11f; size > 9.5f; size -= 0.5f)
+            for (float size = 10.25f; size > 9.5f; size -= 0.25f)
                 using (var f = new Font("Segoe UI", size))
                 {
                     int count = texts.Count(), spare = room - texts.Sum(s => TextRenderer.MeasureText(s, f).Width + TabGap);
