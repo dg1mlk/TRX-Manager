@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Geändert
+- IC-7110: Averaging lässt sich jetzt auch auf Werkseinstellung (OFF) zurücksetzen, bisher ging nur „Zurück auf vorher“.
+
 ## [0.0.17] – 2026-12-29
 
 ### Hinweis
