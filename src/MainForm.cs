@@ -861,13 +861,19 @@ namespace Ft991aBackup
 
         private const int TabGap = 4;
 
-        /// <summary>Schriftgröße der Reiter: so groß, dass alle in eine Zeile passen (11 bis 9,5 Punkt).</summary>
-        internal static float TabFontSize(IEnumerable<string> texts, int room)
+        /// <summary>
+        /// Schriftgröße der Reiter (11 bis 9,5 Punkt) und Platz neben der Schrift, sodass alle in eine Zeile passen.
+        /// Im schmalen Fenster rücken sie zuerst zusammen, erst dann wird die Schrift kleiner.
+        /// </summary>
+        internal static (float Size, int Padding) TabFit(IEnumerable<string> texts, int room)
         {
             for (float size = 11f; size > 9.5f; size -= 0.5f)
                 using (var f = new Font("Segoe UI", size))
-                    if (texts.Sum(s => TextRenderer.MeasureText(s, f).Width + ModernButton.TabPadding + TabGap) <= room) return size;
-            return 9.5f;
+                {
+                    int count = texts.Count(), spare = room - texts.Sum(s => TextRenderer.MeasureText(s, f).Width + TabGap);
+                    if (spare >= count * 8) return (size, Math.Min(ModernButton.TabPadding, spare / count));
+                }
+            return (9.5f, 8);
         }
 
         private void FitTabs()
@@ -875,11 +881,10 @@ namespace Ft991aBackup
             var tabs = tabBar.Controls.OfType<ModernButton>().ToList();
             int room = tabBar.ClientSize.Width - tabBar.Padding.Horizontal;
             if (tabs.Count == 0 || room <= 0) return;
-            float size = TabFontSize(tabs.Select(b => b.Text), room);
-            if (tabs[0].Font.Size == size) return;
-            var font = new Font("Segoe UI", size);
+            var (size, padding) = TabFit(tabs.Select(b => b.Text), room);
+            var font = tabs[0].Font.Size == size ? tabs[0].Font : new Font("Segoe UI", size);
             tabBar.SuspendLayout();
-            foreach (var b in tabs) { b.Font = font; b.FitWidth(); }
+            foreach (var b in tabs) { b.Font = font; b.Width = TextRenderer.MeasureText(b.Text, font).Width + padding; }
             tabBar.ResumeLayout(true);
         }
 
