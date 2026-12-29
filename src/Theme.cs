@@ -182,9 +182,12 @@ namespace Ft991aBackup
             FitWidth();
         }
 
+        /// <summary>Platz links und rechts neben der Schrift eines Reiters, zusammen.</summary>
+        public const int TabPadding = 24;
+
         public void FitWidth()
         {
-            Width = TextRenderer.MeasureText(Text, Font).Width + (Kind == ButtonKind.Tab ? 24 : 30);
+            Width = TextRenderer.MeasureText(Text, Font).Width + (Kind == ButtonKind.Tab ? TabPadding : 30);
         }
 
         protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); FitWidth(); Invalidate(); }
