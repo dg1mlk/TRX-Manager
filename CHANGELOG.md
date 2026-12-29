@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Geändert
+- Reiter Digital: Die Erklärung über der Frequenztabelle beginnt nach dem ersten Satz eine neue Zeile, soweit die Tabelle dadurch nicht breiter wird.
+
 ## [0.0.18] – 2026-12-29
 
 ### Hinweis

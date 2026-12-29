@@ -338,6 +338,7 @@ internal static class TransmitSelfTest
                 if (three) Check(results.Left >= table.Right && results.Width >= DigitalPage.MinWsprWidth - 10 && spectrum.Parent.Right == table.Parent!.Parent!.Width && spectrum.Width == spectrum.Parent.ClientSize.Width,
                     at + $"Spalten {table.Bounds}, {results.Bounds}, {spectrum.Parent.Bounds}");
                 Check(gap is >= 0 and <= 20 && spectrum.Width >= 330 && spectrum.Right <= spectrum.Parent.ClientSize.Width, at + $"Spektrum {spectrum.Bounds}, Abstand {gap}");
+                Check(mode is not ("WSPR" or "SSTV") || table.InfoText.Contains('\n'), at + $"Erklärung nicht nach dem ersten Satz umbrochen: {table.InfoText}");
                 Check(table.Width == table.ContentWidth || table.Width < table.ContentWidth && width < 1140, at + $"Breite {table.Width} statt {table.ContentWidth}");
             }
             // Rapporte unter der Bedienzeile, im schmalen Fenster zusammen mit den Ergebnissen

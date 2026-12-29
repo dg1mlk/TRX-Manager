@@ -170,17 +170,32 @@ namespace Ft991aBackup
             info.SetBounds(x, 0, Math.Max(0, infoRow.Width - x), infoRow.Height - 2);
         }
 
+        /// <summary>Für den Selbsttest: Erklärung über der Tabelle, so wie sie dasteht.</summary>
+        internal string InfoText { get { return info.Text; } }
+
+        /// <summary>Kleinste Breite, bei der der Text in zwei Zeilen passt.</summary>
+        private int WidthForTwoLines(string text)
+        {
+            int line = TextRenderer.MeasureText("X", info.Font).Height, width = 120;
+            while (width < 700 && TextRenderer.MeasureText(text, info.Font, new Size(width, 0), TextFormatFlags.WordBreak).Height > 2 * line) width += 10;
+            return width;
+        }
+
         private void MeasureContent()
         {
             // ohne Bandfilter gerechnet, damit die Breite nur mit der Betriebsart wechselt
             int note = DigitalPresets.For(mode).Select(p => p.NoteText).Append(L.T("Hinweis"))
                 .Max(text => TextRenderer.MeasureText(text, list.Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width);
             int width = ColX[ColX.Length - 1] + note + 12 + ButtonWidth + SystemInformation.VerticalScrollBarWidth + card.Padding.Horizontal;
-            // Erklärung neben dem grünen Feld: höchstens zwei Zeilen
-            int line = TextRenderer.MeasureText("X", info.Font).Height, text2 = 120;
+            // Erklärung neben dem grünen Feld: höchstens zwei Zeilen, Umbruch nach dem ersten Satz (Wunsch DG1MLK 2026-12-29).
+            // Würde die Tabelle dadurch breiter, bricht der Text wie gewohnt um.
+            int line = TextRenderer.MeasureText("X", info.Font).Height;
+            string text = L.T(DigitalPresets.Info(mode));
+            int left = badge.PreferredSize.Width + 10, broken = WidthForTwoLines(text), flowing = WidthForTwoLines(text.Replace('\n', ' '));
+            bool keep = broken <= flowing || left + broken + 12 <= width;
+            info.Text = keep ? text : text.Replace('\n', ' ');
             infoRow.Height = Math.Max(34, 2 * line + 6); // je nach Schrift, sonst fehlt die zweite Zeile
-            while (text2 < 700 && TextRenderer.MeasureText(info.Text, info.Font, new Size(text2, 0), TextFormatFlags.WordBreak).Height > 2 * line) text2 += 10;
-            width = Math.Max(width, badge.PreferredSize.Width + 10 + text2 + 12);
+            width = Math.Max(width, left + (keep ? broken : flowing) + 12);
             if (width == ContentWidth) return;
             ContentWidth = width;
             var h = ContentWidthChanged; if (h != null) h();
@@ -191,7 +206,6 @@ namespace Ft991aBackup
             foreach (var c in chips) { c.Kind = (string)c.Tag == mode ? ButtonKind.Primary : ButtonKind.Normal; c.Invalidate(); }
             bool dec = DigitalPresets.IsDecodable(mode);
             badge.Text = dec ? L.T("Decoder im Programm") : L.T("nur Abstimmen");
-            info.Text = L.T(DigitalPresets.Info(mode));
             ColorBadge();
             MeasureContent();
             string band = bandFilter.SelectedIndex > 0 ? Convert.ToString(bandFilter.SelectedItem) : null;
