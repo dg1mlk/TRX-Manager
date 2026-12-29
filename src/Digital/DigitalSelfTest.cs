@@ -328,7 +328,7 @@ internal static class DigitalSelfTest
     private static bool TestSpectrumTuning(TextWriter log)
     {
         const int rate = 12000;
-        const int width = 501;
+        const int width = 301;
         double cwFrequency = DigitalSpectrum.FrequencyAt(75, width);
         var cw = new DecoderSelection("CW").SelectAudio(cwFrequency);
         bool cwTone = cw.Settings(rate).CwTone == 750 && cw.AudioMarkers() == (750, 0);
@@ -369,7 +369,7 @@ internal static class DigitalSelfTest
                 for (int i = 0; i + 1024 <= signal.Length; i += 1024) engine.Process(signal[i..(i + 1024)]);
                 return shown;
             }
-            static double Hz(int bin) => (bin + 1) * 5000.0 / 256;
+            static double Hz(int bin) => (bin + 1) * DigitalSpectrum.MaxHz / 256.0;
             static double Db(float value) => 20 * Math.Log10(Math.Max(1e-6, value));
 
             var one = Show(599);

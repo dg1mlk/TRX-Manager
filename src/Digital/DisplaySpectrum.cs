@@ -30,7 +30,7 @@ internal sealed class DisplaySpectrum
         _hzPerBin = Math.Min(DigitalSpectrum.MaxHz, sampleRate / 2.0) / Bins;
     }
 
-    /// <summary>Block anhängen; liefert 256 Werte bis 5 kHz, Vollaussteuerung = 1 (Wert i gehört zu (i + 1) · Schrittweite).</summary>
+    /// <summary>Block anhängen; liefert 256 Werte bis DigitalSpectrum.MaxHz, Vollaussteuerung = 1 (Wert i gehört zu (i + 1) · Schrittweite).</summary>
     internal float[] Process(short[] samples)
     {
         foreach (var value in samples)

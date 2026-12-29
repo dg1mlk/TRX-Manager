@@ -38,6 +38,9 @@ namespace Ft991aBackup
         }
 
         public int Value { get { return value; } set { this.value = Math.Max(Min, Math.Min(Max, value)); Invalidate(); } }
+        /// <summary>Zeigt einen laufenden Wert: gesperrt (Enabled = false), aber nicht ausgegraut.</summary>
+        public bool ShowsLive { get { return showsLive; } set { if (showsLive == value) return; showsLive = value; Invalidate(); } }
+        private bool showsLive;
         public bool Dragging { get { return drag || wheelTimer.Enabled; } }
 
         private void SetFromX(int x)
@@ -69,8 +72,8 @@ namespace Ft991aBackup
             float f = Max > Min ? (value - Min) / (float)(Max - Min) : 0;
             float x = 6 + f * (Width - 12);
             using (var p = new Pen(t.Surface2, 4) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(p, 6, y, Width - 6, y);
-            using (var p = new Pen(Enabled ? t.Accent : t.Muted, 4) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(p, 6, y, x, y);
-            using (var b = new SolidBrush(Enabled ? t.Text : t.Muted)) g.FillEllipse(b, x - 6, y - 6, 12, 12);
+            using (var p = new Pen(showsLive ? t.Danger : Enabled ? t.Accent : t.Muted, 4) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(p, 6, y, x, y);
+            using (var b = new SolidBrush(Enabled || showsLive ? t.Text : t.Muted)) g.FillEllipse(b, x - 6, y - 6, 12, 12);
         }
     }
 
