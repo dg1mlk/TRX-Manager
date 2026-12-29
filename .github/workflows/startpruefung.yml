@@ -5,20 +5,40 @@ on:
   push:
     branches: [claude/startpruefung]
 jobs:
-  start:
+  bauen:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
       - name: Neue Version bauen
-        if: hashFiles('startpruefung-neu') != ''
         shell: pwsh
         run: |
           choco install innosetup --no-progress -y | Out-Null
           ./build/release.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neu
+          path: dist/*
+          retention-days: 1
+  start:
+    needs: bauen
+    runs-on: windows-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        alt: ['0.19', '0.19.1']
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: neu
+          path: dist
       - name: Starten
         shell: pwsh
         run: |
@@ -49,7 +69,7 @@ jobs:
             Write-Host ("{0} {1,-22} gestartet={2} erwartet={3} Titel='{4}' Datei='{5}' geschlossen={6}" -f $(if ($ok) {'OK    '} else {'FEHLER'}), $name, $up, $expect, $title, $kept, $closed)
           }
           $new = Get-ChildItem dist -Filter 'TRX-Manager-Setup-*.exe' | Select-Object -First 1
-          foreach ($old in '0.19','0.19.1') {
+          foreach ($old in '${{ matrix.alt }}') {
             Invoke-WebRequest "https://github.com/dg1mlk/TRX-Manager/releases/download/v$old/TRX-Manager-Setup-$old.exe" -OutFile "alt-$old.exe" -Headers @{ Authorization = "Bearer ${{ github.token }}" }
             Install (Resolve-Path "alt-$old.exe").Path; $ver = $old
             Try-Start "$old ohne Datei" $null $true
@@ -65,9 +85,5 @@ jobs:
             Try-Start "$ver leer" '' $true
             Try-Start "$ver leer, nochmal" $null $true -again
             Get-ChildItem $data | ForEach-Object { Write-Host "   $($_.Name) $($_.Length)" }
-            # sauberer Ausgangspunkt für die nächste alte Version
-            $un = Get-ChildItem (Split-Path $exe) -Filter 'unins*.exe' | Select-Object -First 1
-            Start-Process $un.FullName '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait; Start-Sleep 3
-            Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
           }
           if ($bad) { throw "$bad Fehler" }
