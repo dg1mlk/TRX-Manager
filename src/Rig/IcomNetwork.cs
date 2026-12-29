@@ -12,7 +12,7 @@ namespace Ft991aBackup
 {
     /// <summary>
     /// Zugangsdaten für die Fernsteuerung über WLAN/LAN (IC-705, IC-7110: MENU » SET » Wi-Fi Set » Remote Settings).
-    /// Gespeichert in %AppData%\TRX-Manager\wlan.txt; das Kennwort ist mit Windows (DPAPI) für das eigene Benutzerkonto
+    /// Gespeichert in %AppData%\TRX-Manager\wlan.txt (weiteres Fenster: eigener Ordner je Gerät); das Kennwort ist mit Windows (DPAPI) für das eigene Benutzerkonto
     /// verschlüsselt. Nichts davon wird vorbelegt – Adresse, Benutzer und Kennwort gibt nur der Nutzer ein.
     /// </summary>
     public sealed class IcomNetSettings
@@ -25,7 +25,7 @@ namespace Ft991aBackup
 
         public static string FilePath
         {
-            get { return AppPaths.DataFile("wlan.txt"); }
+            get { return AppPaths.WindowFile("wlan.txt"); }
         }
 
         public static IcomNetSettings Load()

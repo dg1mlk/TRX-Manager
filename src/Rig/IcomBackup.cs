@@ -11,7 +11,7 @@ namespace Ft991aBackup
     /// Speicherkanäle mit 1A 00 (Inhalt lesen/setzen), Set-Menü mit 1A 05 nnnn (Einstellung lesen/setzen).
     /// Gespeichert werden die Rohdaten des Geräts (hex); Frequenz, Betriebsart und Name werden nur zur Anzeige ausgelesen.
     /// Geschrieben wird nur beim Wiederherstellen, nur was sich unterscheidet, und nie die Einstellungen der
-    /// CI-V-/USB-Verbindung und der Sendetastung (siehe DeniedMenus), beim IC-7110 auch nicht Datum und Uhrzeit. Speicher werden nie gelöscht (0B, 1A 00 … FF).
+    /// CI-V-/USB-Verbindung und der Sendetastung (siehe DeniedMenus), beim IC-7110 auch nicht Datum und Uhrzeit. Speicher werden hier nie gelöscht (0B, 1A 00 … FF).
     /// // ungeprüft am Gerät: Datensatzlänge 1A 00 beim IC-7300, Menünummern IC-7300, leerer Kanal beim IC-7110 (Antwort FF)
     /// </summary>
     public sealed class IcomBackup : IRigBackup
@@ -81,7 +81,7 @@ namespace Ft991aBackup
         /// <summary>Länge des Namens am Ende eines Speichersatzes (IC-7300: 10, IC-705/IC-7110: 16 Zeichen).</summary>
         public int NameLength { get { return profile.IsR8500 ? 8 : profile.HasMemoryGroups ? 16 : 10; } }
 
-        /// <summary>Adressen aller Speicherkanäle: IC-7300 0001–0099, 0100/0101 (P1/P2); IC-705/IC-7110 Gruppe 00–99 × Kanal 00–99, IC-7110 dazu Gruppe 100 (Anrufkanäle 00–03).</summary>
+        /// <summary>Adressen aller Speicherkanäle: IC-7300 0001–0099, 0100/0101 (P1/P2); IC-705/IC-7110 Gruppe 00–99 × Kanal 00–99, dazu Gruppe 100 (Anrufkanäle 00–03; IC-705 CI-V Guide S. 17, IC-7110 S. 22).</summary>
         public IEnumerable<byte[]> MemoryAddresses()
         {
             if (profile.IsR8500)
@@ -94,9 +94,8 @@ namespace Ft991aBackup
                 for (int g = 0; g <= 99; g++)
                     for (int c = 0; c <= 99; c++)
                         yield return Bcd.ToBcd(g, 2).Concat(Bcd.ToBcd(c, 2)).ToArray();
-                if (profile.IsIc7110)
-                    for (int c = 0; c < CallLabels.Length; c++)
-                        yield return Bcd.ToBcd(100, 2).Concat(Bcd.ToBcd(c, 2)).ToArray();
+                for (int c = 0; c < CallLabels.Length; c++)
+                    yield return Bcd.ToBcd(100, 2).Concat(Bcd.ToBcd(c, 2)).ToArray();
             }
             else for (int c = 1; c <= 101; c++) yield return Bcd.ToBcd(c, 2);
         }
@@ -153,7 +152,7 @@ namespace Ft991aBackup
             return null;
         }
 
-        /// <summary>Anrufkanäle des IC-7110 (Gruppe 100, Kanal 00–03).</summary>
+        /// <summary>Anrufkanäle von IC-705 und IC-7110 (Gruppe 100, Kanal 00–03).</summary>
         private static readonly string[] CallLabels = { "144 C1", "144 C2", "430 C1", "430 C2" };
 
         private static string Label(string key)
@@ -201,23 +200,42 @@ namespace Ft991aBackup
 
         // ------------------------------------------------------------ Sicherung
 
+        /// <summary>
+        /// Mehr Kanäle fassen IC-7110 und IC-705 in den Gruppen 00–99 zusammen nicht (Handbuch, Technische Daten: „500 Kanäle in 100 Gruppen“).
+        /// Sind sie alle gefunden, müssen die übrigen Plätze leer sein. Welche Gruppen belegt sind, verrät kein CI-V-Befehl.
+        /// </summary>
+        public const int GroupChannelsMax = 500;
+
+        public BackupFeed Feed { get; set; }
+
         public BackupData Backup(bool menus, bool memories, Action<int, int> progress)
         {
             var data = new BackupData { RadioId = profile.Id };
             data.Created = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
             var adrs = memories ? MemoryAddresses().ToList() : new List<byte[]>();
             int total = (menus ? MenuLast : 0) + adrs.Count, done = 0;
+            var feed = Feed ?? new BackupFeed();
+            feed.Start(data.RadioId, data.Created);
 
-            if (menus)
+            if (menus && MenuLast > 0)
             {
+                data.MenuGaps = new Dictionary<string, MenuGap>();
+                feed.StepMenus(0, MenuLast);
                 log(L.T("Lese Menü-Einstellungen ..."));
                 for (int i = 1; i <= MenuLast; i++)
                 {
                     CheckCancel();
                     bool ng;
                     var d = bridge.RawQuery(new byte[] { 0x1A, 0x05 }.Concat(Bcd.ToBcd(i, 2)).ToArray(), out ng);
-                    if (d != null && d.Length > 0) data.Menus[i.ToString("0000")] = ToHex(d);
-                    else if (d == null && !ng) data.NoAnswer++; // NG = Menüpunkt gibt es nicht, kein Fehler
+                    string key = i.ToString("0000");
+                    if (d != null && d.Length > 0) { data.Menus[key] = ToHex(d); feed.Menu(key, data.Menus[key]); }
+                    else
+                    {
+                        var gap = d != null ? MenuGap.Empty : ng ? MenuGap.Refused : MenuGap.NoAnswer;
+                        if (gap == MenuGap.NoAnswer) data.NoAnswer++; // NG = Menüpunkt gibt es nicht, kein Fehler
+                        data.MenuGaps[key] = gap; feed.Gap(key, gap);
+                    }
+                    feed.StepMenus(i, MenuLast);
                     progress(++done, total);
                 }
                 log(data.Menus.Count + L.T(" Menüpunkte gelesen."));
@@ -226,26 +244,34 @@ namespace Ft991aBackup
             if (memories)
             {
                 log(L.T("Lese Speicherkanäle ..."));
+                int memDone = 0, inGroups = 0;
+                feed.StepMemories(0, adrs.Count);
                 using (ReadScope())
                 foreach (var adr in adrs)
                 {
+                    bool inGroup = profile.HasMemoryGroups && Bcd.FromBcd(adr, 0, 2) <= 99;
+                    if (inGroup && inGroups >= GroupChannelsMax) { done++; memDone++; continue; } // Speicher voll: Rest ist leer
                     CheckCancel();
                     bool ng;
                     var d = bridge.RawQuery(ReadCommand(adr), out ng);
                     if (d == null && !ng) data.NoAnswer++; // leere Kanäle antworten mit Daten, nicht vorhandene mit NG
                     var m = Decode(ChannelKey(adr), d);
                     if (m == null && profile.IsR8500 && d != null && d[0] != 0xFF) { data.NoAnswer++; log(L.T("  Lese Kanal ") + ChannelKey(adr) + L.T(" … Antwort nicht erkannt: ") + ToHex(d)); }
-                    if (m != null) { data.Memories.Add(m); log(L.T("  Lese Kanal ") + m.Label + ": " + m.Frequency + " MHz " + m.Mode + (m.Name.Length > 0 ? " \"" + m.Name + "\"" : "")); }
+                    if (m != null) { data.Memories.Add(m); feed.Memory(m); log(L.T("  Lese Kanal ") + m.Label + ": " + m.Frequency + " MHz " + m.Mode + (m.Name.Length > 0 ? " \"" + m.Name + "\"" : "")); }
+                    if (m != null && inGroup && ++inGroups == GroupChannelsMax) log(L.F("Alle {0} Speicherplätze gefunden, die übrigen Kanalnummern sind leer.", GroupChannelsMax));
                     progress(++done, total);
-                    if (profile.IsR8500 && d != null && Bcd.FromBcd(adr, 1, 2) == R8500Channels - 1) ReadMoreR8500(data, Bcd.FromBcd(adr, 0, 1));
+                    if (profile.IsR8500 && d != null && Bcd.FromBcd(adr, 1, 2) == R8500Channels - 1) ReadMoreR8500(data, Bcd.FromBcd(adr, 0, 1), feed);
+                    feed.StepMemories(++memDone, adrs.Count);
                 }
+                progress(total, total);
+                feed.StepMemories(adrs.Count, adrs.Count);
                 log(data.Memories.Count + L.T(" belegte Speicherkanäle gelesen."));
             }
             return data;
         }
 
         /// <summary>IC-R8500: Bank mit mehr als 40 Kanälen weiterlesen, bis das Gerät keinen Kanal mehr meldet.</summary>
-        private void ReadMoreR8500(BackupData data, int bank)
+        private void ReadMoreR8500(BackupData data, int bank, BackupFeed feed)
         {
             for (int c = R8500Channels; c < R8500MaxChannels; c++)
             {
@@ -255,7 +281,7 @@ namespace Ft991aBackup
                 var d = bridge.RawQuery(ReadCommand(adr), out ng);
                 if (d == null) return;
                 var m = Decode(ChannelKey(adr), d);
-                if (m != null) { data.Memories.Add(m); log(L.T("  Lese Kanal ") + m.Label + ": " + m.Frequency + " MHz " + m.Mode + (m.Name.Length > 0 ? " \"" + m.Name + "\"" : "")); }
+                if (m != null) { data.Memories.Add(m); feed.Memory(m); log(L.T("  Lese Kanal ") + m.Label + ": " + m.Frequency + " MHz " + m.Mode + (m.Name.Length > 0 ? " \"" + m.Name + "\"" : "")); }
             }
         }
 

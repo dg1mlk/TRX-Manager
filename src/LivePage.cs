@@ -11,12 +11,38 @@ namespace Ft991aBackup
     /// <summary>Eintrag der Speicherliste im Live-Betrieb.</summary>
     public sealed class MemItem
     {
-        public int Channel;
+        /// <summary>Kanal wie in der Sicherung: „001“, IC-705/IC-7110 „00-01“ (Gruppe-Kanal, „100-00“ = Anrufkanal), IC-R8500 „03-12“ (Bank-Kanal).</summary>
+        public string Key;
         public string Label, Name, Mode;
         public long FrequencyHz;
+        /// <summary>Band für die Auswahl über der Liste; "" = keines davon, der Kanal steht nur unter „Alle“.</summary>
         public string Band
         {
-            get { return FrequencyHz < 30000000 ? "KW" : FrequencyHz < 54000000 ? "6 m" : FrequencyHz < 148000000 ? "2 m" : "70 cm"; }
+            get
+            {
+                return FrequencyHz < 30000000 ? "KW" : FrequencyHz >= 144000000 && FrequencyHz <= 148000000 ? "2 m"
+                    : FrequencyHz >= 420000000 && FrequencyHz <= 450000000 ? "70 cm" : "";
+            }
+        }
+
+        /// <summary>Sortiert Gruppe 100 hinter 99.</summary>
+        internal string SortKey { get { return string.Join("-", Key.Split('-').Select(p => p.PadLeft(3, '0'))); } }
+
+        /// <summary>Aus einem gelesenen oder gesicherten Kanal; null = leer oder nicht lesbar.</summary>
+        public static MemItem From(MemoryEntry m)
+        {
+            if (RigProfiles.Current.Protocol == RigProtocol.YaesuCat)
+            {
+                var f = MemoryFields.Parse(m.Raw);
+                return f == null || f.FrequencyHz <= 0 ? null : new MemItem
+                {
+                    Key = f.Channel.ToString("000"), Label = Ft991a.ChannelLabel(f.Channel), Name = (f.Name ?? "").Trim(),
+                    Mode = MemoryFields.ModeText(f.Mode), FrequencyHz = f.FrequencyHz
+                };
+            }
+            decimal mhz;
+            if (string.IsNullOrEmpty(m.Channel) || !decimal.TryParse(m.Frequency, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out mhz) || mhz <= 0 || mhz > 100000) return null;
+            return new MemItem { Key = m.Channel, Label = m.Label ?? m.Channel, Name = (m.Name ?? "").Trim(), Mode = m.Mode ?? "", FrequencyHz = (long)(mhz * 1000000) };
         }
     }
 
@@ -38,6 +64,9 @@ namespace Ft991aBackup
         }
 
         public int Value { get { return value; } set { this.value = Math.Max(Min, Math.Min(Max, value)); Invalidate(); } }
+        /// <summary>Zeigt einen laufenden Wert: gesperrt (Enabled = false), aber nicht ausgegraut.</summary>
+        public bool ShowsLive { get { return showsLive; } set { if (showsLive == value) return; showsLive = value; Invalidate(); } }
+        private bool showsLive;
         public bool Dragging { get { return drag || wheelTimer.Enabled; } }
 
         private void SetFromX(int x)
@@ -50,10 +79,13 @@ namespace Ft991aBackup
         protected override void OnMouseDown(MouseEventArgs e) { if (!Enabled) return; drag = true; Focus(); SetFromX(e.X); base.OnMouseDown(e); }
         protected override void OnMouseMove(MouseEventArgs e) { if (drag) SetFromX(e.X); base.OnMouseMove(e); }
         protected override void OnMouseUp(MouseEventArgs e) { if (drag) { drag = false; var h = Committed; if (h != null) h(value); } base.OnMouseUp(e); }
-        protected override void OnMouseWheel(MouseEventArgs e)
+        protected override void OnMouseWheel(MouseEventArgs e) { Nudge(e.Delta > 0 ? 1 : -1); }
+
+        /// <summary>Um so viele Stufen verstellen (Mausrad, Tasten − und +). Der Wert läuft sofort mit und gilt als bestätigt, sobald kurz nichts mehr kommt.</summary>
+        public void Nudge(int steps)
         {
             if (!Enabled) return;
-            Value = value + (e.Delta > 0 ? Step : -Step);
+            Value = value + steps * Step;
             var h = Changing; if (h != null) h(value);
             wheelTimer.Stop(); wheelTimer.Start();
         }
@@ -69,8 +101,8 @@ namespace Ft991aBackup
             float f = Max > Min ? (value - Min) / (float)(Max - Min) : 0;
             float x = 6 + f * (Width - 12);
             using (var p = new Pen(t.Surface2, 4) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(p, 6, y, Width - 6, y);
-            using (var p = new Pen(Enabled ? t.Accent : t.Muted, 4) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(p, 6, y, x, y);
-            using (var b = new SolidBrush(Enabled ? t.Text : t.Muted)) g.FillEllipse(b, x - 6, y - 6, 12, 12);
+            using (var p = new Pen(showsLive ? t.Danger : Enabled ? t.Accent : t.Muted, 4) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(p, 6, y, x, y);
+            using (var b = new SolidBrush(Enabled || showsLive ? t.Text : t.Muted)) g.FillEllipse(b, x - 6, y - 6, 12, 12);
         }
     }
 
@@ -86,21 +118,16 @@ namespace Ft991aBackup
             public MiniSlider Slider;
         }
 
-        private sealed class Tile
-        {
-            public LiveFunc Func;
-            public Panel Panel;
-            public Label Caption, Value;
-        }
-
         private readonly Dictionary<string, string> values = new Dictionary<string, string>();
         private readonly List<Row> rows = new List<Row>();
-        private readonly List<Tile> tiles = new List<Tile>();
         private readonly List<Panel> cards = new List<Panel>();
         private readonly List<Label> heads = new List<Label>();
         private List<MemItem> memories = new List<MemItem>();
         private string bandFilter = "Alle";
-        private int currentChannel = -1;
+        /// <summary>Am Gerät aufgerufener Kanal (MemItem.Key); null = VFO-Betrieb oder unbekannt.</summary>
+        private string currentChannel;
+        /// <summary>Zuletzt aufgerufener Kanal: Von dort geht ▲/▼ weiter, auch wenn inzwischen von Hand abgestimmt wurde.</summary>
+        private string lastRecalled;
         private bool liveOn;
 
         // oben
@@ -124,11 +151,10 @@ namespace Ft991aBackup
         private readonly Splitter gap = new Splitter { Dock = DockStyle.Left, Width = 12, MinSize = 240, MinExtra = 500, Cursor = Cursors.VSplit };
         /// <summary>Rechte Spalte: oben das Band-Scope (falls vorhanden), darunter die Funktionen.</summary>
         private readonly Panel rightCol = new Panel { Dock = DockStyle.Fill };
-        private static string MemWidthFile { get { return AppPaths.DataFile("live-speicherbreite.txt"); } }
+        private static string MemWidthFile { get { return AppPaths.WindowFile("live-speicherbreite.txt"); } }
 
         // rechts: Funktionen
         private readonly Panel right = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
-        private readonly FlowLayoutPanel favBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 70, WrapContents = false };
         private readonly TableLayoutPanel groups = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
         /// <summary>Knopf-Raster je Spalte (Schalter und Auswahl), Breite folgt der Spalte.</summary>
         private readonly List<FlowLayoutPanel> chipFlows = new List<FlowLayoutPanel>();
@@ -147,19 +173,15 @@ namespace Ft991aBackup
         /// <summary>Stehen im Filter-Block statt als eigene Zeile.</summary>
         private static readonly string[] InFilterBlock = { "WIDTH", "SHIFT" };
         private readonly ContextMenuStrip choiceMenu = new ContextMenuStrip();
-        private readonly ContextMenuStrip rowMenu = new ContextMenuStrip();
         private readonly ToolTip tip = new ToolTip();
 
         public LiveController Controller;
-        public List<string> Favorites = new List<string> { "AF", "METER", "PWR", "MICG", "SQL" };
-        public event Action FavoritesChanged;
         public event Action<string> Info;
 
         public LivePage()
         {
             Dock = DockStyle.Fill;
             choiceMenu.Renderer = new ToolStripProfessionalRenderer(new ThemedColorTable());
-            rowMenu.Renderer = new ToolStripProfessionalRenderer(new ThemedColorTable());
 
             // oben
             // Live starten/pausieren sitzt oben rechts im Kopfbereich (MainForm); hier nur die Statuszeile
@@ -178,7 +200,7 @@ namespace Ft991aBackup
                 btn.Click += (s, e) =>
                 {
                     bandFilter = band;
-                    foreach (ModernButton x in bandBar.Controls) { x.Checked = x.Text == band; x.Invalidate(); }
+                    foreach (ModernButton x in bandBar.Controls) { x.Checked = x == btn; x.Invalidate(); }
                     FillList();
                 };
                 bandBar.Controls.Add(btn);
@@ -189,10 +211,10 @@ namespace Ft991aBackup
                 int i = list.IndexFromPoint(e.Location);
                 if (i < 0) return;
                 var m = (MemItem)list.Items[i];
-                Send("MC" + m.Channel.ToString("000") + ";", L.F("Kanal {0} aufrufen", m.Label) + (string.IsNullOrEmpty(m.Name) ? "" : " (" + m.Name + ")"));
+                Recall(m);
             };
-            btnUp.Click += (s, e) => Send("CH0;", L.T("Kanal ▲"));
-            btnDown.Click += (s, e) => Send("CH1;", L.T("Kanal ▼"));
+            btnUp.Click += (s, e) => StepChannel(1);
+            btnDown.Click += (s, e) => StepChannel(-1);
             memButtons.Controls.Add(btnUp);
             memButtons.Controls.Add(btnDown);
             left.Controls.Add(list);
@@ -231,7 +253,6 @@ namespace Ft991aBackup
             foreach (var c in cards) groups.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / cards.Count));
             inner_resize();
             right.Controls.Add(groups);
-            right.Controls.Add(favBar);
             right.Resize += (s, e) => inner_resize();
 
             rightCol.Controls.Add(right);
@@ -241,7 +262,7 @@ namespace Ft991aBackup
             gap.SplitterMoved += (s, e) => SaveMemWidth();
             Controls.Add(leftCard);
             Controls.Add(top);
-            BuildFavorites();
+            ApplyTheme();
             SetLive(false, null);
             right.HandleCreated += (s, e) => Theme.ApplyScrollbars(right, Theme.Current.IsDark);
             list.HandleCreated += (s, e) => Theme.ApplyScrollbars(list, Theme.Current.IsDark);
@@ -320,21 +341,6 @@ namespace Ft991aBackup
                 r.Panel.Controls.Add(r.Value);
                 r.Panel.Resize += (s, e) => r.Value.Left = r.Panel.Width - r.Value.Width;
             }
-            if (f.Kind != LiveKind.Fixed)
-            {
-                MouseEventHandler fav = (s, e) =>
-                {
-                    if (e.Button != MouseButtons.Right) return;
-                    rowMenu.Items.Clear();
-                    bool isFav = Favorites.Contains(f.Key);
-                    rowMenu.Items.Add(isFav ? L.T("☆  Aus den Favoriten entfernen") : L.T("★  Als Favorit oben anzeigen"), null, (s2, e2) => ToggleFavorite(f.Key));
-                    foreach (ToolStripItem i in rowMenu.Items) i.ForeColor = Theme.Current.Text;
-                    rowMenu.BackColor = Theme.Current.Surface;
-                    rowMenu.Show((Control)s, e.Location);
-                };
-                r.Name.MouseUp += fav;
-                r.Panel.MouseUp += fav;
-            }
             rows.Add(r);
             return r.Panel;
         }
@@ -356,20 +362,7 @@ namespace Ft991aBackup
                 r.Button.Width = ChipWidth(r.Button);
                 r.Button.Enabled = false;
             }
-            else
-            {
-                r.Button.Click += (s, e) => ChoiceClicked(f, r.Button);
-                r.Button.MouseUp += (s, e) =>
-                {
-                    if (e.Button != MouseButtons.Right) return;
-                    rowMenu.Items.Clear();
-                    bool isFav = Favorites.Contains(f.Key);
-                    rowMenu.Items.Add(isFav ? L.T("☆  Aus den Favoriten entfernen") : L.T("★  Als Favorit oben anzeigen"), null, (s2, e2) => ToggleFavorite(f.Key));
-                    foreach (ToolStripItem i in rowMenu.Items) i.ForeColor = Theme.Current.Text;
-                    rowMenu.BackColor = Theme.Current.Surface;
-                    rowMenu.Show(r.Button, e.Location);
-                };
-            }
+            else r.Button.Click += (s, e) => ChoiceClicked(f, r.Button);
             rows.Add(r);
             return r.Button;
         }
@@ -425,10 +418,41 @@ namespace Ft991aBackup
             Controller.Set(f, value);
         }
 
-        private void Send(string cmd, string text)
+        private bool Send(string cmd, string text)
         {
-            if (Controller == null || !liveOn) { Notify(L.T("Live-Betrieb ist pausiert – zuerst oben rechts „▶ Live“ klicken.")); return; }
+            if (Controller == null || !liveOn) { Notify(L.T("Live-Betrieb ist pausiert – zuerst oben rechts „▶ Live“ klicken.")); return false; }
+            if (!Controller.AcceptsCommands) { Notify(L.T("Das Gerät ist gerade beschäftigt (Lesen, Schreiben oder Senden). Bitte danach noch einmal klicken.")); return false; }
             Controller.Enqueue(cmd, text);
+            return true;
+        }
+
+        /// <summary>Kanal am Gerät aufrufen. Es wird nichts gespeichert.</summary>
+        private void Recall(MemItem m)
+        {
+            string cmd = RigProfiles.Current.MemoryRecall(m.Key);
+            if (cmd == null || !Send(cmd, L.F("Kanal {0} aufrufen", m.Label) + (string.IsNullOrEmpty(m.Name) ? "" : " (" + m.Name + ")"))) return;
+            lastRecalled = m.Key;
+            Highlight(m.Key); // gleich zeigen (auch für mehrmals ▲/▼ hintereinander); der nächste Gerätestatus berichtigt es
+        }
+
+        /// <summary>
+        /// Kanal ▲/▼. Der FT-991A überspringt leere Kanäle selbst. Bei Icom und Kenwood geht es durch die Liste (samt Bandauswahl),
+        /// denn dort wäre der nächste Platz oft leer; ohne Liste zählt die Brücke die Kanalnummer weiter.
+        /// </summary>
+        private void StepChannel(int dir)
+        {
+            if (RigProfiles.Current.Protocol == RigProtocol.YaesuCat || list.Items.Count == 0)
+            {
+                Send(dir > 0 ? "CH0;" : "CH1;", dir > 0 ? L.T("Kanal ▲") : L.T("Kanal ▼"));
+                return;
+            }
+            Recall((MemItem)list.Items[NextIndex(list.Items.Cast<MemItem>().ToList().FindIndex(m => m.Key == (currentChannel ?? lastRecalled)), dir, list.Items.Count)]);
+        }
+
+        /// <summary>Nächster Platz in der Liste, am Ende wieder von vorn; current -1 = noch keiner.</summary>
+        internal static int NextIndex(int current, int dir, int count)
+        {
+            return current < 0 ? (dir > 0 ? 0 : count - 1) : (current + dir + count) % count;
         }
 
         /// <summary>Funktionen, die als Zeile oder Knopf in den Karten stehen (für den Selbsttest).</summary>
@@ -469,73 +493,66 @@ namespace Ft991aBackup
                     r.Slider.Enabled = value != "?";
                 }
             }
-            foreach (var tl in tiles.Where(x => x.Func.Key == key)) tl.Value.Text = tl.Func.Display(value);
-        }
-
-        // ---------------------------------------------------------------- Favoriten
-
-        private void ToggleFavorite(string key)
-        {
-            if (Favorites.Contains(key)) Favorites.Remove(key);
-            else { Favorites.Add(key); if (Favorites.Count > 6) Favorites.RemoveAt(0); }
-            BuildFavorites();
-            var h = FavoritesChanged; if (h != null) h();
-        }
-
-        public void BuildFavorites()
-        {
-            favBar.Controls.Clear();
-            tiles.Clear();
-            foreach (var key in Favorites)
-            {
-                var f = LiveFuncs.ByKey(key);
-                if (f == null || f.Hidden) continue;
-                var tl = new Tile { Func = f };
-                tl.Panel = new Panel { Width = 150, Height = 58, Margin = new Padding(0, 0, 10, 0), Cursor = Cursors.Hand, Padding = new Padding(1) };
-                tl.Caption = new Label { Text = f.Label, Dock = DockStyle.Top, Height = 22, TextAlign = ContentAlignment.BottomCenter, Font = new Font("Segoe UI", 8.5f) };
-                tl.Value = new Label { Text = f.Display(values.ContainsKey(key) ? values[key] : null), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Bahnschrift SemiBold", 13f) };
-                tl.Panel.Controls.Add(tl.Value);
-                tl.Panel.Controls.Add(tl.Caption);
-                tip.SetToolTip(tl.Value, f.Kind == LiveKind.Level ? L.T("Mausrad: Wert ändern   ·   Rechtsklick: Favorit entfernen") : L.T("Klick: umschalten   ·   Rechtsklick: Favorit entfernen"));
-                EventHandler click = (s, e) => { if (f.Kind == LiveKind.Choice) ChoiceClicked(f, tl.Panel); };
-                MouseEventHandler up = (s, e) => { if (e.Button == MouseButtons.Right) ToggleFavorite(f.Key); };
-                MouseEventHandler wheel = (s, e) =>
-                {
-                    if (f.Kind != LiveKind.Level) return;
-                    string cur; int v;
-                    if (!values.TryGetValue(f.Key, out cur) || !int.TryParse(cur, out v)) return;
-                    v = Math.Max(f.Min, Math.Min(f.Max, v + (e.Delta > 0 ? f.Step : -f.Step)));
-                    SetValue(f, v.ToString(CultureInfo.InvariantCulture));
-                };
-                foreach (Control c in new Control[] { tl.Panel, tl.Caption, tl.Value })
-                {
-                    c.Click += click; c.MouseUp += up; c.MouseWheel += wheel;
-                    c.MouseEnter += (s, e) => tl.Panel.Focus();
-                }
-                tiles.Add(tl);
-                favBar.Controls.Add(tl.Panel);
-            }
-            var hint = new Label { AutoSize = true, Margin = new Padding(4, 22, 0, 0), Text = L.T("★ Rechtsklick = Favorit") };
-            hint.ForeColor = Theme.Current.Muted;
-            favBar.Controls.Add(hint);
-            ApplyTheme();
         }
 
         // ---------------------------------------------------------------- Speicher
 
+        /// <summary>Zeitangabe zu einem gemerkten Stand (<see cref="LastChannels.Note"/>); null = Liste aus Gerät oder Datei.</summary>
+        private string rememberedNote;
+        /// <summary>Die Liste zeigt den Stand vom letzten Lesen vor dem Programmstart, nicht die Daten der Tabellen.</summary>
+        public bool ShowsRemembered { get { return rememberedNote != null; } }
+
+        /// <summary>Gemerkten Stand mit Zeitangabe zeigen; null = keiner vorhanden, Liste leeren.</summary>
+        public void ShowRemembered(LastChannels last)
+        {
+            SetMemories(last != null ? last.Channels : new List<MemItem>());
+            if (last == null) return;
+            rememberedNote = last.Note;
+            UpdateHint();
+        }
+
         public void SetMemories(IEnumerable<MemItem> items)
         {
-            memories = items.OrderBy(m => m.Channel).ToList();
+            rememberedNote = null;
+            memories = items.Where(m => m != null).OrderBy(m => m.SortKey, StringComparer.Ordinal).ToList();
+            int top = list.TopIndex;
             FillList();
+            if (top > 0 && list.Items.Count > 0) list.TopIndex = Math.Min(top, list.Items.Count - 1); // am Ende des Lesens nicht nach oben springen
         }
+
+        /// <summary>Beim Lesen dazugekommene Kanäle anhängen (kommen aufsteigend); Auswahl und Bildlauf bleiben.</summary>
+        public void AddMemories(IEnumerable<MemItem> items)
+        {
+            var add = items.Where(m => m != null).ToList();
+            memories.AddRange(add);
+            list.BeginUpdate();
+            foreach (var m in add.Where(InBand)) list.Items.Add(m);
+            list.EndUpdate();
+            UpdateHint();
+        }
+
+        private bool InBand(MemItem m) { return bandFilter == "Alle" || m.Band == bandFilter; }
+
+        /// <summary>Für den Selbsttest: angezeigte Kanäle, hervorgehobener Kanal, Hinweis; Bandauswahl.</summary>
+        internal string[] ListedKeys { get { return list.Items.Cast<MemItem>().Select(m => m.Key).ToArray(); } }
+        internal string CurrentKey { get { return currentChannel; } }
+        internal string MemoryHint { get { return lblMemHint.Text; } }
+        internal void SelectBand(string band) { bandFilter = band; FillList(); }
 
         private void FillList()
         {
             list.BeginUpdate();
             list.Items.Clear();
-            foreach (var m in memories.Where(m => bandFilter == "Alle" || m.Band == bandFilter)) list.Items.Add(m);
+            foreach (var m in memories.Where(InBand)) list.Items.Add(m);
             list.EndUpdate();
-            lblMemHint.Text = memories.Count == 0 ? L.T("Noch keine Kanäle – „Aus Gerät lesen“ oder eine Sicherung öffnen.") : L.T("Klick = Kanal am Gerät aufrufen") + "   ·   " + L.F("{0} Kanäle", list.Items.Count);
+            UpdateHint();
+        }
+
+        private void UpdateHint()
+        {
+            lblMemHint.Text = (rememberedNote != null && memories.Count > 0 ? rememberedNote + "\n" : "") + (memories.Count == 0 ? L.T("Noch keine Kanäle – „Aus Gerät lesen“ oder eine Sicherung öffnen.")
+                : list.Items.Count == 0 ? L.F("Kein Kanal in diesem Band. Unter „Alle“ stehen {0}.", memories.Count)
+                : L.T("Klick = Kanal am Gerät aufrufen") + "   ·   " + L.F("{0} Kanäle", list.Items.Count));
         }
 
         private void DrawMemItem(object sender, DrawItemEventArgs e)
@@ -543,28 +560,34 @@ namespace Ft991aBackup
             var t = Theme.Current;
             if (e.Index < 0) return;
             var m = (MemItem)list.Items[e.Index];
-            bool cur = m.Channel == currentChannel;
+            bool cur = m.Key == currentChannel;
             bool sel = (e.State & DrawItemState.Selected) != 0;
             Color bg = cur ? t.Selection : sel ? t.Hover : list.BackColor;
             using (var b = new SolidBrush(bg)) e.Graphics.FillRectangle(b, e.Bounds);
             var r = e.Bounds;
             var f1 = new Font("Segoe UI Semibold", 9.5f);
-            TextRenderer.DrawText(e.Graphics, m.Label, f1, new Rectangle(r.X + 8, r.Y, 46, r.Height), t.Accent, TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(e.Graphics, m.Label, f1, new Rectangle(r.X + 8, r.Y, 50, r.Height), t.Accent, TextFormatFlags.VerticalCenter);
             string freq = (m.FrequencyHz / 1e6).ToString("0.0000", CultureInfo.GetCultureInfo("de-DE"));
             TextRenderer.DrawText(e.Graphics, freq, list.Font, new Rectangle(r.X + 52, r.Y, 86, r.Height), t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
-            TextRenderer.DrawText(e.Graphics, m.Name ?? "", list.Font, new Rectangle(r.X + 146, r.Y, r.Width - 190, r.Height), t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-            TextRenderer.DrawText(e.Graphics, m.Mode, new Font("Segoe UI", 8.5f), new Rectangle(r.Right - 44, r.Y, 40, r.Height), t.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
+            TextRenderer.DrawText(e.Graphics, m.Name ?? "", list.Font, new Rectangle(r.X + 146, r.Y, r.Width - 218, r.Height), t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(e.Graphics, m.Mode, new Font("Segoe UI", 8.5f), new Rectangle(r.Right - 72, r.Y, 68, r.Height), t.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
         }
 
         /// <summary>Aktueller Gerätezustand: Kanal in der Liste hervorheben.</summary>
         public void ShowStatus(RadioStatus s)
         {
-            int ch = -1;
-            if (s != null && s.Valid && s.State != '0') int.TryParse(s.Channel, out ch);
-            if (ch == currentChannel) return;
-            currentChannel = ch;
-            for (int i = 0; i < list.Items.Count; i++)
-                if (((MemItem)list.Items[i]).Channel == ch) { list.TopIndex = Math.Max(0, i - 3); break; }
+            string key = s != null && s.Valid && s.State != '0' ? s.MemoryKey : null;
+            // Icom/Kenwood melden den Kanal nicht: Weicht die Frequenz ab, wurde am Gerät inzwischen etwas anderes gewählt
+            if (key != null && RigProfiles.Current.Protocol != RigProtocol.YaesuCat && !memories.Any(m => m.Key == key && m.FrequencyHz == s.FrequencyHz)) key = null;
+            Highlight(key);
+        }
+
+        private void Highlight(string key)
+        {
+            if (key == currentChannel) return;
+            currentChannel = key;
+            for (int i = 0; key != null && i < list.Items.Count; i++)
+                if (((MemItem)list.Items[i]).Key == key) { if (i < list.TopIndex || i > list.TopIndex + Math.Max(1, list.ClientSize.Height / list.ItemHeight) - 1) list.TopIndex = Math.Max(0, i - 3); break; }
             list.Invalidate();
         }
 
@@ -580,7 +603,7 @@ namespace Ft991aBackup
             lblState.ForeColor = on ? Theme.Current.Success : Theme.Current.Muted;
             if (!on)
             {
-                currentChannel = -1;
+                currentChannel = null;
                 list.Invalidate();
             }
         }
@@ -592,7 +615,7 @@ namespace Ft991aBackup
                 r.Panel.Visible = q.Length == 0 || r.Func.Label.ToLowerInvariant().Contains(q) || (r.Func.Hint ?? "").ToLowerInvariant().Contains(q);
             // Gesuchtes steht vielleicht in der Leiste oben: dann dorthin verweisen
             var above = q.Length == 0 ? new string[0] : LiveFuncs.All.Where(f => ReceiverBar.Shows(f.Key) && (f.Label + "\n" + f.Hint).ToLowerInvariant().Contains(q)).Select(f => f.Key == "MOX" ? "TX" : f.Label).Distinct().Take(3).ToArray();
-            lblSearch.Text = above.Length == 0 ? L.T("Funktion suchen") : L.F("In der Leiste oben: {0}", string.Join(", ", above));
+            lblSearch.Text = above.Length == 0 ? L.T("Funktion suchen") : L.F("Oben im Fenster: {0}", string.Join(", ", above));
             lblSearch.ForeColor = above.Length == 0 ? Theme.Current.Muted : Theme.Current.Accent;
             lblSearch.Left = txtSearch.Left - lblSearch.Width - 8;
         }
@@ -628,7 +651,7 @@ namespace Ft991aBackup
             catch { /* Breite ist nur Komfort */ }
         }
 
-        /// <summary>Block „Frequenz und Betriebsart“ oben rechts über den Favoriten einsetzen.</summary>
+        /// <summary>Block „Frequenz und Betriebsart“ oben rechts über den Funktionen einsetzen.</summary>
         public void AddTuning(Control tuning)
         {
             right.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 10, Tag = "gap" });
@@ -640,7 +663,7 @@ namespace Ft991aBackup
             var t = Theme.Current;
             BackColor = t.Bg;
             top.BackColor = t.Bg;
-            right.BackColor = groups.BackColor = favBar.BackColor = t.Bg;
+            right.BackColor = groups.BackColor = t.Bg;
             foreach (Control c in right.Controls) if ("gap".Equals(c.Tag)) c.BackColor = t.Bg;
             rightCol.BackColor = t.Bg;
             foreach (Control c in rightCol.Controls) if ("gap".Equals(c.Tag)) c.BackColor = t.Bg;
@@ -667,14 +690,6 @@ namespace Ft991aBackup
                 if (r.Slider != null) r.Slider.Invalidate();
                 if (r.Button != null) r.Button.Invalidate();
             }
-            foreach (var tl in tiles)
-            {
-                tl.Panel.BackColor = Theme.Mix(t.RadioStyle ? t.Display : t.Surface, t.Accent, 0.45f);
-                tl.Caption.BackColor = tl.Value.BackColor = t.RadioStyle ? t.Display : t.Surface;
-                tl.Caption.ForeColor = t.Muted;
-                tl.Value.ForeColor = t.Accent;
-            }
-            foreach (Control c in favBar.Controls) if (c is Label) c.ForeColor = t.Muted;
             foreach (ModernButton b in bandBar.Controls) b.Invalidate();
             Theme.ApplyScrollbars(right, t.IsDark);
             Theme.ApplyScrollbars(list, t.IsDark);

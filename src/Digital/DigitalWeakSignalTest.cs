@@ -52,6 +52,8 @@ internal static class DigitalWeakSignalTest
         ReceiveFtx(FtxProtocol.Ft8, [("CQ K1ABC FN42", 900, .5, -20), ("CQ DL1ABC JO62", 1500, .6, 0), ("K1ABC W9XYZ R-09", 1512, .4, -8)], Check);
         // Der dritte Sender beginnt spät: FT4 wurde früher nur bis 0,9 s nach Taktbeginn gesucht
         ReceiveFtx(FtxProtocol.Ft4, [("CQ K1ABC FN42", 900, .5, -15), ("CQ DL1ABC JO62", 1500, .6, 0), ("W9XYZ K1ABC RR73", 2200, 1.2, -8)], Check);
+        EarlyFtx(FtxProtocol.Ft8, Check);
+        EarlyFtx(FtxProtocol.Ft4, Check);
         ReceiveWspr(Check);
         ReceiveSstv(Check);
         ReceiveFax(Check);
@@ -119,6 +121,37 @@ internal static class DigitalWeakSignalTest
             }
         }
         return row.Min();
+    }
+
+    /// <summary>FT8/FT4: Meldung kommt vor dem Taktende und nur einmal; ein spät begonnenes Signal erst mit der Auswertung am Taktende.</summary>
+    private static void EarlyFtx(FtxProtocol protocol, Action<string, bool, string> check)
+    {
+        const double origin = 1_800_000_000;
+        var noise = new Random(5);
+        var audio = new float[(int)(Rate * protocol.SlotSeconds)];
+        for (int i = 0; i < audio.Length; i++) audio[i] = (float)((noise.NextDouble() - 0.5) * 0.02);
+        void Mix(string text, double hz, double start)
+        {
+            var wave = FtxEncoder.Audio(protocol, FtxEncoder.Tones(protocol, text)!, Rate, hz, 0.1);
+            for (int i = 0, at = (int)(start * Rate); i < wave.Length && at + i < audio.Length; i++) audio[at + i] += wave[i];
+        }
+        Mix("CQ K1ABC FN42", 900, 0.5);
+        Mix("CQ DL1ABC JO62", 1800, protocol.IsFt4 ? 1.7 : 2.2);
+        double now = 0;
+        var seen = new System.Collections.Generic.List<(string Text, double At)>();
+        var decoder = new FtxDecoder(Rate, protocol) { DecodeSynchronously = true };
+        decoder.SpotDecoded += s => seen.Add((s.Message, now));
+        for (int at = 0; at < audio.Length; at += Rate / 10)
+        {
+            now = at / (double)Rate;
+            decoder.ProcessAt(audio[at..Math.Min(audio.Length, at + Rate / 10)], origin + now);
+        }
+        now = protocol.SlotSeconds;
+        decoder.Flush();
+        var first = seen.FindAll(s => s.Text == "CQ K1ABC FN42");
+        int lateCount = seen.FindAll(s => s.Text == "CQ DL1ABC JO62").Count;
+        check(protocol.Name + " vor dem Taktende", first.Count == 1 && first[0].At < protocol.SlotSeconds - 1 && lateCount == 1,
+            $"{first.Count} × gelesen, nach {(first.Count > 0 ? first[0].At : 0):0.0} s; spät begonnenes Signal {lateCount} ×");
     }
 
     private static void ReceiveFtx(FtxProtocol protocol, (string Text, double Hz, double Start, double Snr)[] signals,

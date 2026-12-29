@@ -148,13 +148,14 @@ namespace Ft991aBackup
     public static class SpotParser
     {
         // DX de DL1ABC:     14074.0  K1XYZ        FT8 -12 dB  1234 Hz         2210Z JN58
+        // Nach der Uhrzeit steht je nach Einstellung am Cluster auch US-Staat oder Zone statt des Locators
         private static readonly Regex Live = new Regex(
-            @"^DX de\s+(?<spotter>[A-Z0-9/#\-]+):?\s+(?<freq>\d{3,7}(?:\.\d+)?)\s+(?<call>[A-Z0-9/]+)\s+(?<comment>.*?)\s*(?<time>\d{4})Z(?:\s+(?<loc>[A-R]{2}\d{2}(?:[A-X]{2})?))?\s*$",
+            @"^DX de\s+(?<spotter>[A-Z0-9/#\-]+):?\s+(?<freq>\d{3,7}(?:\.\d+)?)\s+(?<call>[A-Z0-9/]+)\s+(?<comment>.*?)\s*(?<time>\d{4})Z(?:\s+(?:(?<loc>[A-R]{2}\d{2}(?:[A-X]{2})?)|[A-Z]{2}|\d{1,2}))?\s*$",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         //   14074.0  K1XYZ       12-Dec-2026 2210Z  FT8 -12 dB                 <DL1ABC>
         private static readonly Regex History = new Regex(
-            @"^\s*(?<freq>\d{3,7}\.\d+)\s+(?<call>[A-Z0-9/]+)\s+(?<date>\d{1,2}-[A-Za-z]{3}-\d{4})\s+(?<time>\d{4})Z\s*(?<comment>.*?)\s*<(?<spotter>[A-Z0-9/#\-]+)>\s*$",
+            @"^\s*(?<freq>\d{3,7}\.\d+)\s+(?<call>[A-Z0-9/]+)\s+(?<date>\d{1,2}-[A-Za-z]{3}-\d{4})\s+(?<time>\d{4})Z\s*(?<comment>.*?)\s*(?:<(?<spotter>[A-Z0-9/#\-]+)>)?\s*$",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         public static DxSpot? Parse(string line, DateTime nowUtc)
@@ -218,6 +219,12 @@ namespace Ft991aBackup
         public string Callsign { get; private set; } = "";
         public bool Running { get { return cts != null && !cts.IsCancellationRequested; } }
 
+        /// <summary>
+        /// Letzte 30 Meldungen aller Bänder. Nur die Schreibweise mit Schrägstrich verstehen DX Spider, AR-Cluster und CC Cluster gleich;
+        /// „sh/dx 30“ liefert beim CC Cluster und AR-Cluster das 30-m-Band.
+        /// </summary>
+        public const string HistoryCommand = "sh/dx/30";
+
         /// <summary>"host:port" bzw. "host port" zerlegen (Standard-Port 23).</summary>
         public static bool TryParseAddress(string text, out string host, out int port)
         {
@@ -254,7 +261,7 @@ namespace Ft991aBackup
             if (s != null) { try { s.Tcp?.Close(); } catch { } }
         }
 
-        /// <summary>Befehl an den Cluster senden (z. B. „sh/dx 30“) – nur an die aktuelle Verbindung.</summary>
+        /// <summary>Befehl an den Cluster senden (z. B. „sh/dx/30“) – nur an die aktuelle Verbindung.</summary>
         public bool Send(string command)
         {
             var s = current;
@@ -388,7 +395,7 @@ namespace Ft991aBackup
                         if (!loggedIn && IsLoginPrompt(text)) { Login(session); loggedIn = true; }
                         else if (loggedIn && !askedHistory && text.IndexOf(session.Callsign, StringComparison.OrdinalIgnoreCase) >= 0 && text.TrimEnd().EndsWith(">"))
                         {
-                            askedHistory = true; Write(session, "sh/dx 30");
+                            askedHistory = true; Write(session, HistoryCommand);
                         }
                     }
                     else if (b >= 32 || b == '\t' || b == '\r') line.Append((char)b);

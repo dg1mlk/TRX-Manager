@@ -64,6 +64,10 @@ namespace Ft991aBackup
         // ---- Senden
         /// <summary>false = reiner Empfänger: kein Knopf „TX“, keine Sendedurchgänge.</summary>
         public virtual bool CanTransmit { get { return true; } }
+        /// <summary>Höchste Sendeleistung auf der Frequenz in Watt (Ende der Watt-Skala im S-Meter); 0 = Frequenz unbekannt.</summary>
+        public virtual double MaxPowerWattsAt(long hz) { return 100; }
+        /// <summary>Lässt sich die eingestellte Sendeleistung auf dieser Frequenz sicher in Watt angeben (z. B. für die dBm-Zahl bei WSPR)?</summary>
+        public virtual bool SetPowerKnown(long hz) { return CanTransmit && hz > 0; }
         /// <summary>Befehl der Zwischensprache zum Tasten von Hand (Knopf „TX“); zurück auf Empfang immer mit TX0.</summary>
         public virtual string ManualKeyCommand { get { return "TX1;"; } }
 
@@ -87,6 +91,15 @@ namespace Ft991aBackup
         /// transport = Übertragungsweg der laufenden Sitzung; null = nicht möglich.
         /// </summary>
         public virtual IRigBackup CreateBackup(ICatTransport transport, Action<string> log, Func<bool> cancel) { return null; }
+        /// <summary>
+        /// Befehl der Zwischensprache, der den Speicherkanal am Gerät aufruft (ohne etwas zu speichern); key wie in der Sicherung.
+        /// null = für diesen Kanal nicht möglich.
+        /// </summary>
+        public virtual string MemoryRecall(string key)
+        {
+            int ch;
+            return key != null && key.Length == 3 && int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out ch) ? "MC" + key + ";" : null;
+        }
         /// <summary>Menüliste des Geräts (Bezeichnungen, Klartextwerte) für den Reiter Menü-Einstellungen; FT-991A: MenuNames.</summary>
         public RigMenuCatalog Menus { get { return RigMenuCatalog.For(Id); } }
         /// <summary>
@@ -105,6 +118,8 @@ namespace Ft991aBackup
     /// <summary>Platzhalter für die Sicherung je Gerät (Menüs/Einstellungen und Speicherkanäle).</summary>
     public interface IRigBackup
     {
+        /// <summary>Empfänger für jeden gelesenen Eintrag (Anzeige während des Lesens); null = keiner.</summary>
+        BackupFeed Feed { get; set; }
         BackupData Backup(bool menus, bool memories, Action<int, int> progress);
         RestoreResult RestoreMenus(BackupData data, ISet<string> skip, Action<int, int> progress);
         RestoreResult RestoreMemories(BackupData data, Action<int, int> progress);
@@ -207,6 +222,8 @@ namespace Ft991aBackup
 
         public override string Id { get { return "FT-991A"; } }
         public override RigProtocol Protocol { get { return RigProtocol.YaesuCat; } }
+        /// <summary>KW/50 MHz 100 W, 144/430 MHz 50 W.</summary>
+        public override double MaxPowerWattsAt(long hz) { return hz >= 60000000 ? 50 : 100; }
 
         /// <summary>Empfangsbereiche des FT-991A: 30 kHz–56 MHz, 118–164 MHz, 420–470 MHz.</summary>
         public override bool InRxRange(long hz)
@@ -278,7 +295,12 @@ namespace Ft991aBackup
         /// Höchste Sendeleistung auf der Frequenz: IC-7110 KW/50 MHz 100 W, 70/144/430 MHz 50 W; sonst wie MaxPowerWatts.
         /// 14 0A und 15 11 sind Prozent der Höchstleistung des Bands. // ungeprüft am Gerät (IC-7110)
         /// </summary>
-        public double MaxPowerWattsAt(long hz) { return IsIc7110 && hz >= 60000000 ? 50 : MaxPowerWatts; }
+        public override double MaxPowerWattsAt(long hz) { return IsIc7110 && hz >= 60000000 ? 50 : MaxPowerWatts; }
+        /// <summary>
+        /// IC-705: Höchstleistung hängt von der Versorgung ab (Akku höchstens 5 W, Menü „Max TX Power“). IC-7300 auf 70 MHz: weniger als 100 W,
+        /// hier nicht hinterlegt. In beiden Fällen lässt sich aus den Prozent des Geräts keine sichere Wattzahl rechnen.
+        /// </summary>
+        public override bool SetPowerKnown(long hz) { return base.SetPowerKnown(hz) && !IsIc705 && (IsIc7110 || hz < 60000000); }
         /// <summary>
         /// Wert für „Abschwächer ein“ (11 xx): 20 dB; IC-7110 auf VHF/UHF nur 10 dB (CI-V Reference Guide: 10 = VHF/UHF, 20 = KW/50/70 MHz).
         /// </summary>
@@ -307,14 +329,14 @@ namespace Ft991aBackup
         public string AveragingMenu { get { return IsIc7110 ? "0196" : IsIc705 ? "0178" : id == "IC-7300" ? "0102" : null; } }
 
         /// <summary>
-        /// Werkswerte: DATA MOD IC-7110 = USB (Basic Manual, MOD Input); Averaging IC-705 = OFF (Advanced Manual, 3-2), IC-7300 = OFF (Full Manual, 5-6).
-        /// Für DATA MOD des IC-705 und Averaging des IC-7110 nennt keines der vorliegenden Handbücher einen Wert. // ungeprüft am Gerät
+        /// Werkswerte: DATA MOD IC-7110 = USB (Basic Manual, MOD Input); Averaging IC-7110 = OFF (Advanced Manual, 2-3), IC-705 = OFF (Advanced Manual, 3-2), IC-7300 = OFF (Full Manual, 5-6).
+        /// Für DATA MOD des IC-705 nennt keines der vorliegenden Handbücher einen Wert. // ungeprüft am Gerät
         /// </summary>
         public override IReadOnlyList<MenuSwitch> MenuSwitches
         {
             get
             {
-                if (IsIc7110) return new[] { new MenuSwitch("0128", "01"), new MenuSwitch(AveragingMenu, null) };
+                if (IsIc7110) return new[] { new MenuSwitch("0128", "01"), new MenuSwitch(AveragingMenu, "00") };
                 if (IsIc705) return new[] { new MenuSwitch("0119", null), new MenuSwitch(AveragingMenu, "00") };
                 return AveragingMenu != null ? new[] { new MenuSwitch(AveragingMenu, "00") } : base.MenuSwitches;
             }
@@ -393,6 +415,15 @@ namespace Ft991aBackup
         }
         /// <summary>Sicherung als Datei über IcomBackup (1A 00/1A 05); die Reiter zeigen die Daten nur an.</summary>
         public override bool SupportsBackup { get { return true; } }
+        /// <summary>IC-705/IC-7110: Gruppe und Kanal, IC-R8500: Bank und Kanal (MCgggccc).</summary>
+        public override string MemoryRecall(string key)
+        {
+            if (!HasMemoryGroups && !IsR8500) return base.MemoryRecall(key);
+            var adr = IsR8500 ? IcomBackup.ParseR8500Key(key) : IcomBackup.ParseChannelKey(key);
+            if (adr == null || adr.Length != (IsR8500 ? 3 : 4)) return null;
+            int split = adr.Length - 2;
+            return "MC" + Bcd.FromBcd(adr, 0, split).ToString("000") + Bcd.FromBcd(adr, split, 2).ToString("000") + ";";
+        }
         public override IRigBackup CreateBackup(ICatTransport transport, Action<string> log, Func<bool> cancel)
         {
             var b = transport as CivCatBridge;

@@ -8,6 +8,44 @@ using System.Windows.Forms;
 namespace Ft991aBackup
 {
     /// <summary>
+    /// Kleine Taste − oder + an einem Regler: ein Schritt je Klick, bei gedrückter Maustaste läuft es weiter.
+    /// Ohne Fokus, damit Leertaste oder Enter nichts verstellen.
+    /// </summary>
+    public sealed class StepButton : ModernButton
+    {
+        private const int FirstDelay = 400, RepeatDelay = 100;
+        private readonly Timer repeat = new Timer();
+        public event Action Pressed;
+
+        public StepButton(string text) : base(text)
+        {
+            SetStyle(ControlStyles.Selectable, false);
+            TabStop = false;
+            AutoSize = false;
+            Size = new Size(22, 24);
+            repeat.Tick += (s, e) => { repeat.Interval = RepeatDelay; Fire(); };
+            Disposed += (s, e) => repeat.Dispose();
+        }
+
+        private void Fire() { var h = Pressed; if (h != null) h(); }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left || !Enabled) return;
+            Fire();
+            repeat.Interval = FirstDelay;
+            repeat.Start();
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e) { repeat.Stop(); base.OnMouseUp(e); }
+        protected override void OnMouseLeave(EventArgs e) { repeat.Stop(); base.OnMouseLeave(e); }
+        protected override void OnMouseCaptureChanged(EventArgs e) { if (!Capture) repeat.Stop(); base.OnMouseCaptureChanged(e); }
+        protected override void OnEnabledChanged(EventArgs e) { if (!Enabled) repeat.Stop(); base.OnEnabledChanged(e); }
+        protected override void OnVisibleChanged(EventArgs e) { if (!Visible) repeat.Stop(); base.OnVisibleChanged(e); }
+    }
+
+    /// <summary>
     /// Schmale Leiste mit ausgewählten Gerätefunktionen (z. B. ATT, IPO/AMP, DNR) für andere Reiter.
     /// Werte kommen wie im Live-Betrieb vom LiveController und werden über ihn gesetzt –
     /// alle Leisten und der Live-Reiter zeigen dadurch immer denselben Stand.
@@ -43,6 +81,7 @@ namespace Ft991aBackup
             public string Value;
             public ModernButton Button;
             public MiniSlider Slider;
+            public StepButton Minus, Plus;
             public Label Caption, ValueLabel;
         }
 
@@ -60,7 +99,7 @@ namespace Ft991aBackup
         /// <summary>Bedienelemente einer Funktion (Knopf bzw. Beschriftung, Regler und Wert).</summary>
         public IEnumerable<Control> ControlsOf(string key)
         {
-            return items.Where(x => x.Func.Key == key).SelectMany(x => new Control[] { x.Button, x.Caption, x.Slider, x.ValueLabel }).Where(x => x != null);
+            return items.Where(x => x.Func.Key == key).SelectMany(x => new Control[] { x.Button, x.Caption, x.Minus, x.Slider, x.Plus, x.ValueLabel }).Where(x => x != null);
         }
 
         /// <summary>Breite des längsten möglichen Werts einer Wertanzeige (alle Stufen des Reglers), damit die Leiste beim Ändern nicht springt.</summary>
@@ -103,7 +142,19 @@ namespace Ft991aBackup
                         var c = Controller(); if (c != null && c.Running) c.SetLive(f, v.ToString(CultureInfo.InvariantCulture));
                     };
                     it.Slider.Committed += v => Send(it, v.ToString(CultureInfo.InvariantCulture));
-                    Controls.Add(it.Caption); Controls.Add(it.Slider); Controls.Add(it.ValueLabel);
+                    if (f.Key == "PWR") // Wahl DG1MLK 2026-12-29: − und + links und rechts vom Regler, 1 W je Klick
+                    {
+                        it.Minus = new StepButton("−") { AccessibleName = L.T("Leistung verringern") };
+                        it.Plus = new StepButton("+") { AccessibleName = L.T("Leistung erhöhen") };
+                        // erst ab dem ersten Wert vom Gerät: Ohne ihn stünde der Regler am Anfang und die Leistung spränge
+                        it.Minus.Pressed += () => { if (it.Value != null) it.Slider.Nudge(-1); };
+                        it.Plus.Pressed += () => { if (it.Value != null) it.Slider.Nudge(1); };
+                    }
+                    Controls.Add(it.Caption);
+                    if (it.Minus != null) Controls.Add(it.Minus);
+                    Controls.Add(it.Slider);
+                    if (it.Plus != null) Controls.Add(it.Plus);
+                    Controls.Add(it.ValueLabel);
                 }
                 else
                 {
@@ -167,6 +218,20 @@ namespace Ft991aBackup
                 foreach (var it in s.items) if (it.Func.Key == key && it.Value != null) s.Show(it, it.Value);
         }
 
+        /// <summary>Obere Grenze eines Reglers, höchstens die der Funktion (RF PWR je Band).</summary>
+        public void SetMax(string key, int max)
+        {
+            foreach (var it in items)
+            {
+                if (it.Func.Key != key || it.Slider == null || it.Slider.Dragging) continue;
+                max = Math.Max(it.Func.Min + 1, Math.Min(it.Func.Max, max));
+                if (it.Slider.Max == max) continue;
+                it.Slider.Max = max;
+                it.Slider.Invalidate();
+                if (it.Value != null) Show(it, it.Value);
+            }
+        }
+
         private void Show(string key, string value)
         {
             foreach (var it in items) if (it.Func.Key == key) Show(it, value);
@@ -199,6 +264,7 @@ namespace Ft991aBackup
             {
                 if (it.Button != null) it.Button.Enabled = on;
                 if (it.Slider != null) it.Slider.Enabled = on;
+                if (it.Minus != null) it.Minus.Enabled = it.Plus.Enabled = on;
                 if (!on) Show(it, null);
             }
         }
@@ -218,7 +284,7 @@ namespace Ft991aBackup
         /// <summary>Für Bildschirmfotos: Beispielwerte zeigen.</summary>
         public void Demo()
         {
-            foreach (var it in items) { if (it.Button != null) it.Button.Enabled = true; if (it.Slider != null) it.Slider.Enabled = true; Show(it, it.Func.SimDefault); }
+            foreach (var it in items) { if (it.Button != null) it.Button.Enabled = true; if (it.Slider != null) it.Slider.Enabled = true; if (it.Minus != null) it.Minus.Enabled = it.Plus.Enabled = true; Show(it, it.Func.SimDefault); }
         }
     }
 }

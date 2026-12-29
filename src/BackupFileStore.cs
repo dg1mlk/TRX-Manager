@@ -24,11 +24,40 @@ namespace Ft991aBackup
 
         public void SaveCsv(BackupData data, string path) { WriteCsvFile(data, path); }
 
+        /// <summary>
+        /// Filter für den Öffnen-Dialog: zuerst nur Sicherungen dieses Geräts (am Dateinamen, auch „vor-Schreiben_…“), als zweite Auswahl alle.
+        /// Der Name ist nur eine Vorauswahl, maßgeblich bleibt die Gerätekennung im Inhalt (<see cref="BackupData.RadioId"/>).
+        /// </summary>
+        public static string OpenFilter(RigProfile rig)
+        {
+            return L.F("{0}-Sicherungen", rig.Name) + "|" + NamePatterns(rig) + "|" + L.T("Alle Sicherungen") + "|*.json";
+        }
+
+        /// <summary>Dateinamen der Sicherungen eines Geräts, durch „;“ getrennt.</summary>
+        public static string NamePatterns(RigProfile rig)
+        {
+            // Vorab-Sicherungen des FT-991A tragen keinen Gerätenamen: „vor-Schreiben_2026-…“
+            if (rig.Protocol == RigProtocol.YaesuCat) return rig.Name + "*.json;" + rig.Name.Replace("-", "") + "*.json;vor-Schreiben_2*.json;vor-Schreiben_" + rig.Name + "*.json";
+            return rig.Name + "*.json;vor-Schreiben_" + rig.Name + "*.json";
+        }
+
+        /// <summary>Gerätename zur Kennung in der Sicherung; ohne Kennung oder mit CAT-Kennung 0670: FT-991A.</summary>
+        public static string RigNameOf(BackupData data)
+        {
+            if (string.IsNullOrWhiteSpace(data.RadioId) || data.RadioId == Ft991aBackup.Ft991a.Ft991aId) return RigProfiles.Ft991a.Name;
+            var rig = RigProfiles.ById(data.RadioId);
+            return rig != null ? rig.Name : data.RadioId;
+        }
+
         /// <summary>Sicherung lesen und prüfen (UTF-8, Format und Inhalt wie bisher).</summary>
         public static BackupData ReadFile(string path) { return BackupData.FromJson(File.ReadAllText(path, Encoding.UTF8)); }
 
         /// <summary>Sicherung geschützt speichern (Zwischendatei im selben Ordner, dann ersetzen; UTF-8 ohne BOM).</summary>
-        public static void WriteFile(BackupData data, string path) { SafeFile.WriteAllText(path, data.ToJson(), new UTF8Encoding(false)); }
+        public static void WriteFile(BackupData data, string path)
+        {
+            data.RequireFullyRead(); // abgebrochenes Lesen nie als Sicherung ablegen
+            SafeFile.WriteAllText(path, data.ToJson(), new UTF8Encoding(false));
+        }
 
         /// <summary>Kanalliste als CSV (UTF-8 mit BOM für Excel).</summary>
         public static void WriteCsvFile(BackupData data, string path) { SafeFile.WriteAllText(path, data.MemoriesCsv(), new UTF8Encoding(true)); }

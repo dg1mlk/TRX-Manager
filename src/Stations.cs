@@ -64,7 +64,14 @@ namespace Ft991aBackup
         /// <summary>Nur im normalen Programmstart geladen (nicht im Selbsttest) – sonst wird nichts gespeichert.</summary>
         public static bool Loaded;
 
-        public static string FilePath { get { return AppPaths.DataFile("geraete.txt"); } }
+        /// <summary>Nur für den Selbsttest: andere Datei.</summary>
+        internal static string TestFile;
+        public static string FilePath { get { return TestFile ?? AppPaths.DataFile("geraete.txt"); } }
+
+        /// <summary>Stand der Datei, von dem dieses Fenster ausgeht (Id → Inhalt). Beim Speichern zählt nur, was hier davon abweicht.</summary>
+        private static readonly Dictionary<string, string> baseline = new Dictionary<string, string>();
+        /// <summary>Die Datei ist da, ließ sich beim Start aber nicht lesen: dann nie überschreiben.</summary>
+        private static bool unreadable;
 
         public static Station Active
         {
@@ -76,8 +83,14 @@ namespace Ft991aBackup
         {
             All.Clear();
             ActiveId = "";
-            try { if (File.Exists(FilePath)) Parse(File.ReadAllLines(FilePath)); }
-            catch { All.Clear(); }
+            baseline.Clear();
+            unreadable = false;
+            try
+            {
+                All.AddRange(SafeFile.Exclusive(FilePath, () => Parse(SafeFile.ReadLinesOrEmpty(FilePath), out ActiveId)));
+                Remember(All);
+            }
+            catch { All.Clear(); unreadable = true; }
             if (All.Count == 0) All.Add(FromOldSettings(settingsLines));
             if (Active != null) ActiveId = Active.Id;
             Loaded = true;
@@ -98,18 +111,20 @@ namespace Ft991aBackup
             return s;
         }
 
-        private static void Parse(string[] lines)
+        private static List<Station> Parse(string[] lines, out string active)
         {
+            var list = new List<Station>();
+            active = "";
             Station cur = null;
             foreach (var raw in lines)
             {
                 string line = raw.TrimEnd();
                 if (line.Length == 0 || line.StartsWith("#")) continue;
-                if (line == "[Gerät]") { cur = new Station(); All.Add(cur); continue; }
+                if (line == "[Gerät]") { cur = new Station(); list.Add(cur); continue; }
                 int eq = line.IndexOf('=');
                 if (eq <= 0) continue;
                 string k = line.Substring(0, eq).Trim(), v = line.Substring(eq + 1);
-                if (cur == null) { if (k == "Aktiv") ActiveId = v.Trim(); continue; }
+                if (cur == null) { if (k == "Aktiv") active = v.Trim(); continue; }
                 int n;
                 switch (k)
                 {
@@ -128,14 +143,82 @@ namespace Ft991aBackup
                     case "UDP-Audio": if (int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out n) && n > 0 && n < 65536) cur.Net.AudioPort = n; break;
                 }
             }
-            All.RemoveAll(s => RigProfiles.ById(s.RigId) == null);
+            list.RemoveAll(s => RigProfiles.ById(s.RigId) == null);
+            return list;
+        }
+
+        private static void Remember(IEnumerable<Station> list)
+        {
+            baseline.Clear();
+            foreach (var s in list) baseline[s.Id] = Content(s);
+        }
+
+        /// <summary>Inhalt zum Vergleichen, nur im Speicher (das verschlüsselte Kennwort sieht bei jedem Speichern anders aus).</summary>
+        private static string Content(Station s)
+        {
+            return string.Join("\n", s.Name, s.RigId, s.Civ, s.Port, s.Baud, s.Stop, s.Net.Host, s.Net.User, s.Net.Password, s.Net.ControlPort, s.Net.SerialPort, s.Net.AudioPort);
+        }
+
+        /// <summary>
+        /// Liste des Fensters mit dem Stand der Datei zusammenführen: hier Geändertes und Neues gilt, hier Gelöschtes entfällt,
+        /// alles andere kommt aus der Datei. So geht nichts verloren, wenn mehrere Fenster Geräte ändern.
+        /// </summary>
+        private static List<Station> Merge(List<Station> disk)
+        {
+            var own = All.GroupBy(s => s.Id).ToDictionary(g => g.Key, g => g.First());
+            Func<Station, bool> changed = s => !baseline.TryGetValue(s.Id, out string was) || was != Content(s);
+            var result = new List<Station>();
+            foreach (var d in disk)
+            {
+                if (own.TryGetValue(d.Id, out Station mine)) result.Add(changed(mine) || Content(mine) == Content(d) ? mine : d);
+                else if (!baseline.ContainsKey(d.Id)) result.Add(d); // in einem anderen Fenster neu angelegt
+            }
+            result.AddRange(All.Where(s => result.All(r => r.Id != s.Id) && changed(s))); // hier neu; ungeändert und nicht mehr in der Datei = dort gelöscht
+            return result;
+        }
+
+        /// <summary>Änderungen anderer Fenster übernehmen, ohne zu speichern (vor Menü und Geräteliste). Fehler: alter Stand bleibt.</summary>
+        public static void Refresh()
+        {
+            if (!Loaded || unreadable) return;
+            try
+            {
+                if (!File.Exists(FilePath)) return;
+                var disk = SafeFile.Exclusive(FilePath, () => Parse(SafeFile.ReadLinesOrEmpty(FilePath), out _));
+                if (disk.Count > 0) Adopt(Merge(disk), disk);
+            }
+            catch (Exception ex) when (SafeFile.IsFileError(ex)) { }
+        }
+
+        private static void Adopt(List<Station> merged, List<Station> disk)
+        {
+            if (merged.Count == 0) return;
+            All.Clear(); All.AddRange(merged);
+            Remember(disk);
         }
 
         public static void Save()
         {
             if (!Loaded) return;
-            var o = new List<string> { "# TRX-Manager – gespeicherte Geräte (Kennwörter verschlüsselt für dieses Windows-Konto)", "Aktiv=" + ActiveId };
-            foreach (var s in All)
+            if (unreadable) throw new IOException(L.F("{0} ließ sich beim Start nicht lesen und wird deshalb nicht überschrieben. Bitte das Programm neu starten.", Path.GetFileName(FilePath)));
+            SafeFile.Exclusive(FilePath, () =>
+            {
+                string diskActive;
+                var disk = Parse(SafeFile.ReadLinesOrEmpty(FilePath), out diskActive);
+                var merged = disk.Count > 0 ? Merge(disk) : All.ToList();
+                if (merged.Count == 0) merged = All.ToList();
+                // „Aktiv“ ist das Gerät des ersten Fensters: damit startet das Programm beim nächsten Mal
+                string active = AppPaths.WindowId == null || diskActive.Length == 0 ? ActiveId : diskActive;
+                if (active != diskActive || !merged.Select(s => s.Id + Content(s)).SequenceEqual(disk.Select(s => s.Id + Content(s)))) Write(merged, active);
+                Adopt(merged, merged);
+                return true;
+            });
+        }
+
+        private static void Write(List<Station> list, string active)
+        {
+            var o = new List<string> { "# TRX-Manager – gespeicherte Geräte (Kennwörter verschlüsselt für dieses Windows-Konto)", "Aktiv=" + active };
+            foreach (var s in list)
             {
                 o.Add("");
                 o.Add("[Gerät]");
@@ -155,6 +238,9 @@ namespace Ft991aBackup
             }
             SafeFile.WriteAllLines(FilePath, o);
         }
+
+        /// <summary>Gerät, das dieses Fenster nach dem Start benutzt (sonst das zuletzt aktive).</summary>
+        public static Station Find(string id) { return All.FirstOrDefault(s => s.Id == id); }
 
         /// <summary>Aktives Gerät für den Programmstart: Modell und CI-V-Adresse setzen, WLAN-Daten nach wlan.txt.</summary>
         public static void ApplyActiveAtStartup()

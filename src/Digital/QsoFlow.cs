@@ -1,6 +1,7 @@
 // Ablauf eines Funkkontakts: Gegenstation aus einer angeklickten Meldung, die üblichen Meldungen und der jeweils nächste Schritt.
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -28,8 +29,13 @@ internal sealed class QsoFlow
     /// <summary>73 gesendet oder empfangen.</summary>
     internal bool Done { get; private set; }
 
+    /// <summary>Schritte, deren Meldung an diese Gegenstation schon gesendet wurde.</summary>
+    internal HashSet<QsoStep> SentSteps { get; } = [];
+    /// <summary>Der eigene Rapport ist hinausgegangen und bleibt bis zum Ende des Kontakts gleich.</summary>
+    internal bool ReportSent => reportSent;
+
     private bool Ftx => IsFtx(Mode);
-    private static bool IsFtx(string mode) => mode is "FT8" or "FT4";
+    internal static bool IsFtx(string mode) => mode is "FT8" or "FT4";
     internal string SentReport => Math.Clamp(snr, -30, 49).ToString("+00;-00;+00", CultureInfo.InvariantCulture);
 
     internal static QsoStep[] StepsFor(string mode) => IsFtx(mode)
@@ -48,6 +54,7 @@ internal sealed class QsoFlow
         Step = QsoStep.Cq;
         Done = reportSent = false;
         snr = 0;
+        SentSteps.Clear();
     }
 
     private void SetPartner(string call)
@@ -126,11 +133,15 @@ internal sealed class QsoFlow
         return true;
     }
 
+    /// <summary>Nach RR73 kam nichts mehr: Kontakt gilt als beendet.</summary>
+    internal void Finish() => Done = Partner.Length > 0;
+
     /// <summary>Eigene Sendung: CQ beendet den Bezug zur bisherigen Gegenstation, 73 den Kontakt.</summary>
     internal void Sent(string text, string myCall, string? locator)
     {
         if (text.StartsWith("CQ ", StringComparison.OrdinalIgnoreCase)) { Clear(); return; }
         if (Partner.Length == 0) return;
+        SentSteps.UnionWith(StepsFor(Mode).Where(Is));
         if (Is(QsoStep.Report) || Is(QsoStep.RogerReport)) reportSent = true;
         else if (Is(QsoStep.Bye)) Done = true;
 

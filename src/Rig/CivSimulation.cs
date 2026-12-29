@@ -26,16 +26,22 @@ namespace Ft991aBackup
         public bool Transmitting;
         /// <summary>Po-Messwert beim Senden (15 11): 143 = 50 %, 0 = keine Leistung.</summary>
         public int PoMeter = 143;
+        /// <summary>Messwerte beim Senden je Unterbefehl (0x11 Po, 0x12 SWR, 0x13 ALC) selbst bestimmen; null = feste Werte.</summary>
+        public Func<byte, int> TxMeter;
         public bool MemoryMode;
+        /// <summary>Eingestellte Speichergruppe (IC-705/IC-7110).</summary>
+        public int MemoryGroup;
 
         private readonly Dictionary<string, byte[]> values = new Dictionary<string, byte[]>();
+        /// <summary>Eingestellter Wert, z. B. „14 07“ = Twin PBT innen.</summary>
+        public byte[] Value(string key) { return values[key]; }
         /// <summary>Speicherkanäle (1A 00): Adresse hex → Datensatz nach der Adresse. Fehlt ein Eintrag, ist der Kanal leer (FF).</summary>
         public readonly Dictionary<string, byte[]> Memories = new Dictionary<string, byte[]>();
         /// <summary>Set-Menü (1A 05): Nummer → Wert.</summary>
         public readonly SortedDictionary<int, byte[]> Menus = new SortedDictionary<int, byte[]>();
         /// <summary>Länge der Kanaladresse: 2 (IC-7300) oder 4 Byte (IC-705/IC-7110: Gruppe + Kanal).</summary>
         public readonly int MemoryAddressBytes;
-        /// <summary>Eigenheiten des IC-7110: ein Datenblock je Speichersatz, Abschwächer 20 dB bis 70 MHz, 10 dB auf VHF/UHF.</summary>
+        /// <summary>Eigenheiten des IC-7110: eigene Menünummern, Abschwächer 20 dB bis 70 MHz, 10 dB auf VHF/UHF.</summary>
         public readonly bool Ic7110;
 
         /// <summary>Simulierter Speichersatz: Split/Select, Frequenz, Mode, Filter, Daten, Ton …, Name (wie IC-7300/IC-705 aufgebaut).</summary>
@@ -47,7 +53,7 @@ namespace Ft991aBackup
             one[5] = mode; one[6] = 0x01;
             var d = new List<byte> { 0x00 };
             d.AddRange(one);
-            if (!Ic7110) d.AddRange(one); // IC-7110: 64 Byte nach der Adresse (Byte 5–68 im Reference Guide)
+            d.AddRange(one); // Sendeseite; IC-705 und IC-7110: 111 Byte nach der Adresse (Reference Guide S. 17 bzw. 22: 5, 6–52, nochmals 6–52, 53–68)
             d.AddRange(Encoding.ASCII.GetBytes((name ?? "").PadRight(nameLen).Substring(0, nameLen)));
             return d.ToArray();
         }
@@ -168,15 +174,29 @@ namespace Ft991aBackup
                 case 0x08:
                     {
                         if (len == 1) { MemoryMode = true; return Done(p); }
+                        bool groups = MemoryAddressBytes == 4;
+                        if (groups && len == 4 && p[1] == 0xA0) // Speichergruppe, 0100 = Anrufkanäle
+                        {
+                            int g = Bcd.FromBcd(p, 2, 2);
+                            if (g < 0 || g > 100) return Ng;
+                            MemoryGroup = g;
+                            return Done(p);
+                        }
                         int ch = len == 3 ? Bcd.FromBcd(p, 1, 2) : -1;
-                        if (ch < 1 || ch > 99) return Ng;
+                        if (ch < (groups ? 0 : 1) || ch > (groups ? (MemoryGroup == 100 ? 3 : 99) : 101)) return Ng;
+                        byte[] mem;
+                        if (Memories.TryGetValue(groups ? IcomBackup.ToHex(Bcd.ToBcd(MemoryGroup, 2)) + IcomBackup.ToHex(Bcd.ToBcd(ch, 2)) : IcomBackup.ToHex(Bcd.ToBcd(ch, 2)), out mem))
+                        {
+                            MemoryMode = true; FrequencyHz = Bcd.BcdToFrequency(mem, 1, 5); Mode = mem[6]; Filter = mem[7]; Data = mem[8] != 0;
+                            return Done(p);
+                        }
                         MemoryMode = true; FrequencyHz = 7000000 + ch * 1000; Mode = CivMode.Lsb; Data = false;
                         return Done(p);
                     }
                 case 0x15:
                     if (len != 2) return Ng;
                     if (p[1] == 0x02) return Join(p, Bcd.ToBcd(rnd.Next(0, 242), 2));
-                    if (p[1] == 0x11 || p[1] == 0x12 || p[1] == 0x13) return Join(p, Bcd.ToBcd(Transmitting ? p[1] == 0x11 ? PoMeter : 30 : 0, 2));
+                    if (p[1] == 0x11 || p[1] == 0x12 || p[1] == 0x13) return Join(p, Bcd.ToBcd(Transmitting ? TxMeter != null ? TxMeter(p[1]) : p[1] == 0x11 ? PoMeter : 30 : 0, 2));
                     return Ng;
                 case 0x18: if (len != 2 || p[1] > 0x01) return Ng; if (p[1] == 0x00) PoweredOff = true; return Done(p);
                 case 0x19: return len == 2 && p[1] == 0x00 ? Join(p, Address) : Ng;
@@ -207,6 +227,7 @@ namespace Ft991aBackup
                         int w = Bcd.FromBcd(p, 2, 1);
                         int max = Mode == CivMode.Rtty || Mode == CivMode.RttyR ? 31 : Mode == CivMode.Am ? 49 : 40;
                         if (len != 3 || w < 0 || w > max || Mode == CivMode.Fm) return Ng;
+                        if (w != Width) { values["14 07"] = Bcd.ToBcd(128, 2); values["14 08"] = Bcd.ToBcd(128, 2); } // neue Breite stellt Twin PBT auf Mitte (Handbuch IC-9700, S. 34)
                         Width = w; return Done(p);
                     }
                     if (len >= 2 && p[1] == 0x06)

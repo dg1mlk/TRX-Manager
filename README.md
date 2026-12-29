@@ -20,15 +20,14 @@ Während des Funkbetriebs lassen sich Speicher und Funktionen direkt vom PC aus 
 
 * **Display oben:** VFO / MEM / MT (Memory Tune), Kanal, Frequenz, Mode, S-Meter und Sendeleistung – laufend vom Gerät gelesen.
 * **Speicher (links):** Klick auf einen Kanal ruft ihn am Gerät auf (`MC`), ▲/▼ schaltet weiter (`CH`). Filter nach Band. Die Liste stammt aus der geöffneten Sicherung bzw. aus „Aus Gerät lesen“.
-* **Funktionen (rechts), alle auf einer Seite:** Senden (RF PWR, PROC, MIC-EQ, MONI), Filter (IF-Shift, CONT, APF), FM/Relais (Ton-Modus, Tonfrequenz, Ablage, METER, Tuner) und CW (KEYER, BK-IN, SPEED, PITCH). Schalter per Klick, Pegel per Schieberegler oder Mausrad. Suchfeld oben rechts. Was schon in der Leiste oben steht (AF, SQL, AGC, ATT, IPO/AMP, NAR, Bandbreite, NOTCH, DNF, DNR, NB, VOX, MIC GAIN), erscheint hier nicht noch einmal.
-* **Favoriten:** Rechtsklick auf eine Funktion legt sie als große Kachel oben ab (wie die vier Hauptbedientasten am Gerät).
-* **Senden** nur auf Knopfdruck (TX in der Leiste oben oder im Reiter Digital), nur mit eingetragenem Rufzeichen und mit Zeitbegrenzung. Der Tuner wird nur ein-/ausgeschaltet, nicht abgestimmt (das würde senden).
+* **Funktionen (rechts), alle auf einer Seite:** Senden (PROC, MIC-EQ, MONI), Filter (IF-Shift, CONT, APF), FM/Relais (Ton-Modus, Tonfrequenz, Ablage, METER, Tuner) und CW (KEYER, BK-IN, SPEED, PITCH). Schalter per Klick, Pegel per Schieberegler oder Mausrad. Suchfeld oben rechts. Was schon in der Leiste oben steht (AF, SQL, AGC, ATT, IPO/AMP, NAR, Bandbreite, NOTCH, DNF, DNR, NB, RF PWR, MIC GAIN) oder im Kopf (TX, VOX), erscheint hier nicht noch einmal.
+* **Senden** nur auf Knopfdruck (TX neben der Frequenz oder im Reiter Digital; ein FT8/FT4-Kontakt läuft danach begrenzt von selbst bis 73), nur mit eingetragenem Rufzeichen und mit Zeitbegrenzung. Der Tuner wird nur ein-/ausgeschaltet, nicht abgestimmt (das würde senden).
 * Solange Live läuft, ist der COM-Port belegt. **„Live pausieren“** gibt ihn frei, z. B. für WSJT-X. Beim Lesen/Schreiben der Sicherung pausiert Live automatisch.
 
 ## DX-Cluster
 
 * **Cluster** als `host:port` eintragen (z. B. `dxc.ve7cc.net:23`) und das **eigene Rufzeichen** – damit meldet sich das Programm an. Es ist nichts vorbelegt.
-* Meldungen erscheinen laufend, neueste oben; Filter nach Band, Betriebsart (CW, SSB, FT8, FT4, RTTY, PSK, Digital, FM) und Rufzeichen. Rechts die Cluster-Konsole für eigene Befehle (z. B. `sh/dx 50`).
+* Meldungen erscheinen laufend, neueste oben; Filter nach Band, Betriebsart (CW, SSB, FT8, FT4, RTTY, PSK, Digital, FM) und Rufzeichen. Rechts die Cluster-Konsole für eigene Befehle (z. B. `sh/dx/50`).
 * **Klick auf eine Meldung** stellt den FT-991A ein (Live-Betrieb muss laufen): Frequenz (`FA`) und Betriebsart (`MD`). FT8/FT4 auf die übliche Dial-Frequenz in DATA-USB, PSK 1 kHz tiefer, RTTY in RTTY-LSB, CW in CW-U, SSB unter 10 MHz LSB, sonst USB. Steht das Gerät im Speicherbetrieb, wird vorher in den VFO gewechselt (`MA`) – es wird kein Speicherkanal überschrieben.
 
 ## Digital

@@ -36,6 +36,9 @@ namespace Ft991aBackup
 
         public static Theme Current = Dark;
 
+        /// <summary>Reiterzeile des Hauptfensters: hebt sich vom Kopf darüber und vom Inhalt darunter ab.</summary>
+        public Color TabBar { get { return IsDark ? Mix(Surface, Surface2, 0.8f) : Mix(Surface2, Border, 0.5f); } }
+
         /// <summary>"dark", "light" oder "radio".</summary>
         public string Name = "dark";
         /// <summary>FT-991A-Stil: Tasten mit Verlauf, Display-Flächen schwarz.</summary>
@@ -163,6 +166,8 @@ namespace Ft991aBackup
     {
         public ButtonKind Kind = ButtonKind.Normal;
         public bool Checked; // für Tab-Schaltflächen
+        /// <summary>Liegt in der Reiterzeile des Hauptfensters: kräftigere Farben, damit Schrift und Knopf sich abheben.</summary>
+        private bool OnTabBar { get { return Parent is TabStrip; } }
         private bool hover, down;
 
         public ModernButton(string text, ButtonKind kind = ButtonKind.Normal)
@@ -178,9 +183,12 @@ namespace Ft991aBackup
             FitWidth();
         }
 
+        /// <summary>Platz links und rechts neben der Schrift eines Reiters, zusammen.</summary>
+        public const int TabPadding = 24;
+
         public void FitWidth()
         {
-            Width = TextRenderer.MeasureText(Text, Font).Width + (Kind == ButtonKind.Tab ? 24 : 30);
+            Width = TextRenderer.MeasureText(Text, Font).Width + (Kind == ButtonKind.Tab ? TabPadding : 30);
         }
 
         protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); FitWidth(); Invalidate(); }
@@ -195,16 +203,17 @@ namespace Ft991aBackup
             var t = Theme.Current;
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Parent != null ? Parent.BackColor : t.Bg);
+            if (OnTabBar) TabStrip.PaintBar(g, Width, Top, Parent.Height);
+            else g.Clear(Parent != null ? Parent.BackColor : t.Bg);
 
             Color bg, fg;
             switch (Kind)
             {
                 case ButtonKind.Primary: bg = hover ? t.AccentHover : t.Accent; fg = Color.White; break;
                 case ButtonKind.Warn: bg = hover ? t.WarnHover : t.Warn; fg = Color.White; break;
-                case ButtonKind.Tab: bg = hover && !Checked ? t.Surface2 : Color.Transparent; fg = Checked ? t.Text : t.Muted; break;
+                case ButtonKind.Tab: bg = hover && !Checked ? (OnTabBar ? t.Hover : t.Surface2) : Color.Transparent; fg = Checked ? t.Text : OnTabBar ? Theme.Mix(t.Muted, t.Text, 0.4f) : t.Muted; break;
                 case ButtonKind.Ghost: bg = hover ? t.Surface2 : Color.Transparent; fg = Tag is Color tagColor ? tagColor : t.Text; break; // Tag = eigene Schriftfarbe (z. B. ⏻)
-                default: bg = hover ? t.Hover : t.Surface2; fg = t.Text; break;
+                default: bg = OnTabBar ? (hover ? Theme.Mix(t.Hover, t.Text, 0.12f) : t.Hover) : hover ? t.Hover : t.Surface2; fg = t.Text; break;
             }
             if (!Enabled) { fg = t.Muted; if (Kind != ButtonKind.Tab && Kind != ButtonKind.Ghost) bg = Blend(bg, Parent != null ? Parent.BackColor : t.Bg, 0.55f); }
             if (down && Enabled && bg.A > 0) bg = Blend(bg, Color.Black, 0.15f);
@@ -276,18 +285,25 @@ namespace Ft991aBackup
     {
         /// <summary>Gemeinsame Höhe aller Anzeigen im Kopfbereich (Display, S-Meter, Balken, Wasserfall).</summary>
         public const int HeaderBoxHeight = 68;
+        /// <summary>Platz für VFO/MEM und Kanal links, für Betriebsart und Leistung rechts.</summary>
+        private const int LeftPart = 62, RightPart = 62;
         private RadioStatus status;
         private string modeText = "";
         private readonly Font big = new Font("Bahnschrift SemiBold", 22f);
         private readonly Font small = new Font("Bahnschrift", 9f);
         private readonly Font tag = new Font("Bahnschrift SemiBold", 8.5f);
+        /// <summary>Für lange Betriebsarten wie „DATA-USB“, die sonst am Rand abgeschnitten wären.</summary>
+        private readonly Font tagNarrow = new Font("Bahnschrift SemiBold Condensed", 8.5f);
 
         public RadioDisplay()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             staleTx.Tick += (s, e) => TxOff();
             Disposed += (s, e) => staleTx.Dispose();
-            Size = new Size(290, HeaderBoxHeight); // reicht für „470.000.00“ plus VFO/MEM links und Betriebsart rechts
+            // so schmal wie möglich: links VFO/MEM, rechts Betriebsart, dazwischen die längste Frequenz des Geräts
+            var rig = RigProfiles.Current;
+            string longest = rig.InRxRange(1296000000) ? "0000.000.00" : rig.InRxRange(145000000) ? "000.000.00" : "00.000.00";
+            Size = new Size(LeftPart + "0123456789".Max(d => TextRenderer.MeasureText(longest.Replace('0', d), big, Size.Empty, TextFormatFlags.NoPadding).Width) + RightPart, HeaderBoxHeight);
         }
 
         public void SetStatus(RadioStatus s, string mode)
@@ -481,7 +497,7 @@ namespace Ft991aBackup
             using (var b = new SolidBrush(acc)) g.FillPath(b, path);
             TextRenderer.DrawText(g, st, tag, Rectangle.Round(tagRect), on ? Color.Black : panel,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            string ch = on && status.State != '0' ? "CH " + Ft991a.ChannelLabel(int.Parse(status.Channel)) : on ? "VFO-A" : "";
+            string ch = on && status.State != '0' ? "CH " + (status.MemoryKey != null && status.MemoryKey.Contains("-") ? status.MemoryKey : Ft991a.ChannelLabel(int.Parse(status.Channel))) : on ? "VFO-A" : "";
             TextRenderer.DrawText(g, ch, small, new Point(10, 27 + dy), acc, TextFormatFlags.NoPadding);
 
             // darunter: rot „TX“, nur beim Senden. Der Platz ist immer frei, beim Umschalten verschiebt sich nichts
@@ -497,13 +513,15 @@ namespace Ft991aBackup
             // Mitte: Frequenz im Gerätestil 145.600.00
             string f = on ? FormatFreq(ShownHz) : "---.---.--";
             var sz = TextRenderer.MeasureText(g, f, big, Size.Empty, TextFormatFlags.NoPadding);
-            int fx = Width - 62 - sz.Width;
+            int fx = Width - RightPart - sz.Width;
             shownFreq = on ? f : ""; freqX = fx; freqY = (Height - sz.Height) / 2;
             TextRenderer.DrawText(g, f, big, new Point(fx, (Height - sz.Height) / 2), fg, TextFormatFlags.NoPadding);
 
             // rechts: Mode
             bool meter = on && status.SMeter >= 0;
-            TextRenderer.DrawText(g, on ? modeText + " ▾" : "", tag, new Rectangle(Width - 60, meter ? 10 + dy : 0, 58, meter ? 18 : Height), acc,
+            string modeShown = on ? modeText + " ▾" : "";
+            bool narrow = TextRenderer.MeasureText(g, modeShown, tag, Size.Empty, TextFormatFlags.NoPadding).Width > 58;
+            TextRenderer.DrawText(g, modeShown, narrow ? tagNarrow : tag, new Rectangle(Width - 60, meter ? 10 + dy : 0, 58, meter ? 18 : Height), acc,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             // unter der Betriebsart die Sendeleistung (Signalstärke zeigt das S-Meter im Kopfbereich)
             if (meter && status.PowerW > 0)

@@ -22,9 +22,23 @@ internal sealed record FtxProtocol(string Name, char Marker, double SymbolPeriod
     internal byte[] TonesFor(byte[] payload) => IsFt4 ? Ftx.Ft4Tones(payload) : Ftx.Ft8Tones(payload);
 }
 
+/// <summary>Leistung einer eigenen Sendung als fertiger Text; steht erst nach ihrem Ende fest, bis dahin leer.</summary>
+internal sealed class TxPowerNote
+{
+    internal string Text { get; private set; } = "";
+
+    /// <summary>Gemessen „4,2 W (36 dBm)“, ohne Messwert die am Gerät eingestellte „einst. 10 W (40 dBm)“, sonst leer.</summary>
+    internal void Set(string measured, double measuredWatts, int setWatts) =>
+        Text = measured.Length > 0 ? measured + Dbm(measuredWatts) : setWatts > 0 ? L.F("einst. {0} W", setWatts) + Dbm(setWatts) : "";
+
+    private static string Dbm(double watts) => watts > 0 ? $" ({Math.Round(10 * Math.Log10(watts * 1000)):0} dBm)" : ""; // 0 W hat keinen dBm-Wert
+}
+
 /// <summary>Eine empfangene FT8- oder FT4-Meldung.</summary>
 internal sealed record FtxSpot(string Mode, DateTimeOffset Time, int Snr, double Dt, double AudioHz, string Message)
 {
+    /// <summary>Nur bei eigenen Sendungen.</summary>
+    internal TxPowerNote? Power { get; init; }
     internal string Line => string.Create(CultureInfo.InvariantCulture,
         $"{Time:HHmmss} {Snr,4} {Dt,5:0.0;-0.0;0.0} {AudioHz,5:0} {(Mode == "FT4" ? '+' : '~')}  {Message}\n");
 }
@@ -109,7 +123,7 @@ internal static class FtxEncoder
 
 /// <summary>
 /// FT8/FT4-Empfang: Audio wird auf die interne Rate umgesetzt und im Takt der PC-Uhr (UTC) gesammelt.
-/// Nach jedem Takt: Wasserfall (2-fach überabgetastet in Zeit und Frequenz), Costas-Suche, LDPC, CRC.
+/// Kurz nach Sendeschluss und nochmals am Taktende: Wasserfall (2-fach überabgetastet in Zeit und Frequenz), Costas-Suche, LDPC, CRC.
 /// </summary>
 internal sealed class FtxDecoder
 {
@@ -130,7 +144,15 @@ internal sealed class FtxDecoder
     private double _prevInput, _nextOut, _inputIndex;
     private double _anchorUnix = double.NaN;
     private long _outCount;
-    private int _decodeBusy;
+    // Vorab-Auswertung kurz nach Sendeschluss: So bleibt Zeit, noch im direkt folgenden Takt zu antworten
+    private const double EarlyMargin = 0.4;
+    private readonly int _earlyPosition;
+    private bool _earlyDone;
+    private Task _decode = Task.CompletedTask;
+    private volatile bool _finalQueued;
+    private DateTimeOffset _reportedSlot;
+    private readonly HashSet<string> _reported = [];          // im laufenden Takt schon gemeldet
+    private readonly List<FtxSpot> _reportedSpots = [];
 
     /// <summary>Für Datei-Wiedergabe und Tests: Takte synchron statt im Hintergrund auswerten.</summary>
     internal bool DecodeSynchronously { get; init; }
@@ -138,6 +160,8 @@ internal sealed class FtxDecoder
     public event Action<string>? TextDecoded;
     public event Action<string>? StatusChanged;
     public event Action<FtxSpot>? SpotDecoded;
+    /// <summary>Alle Meldungen eines Takts sind gemeldet (Taktbeginn); je Takt meist zweimal: vorab und am Taktende.</summary>
+    public event Action<DateTimeOffset>? SlotDecoded;
     /// <summary>Meldungen zeigen übereinstimmend einen großen Zeitversatz (Median DT in Sekunden).</summary>
     public event Action<double>? ClockSuspect;
 
@@ -154,6 +178,7 @@ internal sealed class FtxDecoder
         _blockStride = TimeOsr * FreqOsr * _numBins;
         _slot = new float[_slotSamples];
         _minPosition = _slotSamples;
+        _earlyPosition = (int)(protocol.Rate * (0.5 + protocol.TotalSymbols * protocol.SymbolPeriod + EarlyMargin));
         _window = Enumerable.Range(0, _nfft).Select(i => 2.0 / _nfft * Math.Pow(Math.Sin(Math.PI * i / _nfft), 2)).ToArray();
         _transform = new Transform(_nfft);
         var slotSize = 1;
@@ -210,7 +235,7 @@ internal sealed class FtxDecoder
     internal void Flush()
     {
         if (_slotNumber == long.MinValue || !Complete()) return;
-        StartDecode();
+        StartDecode(true);
         _slotNumber = long.MinValue;
     }
 
@@ -223,35 +248,41 @@ internal sealed class FtxDecoder
         var slot = (long)Math.Floor(unixSeconds / _p.SlotSeconds);
         if (slot != _slotNumber)
         {
-            if (_slotNumber != long.MinValue && Complete()) StartDecode();
+            if (_slotNumber != long.MinValue && Complete()) StartDecode(true);
             Array.Clear(_slot);
             _minPosition = _slotSamples;
             _maxPosition = 0;
             _slotNumber = slot;
+            _earlyDone = false;
         }
         var position = (int)Math.Round((unixSeconds - slot * _p.SlotSeconds) * _p.Rate);
         if (position < 0 || position >= _slotSamples) return;
         _slot[position] = value;
         _minPosition = Math.Min(_minPosition, position);
         _maxPosition = Math.Max(_maxPosition, position);
+        if (!_earlyDone && position >= _earlyPosition)
+        {
+            _earlyDone = true;
+            if (Complete()) StartDecode(false);
+        }
     }
 
-    private void StartDecode()
+    /// <summary>
+    /// Takt auswerten, nacheinander im Hintergrund. Ist der Rechner noch beschäftigt, entfällt die Vorab-Auswertung;
+    /// die am Taktende wartet (höchstens eine), damit keine Meldung verloren geht.
+    /// </summary>
+    private void StartDecode(bool final)
     {
-        if (Interlocked.CompareExchange(ref _decodeBusy, 1, 0) != 0) return;
+        if (!_decode.IsCompleted && (!final || _finalQueued)) return;
         var copy = (float[])_slot.Clone();
         var time = DateTimeOffset.FromUnixTimeMilliseconds((long)Math.Round(_slotNumber * _p.SlotSeconds * 1000));
-        if (DecodeSynchronously)
+        if (DecodeSynchronously) { DecodeSlot(copy, time, final); return; }
+        if (final) _finalQueued = true;
+        _decode = _decode.ContinueWith(_ =>
         {
-            try { DecodeSlot(copy, time); }
-            finally { Interlocked.Exchange(ref _decodeBusy, 0); }
-        }
-        else
-            Task.Run(() =>
-            {
-                try { DecodeSlot(copy, time); }
-                finally { Interlocked.Exchange(ref _decodeBusy, 0); }
-            });
+            if (final) _finalQueued = false;
+            DecodeSlot(copy, time, final);
+        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
     }
 
     // ------------------------------------------------------------------ Auswertung eines Takts
@@ -262,8 +293,14 @@ internal sealed class FtxDecoder
     /// <summary>
     /// Bis zu drei Durchgänge: Gelesene Signale werden vom Audio abgezogen, damit schwächere darunter sichtbar werden.
     /// </summary>
-    internal List<FtxSpot> DecodeSlot(float[] audio, DateTimeOffset time)
+    internal void DecodeSlot(float[] audio, DateTimeOffset time, bool final)
     {
+        if (time != _reportedSlot)
+        {
+            _reportedSlot = time;
+            _reported.Clear();
+            _reportedSpots.Clear();
+        }
         audio = (float[])audio.Clone();
         var found = new List<FtxSpot>();
         var seen = new HashSet<string>();
@@ -283,7 +320,7 @@ internal sealed class FtxDecoder
                 var tones = _p.TonesFor(result.Payload);
                 var dt = Math.Round(result.Start - 0.5, 1);
                 if (dt == 0) dt = 0; // kein "-0.0"
-                found.Add(new FtxSpot(_p.Name, time, Snr(mag, candidates[i], tones, noise), dt, Math.Round(result.Hz), text));
+                if (_reported.Add(Convert.ToHexString(result.Payload))) found.Add(new FtxSpot(_p.Name, time, Snr(mag, candidates[i], tones, noise), dt, Math.Round(result.Hz), text));
                 Subtract(audio, tones, result.Hz, result.Start);
                 fresh = true;
             }
@@ -295,8 +332,9 @@ internal sealed class FtxDecoder
             TextDecoded?.Invoke(spot.Line);
             SpotDecoded?.Invoke(spot);
         }
-        Status(time, found);
-        return found;
+        _reportedSpots.AddRange(found);
+        Status(time, _reportedSpots, final);
+        SlotDecoded?.Invoke(time);
     }
 
     /// <summary>Gelesene Meldung: Frequenz von Ton 0 (Hz) und Signalbeginn ab Taktanfang (s).</summary>
@@ -528,9 +566,10 @@ internal sealed class FtxDecoder
         }
     }
 
-    private void Status(DateTimeOffset time, List<FtxSpot> found)
+    private void Status(DateTimeOffset time, List<FtxSpot> found, bool final)
     {
-        if (found.Count >= 2 || found.Count == 1 && Math.Abs(found[0].Dt) > 0.9)
+        if (!final && found.Count == 0) return; // „0 Meldungen“ steht erst am Taktende fest
+        if (final && (found.Count >= 2 || found.Count == 1 && Math.Abs(found[0].Dt) > 0.9))
         {
             var dts = found.Select(s => s.Dt).OrderBy(d => d).ToList();
             var median = dts[dts.Count / 2];

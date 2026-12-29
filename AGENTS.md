@@ -61,12 +61,18 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
   anlegen, nichts raten; gibt das Gerät keine Menüs heraus, `RigProfile.MenusUnavailableText` setzen. Der Selbsttest prüft das.
 - **Der COM-Port gehört allein dem `LiveController`.** Gerätebefehle immer über `RigControl` bzw.
   `LiveController.Enqueue(befehl, text)`, nie selbst einen Port öffnen.
+- **Mehrere Fenster** (Programmaufruf `--geraet <Id>`): Vor jedem Verbinden belegt das Fenster sein Funkgerät (`RadioLock.Own`), vor jedem Neustart
+  gibt es die Sperren frei (`ReleaseAll`). Dateien, die zu Gerät oder Fenster gehören, über `AppPaths.WindowFile`, gemeinsame über `AppPaths.DataFile`;
+  gemeinsame nur mit `SafeFile` schreiben, Lesen–Ändern–Schreiben in `SafeFile.Exclusive`.
 - **Senden nur mit Rufzeichen:** `src\TxGuard.cs` sperrt an der Schnittstelle jeden Sendebefehl (CAT TX1/TX2/MX1/VX1,
   CI-V 1C 00 01, 1C 01 02, 17, 28 …, Kenwood TX, KY, PB, AC111, VX1), solange kein gültiges Rufzeichen eingegeben ist (Entscheidung DG1MLK 2026-12-13;
   Eingabe im Reiter DX-Cluster, `TxGuard.SetCallsign`). Nicht umgehen, kein Rufzeichen vorbelegen.
   Keine Speicher-Schreibbefehle (`MW`, `AM`, `VM`, CI-V 09/0B/1A 00/1A 05, Kenwood MW/EX/QI/SV/SR) beim Abstimmen;
-  Icom-/Kenwood-Speicher und -Menüs nur beim Wiederherstellen. Einzige Ausnahme: Einstellungen aus `RigProfile.MenuSwitches`
-  (Icom DATA MOD, Averaging), nur nach Klick auf einen Knopf (`TxGuard.WithMenuWrite`, Entscheidungen DG1MLK 2026-12-29).
+  Icom-/Kenwood-Speicher und -Menüs nur beim Wiederherstellen. Ausnahmen (Entscheidungen DG1MLK 2026-12-29):
+  - Einstellungen aus `RigProfile.MenuSwitches` (Icom DATA MOD, Averaging), nur nach Klick auf einen Knopf (`TxGuard.WithMenuWrite`).
+  - Kanäle von einem anderen Gerät übernehmen (`MemoryTransfer`), nur nach Bestätigung im Assistenten, nie Menüs.
+  - Speicherkanal löschen: nur bei der Rücknahme einer solchen Übertragung, nur vorher leere Plätze, die der Nutzer dafür auswählt
+    (`TxGuard.WithMemoryClear`). Sonst wird nie gelöscht.
 - **Menüänderung per Knopf = rücksetzbar** (Dauerregel DG1MLK 2026-12-29): neue Knöpfe dafür immer in `RigProfile.MenuSwitches` eintragen,
   Werkswert nur aus dem Handbuch, sonst `null`. Merken und Zurücksetzen laufen dann von selbst (`MenuChanges`, `MenuChangesDialog`).
 - Sichtbare Texte immer über `L.T("deutscher Text")` bzw. `L.F("… {0} …", wert)` und eine Zeile in

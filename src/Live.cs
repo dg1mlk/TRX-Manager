@@ -460,7 +460,7 @@ namespace Ft991aBackup
             {
                 if (s != session || before == null) return;
                 var h = StatusChanged;
-                if (h != null) h(new RadioStatus { Valid = true, Channel = before.Channel, FrequencyHz = before.FrequencyHz, Mode = before.Mode, State = before.State, SMeter = 0, PowerW = powerW, DataMod = dataMod, Transmitting = on, TxUnconfirmed = unconfirmed });
+                if (h != null) h(new RadioStatus { Valid = true, Channel = before.Channel, MemoryKey = before.MemoryKey, FrequencyHz = before.FrequencyHz, Mode = before.Mode, State = before.State, SMeter = 0, PowerW = powerW, DataMod = dataMod, Transmitting = on, TxUnconfirmed = unconfirmed });
             };
             var finished = new ManualResetEvent(false);
             // Programm endet oder stürzt ab, während gesendet wird: kurz warten, bis das Gerät wieder auf Empfang ist
@@ -523,7 +523,7 @@ namespace Ft991aBackup
                                 released = keyed == "TX0;" ? released + 1 : 0;
                                 if (released >= 2) { log(L.T("Das Gerät hat das Senden selbst beendet.")); break; }
                             }
-                            var tx = new RadioStatus { Valid = true, Channel = st.Channel, FrequencyHz = st.FrequencyHz, Mode = st.Mode, State = st.State, SMeter = 0, PowerW = powerW, Transmitting = OnAir(keyed) ?? true, DataMod = mod };
+                            var tx = new RadioStatus { Valid = true, Channel = st.Channel, MemoryKey = st.MemoryKey, FrequencyHz = st.FrequencyHz, Mode = st.Mode, State = st.State, SMeter = 0, PowerW = powerW, Transmitting = OnAir(keyed) ?? true, DataMod = mod };
                             tx.PoRaw = ReadMeter(radio, "RM5");
                             if (!Ending(s, job)) tx.SwrRaw = ReadMeter(radio, "RM6");
                             if (!Ending(s, job)) tx.AlcRaw = ReadMeter(radio, "RM4");
@@ -703,6 +703,9 @@ namespace Ft991aBackup
         /// <summary>Text-Präfix für Enqueue: nicht protokollieren und nicht zurücklesen (schnelles Abstimmen mit dem Mausrad).</summary>
         public const string Quiet = "\u0002";
 
+        /// <summary>false: Enqueue verwirft Befehle, weil kein Live-Betrieb läuft oder das Gerät gerade gelesen wird bzw. sendet.</summary>
+        public bool AcceptsCommands { get { return Active != null; } }
+
         public void Enqueue(string command, string text)
         {
             var s = Active;
@@ -726,6 +729,14 @@ namespace Ft991aBackup
         {
             string fa = sent.LastOrDefault(x => x.StartsWith("FA") && (x.Length == 11 || x.Length == 12)); // 12: ab 1 GHz (IC-R8500)
             string md = sent.LastOrDefault(x => x.StartsWith("MD0") && x.Length == 4);
+            string mc = rig.Protocol == RigProtocol.YaesuCat ? null : sent.LastOrDefault(x => x.StartsWith("MC") && x.Length >= 5);
+            if (mc != null)
+            {
+                // Icom/Kenwood: Lehnt das Gerät den Kanal ab, kennt die Brücke danach keinen aufgerufenen Kanal
+                Thread.Sleep(150);
+                var st = radio.ReadIf();
+                log(st.Valid && st.State != '0' && rig.MemoryRecall(st.MemoryKey) == mc + ";" ? "✓ " + L.T("Gerät bestätigt") + "   (" + st.FrequencyHz / 1e6 + " MHz)" : "⚠ " + L.T("Das Gerät hat den Kanal nicht aufgerufen."));
+            }
             if (fa == null && md == null) return;
             Thread.Sleep(150); // dem Gerät Zeit zum Umschalten geben
             var wrong = new List<string>();
@@ -781,11 +792,39 @@ namespace Ft991aBackup
                 var parts = item.Split('\u0001');
                 var sent = parts[0].Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
                 if (sent.Length == 1 && sent[0].StartsWith(MenuSwitch.Prefix, StringComparison.Ordinal)) { SwitchMenu(s, radio, sent[0], parts[1]); continue; }
+                if (sent.Length == 1 && sent[0].StartsWith(FilterCommand, StringComparison.Ordinal)) { ChangeFilter(s, radio, sent[0].Substring(FilterCommand.Length)); continue; }
                 foreach (var cmd in sent) radio.SendCommand(cmd + ";");
                 if (parts[1].StartsWith(Quiet, StringComparison.Ordinal)) continue;
                 log("→ " + parts[1] + "   (" + parts[0] + ")");
                 Verify(s, radio, sent);
             }
+        }
+
+        /// <summary>Interner Auftrag, geht nicht ans Gerät: „ZWFT8“ = Filter für FT8 anpassen, „ZW“ = gemerkten Filter zurück.</summary>
+        private const string FilterCommand = "ZW";
+        /// <summary>Gemerkte Filterwerte. MainForm setzt hier den dauerhaften Speicher ein.</summary>
+        public FilterMemory Filters = new FilterMemory(null, "");
+        /// <summary>Ergebnis von FitFilter und RestoreFilter. Aus dem CAT-Thread.</summary>
+        public event Action<FilterResult> FilterChanged;
+
+        /// <summary>Filterbandbreite für diesen Decoder einstellen (nach den schon wartenden Befehlen, z. B. einer Abstimmung).</summary>
+        public void FitFilter(string decoder) { Enqueue(FilterCommand + decoder, ""); }
+        public void RestoreFilter() { Enqueue(FilterCommand, ""); }
+
+        private void ChangeFilter(Session s, Ft991a radio, string decoder)
+        {
+            Action<string> say = x => log(x);
+            var r = decoder.Length > 0 ? DigitalFilter.Fit(rig, radio, Filters, decoder, say) : DigitalFilter.Restore(rig, radio, Filters, say);
+            if (s != session) return;
+            if (r.Outcome == FilterOutcome.Set || r.Outcome == FilterOutcome.Restored || r.Outcome == FilterOutcome.Failed)
+                foreach (var f in rig.LiveFuncs.Where(x => x.Key == "NAR" || x.Key == "WIDTH" || x.Key == "SHIFT" || x.Key == "LOCUT"))
+                {
+                    string a = radio.QueryFast(f.ReadCmd + ";", f.Prefix);
+                    if (a == null || a == "?;") continue;
+                    string v = a.Substring(f.Prefix.Length).TrimEnd(';');
+                    var vh = ValueChanged; if (vh != null) vh(f.Key, f.Normalize != null ? f.Normalize(v) : v);
+                }
+            var h = FilterChanged; if (h != null) h(r);
         }
 
         /// <summary>Vom Programm geänderte Menüeinstellungen (zum Zurücksetzen). MainForm setzt hier den dauerhaften Speicher ein.</summary>
@@ -861,6 +900,7 @@ namespace Ft991aBackup
                 }
                 var pcFunc = FuncByKey("PWR");
                 int lastPower = -1;
+                long powerMHz = -1;
                 while (!s.Stop)
                 {
                     try
@@ -920,6 +960,14 @@ namespace Ft991aBackup
                     if (st.Transmitting) { st.SwrRaw = ReadMeter(radio, "RM6"); st.AlcRaw = ReadMeter(radio, "RM4"); }
                     if (DateTime.UtcNow >= nextDataMod) { dataMod = ReadDataMod(radio); nextDataMod = DateTime.UtcNow.AddSeconds(2); }
                     st.DataMod = dataMod;
+                    // anderes Band: Leistung sofort neu lesen, der alte Wert gilt dort nicht unbedingt
+                    if (pcFunc != null && st.FrequencyHz / 1000000 != powerMHz)
+                    {
+                        string pw = radio.QueryFast(pcFunc.ReadCmd + ";", pcFunc.Prefix);
+                        int watts;
+                        lastPower = pw != null && pw.StartsWith(pcFunc.Prefix, StringComparison.Ordinal) && int.TryParse(pw.Substring(pcFunc.Prefix.Length).TrimEnd(';'), out watts) ? watts : -1;
+                        powerMHz = st.FrequencyHz / 1000000;
+                    }
                     st.PowerW = lastPower;
                     if (s == session) { var sh = StatusChanged; if (sh != null) sh(st); }
 

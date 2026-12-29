@@ -35,6 +35,10 @@ namespace Ft991aBackup
         private readonly CheckBox recentOnly = new CheckBox { Text = L.T("nur letzte 30 min"), AutoSize = true, Checked = true, Margin = new Padding(8, 8, 0, 0), FlatStyle = FlatStyle.Flat };
         private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 26, BorderStyle = BorderStyle.None, IntegralHeight = false, Font = new Font("Segoe UI", 9.5f) };
         private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = 26 };
+        /// <summary>Steht über der Liste, wenn Meldungen da sind, die Filter aber alle ausblenden.</summary>
+        private readonly FlowLayoutPanel filteredNotice = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, WrapContents = false, Visible = false };
+        private readonly Label filteredText = new Label { AutoSize = true, Margin = new Padding(8, 8, 6, 0), Font = new Font("Segoe UI", 9.5f) };
+        private readonly LinkLabel resetFilters = new LinkLabel { AutoSize = true, Margin = new Padding(0, 8, 0, 0), Font = new Font("Segoe UI", 9.5f), Text = L.T("Filter zurücksetzen") };
         private readonly Label hint = new Label { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
         private readonly TextBox console = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, Font = new Font("Consolas", 9f), WordWrap = false };
         private readonly TextBox command = new TextBox { Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Consolas", 9.5f) };
@@ -83,6 +87,9 @@ namespace Ft991aBackup
             var listCard = new Panel { Dock = DockStyle.Fill, Padding = new Padding(1) };
             var listInner = new Panel { Dock = DockStyle.Fill };
             listInner.Controls.Add(list);
+            filteredNotice.Controls.Add(filteredText);
+            filteredNotice.Controls.Add(resetFilters);
+            listInner.Controls.Add(filteredNotice);
             listInner.Controls.Add(header);
             listInner.Controls.Add(hint);
             listCard.Controls.Add(listInner);
@@ -119,6 +126,7 @@ namespace Ft991aBackup
             bandFilter.SelectedIndexChanged += (s, e) => { ApplyFilter(); SaveSettings(); };
             modeFilter.SelectedIndexChanged += (s, e) => { ApplyFilter(); SaveSettings(); };
             search.TextChanged += (s, e) => ApplyFilter();
+            resetFilters.LinkClicked += (s, e) => ResetFilters();
             recentOnly.CheckedChanged += (s, e) => ApplyFilter();
             command.KeyDown += (s, e) =>
             {
@@ -205,6 +213,8 @@ namespace Ft991aBackup
 
         private void AddSpot(DxSpot sp)
         {
+            // Die Abfrage der letzten Meldungen kann eine ältere Meldung derselben Station nachliefern
+            if (spots.Exists(x => x.Key == sp.Key && x.TimeUtc > sp.TimeUtc)) return;
             spots.RemoveAll(x => x.Key == sp.Key);
             spots.Insert(0, sp);
             if (spots.Count > MaxSpots) spots.RemoveRange(MaxSpots, spots.Count - MaxSpots);
@@ -229,6 +239,7 @@ namespace Ft991aBackup
         private void ApplyFilter()
         {
             var wanted = spots.OrderByDescending(x => x.TimeUtc).ThenByDescending(x => x.ReceivedUtc).Where(Matches).ToList();
+            ShowFilteredNotice(wanted.Count == 0 ? spots.Count : 0);
             // Unverändert? Dann nichts anfassen – das war die Hauptursache für das Flimmern
             if (wanted.Count == list.Items.Count)
             {
@@ -245,6 +256,21 @@ namespace Ft991aBackup
             if (selected != null) { int i = wanted.IndexOf(selected); if (i >= 0) list.SelectedIndex = i; }
             if (topSpot != null) { int i = wanted.IndexOf(topSpot); if (i > 0) list.TopIndex = i; }
             list.EndUpdate();
+        }
+
+        private void ShowFilteredNotice(int hidden)
+        {
+            if (hidden > 0) filteredText.Text = L.F("Durch die Filter ausgeblendete Meldungen: {0}", hidden);
+            filteredNotice.Visible = hidden > 0;
+        }
+
+        /// <summary>Band, Betriebsart und Suche zurücksetzen; „nur letzte 30 min“ nur, wenn die Liste sonst leer bliebe.</summary>
+        private void ResetFilters()
+        {
+            bandFilter.SelectedIndex = 0;
+            modeFilter.SelectedIndex = 0;
+            search.Clear();
+            if (!spots.Exists(Matches)) recentOnly.Checked = false;
         }
 
         private void TuneTo(DxSpot s)
@@ -355,6 +381,8 @@ namespace Ft991aBackup
             }
             list.BackColor = t.Surface; list.ForeColor = t.Text;
             hint.BackColor = t.Surface; hint.ForeColor = t.Muted;
+            filteredNotice.BackColor = filteredText.BackColor = resetFilters.BackColor = t.Surface; filteredText.ForeColor = t.Text;
+            resetFilters.LinkColor = resetFilters.VisitedLinkColor = t.Accent; resetFilters.ActiveLinkColor = t.AccentHover;
             console.BackColor = t.LogBg; console.ForeColor = t.Text;
             foreach (var tb in new[] { command, callsign, search })
             {
@@ -388,17 +416,21 @@ namespace Ft991aBackup
         {
             try
             {
-                if (!File.Exists(SettingsFile)) return;
                 loadingSettings = true;
-                var l = File.ReadAllLines(SettingsFile);
+                var l = SafeFile.ReadLinesOrEmpty(SettingsFile);
                 if (l.Length > 0) address.Text = l[0];
                 if (l.Length > 1) callsign.Text = l[1];
                 if (l.Length > 2) { int i; if (int.TryParse(l[2], out i) && i >= 0 && i < bandFilter.Items.Count) bandFilter.SelectedIndex = i; }
                 if (l.Length > 3) { int i; if (int.TryParse(l[3], out i) && i >= 0 && i < modeFilter.Items.Count) modeFilter.SelectedIndex = i; }
             }
             catch { }
-            finally { loadingSettings = false; }
+            finally { loadingSettings = false; savedLines = SettingsLines(); }
         }
+
+        private string[] SettingsLines() { return new[] { address.Text.Trim(), callsign.Text.Trim(), bandFilter.SelectedIndex.ToString(), modeFilter.SelectedIndex.ToString() }; }
+
+        /// <summary>Zuletzt geladener oder gespeicherter Stand: Ein zweites Fenster überschreibt nur, was dort wirklich geändert wurde.</summary>
+        private string[] savedLines;
 
         private bool loadingSettings;
 
@@ -407,8 +439,9 @@ namespace Ft991aBackup
             try
             {
                 if (loadingSettings) return; // beim Laden nicht mit halb gefüllten Feldern überschreiben
-                Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile));
-                File.WriteAllLines(SettingsFile, new[] { address.Text.Trim(), callsign.Text.Trim(), bandFilter.SelectedIndex.ToString(), modeFilter.SelectedIndex.ToString() });
+                var own = SettingsLines();
+                SafeFile.MergeLines(SettingsFile, savedLines, own);
+                savedLines = own;
             }
             catch { }
         }

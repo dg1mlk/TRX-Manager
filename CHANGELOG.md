@@ -4,6 +4,86 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+## [0.0.18] – 2026-12-29
+
+### Hinweis
+- Am IC-7110 über WLAN ausprobiert: ein FT8-Kontakt mit dem automatischen Ablauf bis 73, Senden in WSPR, „Einmessen“ und der Abruf der WSPR-Rapporte. Alles andere und alle übrigen Geräte sind bisher nur mit simulierten Geräten geprüft.
+
+### Neu
+- Live-Betrieb: Nach dem Programmstart stehen die zuletzt gelesenen Speicherkanäle wieder in der Liste links, je Gerät getrennt und mit Datum und Uhrzeit des Lesens. Ein abgebrochenes Lesen ersetzt den früheren Stand nicht. Die Tabellen in den Reitern bleiben leer, bis du liest oder eine Sicherung öffnest.
+- FT8/FT4: Der Bereich mit Meldungen und eigenem Funkverkehr ist neu gestaltet, mit größerer Schrift und zwei Ansichten zum Umschalten; die Wahl bleibt gespeichert.
+  - „Kontakt“ zeigt neben der Liste die Gegenstation, alle Schritte mit Sendetext, den laufenden Versuch und den Verlauf als Sprechblasen.
+  - „CQ-Kacheln“ zeigt die Stationen, die gerade CQ rufen, als Kacheln zum Anklicken. In schmalen Fenstern sind es weniger Spalten, zuletzt bleibt nur die Liste. Rufen mehr Stationen, als Platz haben, wechseln die Kacheln am Taktende durch, neue Rufer zuerst; das Mausrad blättert durch alle.
+  - In einem großen Fenster stehen die Meldungen rechts über die ganze Höhe, Spektrum und eigener Funkverkehr in der Mitte und die Bedienzeilen mit „Senden“ darüber. In kleineren Fenstern bleibt die Anordnung wie bisher.
+  - Bei eigenen Sendungen steht im Verlauf die gemessene Leistung in Watt und dBm, ohne Messwert die eingestellte („einst.“).
+  - CQ, Meldungen an das eigene Rufzeichen und eigene Sendungen haben eine Farbmarke, der Absender steht fett. Die Spalte DT erscheint nur noch in sehr breiten Fenstern.
+- Neuer Reiter „Logbuch“: Fertige Kontakte aus dem Reiter Digital werden von selbst eingetragen, FT8 und FT4 nach dem Austausch beider Rapporte mit RR73 oder 73, CW, RTTY und PSK31 nach dem eigenen 73. Andere Kontakte lassen sich von Hand eintragen. Bisher nur mit nachgestellten Meldungen geprüft.
+  - Ausgabe als ADIF-Datei, alle Kontakte oder nur die neuen, z. B. zum Einlesen auf der Webseite von QRZ.com. ADIF-Dateien anderer Programme lassen sich übernehmen.
+  - Mehrere Fenster schreiben in dasselbe Logbuch.
+  - Warnung beim Anklicken eines CQ-Rufs, wenn mit der Station in den letzten sieben Tagen auf demselben Band schon ein Kontakt im Logbuch steht. Antworten geht trotzdem.
+- Zwei Geräte gleichzeitig: Der Knopf mit dem kleinen Fenster rechts neben dem Gerätenamen öffnet ein weiteres gespeichertes Gerät in einem eigenen Fenster, z. B. IC-7110 und IC-705 nebeneinander. Bisher nur mit simulierten Geräten geprüft.
+  - Ein Funkgerät gehört immer nur einem Fenster. Wer es ein zweites Mal öffnen will, bekommt das schon offene Fenster nach vorn oder kann ein anderes Gerät wählen.
+  - Das weitere Fenster merkt sich Verbindung, Bandspeicher, Ansichten und Sendepegel je Gerät für sich. Geräteliste, Rufzeichen und Sprache gelten für alle Fenster.
+  - Der Fenstertitel beginnt mit dem Gerätenamen, so sind die Fenster in der Taskleiste zu unterscheiden.
+- FT8/FT4 schneller beantworten: Meldungen werden schon kurz vor dem Taktende gelesen und am Taktende ein zweites Mal ausgewertet. Mit einem zügigen Druck auf „Senden“ geht die Antwort noch im direkt folgenden Takt hinaus, bei leicht verspätetem Beginn ohne den Anfang des Tons.
+- FT8/FT4: Nach dem ersten „Senden“ läuft ein Kontakt bis 73 von selbst weiter. Ohne passende Antwort wird dieselbe Meldung höchstens dreimal gesendet, danach fragt das Programm „Weiter versuchen“ oder „Abbrechen“ und bleibt bis dahin still. Antwortet die Gegenstation jemand anderem, kommt die Rückfrage sofort. Stopp oder Esc hält jederzeit an. Ein CQ-Ruf geht weiter nur einmal je Druck auf „Senden“ hinaus.
+- Digital, WSPR: Die am Gerät eingestellte Sendeleistung kommt automatisch als dBm-Zahl in den Sendetext. Selbst Eingetragenes bleibt stehen.
+- Speicherkanäle vom IC-705 auf den IC-7110 übertragen, bisher nur mit simulierten Geräten geprüft. Im Reiter Speicherkanäle beim IC-705 „Auf den IC-7110 übertragen …“, beim IC-7110 „Von anderem Gerät übernehmen …“. Beide Geräte müssen nicht gleichzeitig verbunden sein.
+  - Kanäle auswählen, dann zeigt eine Vorschau je Kanal alt und neu mit Ampel. Übertragen werden Frequenz, Betriebsart, Filter, Relais-Ablage, Töne, Split, D-STAR-Rufzeichen und Name.
+  - Ist ein Platz belegt, geht der Kanal auf den nächsten freien Platz, überschreibt oder wird übersprungen, einzeln wählbar oder für alle.
+  - Anrufkanäle des IC-705 lassen sich auf Wunsch auf normale Plätze übernehmen. Die Anrufkanäle des IC-7110 bleiben unverändert.
+  - Vor dem Schreiben wird der Stand des IC-7110 gesichert, danach jeder Kanal zurückgelesen und verglichen.
+  - „Zurücknehmen …“ stellt überschriebene Kanäle wieder her. Neu belegte Kanäle bleiben stehen, außer du wählst sie zum Löschen aus, einzeln oder alle. Sonst löscht das Programm nie einen Speicherkanal.
+- IC-705: Die vier Anrufkanäle (144 C1/C2, 430 C1/C2) werden jetzt mitgelesen, gesichert und beim Wiederherstellen zurückgeschrieben. Bisher nur mit simulierten Geräten geprüft.
+- Digital: Knopf „Einmessen“ neben dem Pegel: Ein höchstens 10 Sekunden langer, lauter werdender Ton findet den Pegel, bei dem die ALC noch nicht eingreift. Der Regler läuft dabei sichtbar mit. Am Gerät wird nichts verstellt. Steigt das SWR über 3, bricht das Einmessen sofort ab und der bisherige Pegel bleibt. Eine Messung gilt für alle Betriebsarten; PSK31 bekommt einen eigenen, etwas kleineren Pegel und warnt schon ab 10 % ALC.
+- Digital: Beim Senden zeigt das Audio-Spektrum den eigenen Sendeton („TX-Audio“); der Decoder wertet ihn nicht aus. Danach steht dort wieder das Bild von vorher und der Empfang setzt es fort.
+- Digital: Der Empfang läuft jetzt von selbst, sobald der Reiter einmal geöffnet wurde, auch in anderen Reitern und nach einem Abriss. Die Knöpfe „Empfang starten“ und „Empfang stoppen“ entfallen, der gewählte Audioeingang bleibt gespeichert.
+- Digital: Das Audio-Spektrum endet bei 3 kHz statt 5 kHz und ist entsprechend schmaler; alle Decoder arbeiten darunter.
+- Digital, WSPR: Unter den Ergebnissen steht eine Liste „Rapporte: Wer hat mich gehört?“ mit den Meldungen der letzten 24 Stunden: Rufzeichen, Locator, Entfernung, Richtung, SNR und Frequenzdrift.
+  - Darüber steht die Drift des eigenen Signals, berechnet als Median aller Rapporte.
+  - Zu jeder Station stehen Land und Ortszeit zum Zeitpunkt der Sendung, mit Sommerzeit. Nahe einer Zeitzonengrenze steht „ca.“ davor, Unbekanntes bleibt leer.
+  - Die Daten kommen von wspr.live. Abgefragt wird beim ersten Öffnen, einige Male nach jeder eigenen WSPR-Sendung und mit „Aktualisieren“. Übertragen wird nur das eigene Rufzeichen.
+- Digital, WSPR: Die Leistung steht in beiden Listen in Watt mit dBm in Klammern, z. B. „5 W (37 dBm)“.
+- Digital, WSPR: Die Liste der selbst empfangenen Stationen zeigt jetzt auch deren Drift. Sie wird wie bei WSJT-X als Änderung in Hz über die ganze Sendung angegeben.
+- Digital: Das Programm stellt die Filterbandbreite am Gerät passend zur Betriebsart ein, einmal beim Wechsel der Betriebsart und bei „Einstellen“: FT8/FT4 3000 Hz, WSPR, PSK31, RTTY, Wetterfax und SSTV 2400 Hz, CW 500 Hz. Ein verschobener Durchlass kommt dabei in die Mitte. Danach lässt sich der Filter von Hand ändern.
+  - Wer den Haken „Filter automatisch“ entfernt, bekommt die vorherige Bandbreite zurück. Sie bleibt auch über einen Neustart gemerkt.
+  - Der IC-R8500 hat dafür keinen Befehl, dort steht nur ein Hinweis. Bisher nur mit simulierten Geräten geprüft.
+
+### Geändert
+- Digital: Audio-Spektrum und Wasserfall laufen beim Empfang etwas ruhiger, der Wasserfall zeigt 10 statt rund 6 Sekunden. Oben rechts im Spektrum lässt sich das Tempo wählen: langsam (20 Sekunden), mittel oder schnell (wie bisher). Die Wahl bleibt gespeichert. Die Anzeige beim Senden bleibt so schnell wie bisher.
+- Digital, WSPR: Die Ergebnisse stehen in einem breiten Fenster oben zwischen Frequenztabelle und Spektrum, das Spektrum ganz rechts. In einem schmalen Fenster bleiben sie unten.
+- Digital: Die Frequenztabelle ist nur noch so breit wie ihr Inhalt, das Spektrum steht direkt daneben. Der Platz rechts bleibt frei.
+- Digital: „Senden“ und „Stopp (Esc)“ sind eine Schaltfläche. Während Sendung, Warten auf den Takt, Pegelton, Einmessen und laufendem FT8/FT4-Kontakt steht dort „Stopp (Esc)“. Ein Klick kurz nach dem Ende einer Sendung löst keine neue aus.
+- Digital: Alle Bedienelemente stehen in einem breiten Fenster in einer Zeile, sonst sauber in zwei. CW, RTTY und PSK31 behalten je nach Breite zwei Zeilen, damit das Textfeld groß bleibt. DATA MOD steht im einzeiligen Aufbau neben der Meldung darunter, „Aktualisieren“ ist nur noch ein Symbol.
+- Digital: Ton vom und zum Gerät in einem Auswahlfeld, bei WLAN und beim „USB Audio CODEC“ des Geräts. „Getrennt wählen …“ zeigt wieder zwei Felder (RX und TX); das geschieht von selbst, wenn Ein- und Ausgang nicht sicher zusammengehören. Die bisherige Wahl bleibt erhalten.
+- Digital: „Bild speichern …“ erscheint nur noch bei Wetterfax und SSTV, in der Automatik sobald ein Bild da ist. „Erkennung neu starten“ entfällt bei WSPR, FT8 und FT4, dort beginnt die Auswertung in jedem Takt neu.
+- Icom: Die gemessene Sendeleistung wurde unter 50 W zu hoch angezeigt, z. B. 9,1 W bei eingestellten 7 W. Dazwischen gelten jetzt Messwerte vom IC-7300. Beim IC-7110 und IC-705 bleibt es eine Schätzung, im Reiter Digital steht deshalb „≈“ davor.
+- Digital: „Pegelton 10 s“ lag nach einer Sendung teilweise unter „Senden“, und der Hinweis über der Frequenztabelle war bei größerer Schrift abgeschnitten.
+- Digital: Warnungen in der Meldungszeile sind rot, fett und blinken langsam, z. B. bei falscher Frequenz, falschem DATA MOD oder 0 W. Hinweise und „Sendet …“ bleiben ruhig.
+- Kopf: Das Frequenzfeld ist schmaler. Rechts daneben stehen vier Tasten, oben Stumm und Ton am PC, unten TX und VOX. Sie waren bisher in der Leiste darunter. Ohne WLAN-Ton ist Stumm doppelt breit, beim IC-R8500 (reiner Empfänger) bleibt nur Stumm. „Live“ und Ein/Aus liegen im selben Raster, bündig mit dem Frequenzfeld; die Zeilen rechts daneben sind darauf ausgerichtet. Lange Betriebsarten wie „DATA-USB“ erscheinen dort in schmalerer Schrift.
+- Leiste oben: Regler RF PWR neben MIC GAIN, in jedem Reiter erreichbar. Er reicht bis zur Höchstleistung von Gerät und Band und entfällt dafür unten in der Karte „Senden“.
+  - Kleine Tasten − und + am Regler verstellen die Leistung um 1 W je Klick, gedrückt halten läuft weiter.
+- Die Reiterzeile ist schmaler und hebt sich mit einem dezent plastischen Hintergrund vom Rest ab, die Namen der Reiter sind größer und besser lesbar.
+- S-Meter: Beim Senden erscheint unter der S-Skala eine Watt-Skala, und der Zeiger zeigt die Ausgangsleistung. Darunter stehen Leistung und SWR als Zahl. Das Skalenende richtet sich nach Gerät und Band (10, 50 oder 100 W), kleine Leistungen sind gespreizt.
+- Öffnen-Dialog: Es erscheinen nur noch Sicherungen des gewählten Geräts (z. B. `IC-7110…`), auch beim Zurückschreiben ins Gerät. Mit „Alle Sicherungen“ im Dialog bleiben umbenannte und ältere Dateien erreichbar.
+- Aus Gerät lesen: Gelesene Menü-Einstellungen und Kanäle erscheinen sofort in der Tabelle, bei allen Geräten. Die Zähler in den Reitern laufen mit, und neben dem Suchfeld steht, wie weit das Lesen ist.
+  - Nach einem Abbruch bleibt das Gelesene sichtbar, ist aber als unvollständig gekennzeichnet und lässt sich weder speichern noch ins Gerät zurückschreiben.
+  - Icom und Kenwood: Menüpunkte der Handbuchliste, die das Gerät ablehnt oder nicht beantwortet, stehen mit dem Grund grau in der Tabelle; ihre Anzahl steht neben dem Suchfeld.
+  - IC-7110 und IC-705: Sind alle 500 Speicherplätze gefunden, endet das Lesen der Kanäle früher.
+- IC-7110: Averaging lässt sich jetzt auch auf Werkseinstellung (OFF) zurücksetzen, bisher ging nur „Zurück auf vorher“.
+
+### Behoben
+- Live-Betrieb: Die Speicherliste links blieb bei allen Geräten außer dem FT-991A leer. Sie zeigt jetzt die Kanäle aller Geräte und wächst beim Lesen mit. Bisher nur mit simulierten Geräten geprüft.
+  - Ein Klick ruft den Kanal am Gerät auf, beim IC-705 und IC-7110 samt Gruppe und Anrufkanälen, beim IC-R8500 samt Bank. Im Speicher des Geräts wird nichts geändert. Lehnt das Gerät ab, steht das im Protokoll.
+  - ▲/▼ gehen bei Icom und Kenwood durch die angezeigte Liste statt auf die nächste, oft leere Kanalnummer.
+  - Bandauswahl: „2 m“ zeigt nur noch 144 bis 148 MHz und „70 cm“ 420 bis 450 MHz. Alles andere steht unter „Alle“. Ist ein Band leer, sagt das der Hinweis unter der Liste.
+- Hilfe: F1 und „Hilfe“ öffnen wieder das Kapitel zum gerade sichtbaren Reiter; seit dem neuen Kapitel zum IC-R8500 war es das jeweils vorige.
+- DX-Cluster: Nach dem Verbinden kommen jetzt die letzten 30 Meldungen aller Bänder. Beim CC Cluster (z. B. dxc.ve7cc.net) kamen bisher nur Meldungen vom 30-m-Band.
+- DX-Cluster: Blenden die Filter alle Meldungen aus, steht das jetzt über der Liste, mit „Filter zurücksetzen“.
+
+### Entfernt
+- Live-Reiter: Favoriten-Kacheln samt Rechtsklick-Menü. Alle Funktionen stehen im Kopf, in der Leiste oben oder in den Karten. Gespeicherte Favoriten werden übergangen.
+
 ## [0.0.17] – 2026-12-29
 
 ### Hinweis

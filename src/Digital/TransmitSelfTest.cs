@@ -11,6 +11,27 @@ using System.Threading.Tasks;
 
 namespace Ft991aBackup.Digital;
 
+/// <summary>Im Selbsttest läuft keine Nachrichtenschleife: Ohne festen Kontext käme „await“ aus der Oberfläche auf einem anderen Thread zurück.</summary>
+internal sealed class UiContext : IDisposable
+{
+    private readonly SynchronizationContext? before = SynchronizationContext.Current;
+    private readonly bool auto = System.Windows.Forms.WindowsFormsSynchronizationContext.AutoInstall;
+    private readonly System.Windows.Forms.WindowsFormsSynchronizationContext context = new();
+
+    public UiContext()
+    {
+        System.Windows.Forms.WindowsFormsSynchronizationContext.AutoInstall = false;
+        SynchronizationContext.SetSynchronizationContext(context);
+    }
+
+    public void Dispose()
+    {
+        System.Windows.Forms.WindowsFormsSynchronizationContext.AutoInstall = auto;
+        SynchronizationContext.SetSynchronizationContext(before);
+        // context nicht freigeben: Eine beim Schließen abgebrochene Sendung meldet ihr Ende erst danach
+    }
+}
+
 internal static class TransmitSelfTest
 {
     private const string Call = "W9XYZ";
@@ -39,9 +60,13 @@ internal static class TransmitSelfTest
             Cycle();
             Power();
             // Signale und Geräteabläufe sind unabhängig voneinander: gleichzeitig prüfen
-            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Timed), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(KeyedAtRadio)];
+            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio)];
             Task.WaitAll(tests);
-            if (OperatingSystem.IsWindows()) { Layout(); BarLayout(); BarRows(); NothingTwice(); TxLamp(); }
+            Timed(); // misst Echtzeit: nicht neben den rechenintensiven Prüfungen (auf GitHub nur wenige Kerne)
+            SilenceWhileSending(); // rechnet lange auf allen Kernen und würde die Zeitprüfungen stören
+            SpectrumTempo();
+            Pairs();
+            if (OperatingSystem.IsWindows()) { Layout(); Warnings(); SendStop(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
@@ -153,6 +178,12 @@ internal static class TransmitSelfTest
         Check(TxSignal.FillWspr("", "", Call, "JO31ab", 5) == "W9XYZ JO31 37" && TxSignal.FillWspr("W9XYZ JO31 37", "W9XYZ JO31 37", Call, "JO32", 10) == "W9XYZ JO32 40"
             && TxSignal.FillWspr("W9XYZ JO31 23", "W9XYZ JO31 37", Call, "JO31", 5) == "W9XYZ JO31 23" && TxSignal.FillWspr("mein Text", "", Call, "JO31", 5) == "mein Text"
             && TxSignal.FillWspr("", "", Call, "", 5) == "" && TxSignal.FillWspr("", "", "", "JO31", 5) == "", "WSPR-Text selbst einsetzen");
+        // Leistung vom Gerät; nicht sicher bekannt: keine Zahl erfinden
+        Check(TxSignal.FillWspr("W9XYZ JO31 37", "W9XYZ JO31 37", Call, "JO31", -1) == "W9XYZ JO31" && TxSignal.FillWspr("W9XYZ JO31", "W9XYZ JO31", Call, "JO31", 1) == "W9XYZ JO31 30"
+            && TxSignal.WsprDbm("W9XYZ JO31 30") == 30 && TxSignal.WsprDbm("W9XYZ JO31") == null && TxSignal.Dbm(50) == 47 && TxSignal.Dbm(2) == 33, "WSPR-Leistung im Text");
+        Check(TxSignal.SetWatts(RigProfiles.Ic7110, 14095600, 5) == 5 && TxSignal.SetWatts(RigProfiles.Ic7110, 144489000, 50) == 50 && TxSignal.SetWatts(RigProfiles.Ic7110, 14095600, 0) == -1
+            && TxSignal.SetWatts(RigProfiles.Ic705, 14095600, 5) == -1 && TxSignal.SetWatts(RigProfiles.Ic7300, 14095600, 20) == 20 && TxSignal.SetWatts(RigProfiles.Ic7300, 70091000, 20) == -1
+            && TxSignal.SetWatts(RigProfiles.Ts590s, 14095600, 5) == 5 && TxSignal.SetWatts(RigProfiles.Ic7110, 0, 5) == -1, "Eingestellte Leistung sicher bekannt");
         foreach (var mode in new[] { "CW", "RTTY", "PSK31", "FT8", "FT4", "WSPR" }) Check(TxSignal.Example(mode, Call, "JO31").Length > 0, "Beispieltext " + mode);
         Check(TxSignal.Example("FAX", Call, "JO31") == "", "Beispieltext ohne Senden");
         bool Bad(string mode, string text, double hz) => TxSignal.Create(new TxRequest(mode, text, hz), Call, out var e) == null && e.Length > 0;
@@ -171,6 +202,12 @@ internal static class TransmitSelfTest
         string N(double at, string mode, int parity) => TxSignal.NextStart(t.AddSeconds(at), TxSignal.PeriodOf(mode), mode == "WSPR" ? 1 : 0.5, parity, 2).ToString("mm:ss.f", System.Globalization.CultureInfo.InvariantCulture);
         Check(N(1, "FT8", -1) == "00:15.5" && N(1, "FT8", 0) == "00:30.5" && N(1, "FT8", 1) == "00:15.5" && N(14, "FT8", 1) == "00:45.5"
             && N(1, "FT4", -1) == "00:08.0" && N(1, "FT4", 0) == "00:15.5" && N(1, "WSPR", -1) == "02:01.0" && N(-3, "WSPR", -1) == "00:01.0", "Taktanfang");
+        // FT8 darf bis 1,5 s nach dem regulären Beginn noch in den laufenden Takt, aber nur in den richtigen
+        double late = 1 - Signal("FT8", "CQ W9XYZ", 1500).MaxLateSeconds;
+        string L8(double at, int parity) => TxSignal.NextStart(t.AddSeconds(at), 15, 0.5, parity, late).ToString("mm:ss.f", System.Globalization.CultureInfo.InvariantCulture);
+        Check(L8(14.5, 1) == "00:15.5" && L8(16.9, 1) == "00:15.5" && L8(17.1, 1) == "00:45.5" && L8(16, 0) == "00:30.5" && Signal("WSPR", "W9XYZ JO31 37", 1500).MaxLateSeconds == 0, "verspäteter Sendebeginn");
+        var cut = TxSignal.CutStart(Enumerable.Repeat((short)1000, 1000).ToArray(), 1000, 0.25);
+        Check(cut.Length == 750 && cut[0] == 0 && cut[10] == 1000 && TxSignal.CutStart(new short[10], 1000, 5).Length == 0, "Anfang weglassen");
         Check(TxSignal.SlotIndex(t, 15) % 2 == 0 && TxSignal.SlotIndex(t.AddSeconds(15), 15) % 2 == 1, "gerader und ungerader Takt");
     }
 
@@ -200,42 +237,231 @@ internal static class TransmitSelfTest
         Is(At("CW", 5, null, true), CyclePhase.Transmit, L.T("TX? · Empfang nicht bestätigt, bitte am Gerät prüfen"), "1.00");
     }
 
+    /// <summary>Meldungszeile: Warnungen fett, rot und blinkend, auch in der dunklen Phase lesbar; Hinweise und „Sendet …“ ruhig.</summary>
+    private static void Warnings()
+    {
+        using var parent = new System.Windows.Forms.Panel { Font = new System.Drawing.Font("Segoe UI", 9.5f) };
+        using var line = new StatusLine { Bounds = new System.Drawing.Rectangle(3, 5, 500, 40) };
+        parent.Controls.Add(line);
+        var bounds = line.Bounds;
+        line.ShowNote("Hinweis");
+        var calm = line.ForeColor;
+        line.Blink();
+        Check(!line.Font.Bold && line.ForeColor == calm && calm == Theme.Current.Muted, "Meldungszeile: Hinweis nicht ruhig");
+        line.ShowWarning("Warnung");
+        var bright = line.ForeColor;
+        Check(line.Font.Bold && line.Font.Size == parent.Font.Size && bright == Theme.Current.Danger, "Meldungszeile: Warnung nicht rot und fett");
+        line.Blink();
+        var dimmed = line.ForeColor;
+        line.ShowWarning("Warnung"); // dieselbe Warnung darf den Takt nicht neu beginnen
+        Check(dimmed != bright && line.ForeColor == dimmed, "Meldungszeile: Warnung blinkt nicht");
+        line.Blink();
+        Check(line.ForeColor == bright, "Meldungszeile: Warnung wird nicht wieder hell");
+        line.Blink();
+        line.ShowWarning("andere Warnung");
+        Check(line.ForeColor == bright, "Meldungszeile: neue Warnung beginnt nicht hell");
+        line.ShowActive("Sendet");
+        line.Blink();
+        Check(!line.Font.Bold && line.ForeColor == Theme.Current.Danger, "Meldungszeile: „Sendet“ blinkt");
+        line.ShowNote("Hinweis");
+        Check(!line.Font.Bold && line.ForeColor == calm && line.Bounds == bounds, "Meldungszeile: nach der Warnung nicht wie vorher");
+        foreach (var t in new[] { Theme.Dark, Theme.Light, Theme.Radio(0) })
+            foreach (bool dim in new[] { false, true })
+                Check(Contrast(StatusLine.WarnColor(t, dim), t.Bg) >= 3, $"Warnfarbe {t.Name}, {(dim ? "dunkel" : "hell")}: Kontrast nur {Contrast(StatusLine.WarnColor(t, dim), t.Bg):0.0}");
+
+        static double Contrast(System.Drawing.Color a, System.Drawing.Color b)
+        {
+            double x = Luminance(a), y = Luminance(b);
+            return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
+        }
+        static double Luminance(System.Drawing.Color c) => 0.2126 * Linear(c.R) + 0.7152 * Linear(c.G) + 0.0722 * Linear(c.B);
+        static double Linear(int v) => v / 255.0 is var s && s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
+    }
+
+    /// <summary>Eine Schaltfläche für Senden und Stopp: gleiche Größe, Anhalten geht immer, kein versehentlicher Neustart.</summary>
+    private static void SendStop()
+    {
+        long now = 0;
+        int sent = 0, stopped = 0;
+        using var b = new SendStopButton { Clock = () => now };
+        b.SendClicked += () => { sent++; b.Set(true, true); };
+        b.StopClicked += () => { stopped++; b.Set(false, true); };
+        void Click(long at, bool downOnStop = false) { now = at; b.Press(downOnStop); }
+        b.Set(false, true);
+        var size = b.Size;
+        Check(b.Text == L.T("Senden") && b.Enabled, "Senden/Stopp: Ruhe");
+        now = 5000;
+        b.Press(false);
+        Check(sent == 1 && b.Text == L.T("Stopp (Esc)") && b.Size == size, "Senden/Stopp: Senden beginnt nicht oder Größe springt");
+        Click(5100);
+        Check(stopped == 0 && b.Stops, "Senden/Stopp: Doppelklick auf Senden hält gleich wieder an");
+        Click(7000);
+        Check(stopped == 1 && !b.Stops && b.Size == size, "Senden/Stopp: hält nicht an");
+        Click(7200);
+        Check(sent == 1, "Senden/Stopp: Doppelklick auf Stopp sendet neu");
+        Click(9000);
+        Check(sent == 2, "Senden/Stopp: neue Sendung nach der Pause geht nicht");
+        // Sendung endet von selbst, während der Klick auf „Stopp“ unterwegs ist
+        now = 20000;
+        b.Set(false, true);
+        Click(20300);
+        Click(23000, downOnStop: true);
+        Check(sent == 2, "Senden/Stopp: Klick beim Ende der Sendung sendet neu");
+        // Taste gehalten: höchstens ein Start und ein Stopp, danach nichts mehr
+        for (long t = 30000; t < 40000; t += 30) Click(t);
+        Check(sent == 3 && stopped == 2 && !b.Stops, "Senden/Stopp: gehaltene Taste sendet immer wieder");
+        b.Set(true, false);
+        Check(b.Enabled && b.Stops, "Senden/Stopp: Stopp gesperrt");
+        b.Set(false, false);
+        Check(!b.Enabled, "Senden/Stopp: Senden nicht gesperrt");
+    }
+
+    /// <summary>Frequenztabelle: nur so breit wie ihr Inhalt, daneben das Spektrum; in schmalen Fenstern bleibt beides brauchbar.</summary>
+    private static void TableWidth()
+    {
+        foreach (int width in new[] { 1900, 1460, 1140, 860 })
+        {
+            using var page = new DigitalPage(new RigControl(() => null)) { Dock = System.Windows.Forms.DockStyle.None, Width = width, Height = 700, Visible = true };
+            page.PerformLayout();
+            foreach (var mode in DigitalPresets.Modes.Select(m => m[0]))
+            {
+                page.Table.Mode = mode;
+                page.TestSelect(mode);
+                page.PerformLayout();
+                var table = page.Table;
+                var spectrum = page.Spectrum;
+                var results = page.Results;
+                bool three = mode == "WSPR" && width >= 1460, ftxWide = page.FtxWide;
+                int gap = spectrum.Parent!.Left - (three ? results.Right : table.Parent!.Left + table.Right);
+                string at = $"Frequenztabelle {width} px, {mode}: ";
+                Check((results.Parent == table.Parent!.Parent) == (three || ftxWide), at + "Ergebnisse am falschen Platz");
+                if (three) Check(results.Left >= table.Right && results.Width >= DigitalPage.MinWsprWidth - 10 && spectrum.Parent.Right == table.Parent!.Parent!.Width && spectrum.Width == spectrum.Parent.ClientSize.Width,
+                    at + $"Spalten {table.Bounds}, {results.Bounds}, {spectrum.Parent.Bounds}");
+                Check(gap is >= 0 and <= 20 && spectrum.Width >= 330 && spectrum.Right <= spectrum.Parent.ClientSize.Width, at + $"Spektrum {spectrum.Bounds}, Abstand {gap}");
+                Check(table.Width == table.ContentWidth || table.Width < table.ContentWidth && width < 1140, at + $"Breite {table.Width} statt {table.ContentWidth}");
+            }
+            // Rapporte unter der Bedienzeile, im schmalen Fenster zusammen mit den Ergebnissen
+            page.Table.Mode = "WSPR";
+            page.TestSelect("WSPR");
+            page.WsprBelow.Controls.Add(new System.Windows.Forms.Panel { Dock = System.Windows.Forms.DockStyle.Fill });
+            page.PerformLayout();
+            var below = page.WsprBelow;
+            string where = $"Platz für die WSPR-Rapporte {width} px: {below.Bounds}";
+            Check(below.Width >= 420 && below.Height >= 130 && below.Right <= below.Parent!.Width && below.Bottom <= below.Parent.Height, where);
+            Check(page.Results.Parent != below.Parent || !page.Results.Bounds.IntersectsWith(below.Bounds) && page.Results is { Width: >= 550, Height: >= 130 }, where + $", Ergebnisse {page.Results.Bounds}");
+            page.TestSelect("FT8");
+            page.PerformLayout();
+            Check(page.FtxWide || page.Results.Parent == below.Parent && page.Results.Size == below.Parent!.ClientSize, where + ": FT8 hat nicht den ganzen unteren Bereich");
+        }
+    }
+
+    /// <summary>Gemeinsames Feld für Ton vom und zum Gerät: nur sichere Paare, nie die PC-Lautsprecher.</summary>
+    private static void Pairs()
+    {
+        AudioInputDevice[] In(params string[] names) => names.Select((n, i) => new AudioInputDevice((uint)i, n)).ToArray();
+        AudioOutputDevice[] Out(params string[] names) => names.Select((n, i) => new AudioOutputDevice((uint)i, n)).ToArray();
+        string Names(AudioPair[] all) => string.Join(" | ", all.Select(p => $"{p.Name}:{p.Input.Id}>{p.Output.Id}"));
+        var pcIn = In("Mikrofon (Realtek Audio)", "Mikrofon (USB Audio CODEC )");
+        var pcOut = Out("Lautsprecher (Realtek Audio)", "Lautsprecher (USB Audio CODEC )");
+        var one = AudioPair.Find(pcIn, pcOut, false);
+        Check(Names(one) == "USB Audio CODEC:1>1", "Tonpaar: ein Funkgerät: " + Names(one));
+        Check(AudioPair.Find(In("Mikrofon (Realtek Audio)"), Out("Lautsprecher (Realtek Audio)"), false).Length == 0, "Tonpaar: PC-Lautsprecher als Funkgerät");
+        Check(Names(AudioPair.Find(In("Mikrofon (2- USB Audio CODEC )", "Mikrofon (USB Audio CODEC )"), Out("Lautsprecher (USB Audio CODEC )", "Lautsprecher (2- USB Audio CODEC"), false)) == "2- USB Audio CODEC:0>1 | USB Audio CODEC:1>0", "Tonpaar: zwei Funkgeräte");
+        Check(AudioPair.Find(In("Mikrofon (2- USB Audio CODEC )", "Mikrofon (3- USB Audio CODEC )"), Out("Lautsprecher (4- USB Audio CODEC )"), false).Length == 0, "Tonpaar: uneindeutig zugeordnet");
+        Check(AudioPair.Find(pcIn, pcOut, true) is [{ Input.Id: IcomNetAudio.DeviceId, Output.Id: IcomNetAudio.DeviceId }], "Tonpaar: WLAN");
+        Check(!AudioPair.Separate(false, one, pcIn[1], pcOut[1]) && AudioPair.Separate(true, one, pcIn[1], pcOut[1]), "Tonpaar: getrennt nur auf Wunsch");
+        Check(AudioPair.Separate(false, one, pcIn[1], pcOut[0]) && AudioPair.Separate(false, one, pcIn[1], null) && !AudioPair.Separate(false, one, null, null), "Tonpaar: verschiedene Geräte als gemeinsam gezeigt");
+    }
+
+    /// <summary>Tempo des Spektrums: Zeit im Bild je Stufe, ruhigere Kurve bei Rauschen, Ton bleibt gleich hoch und erscheint zügig.</summary>
+    private static void SpectrumTempo()
+    {
+        const double frame = 4 * 1024 / 48000.0;
+        foreach (var (mode, seconds, rate, calm) in new[] { (SpectrumSpeed.Slow, 20.0, 5.0, 3.0), (SpectrumSpeed.Medium, 10.0, 8.0, 5.0), (SpectrumSpeed.Fast, 6.14, 11.7, 7.0) })
+        {
+            var pace = SpectrumPace.For(mode);
+            var smoother = new SpectrumSmoother();
+            var random = new Random(1);
+            int lines = 0, curves = 0, count = (int)(seconds / frame);
+            var noise = new List<double>();
+            float[] shown = [];
+            float[] Frame(float tone) => [(float)(0.01 * Math.Sqrt(-2 * Math.Log(1 - random.NextDouble()))), tone];
+            for (int i = 0; i < count; i++)
+            {
+                var (curve, _, line) = smoother.Add(Frame(0), 0.1f, i * frame, pace);
+                if (line is not null) lines++;
+                if (curve is null) continue;
+                curves++;
+                shown = curve;
+                if (i * frame > 3) noise.Add(20 * Math.Log10(curve[0]));
+            }
+            Check(Math.Abs(lines - DigitalSpectrum.History) <= 3, $"Spektrum {mode}: {lines} Zeilen in {seconds} s");
+            Check(Math.Abs(curves / seconds - rate) < 0.6, $"Spektrum {mode}: Kurve {curves / seconds:0.0} mal je s");
+            double mean = noise.Average(), spread = Math.Sqrt(noise.Average(v => (v - mean) * (v - mean)));
+            Check(spread < calm, $"Spektrum {mode}: Kurve schwankt um {spread:0.0} dB"); // ungemittelt 5,6 dB
+            // Ton setzt ein: nach zwei Mittelungszeiten fast volle Höhe
+            for (double t = 0; t < 2 * pace.Average + pace.Repaint + frame; t += frame) if (smoother.Add(Frame(0.5f), 0.1f, count++ * frame, pace).Curve is { } c) shown = c;
+            Check(shown[1] is > 0.45f and <= 0.501f, $"Spektrum {mode}: Ton erscheint mit {shown[1]:0.00} statt 0,5");
+            // Lücke (Senden): beginnt sofort neu
+            Check(smoother.Add([0, 0.2f], 0.1f, count * frame + 10, pace) is { Curve: { } fresh, Line: not null } && Math.Abs(fresh[1] - 0.2f) < 0.001, $"Spektrum {mode}: nach einer Lücke nicht neu begonnen");
+        }
+    }
+
     /// <summary>
     /// Bedienzeile: Empfang und Senden bei genügend Breite in einer Zeile, sonst untereinander; nichts abgeschnitten oder überdeckt.
     /// Ohne sendbare Betriebsart ist alles zum Senden gesperrt. Es werden keine Einstellungen geschrieben.
     /// </summary>
     private static void Layout()
     {
-        foreach (int width in new[] { 1460, 1140, 860 })
+        // mit angenommenen Tongeräten, sonst hinge die Anordnung vom Rechner ab
+        foreach (var (width, apart) in new[] { (1460, false), (1460, true), (1140, false), (1140, true), (860, false), (860, true) })
         {
-            using var page = new DigitalPage(new RigControl(() => null)) { Dock = System.Windows.Forms.DockStyle.None, Width = width, Height = 560, Visible = true };
+            using var page = new DigitalPage(new RigControl(() => null)) { Automatic = false, Dock = System.Windows.Forms.DockStyle.None, Width = width, Height = 560, Visible = true };
+            page.TestAudio(new AudioInputDevice(1, "Mikrofon (USB Audio CODEC )"), new AudioOutputDevice(1, "Lautsprecher (USB Audio CODEC )"), apart);
+            Check(page.SeparateAudio == apart, $"Bedienzeile {width} px: Tonfelder " + (apart ? "nicht getrennt" : "getrennt"));
             page.ApplyTheme();
             page.PerformLayout();
             var bar = page.TransmitBar;
             foreach (var mode in new[] { "CW", "FT8", "WSPR", "RTTY", "AUTO", "FAX", "SSTV" })
             {
+                page.TestSelect(mode);
                 bar.SetSelection(new DecoderSelection(mode));
+                bar.SendButton.Set(true, true); // wie nach einer Sendung
+                bar.SendButton.Set(false, TxSignal.CanSend(mode));
                 int height = bar.Arrange(width);
                 var parts = new List<(string Name, System.Drawing.Rectangle Bounds)>();
-                foreach (System.Windows.Forms.Control part in bar.Controls)
+                void Collect(System.Windows.Forms.Control owner, System.Drawing.Point at)
                 {
-                    if (part.Controls.Count == 0) { if (part.Width > 1) parts.Add((part.GetType().Name, part.Bounds)); continue; }
-                    part.PerformLayout();
-                    foreach (System.Windows.Forms.Control c in part.Controls)
+                    owner.PerformLayout();
+                    foreach (System.Windows.Forms.Control c in owner.Controls)
                     {
-                        if (!c.Visible) continue;
+                        if (!c.Visible || c.Width <= 1) continue;
                         var bounds = c.Bounds;
-                        Check(bounds.Right <= part.Width && bounds.Bottom <= part.Height, $"Bedienzeile {width} px, {mode}: „{c.Text}“ abgeschnitten");
-                        bounds.Offset(part.Location);
-                        parts.Add((c.Text.Length > 0 ? c.Text : c.GetType().Name, bounds));
+                        if (owner != bar) Check(bounds.Right <= owner.Width && bounds.Bottom <= owner.Height, $"Bedienzeile {width} px, {mode}: „{c.Text}“ abgeschnitten");
+                        bounds.Offset(at);
+                        if (c is System.Windows.Forms.FlowLayoutPanel) Collect(c, bounds.Location);
+                        else parts.Add((c.AccessibleName ?? (c.Text.Length > 0 ? c.Text : c.GetType().Name), bounds));
                     }
                 }
+                Collect(bar, System.Drawing.Point.Empty);
+                Check(width != 1460 || apart || mode is not ("FT8" or "WSPR") || bar.Compact, $"Bedienzeile {width} px, {mode}: nicht einzeilig");
+                if (width < 1140) Check(!bar.Compact, $"Bedienzeile {width} px, {mode}: einzeilig");
+                var measure = parts.Find(p => p.Name == L.T("Einmessen")).Bounds;
+                Check(parts.Find(p => p.Name == L.T("Pegel")).Bounds.Top / 42 == measure.Top / 42, $"Bedienzeile {width} px, {mode}: „Pegel“ und „Einmessen“ getrennt");
                 if (mode == "FT8") Check(parts.FindIndex(p => p.Name == L.T("Takt")) is >= 0 and var label && parts[label].Bounds.Right <= parts[label + 1].Bounds.Left, "Bedienzeile: „Takt“ steht nicht vor der Auswahl");
                 foreach (var p in parts) Check(p.Bounds.Left >= 0 && p.Bounds.Right <= width && p.Bounds.Bottom <= height, $"Bedienzeile {width} px, {mode}: „{p.Name}“ außerhalb");
+                for (int i = 0; i < parts.Count; i++)
+                    for (int j = i + 1; j < parts.Count; j++)
+                        Check(!parts[i].Bounds.IntersectsWith(parts[j].Bounds), $"Bedienzeile {width} px, {mode}: „{parts[i].Name}“ und „{parts[j].Name}“ überdecken sich");
                 var send = parts.Find(p => p.Name == L.T("Senden")).Bounds;
-                var listen = parts.Find(p => p.Name == L.T("Empfang starten")).Bounds;
+                var listen = parts.Find(p => p.Name == L.T("Aktualisieren")).Bounds;
                 Check(width < 1400 || send.Top == listen.Top, $"Bedienzeile {width} px: Empfang und Senden nicht in einer Zeile");
                 Check(send.Top != listen.Top || send.Left - listen.Right > 150, $"Bedienzeile {width} px: „Senden“ zu nah am Empfang");
+                Check(parts.Exists(p => p.Name == L.T("Ton vom und zum Gerät")) != apart && parts.Exists(p => p.Name == L.T("Audioeingang")) == apart && parts.Exists(p => p.Name == L.T("Tonausgabe")) == apart,
+                    $"Bedienzeile {width} px, {mode}: falsche Tonfelder");
+                bool Shown(string name) => parts.Exists(p => p.Name == L.T(name));
+                Check(Shown("Erkennung neu starten") == (mode is "CW" or "RTTY" or "AUTO" or "FAX" or "SSTV"), $"Bedienzeile {mode}: „Erkennung neu starten“");
+                Check(Shown("Bild speichern …") == (mode is "FAX" or "SSTV"), $"Bedienzeile {mode}: „Bild speichern …“");
                 Check(bar.CanTransmit == TxSignal.CanSend(mode), $"Bedienzeile {mode}: Senden falsch freigegeben");
             }
         }
@@ -387,20 +613,119 @@ internal static class TransmitSelfTest
         Check(!display.TxLit, "Anzeige TX erlischt nicht");
     }
 
+    /// <summary>
+    /// Spektrum im Reiter Digital nach dem Senden: ohne Empfang wieder das Bild von vorher, mit Empfang läuft der Empfang weiter.
+    /// Jeweils nach normalem Ende, Stopp und Fehler der Tonausgabe.
+    /// </summary>
+    private static void SpectrumAfterSending()
+    {
+        using var ui = new UiContext();
+        bool network = IcomNetAudio.Selected;
+        var sim = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 21094600 };
+        sim.Menus[128] = [5];
+        var live = new LiveController(() => new CivCatBridge(sim, RigProfiles.Ic7110), _ => { }, RigProfiles.Ic7110);
+        var rig = new RigControl(() => live);
+        using var stopNoise = new CancellationTokenSource();
+        using var form = new System.Windows.Forms.Form { ClientSize = new System.Drawing.Size(1200, 600), ShowInTaskbar = false, StartPosition = System.Windows.Forms.FormStartPosition.Manual, Location = new System.Drawing.Point(-5000, 0) };
+        bool Pump(Func<bool> done, int ms)
+        {
+            for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < ms; Thread.Sleep(5)) { System.Windows.Forms.Application.DoEvents(); if (done()) return true; }
+            return false;
+        }
+        Task noise = Task.CompletedTask;
+        try
+        {
+            IcomNetAudio.Selected = true;
+            var page = new DigitalPage(rig) { Automatic = false, Visible = true };
+            form.Controls.Add(page);
+            form.Show();
+            live.StatusChanged += st => { try { form.BeginInvoke(() => rig.OnStatus(st)); } catch (InvalidOperationException) { } };
+            live.Start();
+            Check(Pump(() => rig.LastStatus is { Valid: true, DataMod: not null }, 10000), "Spektrum: keine Gerätedaten");
+            // Empfangston 800 Hz, wie er über WLAN hereinkommt
+            noise = Task.Run(() =>
+            {
+                var block = new short[960];
+                for (long n = 0; !stopNoise.IsCancellationRequested; Thread.Sleep(10))
+                {
+                    for (int i = 0; i < block.Length; i++, n++) block[i] = (short)(3000 * Math.Sin(2 * Math.PI * 800 * n / 48000));
+                    IcomNetAudio.Publish((short[])block.Clone());
+                }
+            });
+            // Windows begrenzt das Fenster auf die Bildschirmgröße: gegen die tatsächliche Breite prüfen
+            int room = page.Spectrum.Parent!.ClientSize.Width, whole = page.Spectrum.Parent.Parent!.Width;
+            Check(room >= 330 && page.Spectrum.Width == Math.Min(room, Math.Max(340, (whole / 2 - 10) * 3 / 5)), $"Spektrum: Breite {page.Spectrum.Width} von {room}");
+            foreach (bool receiving in new[] { false, true })
+            {
+                if (receiving) { page.Automatic = true; Check(Pump(() => Math.Abs(page.Spectrum.Peak - 800) < 40, 5000), "Spektrum: Empfang läuft nicht an"); }
+                foreach (string end in new[] { "Ende", "Stopp", "Fehler" })
+                {
+                    string name = $"Spektrum nach dem Senden ({(receiving ? "mit" : "ohne")} Empfang, {end}): ";
+                    string picture = page.Spectrum.Picture();
+                    page.TransmitBar.OpenSink = _ => new FakeSink
+                    {
+                        OnPlay = cancel => { cancel.WaitHandle.WaitOne(end == "Stopp" ? 8000 : 900); if (end == "Fehler") throw new InvalidOperationException("Test"); }
+                    };
+                    page.TransmitBar.Transmit(TxSignal.LevelTone(1500));
+                    Check(Pump(() => page.Spectrum.Transmitting && Math.Abs(page.Spectrum.Peak - 1500) < 40, 5000), name + "Sendeton nicht gezeigt");
+                    Check(page.TransmitBar.SendButton is { Stops: true, Enabled: true }, name + "Schaltfläche zeigt nicht „Stopp“");
+                    if (end == "Stopp") page.TransmitBar.SendButton.Press(false);
+                    Check(Pump(() => !page.TransmitBar.Active && !page.Spectrum.Transmitting, 5000) && !page.TransmitBar.SendButton.Stops, name + "Anzeige bleibt auf Senden");
+                    if (receiving) Check(page.Receiving && Pump(() => Math.Abs(page.Spectrum.Peak - 800) < 40, 3000), name + "Empfang läuft nicht weiter");
+                    else Check(!page.Receiving && page.Spectrum.Picture() == picture, name + "Sendesignal bleibt stehen");
+                }
+            }
+            // Eingang weg und wieder da: der Empfang kommt von selbst zurück
+            page.Automatic = true;
+            IcomNetAudio.Selected = false;
+            Check(Pump(() => !page.Receiving, 5000), "Empfang: läuft ohne WLAN-Eingang weiter");
+            IcomNetAudio.Selected = true;
+            Check(Pump(() => page.Receiving && Math.Abs(page.Spectrum.Peak - 800) < 40, 8000), "Empfang: kommt nach einem Abriss nicht von selbst zurück");
+            page.Visible = false;
+            Check(!Pump(() => !page.Receiving, 1500), "Empfang: endet beim Wechsel in einen anderen Reiter");
+            AudioInputDevice mic = new(0, "Mikrofon"), codec = new(1, "Mikrofon (USB Audio CODEC)"), wlan = DigitalAudioInput.NetworkDevice;
+            Check(DigitalPage.PreferredInput([mic], "", "", false) == null && DigitalPage.PreferredInput([mic, codec], "", "", false) == codec
+                && DigitalPage.PreferredInput([wlan, mic, codec], "", "Mikrofon", true) == wlan && DigitalPage.PreferredInput([mic, codec], "", "Mikrofon", false) == mic
+                && DigitalPage.PreferredInput([wlan, mic, codec], codec.Name, "", true) == codec, "Empfang: Wahl des Toneingangs");
+        }
+        finally
+        {
+            stopNoise.Cancel();
+            noise.Wait(2000);
+            live.Stop();
+            form.Close();
+            IcomNetAudio.Selected = network;
+        }
+    }
+
     /// <summary>FT4 im echten Takt: erst tasten, Ton 0,5 s nach Taktanfang.</summary>
     private static void Timed()
     {
         var sim = new SimulatedRadio { SimVfo = true, SimMode = 'C', SimFrequencyHz = 14080000 };
         var live = Live(sim, RigProfiles.Ft991a);
         var sink = new FakeSink { Keyed = () => sim.Transmitting };
+        double Phase() => TimeSync.UtcNow.ToUnixTimeMilliseconds() / 1000.0 % 7.5;
+        // Rechtzeitig vor dem nächsten Takt beginnen: Kurz nach Taktanfang sendet das Programm absichtlich noch verspätet im laufenden Takt (Prüfung darunter)
+        if (Phase() is < 2 or > 6) Thread.Sleep((int)((7.5 + 2.1 - Phase()) % 7.5 * 1000));
         var r = Send(live, sink, Signal("FT4", "CQ W9XYZ", 1500));
         double phase = sink.PlayedAt.ToUnixTimeMilliseconds() / 1000.0 % 7.5;
         Check(r is { WasKeyed: true, Error: null } && sink.KeyedWhilePlaying && Math.Abs(phase - 0.5) < 0.25, $"FT4 im Takt: Beginn {phase:0.00} s nach Taktanfang, {r.Error}");
+        // Knapp vor dem Sendebeginn gedrückt und die Tonausgabe braucht zu lange: gleicher Takt, der Anfang fehlt, das Ende stimmt
+        Thread.Sleep((int)((7.5 + 0.2 - Phase()) % 7.5 * 1000));
+        var slow = new FakeSink { Keyed = () => sim.Transmitting };
+        var ft4 = Signal("FT4", "CQ W9XYZ", 1500);
+        r = new DigitalTransmitter(live.TransmitAsync, _ => { Thread.Sleep(700); return slow; }).SendAsync(ft4, Device, 0.5).GetAwaiter().GetResult();
+        double began = slow.PlayedAt.ToUnixTimeMilliseconds() / 1000.0 % 7.5, whole = ft4.Render(48000, false).Length / 48000.0, played = (slow.Played?.Length ?? 0) / 48000.0;
+        Check(r is { WasKeyed: true, Error: null } && began is > 0.7 and < 1.6 && played < whole && Math.Abs(began + played - (0.5 + whole)) < 0.15, $"FT4 verspätet: Beginn {began:0.00} s, {played:0.00} von {whole:0.00} s, {r.Error}");
+        // viel zu spät: gar nicht tasten
+        Thread.Sleep((int)((7.5 + 0.2 - Phase()) % 7.5 * 1000));
+        r = new DigitalTransmitter(live.TransmitAsync, _ => { Thread.Sleep(1600); return new FakeSink(); }).SendAsync(ft4, Device, 0.5).GetAwaiter().GetResult();
+        Check(r is { WasKeyed: false, Error.Length: > 0 }, "FT4 zu spät: trotzdem gesendet");
         // Abbruch während des Wartens auf den Takt: es wird nicht getastet
         int before = sim.WrittenCommands.Count(c => c == "TX1;");
         var tx = new DigitalTransmitter(live.TransmitAsync, _ => sink);
         var waiting = tx.SendAsync(Signal("WSPR", "W9XYZ JO31 37", 1500), Device, 0.5);
-        Thread.Sleep(100);
+        SpinWait.SpinUntil(() => tx.Timing?.Start is not null, 3000);
         var planned = tx.Timing;
         Check(planned is { Keyed: false, Start: { } at } && at.ToUnixTimeMilliseconds() % 120000 == 1000 && at > TimeSync.UtcNow, "Anzeige: Sendebeginn beim Warten");
         tx.Stop();
@@ -473,7 +798,8 @@ internal static class TransmitSelfTest
     private static void Power()
     {
         string sep = System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator;
-        Check(MeterCal.WattsText(0) == "0 W" && MeterCal.WattsText(IcomMeter.PoRaw(3, 100)) == "1" + sep + "0 W" && MeterCal.WattsText(100) == "26 W", "Leistung als Text: " + MeterCal.WattsText(IcomMeter.PoRaw(3, 100)));
+        Check(MeterCal.WattsText(0) == "0 W" && MeterCal.WattsText(IcomMeter.PoRaw(3, 100)) == "0" + sep + "7 W" && IcomMeter.PoRaw(1, 10) > 0
+            && MeterCal.PoWatts(IcomMeter.PoRaw(26, 100)) is > 5.8 and < 6.4 && MeterCal.WattsAbout(0) == "0 W" && MeterCal.WattsAbout(100) == "≈ 26 W" && MeterCal.WattsText(100) == "26 W", "Leistung als Text: " + MeterCal.WattsText(IcomMeter.PoRaw(3, 100)));
         var start = DateTimeOffset.FromUnixTimeSeconds(1_800_000_001);
         var tx = new TxTiming(start.AddSeconds(-20), start, start.AddSeconds(110));
         TxPowerWatch Watch(params (double Second, int Raw)[] values)
@@ -498,6 +824,141 @@ internal static class TransmitSelfTest
         Check(DigitalPresets.TxHint("WSPR", 21094600, 1500) == null && DigitalPresets.TxHint("FT8", 14074000, 200) == null && DigitalPresets.TxHint("CW", 21340000, 700) == null
             && DigitalPresets.TxHint("WSPR", 0, 1500) == null, "Frequenz passt, trotzdem Hinweis");
         Check(DigitalPresets.TxHint("WSPR", 21340000, 1500)?.Contains("15 m") == true && DigitalPresets.TxHint("WSPR", 21074000, 1500) != null && DigitalPresets.TxHint("FT8", 144174000, 1500) != null, "Hinweis bei unüblicher Frequenz fehlt");
+    }
+
+    /// <summary>Während der eigenen Sendung bekommen die Decoder Stille: Sie dürfen dabei nichts ausgeben und müssen danach weiter empfangen.</summary>
+    private static void SilenceWhileSending()
+    {
+        const int rate = 12000;
+        foreach (string mode in new[] { "FT8", "FT4", "WSPR" })
+        {
+            string message = mode == "WSPR" ? "K1ABC FN42 37" : "CQ K1ABC FN42";
+            double period = TxSignal.PeriodOf(mode), zero = 1_800_000_000 / 120 * 120;
+            var signal = TxSignal.Create(new TxRequest(mode, message, 1500), "K1ABC", out _)!;
+            var heard = new List<string>();
+            var ftx = mode == "WSPR" ? null : new FtxDecoder(rate, mode == "FT8" ? FtxProtocol.Ft8 : FtxProtocol.Ft4) { DecodeSynchronously = true };
+            var wspr = mode == "WSPR" ? new WsprDecoder(rate, new WsprSettings(1500, 200, 20, 2000)) { DecodeSynchronously = true } : null;
+            if (ftx is not null) ftx.SpotDecoded += spot => { lock (heard) heard.Add(spot.Message); };
+            if (wspr is not null) wspr.SpotDecoded += spot => { lock (heard) heard.Add(spot.Call); };
+            var all = new short[(int)(rate * period * 3.2)];
+            var tone = TxSignal.ToPcm(signal.Render(rate, false), rate, 0.1);
+            var random = new Random(4);
+            int from = (int)(rate * 2 * period), begin = from + (int)(rate * signal.StartOffset); // zwei Takte Stille, dann ein Signal im Rauschen
+            for (int i = from; i < all.Length; i++) all[i] = (short)(random.Next(-300, 301) + (i >= begin && i - begin < tone.Length ? tone[i - begin] : 0));
+            for (int i = 0; i < all.Length; i += rate)
+            {
+                var block = all[i..Math.Min(all.Length, i + rate)];
+                if (ftx is not null) ftx.ProcessAt(block, zero + i / (double)rate); else wspr!.ProcessAt(block, zero + i / (double)rate);
+                if (i == (int)(rate * (int)(2 * period))) { Thread.Sleep(300); lock (heard) Check(heard.Count == 0, mode + ": Stille ergibt eine Meldung"); }
+            }
+            Check(SpinWait.SpinUntil(() => { lock (heard) return heard.Count == 1 && heard[0].Contains("K1ABC", StringComparison.Ordinal); }, 20000), mode + ": Empfang nach Stille: " + string.Join(" | ", heard));
+        }
+    }
+
+    /// <summary>Pegel einmessen: Auswertung mit gedachten Kennlinien und ein vollständiger Durchgang mit simuliertem IC-7110.</summary>
+    private static void Calibrate()
+    {
+        var start = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
+        double seconds = LevelCalibration.Steps.Length * LevelCalibration.StepSeconds;
+        var timing = new TxTiming(start, start, start.AddSeconds(seconds));
+        Check(seconds <= 10 && TxSignal.LevelSweep(1500).Render(48000, false) is var tone && Math.Abs(tone.Length / 48000.0 - seconds) < 0.01
+            && Math.Abs(tone.Take(4800).Max() - 0.03) < 0.002 && Math.Abs(tone.Skip(tone.Length - 4800).Max() - 0.8) < 0.01, "Einmesston: Länge oder Pegel");
+        // Kennlinie: Leistung steigt mit dem Quadrat des Pegels bis zur eingestellten Leistung, darüber greift die ALC ein
+        CalibrationResult Curve(double knee, double watts, Func<int, int>? alcRaw = null, double until = 99)
+        {
+            var c = new LevelCalibration();
+            double t = 0;
+            for (; t < Math.Min(seconds, until) && !c.Done; t += 0.3)
+            {
+                int l = LevelCalibration.LevelAt(start.AddSeconds(t), timing);
+                double x = l / knee;
+                c.Feed(start.AddSeconds(t), timing, MeterCal.RawFromWatts(watts * Math.Min(1, x * x)), alcRaw?.Invoke(l) ?? (x <= 1 ? 0 : 40));
+            }
+            return c.Result();
+        }
+        Check(Curve(12, 30) is { Outcome: CalibrationOutcome.Found, Level: 10, AlcRaw: 0, LinearLevel: 8 }, "Einmessen: Knick bei 12 %");
+        Check(Curve(12, 30, l => l >= 13 ? 40 : l >= 7 ? 3 : 0) is { Outcome: CalibrationOutcome.Found, Level: 10, LinearLevel: 4 }, "Einmessen: PSK31 ganz ohne ALC-Ausschlag");
+        Check(Curve(50, 30) is { Outcome: CalibrationOutcome.Found, Level: 45 }, "Einmessen: Knick bei 50 %");
+        Check(Curve(25, 30, _ => 0) is { Outcome: CalibrationOutcome.Found, Level: 25 }, "Einmessen: ohne ALC-Ausschlag nicht unnötig laut");
+        Check(Curve(2, 30).Outcome == CalibrationOutcome.AlwaysHigh, "Einmessen: ALC schon bei kleinstem Pegel");
+        Check(Curve(12, 0, _ => 0).Outcome == CalibrationOutcome.NoPower, "Einmessen: keine Leistung");
+        Check(Curve(12, 30, _ => -1).Outcome == CalibrationOutcome.NoReadings, "Einmessen: keine Messwerte");
+        Check(Curve(50, 30, null, 2).Outcome == CalibrationOutcome.Aborted, "Einmessen: Abbruch übernimmt einen Pegel");
+
+        // SWR: über 3 sofort Schluss, aber nicht bei einem Ausreißer, ohne Leistung oder ohne Messwert
+        (CalibrationResult Result, double Ended) Swr(Func<int, double> swrAt, double watts = 30, int po = -2)
+        {
+            var c = new LevelCalibration();
+            int i = 0;
+            double t = 0.1;
+            for (; t < seconds; t += 0.3, i++)
+            {
+                double x = LevelCalibration.LevelAt(start.AddSeconds(t), timing) / 50.0, s = swrAt(i);
+                if (c.Feed(start.AddSeconds(t), timing, po != -2 ? po : MeterCal.RawFromWatts(watts * Math.Min(1, x * x)), x <= 1 ? 0 : 40, s < 0 ? -1 : MeterCal.RawFromSwr(s))) break;
+            }
+            return (c.Result(), t);
+        }
+        Check(Swr(_ => 1.3) is { Result: { Outcome: CalibrationOutcome.Found, Level: 45, Swr: > 1.2 and < 1.4 } }, "Einmessen: gutes SWR");
+        Check(Swr(_ => 3.0).Result.Outcome == CalibrationOutcome.Found, "Einmessen: SWR genau 3 bricht ab");
+        Check(Swr(i => i >= 20 ? 3.4 : 1.5) is { Result: { Outcome: CalibrationOutcome.HighSwr, Swr: > 3.3 and < 3.5 }, Ended: < 6.6 }, "Einmessen: SWR über 3 bricht nicht nach zwei Messwerten ab: " + Swr(i => i >= 20 ? 3.4 : 1.5));
+        Check(Swr(i => i == 0 || i == 12 ? 5 : 1.5).Result.Outcome == CalibrationOutcome.Found, "Einmessen: einzelner Ausreißer beim SWR bricht ab");
+        Check(Swr(_ => 5, 30, MeterCal.RawFromWatts(0.3)) is { Result.Outcome: CalibrationOutcome.HighSwr, Ended: < 1.7 }, "Einmessen: hohes SWR bei kleiner Leistung");
+        Check(Swr(_ => 5, 30, 0).Result is { Outcome: not CalibrationOutcome.HighSwr, Swr: 0 }, "Einmessen: SWR ohne Leistung gewertet");
+        Check(Swr(_ => -1) is { Result: { Outcome: CalibrationOutcome.Found, Swr: 0 } }, "Einmessen: fehlendes SWR nicht erkennbar");
+
+        // Gerät folgt dem Ton, den es gerade bekommt: ab 12 % Aussteuerung greift die ALC ein
+        var sim = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 21094600 };
+        sim.Menus[128] = [5];
+        var live = Live(new CivCatBridge(sim, RigProfiles.Ic7110), RigProfiles.Ic7110);
+        var sink = new FakeSink();
+        sink.OnPlay = cancel =>
+        {
+            var clock = Stopwatch.StartNew();
+            sim.TxMeter = sub =>
+            {
+                int at = (int)Math.Min(clock.Elapsed.TotalSeconds * 48000, sink.Played!.Length - 480);
+                double x = sink.Played!.Skip(at).Take(480).Max(v => (int)v) / 32767.0 / 0.12;
+                return sub == 0x11 ? (int)(60 * Math.Min(1, x * x)) : sub == 0x13 && x > 1 ? 70 : 0;
+            };
+            cancel.WaitHandle.WaitOne((int)(sink.Played!.Length / 48.0));
+        };
+        var tx = new DigitalTransmitter(live.TransmitAsync, _ => sink);
+        var calibration = new LevelCalibration();
+        // Spektrum: genau der Ton, der zum Gerät geht, und nur beim Senden
+        Check(tx.AudioAt(TimeSync.UtcNow, 100) is null, "TX-Spektrum ohne Senden");
+        double strongest = 0, amplitude = 0;
+        live.StatusChanged += st =>
+        {
+            if (tx.Timing is not { Start: { } begin, Keyed: true } || TimeSync.UtcNow < begin.AddSeconds(0.3) || tx.AudioAt(TimeSync.UtcNow, 8192) is not { } audio) return;
+            var bins = new DisplaySpectrum(audio.Rate).Process(audio.Samples);
+            int top = Array.IndexOf(bins, bins.Max());
+            strongest = (top + 1) * DigitalSpectrum.MaxHz / 256.0;
+            amplitude = bins[top];
+        };
+        live.StatusChanged += st => { if (st.Transmitting && calibration.Feed(TimeSync.UtcNow, tx.Timing, st.PoRaw, st.AlcRaw, st.SwrRaw)) tx.Stop(); };
+        var spent = Stopwatch.StartNew();
+        var sent = tx.SendAsync(TxSignal.LevelSweep(1500), Device, 1).GetAwaiter().GetResult();
+        var found = calibration.Result();
+        Check(Math.Abs(strongest - 1500) < 25 && amplitude is > 0.02 and < 0.2 && tx.AudioAt(TimeSync.UtcNow, 100) is null, $"TX-Spektrum: {strongest:0} Hz, {amplitude:0.000}");
+        Check(sent is { WasKeyed: true, Error: null, MayStillTransmit: false } && !sim.Transmitting && spent.Elapsed.TotalSeconds < 8, "Einmessen endet nicht, sobald die ALC eingreift: " + sent.Error);
+        // Auf einem ausgelasteten Rechner kann auf einer Stufe der Messwert fehlen, dann gilt die nächstkleinere: nie eine lautere
+        Check(found is { Outcome: CalibrationOutcome.Found, Level: 10 or 7 }, "Einmessen am simulierten Gerät: " + found);
+        Check(sim.Written.ToArray().All(w => !w.StartsWith("1A 05", StringComparison.Ordinal) && !w.StartsWith("14 ", StringComparison.Ordinal)), "Einmessen verstellt etwas am Gerät");
+
+        // Antenne schlecht: nach gut einer Sekunde steigt das SWR (Icom-Rohwert 160 = 4,0)
+        sink.OnPlay = cancel =>
+        {
+            var clock = Stopwatch.StartNew();
+            sim.TxMeter = sub => sub == 0x11 ? 40 : sub == 0x12 && clock.ElapsedMilliseconds > 1200 ? 160 : 0;
+            cancel.WaitHandle.WaitOne((int)(sink.Played!.Length / 48.0));
+        };
+        calibration = new LevelCalibration();
+        spent.Restart();
+        sent = tx.SendAsync(TxSignal.LevelSweep(1500), Device, 1).GetAwaiter().GetResult();
+        found = calibration.Result();
+        Check(found is { Outcome: CalibrationOutcome.HighSwr, Swr: > 3.8 and < 4.2 } && sent is { WasKeyed: true, Error: null, MayStillTransmit: false } && !sim.Transmitting && spent.Elapsed.TotalSeconds < 6,
+            $"Einmessen bei hohem SWR am simulierten Gerät: {found}, {spent.Elapsed.TotalSeconds:0.0} s, {sent.Error}");
+        live.Stop();
     }
 
     /// <summary>DATA MOD (IC-7110, IC-705): lesen, bei falschem Eingang nicht tasten, umstellen nur auf Netzwerk oder USB und nur über die Brücke.</summary>
@@ -598,7 +1059,7 @@ internal static class TransmitSelfTest
         catch (ArgumentException) { return false; } // Liste wird gerade erweitert
     }
 
-    /// <summary>Leiste oben: TX, VOX und Mic Gain stehen am rechten Rand, auch wenn die Empfängerseite umbricht.</summary>
+    /// <summary>Leiste oben: RF Power und Mic Gain stehen am rechten Rand, auch wenn die Empfängerseite umbricht. TX und VOX gehören zu den Tasten im Kopf.</summary>
     private static void BarLayout()
     {
         foreach (int width in new[] { 900, 1366, 1895 })
@@ -613,12 +1074,84 @@ internal static class TransmitSelfTest
             var strips = bar.Controls.OfType<LiveFuncStrip>().ToArray();
             LiveFuncStrip rx = strips[0], tx = strips[1];
             Check(rx.ControlsOf("AGC").Single() is ModernButton { Text: "AGC AUTO", Kind: ButtonKind.Normal }, "Leiste: AGC mit Wert, nicht blau");
-            var button = tx.Controls.OfType<ModernButton>().First();
-            Check(button.Text == "TX" && tx.Controls.OfType<ModernButton>().Count() == 2 && tx.Controls.OfType<MiniSlider>().Count() == 1, "Leiste: TX, VOX, Mic Gain");
+            Check(tx.Controls.OfType<ModernButton>().All(b => b is StepButton) && tx.Controls.OfType<MiniSlider>().Count() == 2, "Leiste: RF PWR, Mic Gain");
+            var power = tx.ControlsOf("PWR").Where(c => c is StepButton or MiniSlider).OrderBy(c => c.Left).ToArray();
+            Check(power is [StepButton { Text: "−" }, MiniSlider, StepButton { Text: "+" }] && power[0].Right <= power[1].Left && power[1].Right <= power[2].Left, $"Leiste {width}: − Regler +");
             Check(tx.Width is > 150 and < 400 && tx.Right == bar.ClientSize.Width - bar.Padding.Right && rx.Right <= tx.Left, $"Leiste {width}: rechts {tx.Left}–{tx.Right}, links bis {rx.Right}");
             Check(tx.Controls.Cast<System.Windows.Forms.Control>().Where(c => c is not System.Windows.Forms.Label { Text: var s } || s != L.T("Empfänger")).All(c => c.Right <= tx.Width && c.Bottom <= bar.Height)
                 && rx.Controls.OfType<ModernButton>().All(c => c.Bottom <= rx.Height), $"Leiste {width}: etwas abgeschnitten");
         }
+    }
+
+    /// <summary>Reiterzeile: bei der Mindestbreite passen alle Reiter samt Zählern in jeder Sprache in eine Zeile, mit größerer Schrift als sonst.</summary>
+    private static void TabRow()
+    {
+        string keep = L.Code;
+        try
+        {
+            foreach (var lang in L.Codes)
+            {
+                L.Set(lang);
+                string[] tabs = [L.T("Live-Betrieb"), "DX-Cluster", "Digital", L.T("Logbuch"), L.T("KW-Hörplan"), L.T("Baken"), L.T("Speicherkanäle  ") + "505", L.T("Menü-Einstellungen  ") + "430"];
+                var fit = MainForm.TabFit(tabs, 900 - 16 - 36); // Fensterrand, Innenabstand
+                Check(fit.Size > 10, $"Reiterzeile {lang}: Schrift nur {fit.Size} Punkt");
+            }
+        }
+        finally { L.Set(keep); }
+        if (!OperatingSystem.IsWindows()) return;
+        // Der Hintergrund deckt jede Spalte: Nichts vom alten Inhalt des Zeichenpuffers bleibt als Strich stehen
+        using var bmp = new System.Drawing.Bitmap(60, TabStrip.BarHeight);
+        using var g = System.Drawing.Graphics.FromImage(bmp);
+        g.Clear(System.Drawing.Color.Magenta);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        TabStrip.PaintBar(g, bmp.Width, 0, bmp.Height);
+        for (int y = 0; y < bmp.Height; y++)
+            foreach (int x in new[] { 0, bmp.Width - 1 })
+                Check(bmp.GetPixel(x, y) == bmp.GetPixel(30, y), $"Reiterzeile: Strich bei {x}/{y}: {bmp.GetPixel(x, y)}");
+    }
+
+    /// <summary>Tasten neben der Frequenz: je Gerät vollständig, ohne Lücke und ohne Überlappung; RF PWR endet bei der Höchstleistung des Bands.</summary>
+    private static void HeadButtons()
+    {
+        var keep = RigProfiles.Current;
+        bool keepAudio = IcomNetAudio.Selected;
+        try
+        {
+            foreach (var rig in RigProfiles.All)
+                foreach (bool pcAudio in rig is IcomProfile { CanTransmit: true } ? new[] { false, true } : new[] { false })
+                {
+                    RigProfiles.Current = rig;
+                    IcomNetAudio.Selected = pcAudio;
+                    using var bar = new ReceiverBar();
+                    bar.RefreshPcAudio();
+                    // Visible ist ohne gezeigtes Fenster immer false, daher nach Text (Symbolschrift: E7F8 = Ton am PC)
+                    var shown = bar.HeadButtons.Controls.OfType<ModernButton>().Where(b => pcAudio || b.Text[0] != '\uE7F8').ToArray();
+                    string name = $"Tasten im Kopf {rig.Name}, Ton am PC {pcAudio}";
+                    Check(shown.Length == 1 + (pcAudio ? 1 : 0) + (rig.CanTransmit ? 2 : 0) && shown.Any(b => b.Text == "TX") == rig.CanTransmit && shown.Any(b => b.Text == "VOX") == rig.CanTransmit, name + ": Anzahl");
+                    Check(shown.All(b => bar.HeadButtons.ClientRectangle.Contains(b.Bounds)) && shown.Max(b => b.Right) == bar.HeadButtons.Width
+                        && shown.Where(b => b.Top == 0).Max(b => b.Right) == bar.HeadButtons.Width, name + ": Lücke oder abgeschnitten");
+                    Check(!shown.Any(a => shown.Any(b => a != b && a.Bounds.IntersectsWith(b.Bounds))), name + ": überlappen");
+                    if (!rig.CanTransmit) continue;
+                    var power = bar.Controls.OfType<LiveFuncStrip>().SelectMany(s => s.ControlsOf("PWR")).OfType<MiniSlider>().Single();
+                    foreach (long hz in new[] { 7050000L, 145500000L, 14200000L })
+                    {
+                        bar.SetFrequency(hz);
+                        Check(power.Max == (int)rig.MaxPowerWattsAt(hz), $"RF PWR {rig.Name} {hz}: bis {power.Max} W");
+                    }
+                    // − und +: jeder Schritt ist genau 1 W, an den Grenzen ist Schluss
+                    var steps = bar.Controls.OfType<LiveFuncStrip>().SelectMany(s => s.ControlsOf("PWR")).OfType<StepButton>().ToArray();
+                    Check(steps.Length == 2 && steps.All(b => !b.TabStop), $"RF PWR {rig.Name}: Tasten − und +");
+                    power.Enabled = true;
+                    var seen = new List<int>();
+                    power.Changing += seen.Add;
+                    power.Value = 7;
+                    power.Nudge(1); power.Nudge(1); power.Nudge(-1);
+                    power.Value = power.Max; power.Nudge(1);
+                    power.Value = power.Min; power.Nudge(-1);
+                    Check(seen.SequenceEqual(new[] { 8, 9, 8, power.Max, power.Min }), $"RF PWR {rig.Name}: Schritte {string.Join(" ", seen)}");
+                }
+        }
+        finally { RigProfiles.Current = keep; IcomNetAudio.Selected = keepAudio; }
     }
 
     /// <summary>Leiste oben: ab 1480 Punkten alles in einer Zeile; sonst bricht sie nur zwischen Gruppen um (Knopf NB nie ohne seinen Regler).</summary>

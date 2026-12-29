@@ -26,9 +26,19 @@ namespace Ft991aBackup
             Check(b != null && b.Mode == "CW" && b.Spotter == "DL8LAS-#" && b.Band == "40m", "RBN-Spot CW");
             var c = SpotParser.Parse("  21295.0  PY2XYZ      12-Dec-2026 2205Z  up 5 loud                    <G4ABC>", now);
             Check(c != null && c.Call == "PY2XYZ" && c.Spotter == "G4ABC" && c.Mode == "SSB" && c.Band == "15m", "sh/dx-Zeile, Fonie nach Bandplan");
+            var ccc = SpotParser.Parse(" 10136.0  E21EIC      12-Dec-2026 2202Z  FT8 r-16                      <JA1ABC>", now);
+            Check(ccc != null && ccc.Call == "E21EIC" && ccc.Mode == "FT8" && ccc.Band == "30m" && ccc.Spotter == "JA1ABC" && ccc.TimeUtc == new DateTime(2026, 12, 12, 22, 2, 0, DateTimeKind.Utc), "Verlaufszeile CC Cluster");
+            var noText = SpotParser.Parse(" 10136.0  5A1AL       12-Dec-2026 1758Z                                <DL1ABC>", now);
+            Check(noText != null && noText.Call == "5A1AL" && noText.Comment == "" && noText.Spotter == "DL1ABC", "Verlaufszeile ohne Kommentar");
+            var noSpotter = SpotParser.Parse(" 10136.0  NH6D        12-Dec-2026 1947Z  up 2", now);
+            Check(noSpotter != null && noSpotter.Call == "NH6D" && noSpotter.Comment == "up 2" && noSpotter.Spotter == "", "Verlaufszeile ohne Melder");
+            var usState = SpotParser.Parse("DX de W3LPL:     14025.0  DL1ABC       CW up 1                        2210Z MD", now);
+            var zone = SpotParser.Parse("DX de W3LPL:     14025.0  DL1ABC       CW up 1                        2210Z  5", now);
+            Check(usState != null && usState.Comment == "CW up 1" && usState.Locator == "" && zone != null && zone.Comment == "CW up 1", "Live-Spot mit US-Staat bzw. Zone statt Locator");
             var d = SpotParser.Parse("DX de OH2BH:      3520.0  OH0Z         tnx qso                       2359Z", now);
             Check(d != null && d.TimeUtc.Day == 11 && d.Mode == "CW", "Spot von gestern / CW nach Bandplan");
             Check(SpotParser.Parse("DG1MLK de VE7CC-1 12-Dec-2026 2210Z >", now) == null, "Prompt ist kein Spot");
+            Check(SpotParser.Parse("DG1MLK de VE7CC-1 12-Dec-2026 2210Z   CCC >", now) == null, "Prompt des CC Clusters ist kein Spot");
             Check(SpotParser.Parse("WWV de W0MU <18>:   SFI=150, A=5, K=1", now) == null, "WWV ist kein Spot");
             var bad = SpotParser.Parse("DX de X1X:  14025.0  K1ABC  CW  2360Z", now);
             Check(bad != null && bad.TimeUtc == now, "ungültige Uhrzeit 2360Z -> Empfangszeit");
@@ -150,7 +160,7 @@ namespace Ft991aBackup
             var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
             int port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            string? receivedCall = null;
+            string? receivedCall = null, receivedHistory = null;
             var server = new Thread(() =>
             {
                 try
@@ -168,6 +178,9 @@ namespace Ft991aBackup
                         do { line = ReadLineSkippingIac(ns); } while (line != null && line.Length == 0);
                         receivedCall = line;
                         var spot = Encoding.ASCII.GetBytes("DX de DL1TST:    14025.0  ZL2ABC       CW 25 WPM                     2210Z\r\n");
+                        var prompt = Encoding.ASCII.GetBytes("DL0TST de TEST-1 29-Dec-2026 2009Z   CCC >\r\n");
+                        ns.Write(prompt, 0, prompt.Length);
+                        receivedHistory = ReadLineSkippingIac(ns);
                         ns.Write(spot, 0, spot.Length);
                         Thread.Sleep(800);
                     }
@@ -184,6 +197,7 @@ namespace Ft991aBackup
             client.Stop();
             listener.Stop();
             Check(receivedCall == "DL0TST", "Anmeldung mit Rufzeichen (" + receivedCall + ")");
+            Check(receivedHistory == "sh/dx/30", "letzte Meldungen aller Bänder abgefragt (" + receivedHistory + ")");
             Check(got != null && got.Call == "ZL2ABC" && got.Mode == "CW", "Spot korrekt zerlegt");
             // --- Schnelles Neuverbinden: die alte Sitzung darf der neuen nichts mehr melden oder überschreiben
             var srvA = new TcpListener(IPAddress.Loopback, 0); srvA.Start();

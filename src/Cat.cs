@@ -14,6 +14,13 @@ namespace Ft991aBackup
         void PowerOff();
     }
 
+    /// <summary>Icom/Kenwood: zuletzt aufgerufener Speicherkanal in der Schreibweise der Sicherung („00-01“, „100-00“, „005“).</summary>
+    public interface ICatMemory
+    {
+        /// <summary>null = unbekannt (noch kein Kanal vom Programm aufgerufen).</summary>
+        string MemoryKey { get; }
+    }
+
     public interface ICatTransport : IDisposable
     {
         void Send(string command);
@@ -96,6 +103,8 @@ namespace Ft991aBackup
         private string ai = "1";
         private string simChannel = "001";
         private readonly Dictionary<string, string> liveValues = new Dictionary<string, string>();
+        /// <summary>Per CAT eingestellter Wert (Schlüssel aus RigProfile.LiveFuncs); null = nie gesetzt.</summary>
+        public string LiveValue(string key) { string v; return liveValues.TryGetValue(key, out v) ? v : null; }
         private readonly Random rnd = new Random();
         /// <summary>Simulierter VFO-A (nach MA/FA aktiv, nach MC wieder Speicherbetrieb).</summary>
         public bool SimVfo;

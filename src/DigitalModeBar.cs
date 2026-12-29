@@ -19,6 +19,8 @@ namespace Ft991aBackup
         private readonly FlowLayoutPanel topRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, WrapContents = true };
         private readonly FlowLayoutPanel bandGroup = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
         private readonly ModernCombo bandFilter = new ModernCombo { Width = 118 };
+        private readonly CheckBox autoFilter = new CheckBox { Text = L.T("Filter automatisch"), AutoSize = true, Checked = true, Margin = new Padding(8, 10, 0, 0), FlatStyle = FlatStyle.Flat };
+        private bool syncing;
         private readonly CheckBox switchDecoder = new CheckBox { Text = L.T("Decoder mitschalten"), AutoSize = true, Checked = true, Margin = new Padding(0, 10, 0, 0), FlatStyle = FlatStyle.Flat };
         private readonly ToolTip tips = new ToolTip();
         private readonly Label badge = new Label { AutoSize = true, Location = new Point(0, 6), Padding = new Padding(8, 3, 8, 3) };
@@ -38,6 +40,10 @@ namespace Ft991aBackup
         /// <summary>Höhe ohne Listenzeilen und Höhe einer Zeile (für das Layout des Digital-Reiters).</summary>
         public const int FixedHeight = 34 + 24 + 2 + 8, RowHeight = 26;
 
+        /// <summary>So breit, dass Hinweise und Erklärung der gewählten Betriebsart vollständig zu lesen sind (auch mit senkrechtem Rollbalken).</summary>
+        public int ContentWidth { get; private set; }
+        public event Action ContentWidthChanged;
+
         private string mode = "AUTO";
         private string tunedKey = "";
         private long shownFrequency = -1;
@@ -46,6 +52,19 @@ namespace Ft991aBackup
         public event Action<string> ModeChanged;
         /// <summary>Frequenz wurde an das Gerät geschickt.</summary>
         public event Action<DigitalPreset> PresetTuned;
+
+        /// <summary>Haken „Filter automatisch“ vom Nutzer umgeschaltet.</summary>
+        public event Action<bool> AutoFilterChanged;
+        internal CheckBox AutoFilter { get { return autoFilter; } }
+
+        /// <summary>Haken wie für das verbundene Gerät gespeichert.</summary>
+        private void SyncFilter()
+        {
+            if (!autoFilter.Enabled || autoFilter.Checked == rig.Filters.Auto) return;
+            syncing = true;
+            autoFilter.Checked = rig.Filters.Auto;
+            syncing = false;
+        }
 
         /// <summary>Haken „Decoder mitschalten“: beim Einstellen einer Frequenz wechselt auch der Decoder.</summary>
         public bool SwitchDecoder { get { return switchDecoder.Checked; } }
@@ -59,6 +78,7 @@ namespace Ft991aBackup
 
         // Spalten: Band, Dial, Mode, Hinweis, Knopf
         private static readonly int[] ColX = { 10, 68, 156, 234 };
+        private const int ButtonWidth = 92;
 
         public DigitalModeBar(RigControl rigControl)
         {
@@ -87,6 +107,20 @@ namespace Ft991aBackup
             bandGroup.Controls.Add(bandLabel);
             bandGroup.Controls.Add(bandFilter);
             bandGroup.Controls.Add(switchDecoder);
+            bandGroup.Controls.Add(autoFilter);
+            if (RigProfiles.Current.Filters is FixedFilters)
+            {
+                // kein Befehl für die Bandbreite (IC-R8500): nur hinweisen
+                autoFilter.Text = L.T("Filter am Gerät wählen");
+                autoFilter.Checked = autoFilter.Enabled = false;
+            }
+            else
+            {
+                SyncFilter();
+                autoFilter.CheckedChanged += (s, e) => { if (syncing) return; rig.Filters.Auto = autoFilter.Checked; var h = AutoFilterChanged; if (h != null) h(autoFilter.Checked); };
+            }
+            tips.SetToolTip(autoFilter, L.T("Stellt die Filterbandbreite am Gerät beim Wechsel der digitalen Betriebsart und bei „Einstellen“ einmal passend ein. Danach kannst du sie von Hand ändern.")
+                + "\n" + L.T("Haken entfernen: Die vorherige Bandbreite wird wieder eingestellt."));
             topRow.Controls.Add(bandGroup);
             tips.SetToolTip(switchDecoder, L.T("Beim Klick auf „Einstellen“ wechselt auch der Decoder zur Betriebsart der Frequenz."));
             topRow.SizeChanged += (s, e) => FitTopRow();
@@ -95,6 +129,7 @@ namespace Ft991aBackup
             infoRow.Controls.Add(info);
             infoRow.SizeChanged += (s, e) => FitInfo();
             badge.SizeChanged += (s, e) => FitInfo();
+            FontChanged += (s, e) => MeasureContent(); // Schrift des Fensters gilt erst nach dem Einsetzen
 
             var inner = new Panel { Dock = DockStyle.Fill };
             inner.Controls.Add(list);
@@ -113,6 +148,7 @@ namespace Ft991aBackup
             // nur bei Frequenzwechsel neu zeichnen (Status kommt mehrmals pro Sekunde)
             rig.StatusChanged += st =>
             {
+                SyncFilter();
                 long f = st != null && st.Valid ? st.FrequencyHz : 0;
                 if (f == shownFrequency) return;
                 shownFrequency = f;
@@ -134,6 +170,22 @@ namespace Ft991aBackup
             info.SetBounds(x, 0, Math.Max(0, infoRow.Width - x), infoRow.Height - 2);
         }
 
+        private void MeasureContent()
+        {
+            // ohne Bandfilter gerechnet, damit die Breite nur mit der Betriebsart wechselt
+            int note = DigitalPresets.For(mode).Select(p => p.NoteText).Append(L.T("Hinweis"))
+                .Max(text => TextRenderer.MeasureText(text, list.Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width);
+            int width = ColX[ColX.Length - 1] + note + 12 + ButtonWidth + SystemInformation.VerticalScrollBarWidth + card.Padding.Horizontal;
+            // Erklärung neben dem grünen Feld: höchstens zwei Zeilen
+            int line = TextRenderer.MeasureText("X", info.Font).Height, text2 = 120;
+            infoRow.Height = Math.Max(34, 2 * line + 6); // je nach Schrift, sonst fehlt die zweite Zeile
+            while (text2 < 700 && TextRenderer.MeasureText(info.Text, info.Font, new Size(text2, 0), TextFormatFlags.WordBreak).Height > 2 * line) text2 += 10;
+            width = Math.Max(width, badge.PreferredSize.Width + 10 + text2 + 12);
+            if (width == ContentWidth) return;
+            ContentWidth = width;
+            var h = ContentWidthChanged; if (h != null) h();
+        }
+
         private void Refresh(bool raise)
         {
             foreach (var c in chips) { c.Kind = (string)c.Tag == mode ? ButtonKind.Primary : ButtonKind.Normal; c.Invalidate(); }
@@ -141,6 +193,7 @@ namespace Ft991aBackup
             badge.Text = dec ? L.T("Decoder im Programm") : L.T("nur Abstimmen");
             info.Text = L.T(DigitalPresets.Info(mode));
             ColorBadge();
+            MeasureContent();
             string band = bandFilter.SelectedIndex > 0 ? Convert.ToString(bandFilter.SelectedItem) : null;
             var items = DigitalPresets.For(mode).Where(p => band == null || p.Band == band).ToList();
             // Band des Geräts zuerst
@@ -196,7 +249,7 @@ namespace Ft991aBackup
             if (p.Key == tunedKey) using (var b = new SolidBrush(t.Accent)) e.Graphics.FillRectangle(b, e.Bounds.X, e.Bounds.Y + 3, 3, e.Bounds.Height - 6);
             var r = e.Bounds;
             var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
-            int btnW = 92;
+            const int btnW = ButtonWidth;
             Action<int, string, Color, Font> cell = (i, text, color, font) =>
                 TextRenderer.DrawText(e.Graphics, text, font ?? list.Font,
                     new Rectangle(r.X + ColX[i], r.Y, (i + 1 < ColX.Length ? ColX[i + 1] : r.Width - btnW) - ColX[i] - 8, r.Height), color, flags);

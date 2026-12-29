@@ -37,6 +37,7 @@ namespace Ft991aBackup
                 if (!string.IsNullOrEmpty(snapRig)) RigProfiles.Current = RigProfiles.Selected = RigProfiles.ById(snapRig) ?? RigProfiles.Ft991a;
                 var f = new MainForm(args[1]);
                 int snapW; if (int.TryParse(Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_WIDTH"), out snapW)) f.Width = snapW;
+                int snapH; if (int.TryParse(Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_HEIGHT"), out snapH)) f.Height = snapH;
                 if (args.Length > 5) { f.SetThemeForSnapshot(args[5]); f.DemoLive(); }
                 f.Shown += (s, e) =>
                 {
@@ -65,19 +66,81 @@ namespace Ft991aBackup
                 Application.Run(f);
                 return 0;
             }
-            LoadRigSelection(); // Gerät aus settings.txt (fehlt die Zeile: FT-991A); Selbsttest und Snapshot bleiben beim FT-991A
+            if (args.Length > 2 && args[0] == "--snapshot-transfer") return MemoryTransferSelfTest.Snapshot(args[1], int.Parse(args[2])); // Entwickler: Bild des Assistenten (Schritt 1–5)
+            string station = null; // weiteres Fenster: --geraet <Id aus geraete.txt>
+            if (args.Length > 1 && args[0] == StationArg) { station = args[1]; args = args.Skip(2).ToArray(); }
+            if (!LoadRigSelection(station)) return 0; // Gerät aus settings.txt (fehlt die Zeile: FT-991A); Selbsttest und Snapshot bleiben beim FT-991A
             Application.Run(new MainForm(args.Length > 0 ? args[0] : null));
+            RadioLock.Own.ReleaseAll();
             return 0;
         }
 
-        private static void LoadRigSelection()
+        private const string StationArg = "--geraet";
+
+        /// <summary>Weiteres Programmfenster für ein gespeichertes Gerät starten.</summary>
+        internal static void StartWindow(string stationId)
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = false };
+            psi.ArgumentList.Add(StationArg); psi.ArgumentList.Add(stationId);
+            using (System.Diagnostics.Process.Start(psi)) { }
+        }
+
+        /// <summary>So lange auf ein Fenster warten, das sich gerade beendet (Neustart, kurz hintereinander geschlossen und geöffnet).</summary>
+        private const int StartWaitMs = 1500;
+
+        /// <summary>
+        /// Gerät dieses Fensters belegen. Benutzt es schon ein anderes Fenster, fragt das Programm, ob es mit einem freien Gerät weitergehen soll.
+        /// false = nicht starten.
+        /// </summary>
+        private static bool ClaimStation(string station)
+        {
+            var wanted = station == null ? null : Stations.Find(station);
+            bool main = wanted == null && RadioLock.Own.TryClaimMain(StartWaitMs);
+            var st = wanted ?? Stations.Active;
+            int wait = wanted == null && !main ? 0 : StartWaitMs; // auf das erste Fenster wurde schon gewartet
+            while (st != null && !RadioLock.Own.TryClaim(st, wait))
+            {
+                st = AskOtherStation(st);
+                if (st == null) { RadioLock.Own.ReleaseAll(); return false; }
+                wait = 0;
+            }
+            if (st == null) return true;
+            Stations.ActiveId = st.Id;
+            if (!main) AppPaths.UseWindow(st.Id);
+            return true;
+        }
+
+        private static Station AskOtherStation(Station busy)
+        {
+            var page = new TaskDialogPage
+            {
+                Caption = AppInfo.Name, Icon = TaskDialogIcon.Information, AllowCancel = true,
+                Heading = L.F("„{0}“ ist schon in einem anderen Fenster geöffnet.", busy.Title),
+                Text = L.T("Ein Funkgerät lässt sich nur in einem Fenster bedienen.")
+            };
+            var show = new TaskDialogCommandLinkButton(L.T("Zum offenen Fenster wechseln"));
+            page.Buttons.Add(show);
+            foreach (var s in Stations.All.Where(s => s.Id != busy.Id && !RadioLock.Own.InUseElsewhere(s)))
+                page.Buttons.Add(new TaskDialogCommandLinkButton(L.F("„{0}“ in neuem Fenster öffnen", s.Title), s.Rig.Name + " · " + s.ConnectionText) { Tag = s });
+            page.Buttons.Add(TaskDialogButton.Cancel);
+            page.DefaultButton = show;
+            var answer = TaskDialog.ShowDialog(page, TaskDialogStartupLocation.CenterScreen);
+            if (answer == show) RadioLock.Own.ShowOther(busy);
+            return answer.Tag as Station;
+        }
+
+        private static bool LoadRigSelection(string station)
         {
             string[] lines = null;
             try { if (File.Exists(MainForm.SettingsFile)) { lines = File.ReadAllLines(MainForm.SettingsFile); RigProfiles.Load(lines); } }
             catch { }
             // gespeicherte Geräte: fehlt geraete.txt, entsteht das erste Gerät aus den bisherigen Einstellungen
-            try { Stations.Load(lines); Stations.ApplyActiveAtStartup(); Stations.Save(); }
+            try { Stations.Load(lines); }
+            catch { return true; }
+            if (!ClaimStation(station)) return false;
+            try { Stations.ApplyActiveAtStartup(); Stations.Save(); }
             catch { }
+            return true;
         }
 
         /// <summary>Sichern → Gerät verändern → Wiederherstellen → vergleichen (mit simuliertem Gerät).</summary>
@@ -178,6 +241,10 @@ namespace Ft991aBackup
                 && Math.Abs(MeterCal.SPos(130) - 0.6) < 1e-9 && Math.Abs(MeterCal.SPos(255) - 1) < 1e-9
                 && Math.Abs(MeterCal.PoWatts(100) - 26) < 1e-9 && Math.Abs(MeterCal.SwrValue(65) - 1.5) < 1e-9
                 // dBm: Bezug −73 dBm bis 30 MHz, −93 dBm darüber; ohne Korrektur für Vorverstärker/Abschwächer
+                // Watt-Skala: 1 W von 100 W noch deutlich über null, Ende je Gerät und Band
+                && Math.Abs(MeterCal.PoPos(1, 100) - 0.1) < 1e-9 && MeterCal.PoPos(100, 100) == 1 && MeterCal.PoPos(50, 50) == 1 && MeterCal.PoPos(-1, 100) == 0
+                && RigProfiles.All.All(r => { double w = r.MaxPowerWattsAt(14100000); return MeterCal.PoMarks(w).Last() == w; })
+                && RigProfiles.Ft991a.MaxPowerWattsAt(145000000) == 50 && RigProfiles.Ic705.MaxPowerWattsAt(14100000) == 10 && RigProfiles.Ic7110.MaxPowerWattsAt(145000000) == 50
                 && MeterCal.Dbm(95, 7100000) == -85 && MeterCal.Dbm(172, 14200000) == -53 && MeterCal.Dbm(65, 145000000) == -117 && MeterCal.Dbm(130, 50100000) == -93
                 && MeterCal.DbmText(-95.2) == "≈ −95 dBm" && MeterCal.DbmText(3) == "≈ 3 dBm"
                 && MeterCal.GainMark(1, 1) == "AMP1 · ATT" && MeterCal.GainMark(0, 0) == "" && MeterCal.GainMark(-1, 1) == "ATT";
@@ -407,6 +474,7 @@ namespace Ft991aBackup
                 var ch = HelpDialog.LoadChapters();
                 bool hOk = ch.Count >= 12 && ch.Last().IsChangelog && ch.Last().Body.Contains(AppInfo.Version)
                     && HelpDialog.ChapterForTab.All(i => i < ch.Count - 1 && ch[i].Body.Length > 200)
+                    && HelpDialog.ChapterForTab.Select(i => ch[i].Title).SequenceEqual(new[] { "Live-Betrieb", "DX-Cluster", "Digital", "Speicherkanäle", "Menü-Einstellungen", "KW-Hörplan", "Baken", "Logbuch" })
                     && ch.Take(ch.Count - 1).All(c => c.Body.Length > 50);
                 string hs = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_HELP");
                 int hk = 4; int.TryParse(Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_HELP_CHAPTER") ?? "4", out hk);
@@ -463,10 +531,17 @@ namespace Ft991aBackup
             // Menülisten aller Geräte (Bezeichnungen und Klartextwerte im Reiter Menü-Einstellungen)
             ok &= RigMenuSelfTest.Run(Console.Out);
             ok &= MenuChangesSelfTest.Run(Console.Out);
+            ok &= DigitalFilterSelfTest.Run(Console.Out);
+            ok &= MemoryTransferSelfTest.Run(Console.Out);
+            ok &= MultiWindowSelfTest.Run(Console.Out);
+            ok &= BackupFeedSelfTest.Run(Console.Out);
+            ok &= LiveMemorySelfTest.Run(Console.Out);
             ok &= RobustSelfTest.Run(Console.Out);
             // Senden in digitalen Betriebsarten: nur simulierte Geräte, nichts geht auf Sendung
             ok &= Digital.TransmitSelfTest.Run(Console.Out);
             ok &= Digital.QsoSelfTest.Run(Console.Out);
+            ok &= Digital.WsprReportsSelfTest.Run(Console.Out);
+            ok &= Logbook.LogbookSelfTest.Run(Console.Out);
             ok &= Digital.ImageViewSelfTest.Run(Console.Out);
 
             Console.WriteLine(ok ? "SELFTEST OK" : "SELFTEST FEHLGESCHLAGEN");

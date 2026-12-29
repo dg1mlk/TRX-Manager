@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -20,12 +21,33 @@ internal sealed class DigitalPage : Panel
     private readonly DigitalModeBar modeBar;
     private readonly DigitalSpectrum spectrum = new();
     private readonly ModernCombo devices = new() { Width = 210, AccessibleName = L.T("Audioeingang") };
-    private readonly ModernButton refresh = new(L.T("Aktualisieren"));
-    private readonly ModernButton listen = new(L.T("Empfang starten"), ButtonKind.Primary);
+    /// <summary>Ein Feld für Ton vom und zum Gerät; devices und die Tonausgabe erscheinen nur bei getrennter Wahl.</summary>
+    private readonly ModernCombo pair = new() { Width = 210, AccessibleName = L.T("Ton vom und zum Gerät"), Tag = "pair", Margin = new Padding(0, 4, 6, 0) };
+    private readonly ToolTip deviceTips = new();
+    private AudioPair[] pairs = [];
+    private bool wantSeparate = AudioPair.LoadSeparate(), separate;
+    /// <summary>Die Eingänge wurden schon gelesen; vorher ist nicht zu entscheiden, ob Ein- und Ausgang zusammengehören.</summary>
+    private bool inputsKnown;
+    internal bool SeparateAudio => separate;
+
+    /// <summary>Für den Selbsttest: angenommene Tongeräte statt derer des Rechners; keine Einstellungen werden gelesen oder geschrieben.</summary>
+    internal void TestAudio(AudioInputDevice input, AudioOutputDevice output, bool apart)
+    {
+        Automatic = false;
+        filling = true;
+        devices.Items.Clear();
+        devices.Items.Add(input);
+        devices.SelectedItem = input;
+        filling = false;
+        (chosen, wantSeparate, inputsKnown) = (input.Name, apart, true);
+        transmit.TestOutput(output);
+        ShowPair();
+    }
+    private readonly ModernButton refresh = new("⟳") { Width = 34, AccessibleName = L.T("Aktualisieren") };
     private readonly ModernButton reset = new(L.T("Erkennung neu starten"));
-    private readonly ModernButton saveImage = new(L.T("Bild speichern …"));
+    private readonly ModernButton saveImage = new(L.T("Bild speichern …")) { Enabled = false };
     private readonly DigitalTransmitPanel transmit;
-    private readonly Label status = new() { Dock = DockStyle.Top, Height = 22, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+    private readonly Label status = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly Label mode = new() { Dock = DockStyle.Top, Height = 22, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly TextBox text = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None };
     private Bitmap? picture;
@@ -42,19 +64,50 @@ internal sealed class DigitalPage : Panel
     private readonly Panel wsprHead = new() { Dock = DockStyle.Top, Height = 22 };
     private readonly Panel wsprView = new() { Dock = DockStyle.Fill, Visible = false };
     private readonly List<WsprSpot> wsprSpots = [];
-    private static readonly int[] WsprColumns = [6, 50, 140, 196, 316, 396, 456, 526];
+    private static readonly int[] WsprColumns = [6, 50, 136, 192, 304, 376, 432, 488, 546];
     // FT8/FT4-Meldungen als Tabelle: UTC, dB, DT, Hz, Nachricht, Entfernung, Richtung
     private readonly ModernButton resultFtx = new(L.T("Meldungen"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
     private readonly ListBox ftxList = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 22, BorderStyle = BorderStyle.None, IntegralHeight = false };
     private readonly Panel ftxHead = new() { Dock = DockStyle.Top, Height = 22 };
     private readonly Panel ftxView = new() { Dock = DockStyle.Fill, Visible = false };
-    private static readonly int[] FtxColumns = [6, 76, 116, 156, 206, 476, 556], FtxColumnsNarrow = [6, 70, 104, 138, 178, 350, 424];
+    private readonly FlowLayoutPanel resultTabs = new() { Dock = DockStyle.Top, Height = 28, WrapContents = false };
+    private readonly CqTiles tiles;
+    // Statuszeile, bei FT8/FT4 rechts daneben der Umschalter der Ansicht
+    private readonly Panel statusRow = new() { Dock = DockStyle.Top, Height = 28 };
+    private readonly FlowLayoutPanel viewSwitch = new() { Dock = DockStyle.Right, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Visible = false };
+    private readonly ModernButton viewContact = new(L.T("Kontakt"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty }, viewTiles = new(L.T("CQ-Kacheln"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
     private readonly QsoFlow flow = new();
     private readonly QsoPanel qso;
+    /// <summary>Meldet vollständige Kontakte für das Logbuch.</summary>
+    internal readonly Logbook.ContactTracker Contacts = new();
+    /// <summary>Letzter Kontakt mit einem Rufzeichen auf einem Band in den vergangenen Tagen (aus dem Logbuch), sonst null.</summary>
+    internal Func<string, string, Logbook.QsoRecord?> WorkedBefore = (_, _) => null;
+    private readonly QsoRunner runner;
+    private long receiveHz;
+    private readonly System.Windows.Forms.Timer runnerTimer = new() { Interval = 1000 };
     // Ergebnisse links, eigener Funkverkehr rechts; Trennlinie mit der Maus verschiebbar
     private readonly SplitContainer split = new() { Dock = DockStyle.Fill, Margin = Padding.Empty, SplitterWidth = 6, TabStop = false };
-    private double splitShare = 0.58;
+    /// <summary>
+    /// Nur bei WSPR sichtbar: Platz unter der Bedienzeile für die Rapporte. Im schmalen Fenster teilen sich Ergebnisse und Rapporte den unteren Bereich.
+    /// Solange nichts darin liegt, nutzt der obere Block den Platz.
+    /// </summary>
+    internal readonly Panel WsprBelow = new() { Visible = false, Margin = Padding.Empty };
+    /// <summary>Wer das eigene WSPR-Signal gehört hat.</summary>
+    private readonly WsprReportsPanel heard;
+    private bool wsprOnAir;
+    private Action? fitLayout;
+    /// <summary>
+    /// FT8/FT4 im großen Fenster (Wunsch DG1MLK 2026-12-29): Bedienzeilen oben, darunter drei Spalten über die ganze Höhe: Tabelle mit
+    /// Kacheln bzw. Kontaktkarte, Spektrum mit eigenem Funkverkehr, Meldungen. underTable und underSpectrum sind die unteren Hälften.
+    /// </summary>
+    private bool ftxWide;
+    private readonly Panel underTable = new() { Dock = DockStyle.Bottom, Visible = false, Padding = new Padding(0, 6, 0, 8) }, underSpectrum = new() { Dock = DockStyle.Bottom, Visible = false };
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 65 };
+    /// <summary>Beim Senden: eigenen Ton ins Spektrum.</summary>
+    private readonly System.Windows.Forms.Timer txTimer = new() { Interval = 100 };
+    private DisplaySpectrum? txSpectrum;
+    private int txRate;
+    private long quietUntil;
     private readonly Panel clockBar = new() { Dock = DockStyle.Top, Height = 36, Visible = false, Padding = new Padding(10, 4, 4, 4) };
     private readonly Label clockText = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly ModernButton clockFix = new(L.T("Zeit korrigieren")) { Dock = DockStyle.Right, Width = 150 };
@@ -75,22 +128,59 @@ internal sealed class DigitalPage : Panel
         this.rig = rig;
         rig.StatusChanged += OnRadioStatus;
         modeBar = new DigitalModeBar(rig);
-        modeBar.ModeChanged += selected => SelectDecoder(new DecoderSelection(selected));
+        modeBar.ModeChanged += selected => { SelectDecoder(new DecoderSelection(selected)); AdaptFilter(); };
         modeBar.PresetTuned += preset =>
         {
-            if (!modeBar.SwitchDecoder) return;
-            if (modeBar.Mode != preset.Mode) modeBar.Mode = preset.Mode;
-            SelectDecoder(DecoderSelection.FromPreset(preset));
+            if (modeBar.SwitchDecoder)
+            {
+                if (modeBar.Mode != preset.Mode) modeBar.Mode = preset.Mode;
+                SelectDecoder(DecoderSelection.FromPreset(preset));
+            }
+            AdaptFilter();
         };
+        modeBar.AutoFilterChanged += on =>
+        {
+            if (on) { AdaptFilter(); return; }
+            (filterWanted, filterWaits) = ("", null);
+            SendFilter();
+        };
+        rig.FilterChanged += OnFilter;
         Dock = DockStyle.Fill;
         Visible = false;
-        devices.Margin = new Padding(3, 5, 6, 3);
-        transmit = new DigitalTransmitPanel(rig, devices, refresh, listen, reset, saveImage);
-        qso = new QsoPanel(flow);
+        devices.Margin = new Padding(0, 4, 6, 0);
+        deviceTips.SetToolTip(devices, L.T("Audioeingang"));
+        deviceTips.SetToolTip(refresh, L.T("Audioeingang") + ": " + L.T("Aktualisieren"));
+        transmit = new DigitalTransmitPanel(rig, pair, devices, refresh, reset, saveImage);
+        runner = new QsoRunner(flow);
+        qso = new QsoPanel(flow, runner) { View = FtxLook.LoadView() };
+        tiles = new CqTiles(() => flow.Partner) { Dock = DockStyle.Left, Visible = false };
+        tiles.SpotClicked += AnswerSpot;
+        viewSwitch.Controls.AddRange([viewContact, viewTiles]);
+        viewContact.Click += (_, _) => ChooseFtxView(FtxView.Contact);
+        viewTiles.Click += (_, _) => ChooseFtxView(FtxView.Tiles);
+        var viewTips = new ToolTip();
+        viewTips.SetToolTip(viewContact, L.T("Große Liste, daneben der laufende Kontakt mit allen Schritten und dem Verlauf."));
+        viewTips.SetToolTip(viewTiles, L.T("Stationen, die gerade CQ rufen, als Kacheln neben der Liste. In einem schmalen Fenster bleibt nur die Liste."));
+        void ChooseFtxView(FtxView view)
+        {
+            if (view == qso.View) return;
+            SetFtxView(view);
+            FtxLook.SaveView(view);
+        }
+        qso.ResumeClicked += () => { runner.Continue(TimeSync.UtcNow); ShowRunner(L.T("Geht nach dem nächsten Takt der Gegenstation weiter.")); };
+        qso.CancelClicked += () => StopRunner(L.T("Kontakt abgebrochen."));
+        transmit.SendPressed += () => { runner.Arm(); ShowRunner(); };
+        transmit.StopPressed += () => StopRunner();
+        transmit.Finished += ok => { NotePower(); runner.Ended(ok, TimeSync.UtcNow); ShowRunner(); };
+        heard = new WsprReportsPanel(() => Automatic) { Dock = DockStyle.Fill };
+        WsprBelow.Controls.Add(heard);
+        transmit.Finished += ok => { if (ok && wsprOnAir) heard.Sent(TimeSync.UtcNow); wsprOnAir = false; };
+        runnerTimer.Tick += (_, _) => { if (!transmit.Active && runner.Tick(TimeSync.UtcNow) == QsoAction.Ask) ShowRunner(); };
         qso.SpotClicked += AnswerSpot;
         qso.StepChosen += step =>
         {
             if (!transmit.CheckReady() || !flow.Choose(step)) return;
+            StopRunner();
             PrepareStep(true);
         };
         QsoPanel.OnItemClick(ftxList, AnswerSpot);
@@ -99,7 +189,6 @@ internal sealed class DigitalPage : Panel
         wsprList.MouseClick += (_, e) => { if (wsprList.IndexFromPoint(e.Location) >= 0) transmit.Say(BeaconHint); };
         text.MouseMove += (_, e) => text.Cursor = QsoFlow.CallAt(text.Text, TextIndexAt(e.Location)).Length > 0 ? Cursors.Hand : Cursors.IBeam;
         text.MouseUp += (_, e) => { if (e.Button == MouseButtons.Left && text.SelectionLength == 0) AnswerText(TextIndexAt(e.Location)); };
-        var resultTabs = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 28, WrapContents = false };
         resultTabs.Controls.AddRange([resultText, resultImage, resultWspr, resultFtx]);
         resultFtx.Width = TextRenderer.MeasureText(resultFtx.Text, resultFtx.Font).Width + 24;
         imageTools.Controls.AddRange([openImage, turnLeft, turnRight]);
@@ -113,12 +202,13 @@ internal sealed class DigitalPage : Panel
         imageTips.SetToolTip(turnLeft, L.T("Links drehen"));
         imageTips.SetToolTip(turnRight, L.T("Rechts drehen"));
         resultFtx.Click += (_, _) => ShowView(3);
-        ftxView.Controls.AddRange([ftxList, ftxHead]);
+        ftxView.Controls.AddRange([ftxList, ftxHead, tiles]);
         ftxHead.Paint += (_, e) => DrawFtxHead(e.Graphics);
         ftxList.DrawItem += DrawFtxSpot;
         ftxList.HandleCreated += (_, _) => Theme.ApplyScrollbars(ftxList, Theme.Current.IsDark);
         resultWspr.Click += (_, _) => ShowView(2);
         wsprView.Controls.AddRange([wsprList, wsprHead]);
+        new ToolTip { AutoPopDelay = 20000 }.SetToolTip(wsprHead, L.T("Drift: Frequenzänderung in Hz vom Anfang bis zum Ende der Sendung (knapp 2 Minuten), + steigend, - fallend.\nBerechnet beim Decodieren. Auch der eigene Empfänger kann driften."));
         wsprHead.Paint += (_, e) => DrawWsprHead(e.Graphics);
         wsprList.DrawItem += DrawWsprSpot;
         wsprList.HandleCreated += (_, _) => Theme.ApplyScrollbars(wsprList, Theme.Current.IsDark);
@@ -126,26 +216,69 @@ internal sealed class DigitalPage : Panel
         resultImage.Click += (_, _) => ShowResult(true);
         split.Panel2.Controls.Add(qso);
         split.SizeChanged += (_, _) => FitSplit();
-        split.MouseUp += (_, _) => { if (split.Width > 0) splitShare = split.SplitterDistance / (double)split.Width; };
-        split.Panel1.Controls.AddRange([ftxView, wsprView, image, text, resultTabs, status, mode, clockBar]);
+        split.Panel1.SizeChanged += (_, _) => ArrangeFtx();
+        split.MouseUp += (_, _) => { if (split.Width > 0) splitShares[ShareIndex] = split.SplitterDistance / (double)split.Width; };
+        split.Panel1.Controls.AddRange([ftxView, wsprView, image, text, resultTabs, statusRow, mode, clockBar]);
+        statusRow.Controls.AddRange([status, viewSwitch]);
         clockBar.Controls.AddRange([clockText, clockFix]);
         new ToolTip().SetToolTip(clockFix, L.T("Stellt die Programmzeit nach einem Zeitserver (PTB bzw. pool.ntp.org). Die Windows-Uhr bleibt unverändert."));
         clockFix.Click += async (_, _) => await FixClock();
         clockHide.Tick += (_, _) => { clockHide.Stop(); clockBar.Visible = false; };
         UpdateResultTabs();
 
-        // Frequenztabelle links, Spektrum mit Wasserfall rechts
-        var top = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        // Oben: Frequenztabelle, bei WSPR im breiten Fenster die Ergebnisse, ganz rechts das Spektrum mit Wasserfall.
+        // FT8/FT4 im großen Fenster: Tabelle, Spektrum, Meldungen
+        var top = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty };
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, modeBar.ContentWidth));
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         top.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         modeBar.Dock = DockStyle.Fill;
         modeBar.Margin = Padding.Empty;
-        spectrum.Dock = DockStyle.Fill;
-        spectrum.Margin = new Padding(10, 4, 0, 8);
-        top.Controls.Add(modeBar, 0, 0);
-        top.Controls.Add(spectrum, 1, 0);
+        spectrum.Dock = DockStyle.None;
+        var right = new Panel { Dock = DockStyle.Fill, Margin = new Padding(ColumnGap, 4, 0, 8) };
+        right.Controls.AddRange([spectrum, underSpectrum]);
+        var left = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        left.Controls.AddRange([modeBar, underTable]);
+        // Tabelle nur so breit wie ihr Inhalt, Spektrum nur bis 3 kHz: 60 % der halben Breite, der Rest rechts bleibt frei
+        // (Wünsche DG1MLK 2026-12-29); in schmalen Fenstern das Spektrum lesbar halten
+        int SpectrumWidth() => Math.Max(MinSpectrumWidth, (top.Width / 2 - ColumnGap) * 3 / 5);
+        void FitSpectrum() => spectrum.SetBounds(0, 0, ftxWide ? right.ClientSize.Width : Math.Min(right.ClientSize.Width, SpectrumWidth()),
+            right.ClientSize.Height - (ftxWide ? underSpectrum.Height : 0));
+        void FitColumns()
+        {
+            if (top.Width <= 0) return;
+            int table = modeBar.ContentWidth;
+            var columns = top.ColumnStyles;
+            if (ftxWide)
+            {
+                int rest = top.Width - table - 2 * ColumnGap;
+                columns[0].Width = table;
+                (columns[1].SizeType, columns[1].Width) = (SizeType.Absolute, ColumnGap + Math.Clamp(rest * 47 / 100, MinSpectrumWidth, Math.Clamp(rest - MinFtxList, MinSpectrumWidth, MaxFtxMiddle)));
+                (columns[2].SizeType, columns[2].Width) = (SizeType.Percent, 100);
+            }
+            else if (split.Parent == top)
+            {
+                columns[0].Width = table;
+                (columns[1].SizeType, columns[1].Width) = (SizeType.Percent, 100);
+                (columns[2].SizeType, columns[2].Width) = (SizeType.Absolute, ColumnGap + Math.Clamp(top.Width - table - 2 * ColumnGap - MinWsprWidth, MinSpectrumWidth, SpectrumWidth()));
+            }
+            else
+            {
+                columns[0].Width = Math.Min(table, Math.Max(top.Width / 2, top.Width - ColumnGap - MinSpectrumWidth));
+                (columns[1].SizeType, columns[1].Width) = (SizeType.Absolute, 0);
+                (columns[2].SizeType, columns[2].Width) = (SizeType.Percent, 100);
+            }
+            FitSpectrum();
+        }
+        right.SizeChanged += (_, _) => FitSpectrum();
+        top.SizeChanged += (_, _) => FitColumns();
+        top.Controls.Add(left, 0, 0);
+        top.Controls.Add(right, 2, 0);
 
+        // Unten: Ergebnisse, bei WSPR auch der Platz für die Rapporte
+        var below = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        below.Controls.AddRange([split, WsprBelow]);
         var layout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, MinTopHeight));
@@ -153,88 +286,279 @@ internal sealed class DigitalPage : Panel
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.Controls.Add(top, 0, 0);
         layout.Controls.Add(transmit, 0, 1);
-        layout.Controls.Add(split, 0, 2);
+        layout.Controls.Add(below, 0, 2);
         var viewport = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
         viewport.Controls.Add(layout);
         // Bei wenig Höhe schrumpfen Tabelle (rollt in sich) und Ergebnisse gemeinsam; erst darunter rollt der Bereich
         void FitLayout()
         {
+            if (viewport.Width <= 0) return;
+            bool wspr = selection.Mode == "WSPR", reports = wspr && WsprBelow.Controls.Count > 0;
+            // mit Platz für den Rollbalken gerechnet, sonst könnte die Anordnung hin und her springen
+            int room = viewport.Width - SystemInformation.VerticalScrollBarWidth;
+            bool three = wspr && room >= modeBar.ContentWidth + MinWsprWidth + MinSpectrumWidth + 2 * ColumnGap;
+            bool stacked = reports && !three && room < 2 * MinWsprWidth;
+            layout.SuspendLayout();
+            top.SuspendLayout();
             int bars = transmit.Arrange(viewport.ClientSize.Width);
-            int height = Math.Max(MinTopHeight + bars + MinResultHeight, viewport.ClientSize.Height);
-            layout.RowStyles[0].Height = Math.Clamp((height - bars) / 2, MinTopHeight, Math.Min(MaxTopHeight, height - bars - MinResultHeight));
-            layout.RowStyles[1].Height = bars;
+            bool wide = QsoFlow.IsFtx(selection.Mode) && room >= modeBar.ContentWidth + MinSpectrumWidth + MinFtxList + 2 * ColumnGap
+                && viewport.Height - bars >= MinTopHeight + MinUnderTable;
+            if (wide != ftxWide)
+            {
+                ftxWide = wide;
+                layout.SetRow(transmit, wide ? 0 : 1);
+                layout.SetRow(top, wide ? 1 : 0);
+                if (wide)
+                {
+                    top.SetColumn(right, 1);
+                    underTable.Controls.Add(tiles);
+                    underSpectrum.Controls.Add(qso);
+                }
+                else
+                {
+                    split.Panel2.Controls.Add(qso);
+                    ftxView.Controls.Add(tiles); // hinten = nimmt sich seinen Rand vor der Liste
+                    top.SetColumn(right, 2);
+                }
+                tiles.Dock = wide ? DockStyle.Fill : DockStyle.Left;
+                qso.CardHost = wide ? underTable : null;
+                underTable.Visible = underSpectrum.Visible = wide;
+                split.Panel2Collapsed = wide;
+            }
+            if ((three || wide) != (split.Parent == top) || split.Parent == top && top.GetColumn(split) != (wide ? 2 : 1))
+            {
+                split.Margin = three || wide ? new Padding(ColumnGap, 4, 0, 8) : Padding.Empty;
+                if (three || wide) top.Controls.Add(split, wide ? 2 : 1, 0);
+                else { below.Controls.Add(split); split.BringToFront(); } // vorn = bekommt den Rest neben den Rapporten
+            }
+            int minTop = three ? MinTopHeight + 3 * DigitalModeBar.RowHeight : MinTopHeight;
+            int minBelow = three && !reports ? 0 : stacked ? 2 * MinResultHeight : MinResultHeight;
+            int height = Math.Max(minTop + bars + minBelow, viewport.ClientSize.Height);
+            if (wide)
+            {
+                height = Math.Max(viewport.ClientSize.Height, bars + MinTopHeight + MinUnderTable);
+                layout.RowStyles[0].Height = bars;
+                layout.RowStyles[1].Height = height - bars;
+                int table = Math.Clamp((height - bars) * 48 / 100, MinTopHeight, Math.Min(MaxTopHeight, height - bars - MinUnderTable));
+                underTable.Height = height - bars - table;
+                underSpectrum.Height = underTable.Height - 8; // der Rand der Spalte kommt dazu
+            }
+            else
+            {
+                // drei Spalten ohne Rapporte: der obere Block bekommt die ganze Höhe
+                layout.RowStyles[0].Height = minBelow == 0 ? height - bars : Math.Clamp((height - bars) / 2, minTop, Math.Max(minTop, Math.Min(MaxTopHeight, height - bars - minBelow)));
+                layout.RowStyles[1].Height = bars;
+            }
             layout.Height = height;
+            WsprBelow.Visible = reports;
+            WsprBelow.Dock = three ? DockStyle.Fill : stacked ? DockStyle.Bottom : DockStyle.Right;
+            if (stacked) WsprBelow.Height = (int)(height - bars - layout.RowStyles[0].Height) / 2;
+            else if (!three) WsprBelow.Width = viewport.ClientSize.Width / 2;
+            top.ResumeLayout(true);
+            FitColumns();
+            layout.ResumeLayout(true);
+            if (QsoFlow.IsFtx(selection.Mode)) ArrangeFtx();
         }
+        fitLayout = FitLayout;
+        modeBar.ContentWidthChanged += FitLayout;
+        WsprBelow.ControlAdded += (_, _) => FitLayout();
         viewport.SizeChanged += (_, _) => FitLayout();
         transmit.Transmitted += OnTransmitted;
+        transmit.Keyed += () => { txSpectrum = null; txTimer.Start(); ShowSentAudio(); };
+        txTimer.Tick += (_, _) => ShowSentAudio();
         Controls.Add(viewport);
         Controls.Add(modeBar.TopRow); // außerhalb des rollenden Bereichs: Betriebsart bleibt immer sichtbar
         UpdateModeLabel();
         spectrum.EnableTuning(selection.CanSelectAudio);
         UpdateResultTabs();
         spectrum.FrequencySelected += SelectAudioFrequency;
-        refresh.Click += (_, _) => RefreshDevices();
-        devices.HandleCreated += (_, _) => Theme.ApplyScrollbars(devices, Theme.Current.IsDark);
-        devices.SelectedIndexChanged += (_, _) => UpdateButtons();
-        listen.Click += (_, _) =>
+        devices.Visible = false;
+        transmit.OutputChanged += ShowPair;
+        pair.HandleCreated += (_, _) => Theme.ApplyScrollbars(pair, Theme.Current.IsDark);
+        pair.SelectedIndexChanged += (_, _) =>
         {
-            if (capture is null) StartReception();
-            else
-            {
-                capture.Stop.Cancel();
-                status.Text = L.T("Empfang wird gestoppt …");
-                UpdateButtons();
-            }
+            if (filling) return;
+            if (pair.SelectedItem is AudioPair both) ChoosePair(both);
+            else if (pair.SelectedItem is string) { AudioPair.SaveSeparate(wantSeparate = true); ShowPair(); }
         };
+        refresh.Click += (_, _) => { retryAt = 0; Watch(); };
+        devices.HandleCreated += (_, _) => Theme.ApplyScrollbars(devices, Theme.Current.IsDark);
+        devices.SelectedIndexChanged += (_, _) =>
+        {
+            if (filling) return;
+            if (devices.SelectedItem is PairEntry entry) ChoosePair(entry.Pair);
+            else if (devices.SelectedItem is AudioInputDevice device) ChooseInput(device);
+        };
+        watch.Tick += (_, _) => Watch();
         reset.Click += (_, _) => ResetRecognition();
         saveImage.Click += (_, _) => SaveImage(this);
         timer.Tick += (_, _) => ReadResults();
         VisibleChanged += (_, _) =>
         {
-            if (Visible && capture is null) RefreshDevices();
+            // Erst mit dem ersten Öffnen des Reiters; danach läuft der Empfang auch in anderen Reitern weiter
+            if (!Visible || FindForm() is null) return;
+            watch.Start();
+            Watch();
         };
         UpdateButtons();
     }
 
-    private void RefreshDevices()
+    // ---------------------------------------------------------------- Empfang läuft von selbst
+
+    private readonly System.Windows.Forms.Timer watch = new() { Interval = 1000 };
+    private const int RetryMs = 3000, SilenceMs = 3000;
+    /// <summary>In dieser Sitzung gewählter bzw. früher gespeicherter Eingang; "" = keiner.</summary>
+    private string chosen = "", savedInput = LoadInput();
+    private bool filling, network, noSound;
+    private long retryAt;
+
+    /// <summary>Empfang selbst starten und am Laufen halten; aus nur im Selbsttest und bei der Bildvorschau.</summary>
+    internal bool Automatic = true;
+
+    private void ChooseInput(AudioInputDevice device)
     {
-        var previous = devices.SelectedItem as AudioInputDevice;
-        var entries = DigitalAudioInput.ListDevices();
-        devices.Items.Clear();
-        devices.Items.AddRange(entries);
-        var usbInputs = IcomNetAudio.Selected ? new[] { DigitalAudioInput.NetworkDevice }
-            : entries.Where(d => d.Name.Contains("USB Audio CODEC", StringComparison.OrdinalIgnoreCase)).ToArray();
-        devices.SelectedItem =
-            entries.FirstOrDefault(d => previous?.Id == d.Id && previous.Name == d.Name) ??
-            entries.FirstOrDefault(d => previous?.Name == d.Name) ??
-            (usbInputs.Length == 1 ? entries.FirstOrDefault(d => d.Id == usbInputs[0].Id) : null);
-        status.Text = entries.Length == 0 ? L.T("Windows meldet keine Audioeingänge.")
-            : devices.SelectedItem is null ? RigProfiles.Brand(L.T("Audioeingang auswählen. Der FT-991A heißt in Windows meist „USB Audio CODEC“."))
-            : L.T("Audioeingang ausgewählt. Empfang starten, um das Signal zu analysieren.");
-        UpdateButtons();
+        chosen = device.Name;
+        SaveInput(device.Name);
+        retryAt = 0;
+        if (capture?.Device.Name != device.Name) capture?.Stop.Cancel(); // neuer Eingang: Empfang gleich dort fortsetzen
+        Watch();
+        ShowPair();
     }
 
-    private void StartReception()
+    /// <summary>In der getrennten Auswahl: zurück zu einem gemeinsamen Gerät.</summary>
+    private sealed record PairEntry(AudioPair Pair) { public override string ToString() => L.F("Gemeinsam: {0}", Pair.Name); }
+
+    private void ChoosePair(AudioPair both)
     {
-        if (devices.SelectedItem is not AudioInputDevice device) return;
+        // erst die Ausgabe: Geht das nicht (Sendung läuft), bleibt alles beim Alten
+        if (transmit.ChooseOutput(both.Output))
+        {
+            AudioPair.SaveSeparate(wantSeparate = false);
+            ChooseInput(both.Input);
+        }
+        ShowPair();
+    }
+
+    /// <summary>Auswahlfelder nach dem richten, was wirklich eingestellt ist; das gemeinsame Feld behauptet nie ein anderes Gerät.</summary>
+    private void ShowPair()
+    {
+        if (pair.DroppedDown || filling || !inputsKnown) return;
+        var inputs = devices.Items.OfType<AudioInputDevice>().ToArray();
+        var input = devices.SelectedItem as AudioInputDevice ?? Array.Find(inputs, d => d.Name == chosen);
+        var output = transmit.Output;
+        pairs = AudioPair.Find(inputs, transmit.Outputs, IcomNetAudio.Selected);
+        bool split = AudioPair.Separate(wantSeparate, pairs, input, output) && (inputs.Length > 0 || transmit.Outputs.Length > 0);
+        var current = split ? null : AudioPair.Current(pairs, input, output);
+        filling = true;
+        object[] items = [.. pairs, L.T("Getrennt wählen …")];
+        if (!pair.Items.Cast<object>().SequenceEqual(items)) { pair.Items.Clear(); pair.Items.AddRange(items); }
+        if (!Equals(pair.SelectedItem, current)) pair.SelectedItem = current;
+        object[] list = [.. inputs, .. pairs.Select(p => new PairEntry(p))];
+        if (!devices.Items.Cast<object>().SequenceEqual(list)) { devices.Items.Clear(); devices.Items.AddRange(list); devices.SelectedItem = input; }
+        else if (!Equals(devices.SelectedItem, input)) devices.SelectedItem = input;
+        filling = false;
+        deviceTips.SetToolTip(pair, current is null ? L.T("Ton vom und zum Gerät")
+            : L.F("Empfang: {0}", current.Input.Name) + "\n" + L.F("Senden: {0}", current.Output.Name));
+        if (split == separate) return;
+        separate = split;
+        pair.Visible = !split;
+        devices.Visible = split;
+        transmit.ShowSeparate(split);
+        fitLayout?.Invoke();
+    }
+
+    /// <summary>Jede Sekunde: Ein- und Ausgänge abgleichen, Empfang starten, nach einem Abriss neu versuchen.</summary>
+    private void Watch()
+    {
+        if (!Automatic || !watch.Enabled) return;
+        if (network != IcomNetAudio.Selected) { network = IcomNetAudio.Selected; chosen = ""; retryAt = 0; } // anderer Weg zum Gerät
+        if (!devices.DroppedDown && !pair.DroppedDown) { transmit.WatchOutputs(); RefreshDevices(); }
+        var wanted = devices.SelectedItem as AudioInputDevice;
+        if (capture is { } running)
+        {
+            if (running.Stop.IsCancellationRequested) return;
+            if (wanted?.Name != running.Device.Name) running.Stop.Cancel();
+            else ShowSilence(running);
+        }
+        else if (wanted is not null && Environment.TickCount64 >= retryAt) StartReception(wanted);
+    }
+
+    /// <summary>Der Eingang ist offen, liefert aber nichts (z. B. WLAN-Verbindung weg): einmal melden, danach wieder „aktiv“.</summary>
+    private void ShowSilence(ReceptionSession running)
+    {
+        if (transmit.OnAir) running.LastSamples = Environment.TickCount64; // beim Senden kommt je nach Gerät kein Ton
+        bool silent = Environment.TickCount64 - running.LastSamples > SilenceMs;
+        if (silent == noSound) return;
+        noSound = silent;
+        status.Text = silent ? L.F("Kein Ton von „{0}“. Der Empfang geht von selbst weiter, sobald wieder Ton kommt.", running.Device.Name) : ActiveText(running);
+    }
+
+    private static string ActiveText(ReceptionSession running) => L.F("Audioempfang aktiv  ·  {0}  ·  {1:0.#} kHz", running.Device.Name, running.Rate / 1000d);
+
+    /// <summary>Selbst gewählter Eingang, sonst WLAN, sonst der gespeicherte, sonst der einzige „USB Audio CODEC“. Nie ein beliebiges Mikrofon.</summary>
+    internal static AudioInputDevice? PreferredInput(AudioInputDevice[] all, string chosen, string saved, bool network)
+    {
+        var codecs = all.Where(d => d.Name.Contains("USB Audio CODEC", StringComparison.OrdinalIgnoreCase)).ToArray();
+        return all.FirstOrDefault(d => chosen.Length > 0 && d.Name == chosen)
+            ?? (network ? DigitalAudioInput.NetworkDevice : null)
+            ?? all.FirstOrDefault(d => saved.Length > 0 && d.Name == saved && d.Id != IcomNetAudio.DeviceId)
+            ?? (codecs.Length == 1 ? codecs[0] : null);
+    }
+
+    private static string InputFile => AppPaths.WindowFile("digital-empfang.txt");
+
+    private static string LoadInput()
+    {
+        try { return File.Exists(InputFile) ? File.ReadAllText(InputFile).Trim() : ""; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; }
+    }
+
+    private void SaveInput(string name)
+    {
+        if (name == DigitalAudioInput.NetworkDevice.Name) return; // folgt der Verbindung
+        savedInput = name;
+        try { SafeFile.WriteAllLines(InputFile, [name]); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private void RefreshDevices()
+    {
+        var entries = DigitalAudioInput.ListDevices();
+        var wanted = PreferredInput(entries, chosen, savedInput, IcomNetAudio.Selected);
+        if (!devices.Items.OfType<AudioInputDevice>().SequenceEqual(entries) || !Equals(devices.SelectedItem, wanted))
+        {
+            filling = true;
+            devices.Items.Clear();
+            devices.Items.AddRange(entries.Cast<object>().ToArray());
+            devices.SelectedItem = wanted;
+            filling = false;
+        }
+        inputsKnown = true;
+        ShowPair();
+        if (capture is not null || wanted is not null) return;
+        status.Text = entries.Length == 0 ? L.T("Windows meldet keine Audioeingänge.")
+            : RigProfiles.Brand(L.T("Audioeingang auswählen. Der FT-991A heißt in Windows meist „USB Audio CODEC“."));
+    }
+
+    /// <summary>Empfang läuft und wird nicht gerade beendet.</summary>
+    internal bool Receiving => capture is { } running && !running.Stop.IsCancellationRequested && !running.Work.IsCompleted;
+    /// <summary>Für den Selbsttest.</summary>
+    internal DigitalModeBar Table => modeBar;
+    internal DigitalSpectrum Spectrum => spectrum;
+
+    /// <summary>Bisherige Ergebnisse bleiben stehen, auch nach einem Abriss.</summary>
+    private void StartReception(AudioInputDevice device)
+    {
         CheckClock();
-        var running = new ReceptionSession(selection);
+        var running = new ReceptionSession(selection, device);
         capture = running;
         textFormatter.Reset();
-        pendingText.Clear();
-        ClearWspr();
-        ClearFtx();
-        text.Clear();
-        spectrum.Reset();
+        if (text.TextLength > 0) text.AppendText(Environment.NewLine);
         ShowSelectedAudio();
         detection = null;
-        ReplaceImage(null);
-        imageRows = 0;
-        resultImage.Text = L.T("Bild");
-        ShowImageTitle();
-        ShowResult(false);
+        noSound = false;
         UpdateModeLabel();
-        status.Text = L.T("Audioeingang wird geöffnet …");
+        if (retryAt == 0) status.Text = L.T("Audioeingang wird geöffnet …"); // bei neuen Versuchen die Ursache stehen lassen
 
         running.Work = Task.Factory.StartNew(() => Receive(device, running), CancellationToken.None,
             TaskCreationOptions.LongRunning, TaskScheduler.Default);
@@ -253,17 +577,43 @@ internal sealed class DigitalPage : Panel
             rate = sampleRate;
             current = running.Selection;
             engine = CreateDecoder(rate, running, current);
-            running.Results.Enqueue(() => status.Text = L.F("Audioempfang aktiv  ·  {0}  ·  {1:0.#} kHz", device.Name, sampleRate / 1000d));
+            running.Rate = sampleRate;
+            running.LastSamples = Environment.TickCount64;
+            running.Results.Enqueue(() => { retryAt = 0; status.Text = ActiveText(running); });
         }, samples =>
         {
+            running.LastSamples = Environment.TickCount64;
+            running.Heard += samples.Length;
             var next = running.Selection;
             if (!ReferenceEquals(next, current))
             {
                 current = next;
                 engine = CreateDecoder(rate, running, current);
             }
-            engine.Process(samples);
+            // Das eigene Signal (Mithören, Monitor) nicht auswerten: Stille, damit die Zeitzählung der Decoder weiterläuft
+            if (transmit.OnAir) quietUntil = Environment.TickCount64 + QuietAfterTxMs;
+            engine.Process(Environment.TickCount64 < quietUntil ? new short[samples.Length] : samples);
         });
+    }
+
+    /// <summary>So lange nach dem Sendeende kann noch eigener Ton ankommen (Verzögerung der Soundkarte bzw. des WLAN).</summary>
+    private const int QuietAfterTxMs = 300;
+
+    /// <summary>Eigenen Sendeton im Spektrum zeigen; nach dem Ende zurück auf Empfang.</summary>
+    private void ShowSentAudio()
+    {
+        if (transmit.SentAudio(8192) is not { } audio)
+        {
+            txTimer.Stop();
+            spectrum.SetTransmitting(false);
+            return;
+        }
+        if (txSpectrum is null || txRate != audio.Rate) { txSpectrum = new DisplaySpectrum(audio.Rate); txRate = audio.Rate; }
+        spectrum.SetTransmitting(true);
+        int recent = Math.Min(audio.Samples.Length, audio.Rate / 10);
+        double sum = 0;
+        for (int i = audio.Samples.Length - recent; i < audio.Samples.Length; i++) sum += audio.Samples[i] * (double)audio.Samples[i];
+        spectrum.UpdateData(txSpectrum.Process(audio.Samples), (float)(Math.Sqrt(sum / recent) / short.MaxValue));
     }
 
     private DecoderEngine CreateDecoder(int rate, ReceptionSession running, DecoderSelection configuration)
@@ -287,6 +637,7 @@ internal sealed class DigitalPage : Panel
         engine.FtxClockSuspect += _ => Report(() => CheckClock(true));
         engine.WsprSpotDecoded += spot => Report(() => AddWsprSpot(spot));
         engine.FtxSpotDecoded += spot => Report(() => AddFtxSpot(spot));
+        engine.FtxSlotDecoded += time => Report(() => OnSlotDecoded(time));
         engine.FaxStatusChanged += Status;
         engine.SstvStatusChanged += Status;
         engine.TextDecoded += value => Report(() => textFormatter.Append(value, pendingText));
@@ -314,10 +665,15 @@ internal sealed class DigitalPage : Panel
         int frames = 0;
         engine.SpectrumReady += (bins, rms) =>
         {
-            if (++frames % 4 == 0) Report(() => spectrum.UpdateData(bins, rms));
+            if (++frames % 4 != 0) return;
+            double time = running.Heard / (double)rate;
+            Report(() => { if (Visible && !spectrum.Transmitting) spectrum.Receive(bins, rms, time); });
         };
         return engine;
     }
+
+    /// <summary>Senden und selbsttätigen Ablauf beenden (Esc, auch aus anderen Reitern). true = es gab etwas zu beenden.</summary>
+    internal bool StopTransmission() => transmit.StopTransmission();
 
     /// <summary>Esc beendet das Senden, egal wo im Reiter der Eingabefokus steht.</summary>
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -326,17 +682,68 @@ internal sealed class DigitalPage : Panel
     /// <summary>Eigene Sendung im Ergebnis vermerken: Text (CW, RTTY, PSK31) bzw. Meldungsliste (FT8, FT4).</summary>
     private void OnTransmitted(TxSignal signal)
     {
+        wsprOnAir = signal.Mode == "WSPR";
         var now = TimeSync.UtcNow;
-        if (signal.Mode is "FT8" or "FT4") AddFtxSpot(new FtxSpot(signal.Mode, now, 0, 0, signal.LowHz, SentMark + signal.Text));
+        var spot = new FtxSpot(signal.Mode, now, 0, 0, signal.LowHz, SentMark + signal.Text) { Power = sentPower = new TxPowerNote() };
+        if (signal.Mode is "FT8" or "FT4") AddFtxSpot(spot);
         else if (signal.Mode != "WSPR")
         {
-            qso.Add(new FtxSpot(signal.Mode, now, 0, 0, signal.LowHz, SentMark + signal.Text));
+            qso.Add(spot);
             if (text.TextLength > 0) text.AppendText(Environment.NewLine);
             text.AppendText($"[{SentMark}{now:HH:mm}] {signal.Text}{Environment.NewLine}");
             textFormatter.Reset();
         }
+        long hz = rig.CurrentFrequencyHz;
+        if (signal.Mode is "FT8" or "FT4") Contacts.Ftx(signal.Mode, signal.Text, true, now.UtcDateTime, hz > 0 ? hz + (long)signal.LowHz : 0, TxGuard.Callsign);
+        else if (signal.Mode != "WSPR") Contacts.Text(signal.Mode, signal.Text, flow.Partner, now.UtcDateTime, hz);
+        // Der Ablauf kann inzwischen einen Schritt weiter sein als die eben begonnene Sendung
+        runner.Sent(signal.Text, flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), transmit.SendStart ?? now);
         flow.Sent(signal.Text, TxGuard.Callsign, ShortwaveInfo.MyLocator);
+        ShowRunner();
+    }
+
+    private TxPowerNote? sentPower;
+
+    /// <summary>Sendung zu Ende: Jetzt steht ihre Leistung fest.</summary>
+    private void NotePower()
+    {
+        sentPower?.Set(transmit.MeasuredPower, transmit.MeasuredWatts, transmit.SetWatts);
+        sentPower = null;
+        qso.ShowPower();
+    }
+
+    // ---------------------------------------------------------------- FT8/FT4: Kontakt läuft nach dem ersten „Senden“ selbst weiter
+
+    private void OnSlotDecoded(DateTimeOffset time)
+    {
+        if (transmit.Active) return;
+        switch (runner.SlotDecoded(time))
+        {
+            case QsoAction.Send:
+                if (transmit.SendNext(flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), runner.Parity) == false)
+                    StopRunner(); // Grund steht in der Statuszeile
+                break;
+            case QsoAction.Finish:
+                flow.Finish();
+                ShowRunner(L.F("Kontakt mit {0} beendet.", flow.Partner));
+                break;
+            case QsoAction.Ask:
+                ShowRunner(L.T("Es wird nichts mehr gesendet, bis du rechts die Rückfrage beantwortest."));
+                break;
+        }
+    }
+
+    private void StopRunner(string? message = null)
+    {
+        runner.Stop();
+        ShowRunner(message);
+    }
+
+    private void ShowRunner(string? message = null)
+    {
+        transmit.Following = runnerTimer.Enabled = runner.Active;
         qso.ShowFlow();
+        if (message is not null) transmit.Say(message);
     }
 
     private const string SentMark = QsoPanel.SentMark;
@@ -352,11 +759,20 @@ internal sealed class DigitalPage : Panel
         if (spot.Mode != selection.Mode) { transmit.Say(L.F("Das ist eine {0}-Meldung: Zum Antworten oben {0} wählen.", spot.Mode)); return; }
         if (!transmit.CheckReady()) return;
         if (!flow.Click(spot, TxGuard.Callsign)) { transmit.Say(L.T("In dieser Meldung steht kein Rufzeichen, das sich anrufen lässt.")); return; }
+        StopRunner();
         qso.Add(spot);
         // Wer mich ruft, hört auf meiner Sendefrequenz; eine andere Station rufe ich auf ihrer eigenen an
         if (!QsoFlow.IsFor(spot.Message, TxGuard.Callsign)) transmit.SetFtxTone(spot.AudioHz);
         transmit.SetOppositeSlot(spot);
         PrepareStep(true);
+        WarnWorkedBefore();
+    }
+
+    /// <summary>Vor einem Anruf warnen, wenn die Station vor Kurzem schon auf diesem Band im Logbuch steht. Nur ein Hinweis, „Senden“ bleibt möglich.</summary>
+    private void WarnWorkedBefore()
+    {
+        if (flow.Step != QsoStep.Call || transmit.Active || Logbook.Adif.BandOf(rig.CurrentFrequencyHz) is not { Length: > 0 } band || WorkedBefore(flow.Partner, band) is not { Start: { } at } earlier) return;
+        transmit.Warn(L.F("Schon gearbeitet: {0} am {1} UTC auf {2} in {3}. „Senden“ ruft trotzdem an.", earlier.Call, at.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture), band, earlier.Mode));
     }
 
     /// <summary>CW, RTTY, PSK31: Klick auf ein Rufzeichen im Text.</summary>
@@ -368,7 +784,9 @@ internal sealed class DigitalPage : Panel
         string line = content[from..(to < 0 ? content.Length : to)];
         if (line.Contains(" WSPR ", StringComparison.Ordinal) && line.Contains(" dBm", StringComparison.Ordinal)) { transmit.Say(BeaconHint); return; }
         if (selection.Mode is not ("CW" or "RTTY" or "PSK31")) { transmit.Say(L.T("Zum Antworten oben die Betriebsart der Station wählen (CW, RTTY oder PSK31).")); return; }
-        if (transmit.CheckReady() && flow.ClickText(content, index, TxGuard.Callsign)) PrepareStep(true);
+        if (!transmit.CheckReady() || !flow.ClickText(content, index, TxGuard.Callsign)) return;
+        PrepareStep(true);
+        WarnWorkedBefore();
     }
 
     /// <summary>Text des aktuellen Schritts in das Sendefeld. replace: auch selbst Geschriebenes ersetzen (nach einem Klick).</summary>
@@ -376,6 +794,7 @@ internal sealed class DigitalPage : Panel
     {
         transmit.Prepare(flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), replace);
         qso.ShowFlow();
+        tiles.Renew();
     }
 
     /// <summary>Zeichen unter dem Mauszeiger, -1 neben dem Text.</summary>
@@ -390,15 +809,21 @@ internal sealed class DigitalPage : Panel
     private void FitSplit()
     {
         if (split.Width < 300 || split.Panel2Collapsed) return;
-        split.SplitterDistance = Math.Clamp((int)(split.Width * splitShare), 100, split.Width - 100 - split.SplitterWidth);
+        split.SplitterDistance = Math.Clamp((int)(split.Width * splitShares[ShareIndex]), 100, split.Width - 100 - split.SplitterWidth);
     }
 
     /// <summary>Für den Selbsttest: Meldung empfangen bzw. anklicken.</summary>
     internal void TestReceive(FtxSpot spot) => AddFtxSpot(spot);
+    internal void TestSlot(DateTimeOffset time) => OnSlotDecoded(time);
+    internal QsoPanel Contact => qso;
+    internal QsoRunner Runner => runner;
     internal void TestClick(FtxSpot spot) => AnswerSpot(spot);
-    /// <summary>Für Bildschirmfotos: Kontakt in FT8 bzw. Text in PSK31; Rufzeichen nur für das Bild.</summary>
-    internal void DemoContact(string demoMode)
+    /// <summary>Für den Selbsttest: eigene FT8-Sendung vermerken, ohne zu senden.</summary>
+    internal void TestSent(string message) => OnTransmitted(TxSignal.Create(new TxRequest("FT8", message, 1500), TxGuard.Callsign, out _)!);
+    /// <summary>Für Bildschirmfotos: Kontakt in FT8 bzw. Text in PSK31; Rufzeichen nur für das Bild. FT991A_SNAPSHOT_ANSICHT=kacheln|kontakt wählt die Ansicht.</summary>
+    internal void DemoContact(string demoMode, bool question = false, bool running = false)
     {
+        if (Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_ANSICHT") is { } wanted) SetFtxView(wanted == "kacheln" ? FtxView.Tiles : FtxView.Contact);
         TxGuard.SetCallsign("W9XYZ");
         clockBar.Visible = false;
         modeBar.Mode = demoMode;
@@ -411,6 +836,42 @@ internal sealed class DigitalPage : Panel
         }
         var t0 = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
         int n = 0;
+        if (running)
+        {
+            // Kontakt mitten im Ablauf: R+Rapport zweimal gesendet, die Gegenstation wiederholt ihren Rapport
+            t0 = DateTimeOffset.FromUnixTimeSeconds(TimeSync.UtcNow.ToUnixTimeSeconds() / 30 * 30 - 90);
+            foreach (var (m, snr, hz) in new[] { ("CQ OH8XYZ KP34", -14, 640.0), ("CQ K1ABC FN42", -7, 1240), ("CQ EA8XYZ IL18", -19, 2210), ("CQ DX JA1XYZ PM95", -21, 410) }) AddFtxSpot(S(m, snr, hz));
+            AnswerSpot(S("CQ K1ABC FN42", -7, 1240));
+            runner.Arm();
+            for (n = 1; n < 6; n += 2)
+            {
+                string call = transmit.Prepared.Text;
+                var note = new TxPowerNote();
+                note.Set(n < 5 ? n == 1 ? "4,2 W" : "4,1 W" : "", 4.1, 5);
+                AddFtxSpot(S(SentMark + call, 0, 1240) with { Power = note });
+                runner.Sent(call, flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), t0.AddSeconds(15 * n));
+                flow.Sent(call, TxGuard.Callsign, ShortwaveInfo.MyLocator);
+                n++;
+                foreach (var (m, snr, hz) in new[] { ("G4ABC OH8XYZ -09", -12, 640.0), ("CQ DX SP2WMU JO92", -3, 1810), ("VK2XYZ F5ABC RR73", -1, 980), ("DL1XYZ SM5ABC R-11", -16, 1530), ("CQ I2XYZ", 4, 2310), ("CQ G3XYZ IO91", 2, 900) }) AddFtxSpot(S(m, snr, hz));
+                AddFtxSpot(S("W9XYZ K1ABC -12", -9, 1240));
+                runner.SlotDecoded(t0.AddSeconds(15 * n));
+                n--;
+            }
+            foreach (int i in Enumerable.Range(0, 24)) AddFtxSpot(S($"CQ K{i % 10}{(char)('A' + i / 10)}XYZ EN{i + 10}", i - 20, 500 + 80 * i));
+            ShowRunner();
+            return;
+        }
+        if (question)
+        {
+            t0 = DateTimeOffset.FromUnixTimeSeconds(TimeSync.UtcNow.ToUnixTimeSeconds() / 30 * 30 - 120);
+            for (; n < 7; n += 2) { AddFtxSpot(S("CQ K1ABC FN42", -7, 1240)); AddFtxSpot(S("CQ OH8XYZ KP34", -14, 640)); }
+            AnswerSpot(S("CQ K1ABC FN42", -7, 1240));
+            runner.Arm();
+            string call = transmit.Prepared.Text;
+            for (n = 1; n < 6; n += 2) { runner.Sent(call, call, t0.AddSeconds(15 * n)); AddFtxSpot(S(SentMark + call, 0, 1240)); }
+            for (n = 2; runner.Active; n += 2) OnSlotDecoded(t0.AddSeconds(15 * n));
+            return;
+        }
         FtxSpot S(string m, int snr, double hz) => new("FT8", t0.AddSeconds(15 * n), snr, 0.1, hz, m);
         foreach (var (m, snr, hz) in new[] { ("CQ OH8XYZ KP34", -14, 640.0), ("CQ K1ABC FN42", -7, 1240), ("VK2XYZ EA8XYZ IL18", -19, 2210) }) AddFtxSpot(S(m, snr, hz));
         AnswerSpot(S("CQ K1ABC FN42", -7, 1240));
@@ -422,6 +883,11 @@ internal sealed class DigitalPage : Panel
     internal SplitContainer Results => split;
 
     // Höhen: Tabelle mit drei bis zehn Zeilen, Ergebnisse (Betriebsart, Status, Unterreiter und einige Zeilen)
+    private const int MinSpectrumWidth = 340, ColumnGap = 10;
+    /// <summary>FT8/FT4 in drei Spalten: Liste mit Entfernung und Richtung, größte Breite der Mitte, Leiter mit Rand.</summary>
+    private const int MinFtxList = 480, MaxFtxMiddle = 620, MinUnderTable = QsoCard.LadderMinHeight + 14;
+    /// <summary>WSPR-Ergebnisse mit allen Spalten und Rollbalken.</summary>
+    internal const int MinWsprWidth = 600;
     private const int MinTopHeight = DigitalModeBar.FixedHeight + 3 * DigitalModeBar.RowHeight,
         MaxTopHeight = DigitalModeBar.FixedHeight + 10 * DigitalModeBar.RowHeight, MinResultHeight = 140;
 
@@ -431,12 +897,51 @@ internal sealed class DigitalPage : Panel
     /// <summary>Für den Selbsttest: Zeilen mit Empfang und Senden.</summary>
     internal DigitalTransmitPanel TransmitBar => transmit;
 
+    // ---------------------------------------------------------------- Filterbandbreite am Gerät
+
+    /// <summary>Noch nicht abgeschickter Wunsch: Decoder, "" = vorherige Werte zurück, null = nichts.</summary>
+    private string? filterWanted;
+    /// <summary>Decoder, zu dem die Betriebsart des Geräts noch nicht passt; nächster Versuch nach deren Wechsel.</summary>
+    private string? filterWaits;
+
+    internal DigitalModeBar ModeBar => modeBar;
+
+    /// <summary>Einmal beim Wählen der Betriebsart oder Frequenz; nicht laufend, damit man von Hand enger stellen kann.</summary>
+    private void AdaptFilter()
+    {
+        if (!modeBar.AutoFilter.Checked) return;
+        (filterWanted, filterWaits) = (selection.Mode, null);
+        SendFilter();
+    }
+
+    private void SendFilter()
+    {
+        if (filterWanted is { } wanted && rig.FitFilter(wanted)) filterWanted = null; // sonst mit einem der nächsten Statuswerte
+    }
+
+    private void OnFilter(FilterResult result)
+    {
+        if (result.Outcome == FilterOutcome.WrongMode && result.Decoder == selection.Mode) filterWaits = result.Decoder;
+        if (DigitalFilter.Message(result) is { } message) transmit.Notice(message);
+    }
+
     private void OnRadioStatus(RadioStatus state)
     {
         spectrum.SetRadio(state);
         if (!state.Valid) return;
         var current = (state.FrequencyHz, state.Mode);
         bool changed = lastTuning is { } previous && previous != current;
+        if (!state.Transmitting) // bei Split meldet das Gerät beim Senden die andere Frequenz
+        {
+            if (receiveHz != 0 && receiveHz != state.FrequencyHz && (runner.Active || runner.Pause is not null)) StopRunner(L.T("Ablauf angehalten: Die Frequenz wurde geändert."));
+            receiveHz = state.FrequencyHz;
+        }
+        if (lastTuning?.Mode != state.Mode && filterWanted is null)
+        {
+            if (filterWaits is not null) (filterWanted, filterWaits) = (filterWaits, null);
+            else if (modeBar.AutoFilter is { Enabled: true, Checked: false } && rig.Filters.Any) filterWanted = ""; // je Betriebsart gemerkt
+        }
+        if (!state.Transmitting) SendFilter();
         lastTuning = current;
         // RTTY: Mark und Space liegen je nach Seitenband vertauscht
         var adjusted = selection.ForRadioMode(state.Mode);
@@ -461,7 +966,7 @@ internal sealed class DigitalPage : Panel
     {
         next = next.ForRadioMode(lastTuning?.Mode);
         if (selection == next) return;
-        if (next.Mode != selection.Mode) flow.Reset(next.Mode);
+        if (next.Mode != selection.Mode) { StopRunner(); flow.Reset(next.Mode); tiles.Clear(); }
         selection = next;
         transmit.SetSelection(next);
         qso.ShowFlow();
@@ -574,19 +1079,17 @@ internal sealed class DigitalPage : Panel
         if (running.Work.IsCompleted && (stopping || running.Results.IsEmpty))
         {
             timer.Stop();
-            try
-            {
-                running.Work.GetAwaiter().GetResult();
-                status.Text = L.T("Empfang gestoppt.");
-            }
+            try { running.Work.GetAwaiter().GetResult(); }
             catch (Exception ex)
             {
-                status.Text = ex.Message;
+                if (!stopping) status.Text = L.F("Kein Empfang: {0} Neuer Versuch läuft von selbst.", ex.Message.TrimEnd('.') + ".");
             }
+            retryAt = stopping ? 0 : Environment.TickCount64 + RetryMs;
             running.Stop.Dispose();
             capture = null;
             UpdateModeLabel();
             UpdateButtons();
+            Watch();
         }
     }
 
@@ -604,16 +1107,42 @@ internal sealed class DigitalPage : Panel
     }
 
     /// <summary>Nur die Ergebnis-Reiter zeigen, die zur Betriebsart passen: Text (CW, RTTY, PSK31, FT8, FT4), Bild (Fax, SSTV), WSPR-Liste (WSPR); Automatik zeigt alle.</summary>
+    /// <summary>
+    /// Nur Knöpfe zeigen, die in der Betriebsart etwas nützen. WSPR, FT8 und FT4 werten im festen Takt aus und beginnen bei einem
+    /// Frequenzwechsel selbst neu; ein Neustart von Hand würde nur den laufenden Durchgang verwerfen.
+    /// </summary>
+    private void ShowTools()
+    {
+        string m = selection.Mode;
+        bool restart = m is not ("WSPR" or "FT8" or "FT4"), save = m is "FAX" or "SSTV" || m == "AUTO" && saveImage.Enabled;
+        if (restart == showsRestart && save == showsSave) return;
+        reset.Visible = showsRestart = restart;
+        saveImage.Visible = showsSave = save;
+        fitLayout?.Invoke();
+    }
+    private bool showsRestart = true, showsSave = true;
+
+    /// <summary>Es gibt ein empfangenes Bild zum Speichern.</summary>
+    private void HaveImage(bool yes)
+    {
+        if (saveImage.Enabled == yes) return;
+        saveImage.Enabled = yes;
+        ShowTools();
+    }
+
     private void UpdateResultTabs()
     {
         string m = selection.Mode;
+        ShowTools();
         bool auto = m == "AUTO";
         bool txt = auto || m is "CW" or "RTTY" or "PSK31";
         bool ftx = auto || m is "FT8" or "FT4";
         bool img = auto || m is "FAX" or "SSTV";
         bool wspr = auto || m == "WSPR";
         // eigener Funkverkehr nur, wo man Verbindungen führt; Bild und WSPR-Liste behalten die volle Breite
-        split.Panel2Collapsed = !TxSignal.CanSend(m) || m == "WSPR";
+        fitLayout?.Invoke();
+        split.Panel2Collapsed = ftxWide || !TxSignal.CanSend(m) || m == "WSPR";
+        ArrangeFtx();
         FitSplit();
         resultText.Visible = txt; resultImage.Visible = img; resultWspr.Visible = wspr; resultFtx.Visible = ftx;
         if (ftx && !auto) ShowView(3);
@@ -651,14 +1180,25 @@ internal sealed class DigitalPage : Panel
     /// <summary>Für Bildschirmfotos: einige WSPR-Meldungen in der Liste.</summary>
     public void Demo()
     {
+        Automatic = false;
         clockText.Text = L.F("Die PC-Uhr geht {0:0.0} s nach.", 2.3);
         clockBar.Visible = true;
         var t = new DateTimeOffset(2026, 12, 13, 14, 2, 0, TimeSpan.Zero);
         foreach (var m in new[] { "K1ABC FN42 37", "VK2XYZ QF56 33", "G4ABC IO91 23", "OH8XYZ KP34 30", "W6ABC CM87 37", "EA8XYZ IL18 27" })
         {
             var p = m.Split(' ');
-            AddWsprSpot(new WsprSpot(t, 1420 + p[0].Length * 23, 0.3, p[0], p[1], int.Parse(p[2], CultureInfo.InvariantCulture), 40 + p[0].Length * 5));
+            AddWsprSpot(new WsprSpot(t, 1420 + p[0].Length * 23, 0.3, p[0], p[1], int.Parse(p[2], CultureInfo.InvariantCulture), 40 + p[0].Length * 5, p[0].Length % 3 * -0.5));
         }
+    }
+
+    /// <summary>Für Bildschirmfotos: WSPR gewählt, mit erfundenen Rapporten.</summary>
+    internal void DemoReports()
+    {
+        Automatic = false;
+        TxGuard.SetCallsign("W9XYZ"); // nur für das Bild
+        modeBar.Mode = "WSPR";
+        SelectDecoder(new DecoderSelection("WSPR"));
+        heard.Demo();
     }
 
     private void AddWsprSpot(WsprSpot spot)
@@ -680,13 +1220,17 @@ internal sealed class DigitalPage : Panel
         if (sent || QsoFlow.IsFor(spot.Message, TxGuard.Callsign) || flow.Partner.Length > 0 && QsoFlow.Parse(spot.Message)?.From == flow.Partner) qso.Add(spot);
         if (!sent)
         {
+            Contacts.Ftx(spot.Mode, spot.Message, false, spot.Time.UtcDateTime, rig.CurrentFrequencyHz, TxGuard.Callsign);
             if (flow.Receive(spot, TxGuard.Callsign)) { transmit.SetOppositeSlot(spot); PrepareStep(false); }
-            else qso.ShowFlow();
+            runner.Heard(spot, TxGuard.Callsign);
+            qso.ShowFlow();
         }
+        tiles.Add(spot);
         ftxList.BeginUpdate();
         ftxList.Items.Insert(0, spot);
         while (ftxList.Items.Count > 1000) ftxList.Items.RemoveAt(ftxList.Items.Count - 1);
         ftxList.EndUpdate();
+        ftxHead.Invalidate();
         resultFtx.Text = L.F("Meldungen ({0})", ftxList.Items.Count);
         resultFtx.Width = TextRenderer.MeasureText(resultFtx.Text, resultFtx.Font).Width + 24;
     }
@@ -707,42 +1251,89 @@ internal sealed class DigitalPage : Panel
         return last.Length == 4 && last != "RR73" && last[0] is >= 'A' and <= 'R' && last[1] is >= 'A' and <= 'R' && char.IsDigit(last[2]) && char.IsDigit(last[3]) ? last : "";
     }
 
-    private int[] FtxColumnsNow => ftxList.Width < 640 ? FtxColumnsNarrow : FtxColumns;
-    private static readonly string[] FtxHeads = ["UTC", "dB", "DT", "Hz", "Nachricht", "Entfernung", "Richtung"];
+    private static readonly string[] FtxHeads = ["UTC", "dB", "DT", "Hz", "Entfernung", "Richtung"];
+
+    private FtxColumns FtxColumnsNow => FtxColumns.For(ftxHead.Width - SystemInformation.VerticalScrollBarWidth);
 
     private void DrawFtxHead(Graphics g)
     {
         var t = Theme.Current;
         g.Clear(t.Surface2);
-        using var font = new Font("Segoe UI", 8.5f);
-        var columns = FtxColumnsNow;
-        for (int i = 0; i < FtxHeads.Length; i++)
-            TextRenderer.DrawText(g, L.T(FtxHeads[i]), font, new Point(columns[i], 4), t.Muted, TextFormatFlags.NoPadding);
+        var c = FtxColumnsNow;
+        int h = ftxHead.Height;
+        Head(0, 14, 60);
+        Head(1, c.SnrRight - 40, 40, TextFormatFlags.Right);
+        if (c.Dt >= 0) Head(2, c.Dt, 40);
+        if (c.Hz >= 0) Head(3, c.Hz, 46);
+        // Die Anzahl steht im Kopf, weil bei fest gewähltem FT8/FT4 der Unterreiter entfällt
+        FtxLook.Text(g, L.F("Meldungen ({0})", ftxList.Items.Count), FtxLook.Bold, new Rectangle(c.Text, 0, Math.Max(0, c.TextRight - c.Text), h), t.Text);
+        if (c.Distance >= 0) { Head(4, c.Distance, 80, TextFormatFlags.Right); Head(5, c.Bearing - 8, 54, TextFormatFlags.Right); }
+
+        void Head(int i, int x, int width, TextFormatFlags align = TextFormatFlags.Left) => FtxLook.Text(g, L.T(FtxHeads[i]), FtxLook.Small, new Rectangle(x, 0, width, h), t.Muted, align);
     }
 
     private void DrawFtxSpot(object? sender, DrawItemEventArgs e)
     {
         if (e.Index < 0 || e.Index >= ftxList.Items.Count || ftxList.Items[e.Index] is not FtxSpot s) return;
         var t = Theme.Current;
-        QsoPanel.FillRow(e, s, ftxList.BackColor);
-        Distance(FtxLocator(s.Message), out var distance, out var bearing);
-        var columns = FtxColumnsNow;
-        bool own = s.Message.StartsWith(SentMark, StringComparison.Ordinal);
-        string[] cells =
-        [
-            s.Time.UtcDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture), own ? "TX" : s.Snr.ToString("+0;-0;0", CultureInfo.InvariantCulture),
-            own ? "" : s.Dt.ToString("0.0", CultureInfo.CurrentCulture), s.AudioHz.ToString("0", CultureInfo.InvariantCulture), s.Message,
-            distance.Length > 0 ? distance : "–", bearing.Length > 0 ? bearing : "–"
-        ];
-        using var bold = new Font("Segoe UI Semibold", 9f);
-        for (int i = 0; i < cells.Length; i++)
+        var g = e.Graphics;
+        FtxLook.Row(e, s, e.Index > 0 ? ftxList.Items[e.Index - 1] as FtxSpot : null, true);
+        var c = FtxColumnsNow;
+        bool own = FtxLook.IsSent(s), large = ftxList.ItemHeight >= LargeRow;
+        var (normal, bold) = large ? (FtxLook.Large, FtxLook.LargeBold) : (FtxLook.Normal, FtxLook.Bold);
+        Cell(FtxLook.Clock(s), 14, 70, t.Muted);
+        Cell(own ? "TX" : FtxLook.Snr(s), c.SnrRight - 36, 36, own ? FtxLook.Own : t.Text, TextFormatFlags.Right);
+        if (c.Dt >= 0 && !own) Cell(s.Dt.ToString("0.0", CultureInfo.CurrentCulture), c.Dt, 40, t.Muted);
+        if (c.Hz >= 0) Cell(s.AudioHz.ToString("0", CultureInfo.InvariantCulture), c.Hz, 46, t.Muted);
+        FtxLook.Message(g, s, normal, bold, new Rectangle(e.Bounds.X + c.Text, e.Bounds.Y, Math.Max(0, c.TextRight - c.Text), e.Bounds.Height));
+        if (c.Distance >= 0 && !own && Distance(FtxLocator(s.Message), out var distance, out var bearing))
         {
-            int right = i + 1 < columns.Length ? columns[i + 1] - 4 : e.Bounds.Right;
-            var r = new Rectangle(e.Bounds.X + columns[i], e.Bounds.Y, Math.Max(10, right - columns[i]), e.Bounds.Height);
-            TextRenderer.DrawText(e.Graphics, cells[i], i == 4 ? bold : ftxList.Font, r, i == 4 ? QsoPanel.MessageColor(s.Message) : t.Text,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+            Cell(distance, c.Distance, 80, t.Text, TextFormatFlags.Right);
+            Cell(bearing, c.Bearing, 46, t.Text, TextFormatFlags.Right);
         }
+
+        void Cell(string value, int x, int width, Color color, TextFormatFlags align = TextFormatFlags.Left) =>
+            FtxLook.Text(g, value, normal, new Rectangle(e.Bounds.X + x, e.Bounds.Y, width, e.Bounds.Height), color, align);
     }
+
+    // ---------------------------------------------------------------- FT8/FT4: Ansicht „Kontakt“ oder „CQ-Kacheln“
+
+    private const int LargeRow = 26, SmallRow = 24;
+
+    /// <summary>Anteil der linken Seite: Textbetriebsarten, Ansicht „Kontakt“, Ansicht „CQ-Kacheln“; je für sich verschiebbar.</summary>
+    private readonly double[] splitShares = [0.58, 0.43, 0.64];
+    private int ShareIndex => !QsoFlow.IsFtx(selection.Mode) ? 0 : qso.View == FtxView.Contact ? 1 : 2;
+
+    internal void SetFtxView(FtxView view)
+    {
+        qso.View = view;
+        ArrangeFtx();
+        FitSplit();
+    }
+
+    /// <summary>Umschalter, Kacheln und Zeilenhöhe zur Betriebsart, Ansicht und Breite.</summary>
+    private void ArrangeFtx()
+    {
+        bool ftx = QsoFlow.IsFtx(selection.Mode), tiled = ftx && qso.View == FtxView.Tiles;
+        viewContact.Checked = !tiled;
+        viewTiles.Checked = tiled;
+        viewContact.Invalidate();
+        viewTiles.Invalidate();
+        viewSwitch.Visible = ftx;
+        resultTabs.Visible = !ftx; // nur ein Unterreiter, seine Anzahl steht im Tabellenkopf
+        int row = tiled ? SmallRow : LargeRow;
+        if (ftxList.ItemHeight != row) ftxList.ItemHeight = row;
+        int columns = !tiled ? 0 : ftxWide ? CqTiles.ColumnsIn(underTable.ClientSize.Width) : CqTiles.ColumnsFor(split.Panel1.ClientSize.Width);
+        if (columns > 0) { if (!ftxWide) tiles.Width = CqTiles.WidthFor(columns); tiles.SetColumns(columns); }
+        tiles.Visible = columns > 0;
+        ftxHead.Invalidate();
+        ftxList.Invalidate();
+    }
+
+    /// <summary>Für den Selbsttest.</summary>
+    internal CqTiles Tiles => tiles;
+    internal bool FtxWide => ftxWide;
+    internal ListBox Messages => ftxList;
 
     private void ClearWspr()
     {
@@ -774,7 +1365,7 @@ internal sealed class DigitalPage : Panel
         return true;
     }
 
-    private static readonly string[] WsprHeads = ["UTC", "Rufzeichen", "Locator", "Leistung", "Entfernung", "Richtung", "Ton", "Sync"];
+    private static readonly string[] WsprHeads = ["UTC", "Rufzeichen", "Locator", "Leistung", "Entfernung", "Richtung", "Ton", "Drift", "Sync"];
 
     private void DrawWsprHead(Graphics g)
     {
@@ -792,12 +1383,12 @@ internal sealed class DigitalPage : Panel
         bool selected = (e.State & DrawItemState.Selected) != 0;
         using (var b = new SolidBrush(selected ? t.Selection : wsprList.BackColor)) e.Graphics.FillRectangle(b, e.Bounds);
         string distance = WsprDistance(s, ShortwaveInfo.MyLocator, out var bearing);
-        string watts = s.Watts >= 1 ? s.Watts.ToString("0.#", CultureInfo.CurrentCulture) + " W" : (s.Watts >= 0.1 ? Math.Round(s.Watts * 100) * 10 : Math.Round(s.Watts * 1000)).ToString("0", CultureInfo.CurrentCulture) + " mW";
         string[] cells =
         [
             s.Time.UtcDateTime.ToString("HH:mm", CultureInfo.InvariantCulture), s.Call, s.Locator,
-            s.Dbm + " dBm  " + watts, distance.Length > 0 ? distance : "–", bearing.Length > 0 ? bearing : "–",
-            s.AudioHz.ToString("0", CultureInfo.InvariantCulture) + " Hz", s.SyncPercent + " %"
+            WsprSpot.PowerText(s.Dbm), distance.Length > 0 ? distance : "–", bearing.Length > 0 ? bearing : "–",
+            s.AudioHz.ToString("0", CultureInfo.InvariantCulture) + " Hz",
+            s.Drift.ToString("+0.0;-0.0;0.0", CultureInfo.CurrentCulture) + " Hz", s.SyncPercent + " %"
         ];
         using var bold = new Font("Segoe UI Semibold", 9f);
         for (int i = 0; i < cells.Length; i++)
@@ -839,7 +1430,7 @@ internal sealed class DigitalPage : Panel
         try { Marshal.Copy(bgr, 0, data.Scan0, bgr.Length); }
         finally { bitmap.UnlockBits(data); }
         imageRows = Math.Max(imageRows, row + 1);
-        saveImage.Enabled = true;
+        HaveImage(true);
         image.RowsReceived(imageRows);
         if (imageWindow is null) return;
         imageWindow.CanSave = true;
@@ -908,7 +1499,7 @@ internal sealed class DigitalPage : Panel
         picture = replacement;
         int received = replacement is null ? 0 : imageRows;
         image.SetImage(replacement, received);
-        saveImage.Enabled = false;
+        HaveImage(false);
         if (imageWindow is not null)
         {
             imageWindow.CanSave = false;
@@ -919,11 +1510,7 @@ internal sealed class DigitalPage : Panel
 
     private void UpdateButtons()
     {
-        bool idle = capture is null;
-        devices.Enabled = refresh.Enabled = idle;
-        listen.Enabled = idle ? devices.SelectedItem is not null : !capture!.Stop.IsCancellationRequested;
-        reset.Enabled = !idle && listen.Enabled && DigitalPresets.IsDecodable(selection.Mode);
-        listen.Text = idle ? L.T("Empfang starten") : L.T("Empfang stoppen");
+        reset.Enabled = capture is { Stop.IsCancellationRequested: false } && DigitalPresets.IsDecodable(selection.Mode);
     }
 
     public void ApplyTheme()
@@ -936,18 +1523,19 @@ internal sealed class DigitalPage : Panel
         clockText.ForeColor = Color.White;
         text.BackColor = image.BackColor = theme.Surface;
         wsprList.BackColor = wsprView.BackColor = theme.Surface;
-        ftxList.BackColor = ftxView.BackColor = theme.Surface; ftxList.ForeColor = theme.Text; Theme.ApplyScrollbars(ftxList, theme.IsDark); ftxHead.Invalidate(); ftxList.Invalidate(); resultFtx.Invalidate();
+        ftxList.BackColor = ftxView.BackColor = theme.Surface; ftxList.ForeColor = theme.Text; Theme.ApplyScrollbars(ftxList, theme.IsDark); ftxHead.Invalidate(); ftxList.Invalidate(); tiles.Invalidate(); resultFtx.Invalidate();
         wsprList.ForeColor = theme.Text;
         Theme.ApplyScrollbars(wsprList, theme.IsDark);
         wsprHead.Invalidate(); wsprList.Invalidate(); resultWspr.Invalidate();
         text.ForeColor = theme.Text;
-        devices.BackColor = theme.Surface2;
-        devices.ForeColor = theme.Text;
+        devices.BackColor = pair.BackColor = theme.Surface2;
+        devices.ForeColor = pair.ForeColor = theme.Text;
         Theme.ApplyScrollbars(devices, theme.IsDark);
         Theme.ApplyScrollbars(text, theme.IsDark);
         modeBar.ApplyTheme();
         transmit.ApplyTheme();
         qso.ApplyTheme();
+        heard.ApplyTheme();
         split.BackColor = theme.Bg;
         imageWindow?.ApplyTheme();
     }
@@ -957,7 +1545,10 @@ internal sealed class DigitalPage : Panel
         if (disposing)
         {
             rig.StatusChanged -= OnRadioStatus;
+            watch.Dispose();
             timer.Dispose();
+            runnerTimer.Dispose();
+            txTimer.Dispose();
             if (capture is { } running)
             {
                 capture = null;
@@ -982,8 +1573,14 @@ internal sealed class DigitalPage : Panel
         base.Dispose(disposing);
     }
 
-    private sealed class ReceptionSession(DecoderSelection initialSelection)
+    private sealed class ReceptionSession(DecoderSelection initialSelection, AudioInputDevice device)
     {
+        public readonly AudioInputDevice Device = device;
+        public volatile int Rate;
+        /// <summary>Bisher gelesene Werte, nur im Lesethread.</summary>
+        public long Heard;
+        private long lastSamples = Environment.TickCount64;
+        public long LastSamples { get => Volatile.Read(ref lastSamples); set => Volatile.Write(ref lastSamples, value); }
         public readonly CancellationTokenSource Stop = new();
         public readonly ConcurrentQueue<Action> Results = new();
         public Task Work = Task.CompletedTask;

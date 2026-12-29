@@ -240,7 +240,7 @@ internal static class DigitalSelfTest
         var audio = new float[rate * 120];
         const double sigma = 0.1;
         var amplitude = Math.Sqrt(2 * sigma * sigma * 2500 / (rate / 2.0) * Math.Pow(10, -20 / 10.0));
-        var wave = symbols is null ? [] : WsprEncoder.Audio(symbols, rate, 1520, amplitude);
+        var wave = symbols is null ? [] : WsprEncoder.Audio(symbols, rate, 1520, amplitude, -2);
         for (var i = 0; i < wave.Length; i++) audio[rate + i] = wave[i];
         var random = new Random(3);
         for (var i = 0; i < audio.Length; i++)
@@ -255,8 +255,8 @@ internal static class DigitalSelfTest
             decoder.ProcessAt(block, cycleStart + p / (double)rate);
         }
         decoder.Flush();
-        bool ok = rejects && spot is { Call: "K1ABC", Locator: "FN42", Dbm: 37 } && Math.Abs(spot.AudioHz - 1520) < 3;
-        log.WriteLine($"Digital WSPR-Encoder: {(ok ? "OK" : "FEHLER")} (Ablehnung ungültiger Angaben {rejects}; -20 dB → {spot?.Call} {spot?.Locator} {spot?.Dbm} dBm bei {spot?.AudioHz:0.0} Hz, DT {spot?.Dt:0.00} s)");
+        bool ok = rejects && spot is { Call: "K1ABC", Locator: "FN42", Dbm: 37 } && Math.Abs(spot.AudioHz - 1520) < 3 && Math.Abs(spot.Drift + 2) < 0.6;
+        log.WriteLine($"Digital WSPR-Encoder: {(ok ? "OK" : "FEHLER")} (Ablehnung ungültiger Angaben {rejects}; -20 dB → {spot?.Call} {spot?.Locator} {spot?.Dbm} dBm bei {spot?.AudioHz:0.0} Hz, DT {spot?.Dt:0.00} s, Drift {spot?.Drift:0.0} statt -2 Hz)");
         return ok;
     }
 
@@ -328,7 +328,7 @@ internal static class DigitalSelfTest
     private static bool TestSpectrumTuning(TextWriter log)
     {
         const int rate = 12000;
-        const int width = 501;
+        const int width = 301;
         double cwFrequency = DigitalSpectrum.FrequencyAt(75, width);
         var cw = new DecoderSelection("CW").SelectAudio(cwFrequency);
         bool cwTone = cw.Settings(rate).CwTone == 750 && cw.AudioMarkers() == (750, 0);
@@ -369,7 +369,7 @@ internal static class DigitalSelfTest
                 for (int i = 0; i + 1024 <= signal.Length; i += 1024) engine.Process(signal[i..(i + 1024)]);
                 return shown;
             }
-            static double Hz(int bin) => (bin + 1) * 5000.0 / 256;
+            static double Hz(int bin) => (bin + 1) * DigitalSpectrum.MaxHz / 256.0;
             static double Db(float value) => 20 * Math.Log10(Math.Max(1e-6, value));
 
             var one = Show(599);

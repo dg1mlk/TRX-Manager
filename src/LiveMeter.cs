@@ -6,7 +6,7 @@ using System.Windows.Forms;
 namespace Ft991aBackup
 {
     /// <summary>Analoges S-Meter im Kopfbereich. Vier Ansichten, Doppelklick schaltet weiter.
-    /// Beim Senden (PO &gt; 0) zeigt Ansicht C die Leistung, die anderen SWR/PO als Text.</summary>
+    /// Beim Senden zeigt der Zeiger die Leistung auf der Watt-Skala unter der S-Skala, darunter stehen Leistung und SWR als Zahl.</summary>
     public class SMeterControl : Control
     {
         public static readonly string[] StyleNames = { "Klassisch", "Dunkel", "Doppelskala S/PO", "Kantenzeiger", "Balken" };
@@ -57,10 +57,13 @@ namespace Ft991aBackup
             if (frequencyHz > 0 || !live) freqHz = frequencyHz;
             if (!live) amp = att = -1;
             targetS = live && s >= 0 && !Transmitting ? MeterCal.SPos(s) : -0.03;
-            targetP = live && Transmitting ? Math.Min(1.03, MeterCal.PoWatts(po) / 100.0) : 0;
+            targetP = live && Transmitting ? MeterCal.PoPos(MeterCal.PoWatts(po), MaxWatts) : 0;
             // Bei kleiner Leistung bewegt sich der Zeiger kaum: Zahlen trotzdem neu zeichnen
             if (was != Transmitting || Transmitting && (po != wasPo || swr != wasSwr)) Invalidate();
         }
+
+        /// <summary>Ende der Watt-Skala: Höchstleistung des Geräts auf dem Band.</summary>
+        private double MaxWatts { get { return RigProfiles.Current.MaxPowerWattsAt(freqHz); } }
 
         /// <summary>Stellung von Vorverstärker („AMP“) oder Abschwächer („ATT“) aus dem Live-Betrieb, für die dBm-Korrektur.</summary>
         public void SetGain(string key, string value)
@@ -135,11 +138,23 @@ namespace Ft991aBackup
             return t.ToArray();
         }
         private static readonly Tick[] SScale = STicks();
-        private static readonly Tick[] PoScale =
+        private double poScaleMax;
+        private Tick[] poScale;
+        private Tick[] PoScale
         {
-            new Tick { Pos = 0, Major = true }, new Tick { Pos = 0.1 }, new Tick { Pos = 0.25, Text = "25", Major = true },
-            new Tick { Pos = 0.5, Text = "50", Major = true }, new Tick { Pos = 0.75, Text = "75", Major = true }, new Tick { Pos = 1, Major = true }
-        };
+            get
+            {
+                double max = MaxWatts;
+                if (poScale != null && poScaleMax == max) return poScale;
+                var t = new System.Collections.Generic.List<Tick> { new Tick { Pos = 0, Major = true } };
+                foreach (double w in MeterCal.PoMarks(max)) t.Add(new Tick { Pos = MeterCal.PoPos(w, max), Text = w.ToString("0.#"), Major = true });
+                poScaleMax = max;
+                return poScale = t.ToArray();
+            }
+        }
+
+        /// <summary>S-Skala beim Senden zurücknehmen: Der Zeiger gilt dann für die Watt-Skala darunter.</summary>
+        private Color SInk(Color c, Color back) { return Transmitting ? Theme.Mix(back, c, 0.4f) : c; }
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -195,10 +210,27 @@ namespace Ft991aBackup
                 }
         }
 
-        private void Needle(Graphics g, double pos, Color c)
+        /// <summary>
+        /// Bogenansichten: S-Skala und Zeiger, beim Senden zusätzlich die Watt-Skala. Dafür rückt alles nach oben, damit die Zahlen
+        /// darunter frei stehen.
+        /// </summary>
+        private void Scales(Graphics g, Color back, Color ink, Color red, Color po, Color needle, bool poAlways = false)
         {
+            var keep = g.Save();
+            if (Transmitting) g.TranslateTransform(0, -17);
+            ArcScale(g, 118, SScale, SInk(ink, back), SInk(red, back), 0.6, false);
+            if (Transmitting) ArcScale(g, 100, PoScale, po, po, 1, true);
+            else if (poAlways) ArcScale(g, 96, Array.FindAll(PoScale, k => k.Pos == 0 || k.Pos > 0.15), po, po, 1, true);
+            Needle(g, needle);
+            g.Restore(keep);
+        }
+
+        /// <summary>Zeiger: beim Empfang S-Wert, beim Senden Leistung.</summary>
+        private void Needle(Graphics g, Color c)
+        {
+            double pos = Transmitting ? shownP : shownS;
             float a = Ang(Math.Max(-0.03, Math.Min(1.03, pos)));
-            using (var p = new Pen(c, 1.6f)) g.DrawLine(p, P(40, a), P(124, a));
+            using (var p = new Pen(c, 1.6f)) g.DrawLine(p, P(Transmitting ? 80 : 40, a), P(Transmitting ? 110 : 124, a));
         }
 
         private string TxText()
@@ -219,10 +251,10 @@ namespace Ft991aBackup
         {
             Color ink = Color.FromArgb(43, 33, 18), red = Color.FromArgb(179, 38, 30);
             g.Clear(active ? Color.FromArgb(236, 201, 122) : Color.FromArgb(150, 128, 84));
-            ArcScale(g, 118, SScale, ink, red, 0.6, false);
-            Needle(g, shownS, Color.FromArgb(26, 20, 10));
-            using (var b = new SolidBrush(Color.FromArgb(90, 68, 32))) g.FillRectangle(b, 0, 66, 200, 14);
-            using (var b = new SolidBrush(Color.FromArgb(246, 226, 180))) { g.DrawString("S", f11, b, 6, 66); g.DrawString("dB", f11, b, 178, 66); }
+            Color back = active ? Color.FromArgb(236, 201, 122) : Color.FromArgb(150, 128, 84);
+            Scales(g, back, ink, red, ink, Color.FromArgb(26, 20, 10));
+            using (var b = new SolidBrush(Color.FromArgb(90, 68, 32))) g.FillRectangle(b, 0, Transmitting ? 69 : 66, 200, 14);
+            using (var b = new SolidBrush(Color.FromArgb(246, 226, 180))) { g.DrawString(Transmitting ? "PO" : "S", f11, b, 6, 66); g.DrawString(Transmitting ? "W" : "dB", f11, b, 178, 66); }
             Center(g, TxText() ?? RxText() ?? "", f11, Color.FromArgb(246, 226, 180), 100, 73);
             GainMarkAt(g, Color.FromArgb(90, 68, 32), 1);
         }
@@ -231,11 +263,12 @@ namespace Ft991aBackup
         {
             Color ink = Color.FromArgb(174, 182, 194), red = Color.FromArgb(229, 83, 75);
             g.Clear(Color.FromArgb(12, 16, 23));
-            ArcScale(g, 118, SScale, ink, red, 0.6, false);
-            using (var b = new SolidBrush(ink)) g.DrawString("S", f11, b, 3, 63);
-            Needle(g, shownS, Color.FromArgb(255, 159, 67));
+            Color back = Color.FromArgb(12, 16, 23), blue = Color.FromArgb(111, 168, 238);
+            Scales(g, back, ink, red, blue, Color.FromArgb(255, 159, 67));
+            using (var b = new SolidBrush(Transmitting ? blue : ink)) g.DrawString(Transmitting ? "PO" : "S", f11, b, 3, 63);
             string tx = TxText();
-            if (tx != null || RxText() == null) Center(g, tx ?? "–", f13, Color.FromArgb(232, 234, 237), 100, 70);
+            if (tx != null) Center(g, tx, f13, Color.FromArgb(232, 234, 237), 93, 72);
+            else if (RxText() == null) Center(g, "–", f13, Color.FromArgb(232, 234, 237), 100, 70);
             else
             {
                 // S-Wert, darunter dBm kleiner und gedämpft
@@ -249,15 +282,12 @@ namespace Ft991aBackup
         {
             Color ink = Color.FromArgb(174, 182, 194), red = Color.FromArgb(229, 83, 75), blue = Color.FromArgb(111, 168, 238);
             g.Clear(Color.FromArgb(12, 16, 23));
-            ArcScale(g, 118, SScale, ink, red, 0.6, false);
-            ArcScale(g, 96, PoScale, blue, blue, 1, true);
+            Scales(g, Color.FromArgb(12, 16, 23), ink, red, blue, Color.FromArgb(255, 159, 67), true);
             using (var b = new SolidBrush(blue)) g.DrawString("PO", f11, b, 3, 63);
-            if (Transmitting && poRaw > 0 && swrRaw >= 0)
-                using (var b = new SolidBrush(ink)) g.DrawString("SWR " + MeterCal.SwrValue(swrRaw).ToString("0.0"), f11, b, 4, 1);
-            else if (RxText() != null)
+            if (TxText() == null && RxText() != null)
                 using (var b = new SolidBrush(ink)) g.DrawString(RxText(), f11, b, 4, 1);
             GainMarkAt(g, blue, 3);
-            Needle(g, Transmitting ? shownP : shownS, Color.FromArgb(255, 159, 67));
+            if (TxText() != null) Center(g, TxText(), f13, Color.FromArgb(232, 234, 237), 93, 72);
         }
 
         private void PaintEdge(Graphics g)
@@ -269,17 +299,34 @@ namespace Ft991aBackup
             g.Clear(bg);
             const float L0 = 18, R0 = 182;
             Func<double, float> px = p => L0 + (R0 - L0) * (float)p;
-            using (var p = new Pen(ink, 1.5f)) g.DrawLine(p, px(0), 44, px(0.6), 44);
-            using (var p = new Pen(red, 3.5f)) g.DrawLine(p, px(0.6), 45, px(1), 45);
+            Color sInk = SInk(ink, bg), sRed = SInk(red, bg);
+            // beim Senden rückt die S-Skala nach oben, darunter kommt die Watt-Skala
+            float y = Transmitting ? 26 : 44;
+            using (var p = new Pen(sInk, 1.5f)) g.DrawLine(p, px(0), y, px(0.6), y);
+            using (var p = new Pen(sRed, 3.5f)) g.DrawLine(p, px(0.6), y + 1, px(1), y + 1);
             foreach (var k in SScale)
             {
-                var c = k.Pos > 0.6 + 1e-6 ? red : ink;
-                using (var p = new Pen(c, k.Major ? 1.6f : 1f)) g.DrawLine(p, px(k.Pos), 44, px(k.Pos), 44 - (k.Major ? 8 : 4));
-                if (!string.IsNullOrEmpty(k.Text)) Center(g, k.Text, f11, c, px(k.Pos), 26);
+                var c = k.Pos > 0.6 + 1e-6 ? sRed : sInk;
+                using (var p = new Pen(c, k.Major ? 1.6f : 1f)) g.DrawLine(p, px(k.Pos), y, px(k.Pos), y - (k.Major ? 8 : 4));
+                if (!string.IsNullOrEmpty(k.Text)) Center(g, k.Text, f11, c, px(k.Pos), y - 18);
+            }
+            if (Transmitting)
+            {
+                using (var p = new Pen(ink, 1.5f)) g.DrawLine(p, px(0), 34, px(1), 34);
+                foreach (var k in PoScale)
+                {
+                    using (var p = new Pen(ink, 1.6f)) g.DrawLine(p, px(k.Pos), 34, px(k.Pos), 41);
+                    if (!string.IsNullOrEmpty(k.Text)) Center(g, k.Text, f11, ink, px(k.Pos), 49);
+                }
+                using (var b = new SolidBrush(ink)) { g.DrawString("PO", f11, b, 3, 62); g.DrawString("W", f11, b, 183, 62); }
+                if (TxText() != null) Center(g, TxText(), f13, ink, 100, 69);
+                float xp = px(Math.Max(0, Math.Min(1.02, shownP)));
+                using (var p = new Pen(Color.FromArgb(255, 77, 61), 2f)) g.DrawLine(p, xp, 30, xp, 58);
+                return;
             }
             using (var b = new SolidBrush(ink)) { g.DrawString("S", f11, b, 3, 52); g.DrawString("dB", f11, b, 181, 52); }
-            string tx = TxText() ?? RxText();
-            if (tx != null) Center(g, tx, f11, ink, 100, 60);
+            string rx = RxText();
+            if (rx != null) Center(g, rx, f11, ink, 100, 60);
             GainMarkAt(g, ink, -1);
             float x = px(Math.Max(-0.03, Math.Min(1.02, shownS)));
             using (var p = new Pen(Color.FromArgb(255, 77, 61), 2f)) g.DrawLine(p, x, 12, x, 68);

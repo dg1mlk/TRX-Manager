@@ -530,6 +530,17 @@ namespace Ft991aBackup
                 var o2 = store.Load(old);
                 Check(o2.Version == 1 && o2.Menus.Count == 1, "alte Sicherungsdatei ohne Version nicht lesbar");
                 // Vorab-Sicherung: Ordner und Dateinamen wie bisher
+                // Öffnen-Dialog: jede Sicherung passt nur zum Filter ihres Geräts, die zweite Auswahl zeigt alle
+                Func<RigProfile, string, bool> shown = (rig, name) => BackupFileStore.NamePatterns(rig).Split(';').Any(p => System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(p, name));
+                foreach (var a in RigProfiles.All)
+                {
+                    string safetyName = Path.GetFileName(store.SaveSafetyCopy(o2, a == RigProfiles.Ft991a ? null : a.Name));
+                    foreach (var b in RigProfiles.All)
+                        Check(shown(b, a.Name + "_2026-12-29_1737.json") == (a == b) && shown(b, safetyName) == (a == b), "Öffnen-Filter " + b.Name + ": Dateien von " + a.Name);
+                    Check(BackupFileStore.OpenFilter(a).Split('|').Length == 4 && BackupFileStore.OpenFilter(a).EndsWith("|*.json"), "Öffnen-Filter " + a.Name + ": zweite Auswahl alle");
+                    Check(BackupFileStore.RigNameOf(new BackupData { RadioId = a.Id }) == a.Name, "Gerätename zur Kennung " + a.Id);
+                }
+                Check(BackupFileStore.RigNameOf(new BackupData()) == "FT-991A" && BackupFileStore.RigNameOf(new BackupData { RadioId = "0670" }) == "FT-991A", "Sicherung ohne Kennung = FT-991A");
                 var s1 = store.SaveSafetyCopy(o2, null); var s2 = store.SaveSafetyCopy(o2, "IC-705");
                 Check(Path.GetDirectoryName(s1) == Path.Combine(dir, "Automatisch") && Path.GetFileName(s1).StartsWith("vor-Schreiben_20") && Path.GetFileName(s2).StartsWith("vor-Schreiben_IC-705_20") && File.Exists(s2),
                     "Vorab-Sicherung: Ordner oder Dateiname geändert");
@@ -812,11 +823,11 @@ namespace Ft991aBackup
             {
                 var store = new AppSettingsStore(Path.Combine(dir, "settings.txt"));
                 Check(store.Load() == null, "Einstellungen: fehlende Datei nicht als null erkannt");
-                // vollständige Datei: Lesen und Schreiben ergibt dieselben Zeilen
-                var full = new[] { "WLAN", "38400", "1", "radio", "3", "AF,METER,PWR", "4", "1", "2", "5", "IC-705", "A5" };
-                var s = AppSettings.Parse(full);
+                // Datei bis 0.0.17 mit Favoriten: Die Zeile wird übergangen und leer zurückgeschrieben, alle anderen bleiben gleich
+                var full = new[] { "WLAN", "38400", "1", "radio", "3", "", "4", "1", "2", "5", "IC-705", "A5" };
+                var s = AppSettings.Parse(full.Select((x, i) => i == 5 ? "AF,METER,PWR" : x).ToArray());
                 Check(s.HasConnection && s.Port == "WLAN" && s.DisplayColor == 3 && s.MeterStyle == 4 && s.WaterfallOff && s.ScopeMode == 2 && s.ScopeTimeBase == 5
-                    && s.Favorites != null && s.Favorites.Count == 3 && s.RigLines.Length == 2 && s.RigLines[1] == "A5", "Einstellungen: vollständige Datei falsch gelesen");
+                    && s.RigLines.Length == 2 && s.RigLines[1] == "A5", "Einstellungen: vollständige Datei falsch gelesen");
                 store.Save(s);
                 var back = File.ReadAllLines(Path.Combine(dir, "settings.txt"));
                 Check(back.SequenceEqual(full), "Einstellungen: Lesen–Schreiben ändert das Format");
@@ -844,13 +855,13 @@ namespace Ft991aBackup
                 }
                 // alte, kurze Datei: nur Verbindung; alles andere „nicht vorhanden“
                 var old = AppSettings.Parse(new[] { "COM4", "4800", "2" });
-                Check(old.HasConnection && old.Stop == "2" && old.DisplayColor == null && old.MeterStyle == null && old.Favorites == null && !old.WaterfallOff && old.RigLines.Length == 0,
+                Check(old.HasConnection && old.Stop == "2" && old.DisplayColor == null && old.MeterStyle == null && !old.WaterfallOff && old.RigLines.Length == 0,
                     "Einstellungen: alte kurze Datei falsch gelesen");
                 Check(!AppSettings.Parse(new[] { "COM4" }).HasConnection, "Einstellungen: unvollständige Verbindungszeilen angenommen");
-                // ungültige Zahlen und leere Favoriten
+                // ungültige Zahlen
                 var bad = AppSettings.Parse(new[] { "", "4800", "1", "radio", "x", "", "y", "0", "", "z" });
-                Check(bad.DisplayColor == null && bad.MeterStyle == null && bad.ScopeMode == null && bad.ScopeTimeBase == null && bad.Favorites == null,
-                    "Einstellungen: ungültige Zahlen oder leere Favoriten nicht als „nicht vorhanden“ behandelt");
+                Check(bad.DisplayColor == null && bad.MeterStyle == null && bad.ScopeMode == null && bad.ScopeTimeBase == null,
+                    "Einstellungen: ungültige Zahlen nicht als „nicht vorhanden“ behandelt");
             }
             finally { try { Directory.Delete(dir, true); } catch { } }
         }

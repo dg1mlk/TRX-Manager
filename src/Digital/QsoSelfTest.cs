@@ -1,7 +1,11 @@
-// Selbsttest „Rufe beantworten“: Ablauf eines Kontakts, Rufzeichen im Text, Klicks im Reiter Digital. Sendet nie.
+// Selbsttest „Rufe beantworten“: Ablauf eines Kontakts, selbsttätige Folgemeldungen, Rufzeichen im Text, Klicks im Reiter Digital. Sendet nur an ein simuliertes Gerät.
 #nullable enable
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Threading;
 
 namespace Ft991aBackup.Digital;
 
@@ -24,11 +28,12 @@ internal static class QsoSelfTest
         {
             TxGuard.SetCallsign(Call);
             Flow();
-            if (OperatingSystem.IsWindows()) Clicks();
+            Runner();
+            if (OperatingSystem.IsWindows()) { Callers(); Clicks(); Follow(); }
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
         finally { TxGuard.SetCallsign(keep); }
-        log.WriteLine("Rufe beantworten: Ablauf CQ bis 73, Rufzeichen im Text, Klick füllt Text, Ton und Takt " + (ok ? "OK" : "FEHLER"));
+        log.WriteLine("Rufe beantworten: Ablauf CQ bis 73, drei Versuche und Rückfrage, Rufzeichen im Text, Klick füllt Text, Ton und Takt " + (ok ? "OK" : "FEHLER"));
         return ok;
     }
 
@@ -76,15 +81,177 @@ internal static class QsoSelfTest
         }
     }
 
+    /// <summary>Selbsttätiger Ablauf nach dem ersten „Senden“: drei Versuche, Rückfrage, Halt. Eigene Takte gerade, Gegenstation ungerade.</summary>
+    private static void Runner()
+    {
+        QsoFlow f = null!;
+        QsoRunner r = null!;
+        long slot = 0;
+        DateTimeOffset At(long n) => DateTimeOffset.FromUnixTimeSeconds(1_800_000_000 + 15 * n);
+        string Now() => f.Text(f.Step, Call, "JO31");
+        void Send() { r.Sent(Now(), Now(), At(slot).AddSeconds(0.5)); f.Sent(Now(), Call, "JO31"); r.Ended(true, At(slot).AddSeconds(13)); }
+        void Start(string clicked = "CQ K1ABC FN42")
+        {
+            f = new QsoFlow(); f.Reset("FT8"); r = new QsoRunner(f); slot = 0;
+            f.Click(new FtxSpot("FT8", At(-1), -7, 0, 1500, clicked), Call);
+            r.Arm(); Send();
+        }
+        // Takt der Gegenstation mit ihren Meldungen, zweimal ausgewertet; danach der eigene
+        QsoAction Hear(params string[] messages)
+        {
+            foreach (var m in messages) { var s = new FtxSpot("FT8", At(slot + 1), -7, 0, 1500, m); f.Receive(s, Call); r.Heard(s, Call); }
+            var action = r.SlotDecoded(At(slot + 1));
+            Check(r.SlotDecoded(At(slot + 1)) == QsoAction.None, "Automatik: ein Takt zählt doppelt");
+            slot += 2;
+            if (action == QsoAction.Send) Send();
+            return action;
+        }
+
+        // Kontakt ganz durch
+        Start();
+        Check(r is { Active: true, Attempts: 1, Parity: 0 }, "Automatik: beginnt nicht mit „Senden“");
+        Check(r.SlotDecoded(At(0)) == QsoAction.None, "Automatik: eigener Takt zählt");
+        Check(Hear("W9XYZ K1ABC -12") == QsoAction.Send && f.Step == QsoStep.RogerReport && r.Attempts == 1, "Automatik: R+Rapport");
+        Check(Hear("W9XYZ K1ABC RR73") == QsoAction.Send && f.Step == QsoStep.Bye && f.Done, "Automatik: 73");
+        Check(Hear() == QsoAction.Finish && !r.Active && r.Pause is null && Hear() == QsoAction.None, "Automatik: Ende nach 73");
+        // Die Gegenstation hat 73 nicht gehört und wiederholt RR73: höchstens drei Mal 73, keine Rückfrage
+        Start(); Hear("W9XYZ K1ABC -12"); Hear("W9XYZ K1ABC RR73");
+        Check(Hear("W9XYZ K1ABC RR73") == QsoAction.Send && Hear("W9XYZ K1ABC RR73") == QsoAction.Send && Hear("W9XYZ K1ABC RR73") == QsoAction.Finish, "Automatik: 73 wiederholen");
+
+        // Keine Antwort: dreimal, dann still bis zur Antwort des Nutzers
+        Start();
+        Check(Hear() == QsoAction.Send && Hear("CQ K1ABC FN42") == QsoAction.Send && r.Attempts == 3, "Automatik: drei Versuche");
+        Check(Hear("CQ K1ABC FN42") == QsoAction.Ask && r is { Active: false, Pause: QsoPause.NoAnswer }, "Automatik: Rückfrage nach drei Versuchen");
+        for (int i = 0; i < 10; i++) Check(Hear() == QsoAction.None && r.Tick(At(slot)) == QsoAction.None, "Automatik: sendet ohne Antwort auf die Rückfrage");
+        r.Continue(At(slot));
+        Check(r.Active && Hear() == QsoAction.Send && Hear() == QsoAction.Send && Hear() == QsoAction.Send && Hear() == QsoAction.Ask, "Automatik: „Weiter versuchen“ gibt drei Versuche");
+        Check(Hear("W9XYZ K1ABC -12") == QsoAction.None && r.AnsweredLate, "Automatik: späte Antwort während der Rückfrage");
+        r.Continue(At(slot));
+        Check(Hear() == QsoAction.Send && f.Step == QsoStep.RogerReport, "Automatik: weiter mit der späten Antwort");
+        r.Stop();
+        Check(!r.Active && Hear("W9XYZ K1ABC -12") == QsoAction.None, "Automatik: Stopp");
+        r.Continue(At(slot));
+        Check(!r.Active, "Automatik: „Weiter“ ohne Rückfrage");
+        // Jeder Schritt zählt für sich
+        Start(); Hear(); Hear();
+        Check(Hear("W9XYZ K1ABC -12") == QsoAction.Send && r.Attempts == 1 && Hear() == QsoAction.Send && Hear() == QsoAction.Send && Hear() == QsoAction.Ask, "Automatik: neue Meldung, neue Versuche");
+
+        // Gegenstation antwortet jemand anderem
+        Start();
+        Check(Hear("G4ABC K1ABC -12") == QsoAction.Ask && r is { Pause: QsoPause.Busy, BusyWith: "G4ABC" }, "Automatik: Gegenstation beschäftigt");
+        r.Continue(At(slot));
+        Check(Hear("G4ABC K1ABC R-12") == QsoAction.Send, "Automatik: trotzdem weiter");
+        Start();
+        Check(Hear("G4ABC K1ABC RR73") == QsoAction.Send && Hear("K1ABC G4ABC 73") == QsoAction.Send, "Automatik: Gegenstation wird gerade frei");
+
+        // Ruf an mich: Rapport, RR73, danach ist Stille das Ende
+        Start("W9XYZ G4ABC IO91");
+        Check(f.Step == QsoStep.Report && Hear("W9XYZ G4ABC R-05") == QsoAction.Send && f.Step == QsoStep.Rr73, "Automatik: RR73");
+        Check(Hear("W9XYZ G4ABC R-05") == QsoAction.Send && r.Attempts == 2, "Automatik: RR73 wiederholen");
+        Check(Hear() == QsoAction.Finish, "Automatik: Ende nach RR73");
+        f.Finish();
+        Check(f is { Done: true, Partner: "G4ABC" }, "Automatik: Kontakt beendet");
+        Start("W9XYZ G4ABC IO91"); Hear("W9XYZ G4ABC R-05");
+        Check(Hear("W9XYZ G4ABC 73") == QsoAction.Finish, "Automatik: Ende mit 73 der Gegenstation");
+
+        // Kein Empfang, fehlerhafte Sendung, Notbremse
+        Start();
+        Check(r.Tick(At(3)) == QsoAction.None && r.Tick(At(6)) == QsoAction.Ask && r.Pause == QsoPause.NoReception, "Automatik: ohne Empfang anhalten");
+        Start(); r.Ended(false, At(1));
+        Check(!r.Active && Hear() == QsoAction.None, "Automatik: nach einem Fehler nicht weitersenden");
+        Start();
+        int sent = 1;
+        while (sent < 50 && Hear(sent % 2 == 0 ? "W9XYZ K1ABC -12" : "W9XYZ K1ABC FN42") == QsoAction.Send) sent++;
+        Check(sent == QsoRunner.MaxTotal && r.Pause is not null, $"Automatik: Notbremse nach {sent} Sendungen");
+
+        // CQ und eigener Text gehen genau einmal hinaus; ohne „Senden“ beginnt nichts
+        foreach (string own in new[] { "CQ W9XYZ JO31", "TNX BOB 73" })
+        {
+            f = new QsoFlow(); f.Reset("FT8"); r = new QsoRunner(f); slot = 0;
+            if (own[0] != 'C') f.Click(new FtxSpot("FT8", At(-1), -7, 0, 1500, "CQ K1ABC FN42"), Call);
+            r.Arm();
+            r.Sent(own, Now(), At(0));
+            Check(!r.Active && Hear() == QsoAction.None, "Automatik: wiederholt „" + own + "“");
+        }
+        f.Click(new FtxSpot("FT8", At(-1), -7, 0, 1500, "CQ K1ABC FN42"), Call);
+        r.Sent(Now(), Now(), At(0));
+        Check(!r.Active, "Automatik: beginnt ohne „Senden“");
+    }
+
+    /// <summary>Der Reiter mit simuliertem Gerät im echten FT4-Takt: „Senden“, Antwort, nächste Meldung geht von selbst hinaus, Stopp.</summary>
+    private static void Follow()
+    {
+        using var ui = new UiContext();
+        var sim = new SimulatedRadio { SimVfo = true, SimMode = 'C', SimFrequencyHz = 14080000 };
+        var live = new LiveController(() => sim, _ => { }, RigProfiles.Ft991a);
+        var rig = new RigControl(() => live);
+        using var form = new System.Windows.Forms.Form { ClientSize = new System.Drawing.Size(1200, 600), ShowInTaskbar = false, StartPosition = System.Windows.Forms.FormStartPosition.Manual, Location = new System.Drawing.Point(-5000, 0) };
+        bool Pump(Func<bool> done, int ms)
+        {
+            for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < ms; Thread.Sleep(5)) { System.Windows.Forms.Application.DoEvents(); if (done()) return true; }
+            return false;
+        }
+        int Keyed() => sim.WrittenCommands.FindAll(c => c == "TX1;").Count;
+        try
+        {
+            var page = new DigitalPage(rig) { Automatic = false, Visible = true };
+            form.Controls.Add(page);
+            form.Show();
+            live.StatusChanged += st => { try { form.BeginInvoke(() => rig.OnStatus(st)); } catch (InvalidOperationException) { } };
+            live.Start();
+            Check(Pump(() => rig.LastStatus is { Valid: true, FrequencyHz: 14080000 }, 10000), "Automatik im Reiter: keine Gerätedaten");
+            page.TestSelect("FT4");
+            var bar = page.TransmitBar;
+            bar.OpenSink = _ => new QuietSink();
+            // Gegenstation im gerade laufenden Takt
+            const double period = 7.5;
+            DateTimeOffset SlotStart(long n) => DateTimeOffset.UnixEpoch.AddSeconds(n * period);
+            long theirs = TxSignal.SlotIndex(TimeSync.UtcNow, period);
+            page.TestClick(new FtxSpot("FT4", SlotStart(theirs), -7, 0, 1200, "CQ K1ABC FN42"));
+            string call = bar.Prepared.Text;
+            Check(!page.Runner.Active && Keyed() == 0, "Automatik im Reiter: Klick allein sendet");
+            bar.TestSend(new AudioOutputDevice(0, "Test"));
+            Check(Pump(() => page.Runner.Attempts == 1 && !bar.Active, 20000) && page.Runner.Active && Keyed() == 1, "Automatik im Reiter: erste Meldung, " + bar.StatusText);
+            // Antwort kurz vor dem Ende des nächsten Takts der Gegenstation
+            Check(page.Contact.LastPower.Length > 0, "Automatik im Reiter: Leistung der Sendung fehlt");
+            theirs = TxSignal.SlotIndex(TimeSync.UtcNow, period) + 1;
+            Check(Math.Abs(theirs % 2) != page.Runner.Parity, "Automatik im Reiter: Takt");
+            Pump(() => TimeSync.UtcNow > SlotStart(theirs).AddSeconds(6), 20000);
+            page.TestReceive(new FtxSpot("FT4", SlotStart(theirs), -9, 0, 1200, "W9XYZ K1ABC -12"));
+            Check(bar.Prepared.Text == "K1ABC W9XYZ R-09" && call.StartsWith("K1ABC W9XYZ", StringComparison.Ordinal), "Automatik im Reiter: nächste Meldung");
+            page.TestSlot(SlotStart(theirs));
+            Check(Pump(() => Keyed() == 2 && !bar.Active, 6000) && page.Runner is { Active: true, Attempts: 1 }, "Automatik im Reiter: zweite Meldung geht nicht von selbst hinaus, " + bar.StatusText);
+            Check(bar.SendButton is { Stops: true, Enabled: true }, "Automatik im Reiter: zwischen den Sendungen kein „Stopp“");
+            Check(page.StopTransmission() && !bar.SendButton.Stops && !page.Runner.Active && !page.StopTransmission(), "Automatik im Reiter: Stopp zwischen den Sendungen");
+            page.TestSlot(SlotStart(theirs + 2));
+            Check(!Pump(() => bar.Active, 300) && Keyed() == 2, "Automatik im Reiter: sendet nach Stopp");
+        }
+        finally
+        {
+            live.Stop();
+            form.Close();
+        }
+    }
+
+    /// <summary>Tonausgabe ohne Ton, kurz statt der ganzen Meldung.</summary>
+    private sealed class QuietSink : ITxAudioSink
+    {
+        public int SampleRate => 48000;
+        public double LatencySeconds => 0;
+        public void Play(short[] pcm, CancellationToken cancel) => cancel.WaitHandle.WaitOne(400);
+        public void Dispose() { }
+    }
+
     /// <summary>Klick im Reiter: Sendetext, Ton und Gegentakt, Weiterschalten, eigener Text bleibt, Aufteilung. Es wird nie gesendet.</summary>
     private static void Clicks()
     {
-        using var page = new DigitalPage(new RigControl(() => null)) { Dock = System.Windows.Forms.DockStyle.None, Width = 1460, Height = 700, Visible = true };
+        using var page = new DigitalPage(new RigControl(() => null)) { Dock = System.Windows.Forms.DockStyle.None, Width = 1420, Height = 700, Visible = true };
         page.ApplyTheme();
         page.PerformLayout();
         Check(page.Results.Panel2Collapsed, "Automatik: volle Breite");
         page.TestSelect("FT8");
-        Check(!page.Results.Panel2Collapsed && page.Results.Panel1.Width > 700 && page.Results.Panel2.Width > 500, "Aufteilung links/rechts");
+        page.SetFtxView(FtxView.Contact);
+        Check(!page.Results.Panel2Collapsed && page.Results.Panel1.Width > 550 && page.Results.Panel2.Width > 700, "Aufteilung links/rechts");
         var bar = page.TransmitBar;
         var even = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
         var cq = new FtxSpot("FT8", even, -7, 0, 2100, "CQ K1ABC FN42");
@@ -101,7 +268,169 @@ internal static class QsoSelfTest
         Check(bar.Prepared is ("G4ABC W9XYZ +02", 2100, 1), "Klick auf Ruf an mich: eigene Sendefrequenz bleibt");
         page.TestClick(cq with { Mode = "FT4" });
         Check(bar.Prepared.Text == "G4ABC W9XYZ +02", "Meldung einer anderen Betriebsart");
+        Views(page);
         page.TestSelect("WSPR");
         Check(page.Results.Panel2Collapsed, "WSPR: volle Breite");
+        WideView(page);
+    }
+
+    /// <summary>FT8/FT4 im großen Fenster: Meldungen rechts über die ganze Höhe, Spektrum und Funkverkehr in der Mitte; hin und zurück.</summary>
+    private static void WideView(DigitalPage page)
+    {
+        page.Table.Mode = "FT8";
+        page.TestSelect("FT8");
+        page.SetFtxView(FtxView.Contact);
+        (page.Width, page.Height) = (1514, 440);
+        page.PerformLayout();
+        Check(!page.FtxWide, "niedriges Fenster: Meldungen bleiben unten");
+        System.Drawing.Rectangle At(System.Windows.Forms.Control c)
+        {
+            var r = c.Bounds;
+            for (var p = c.Parent; p is not null && p != page; p = p.Parent) r.Offset(p.Location);
+            return r;
+        }
+        foreach (var (width, height) in new[] { (1514, 760), (1900, 900), (1340, 760) })
+        {
+            (page.Width, page.Height) = (width, height);
+            page.PerformLayout();
+            foreach (var view in new[] { FtxView.Contact, FtxView.Tiles, FtxView.Contact })
+            {
+                page.SetFtxView(view);
+                page.PerformLayout();
+                var qso = page.Contact;
+                var (list, own, table, spectrum, bar, card) = (At(page.Messages), At(qso), At(page.Table), At(page.Spectrum), At(page.TransmitBar), At(qso.Card));
+                string where = $"FT8 groß {width}×{height}, {view}: Liste {list}, Funkverkehr {own}, Spektrum {spectrum}, Tabelle {table}, Karte {card}";
+                Check(page.FtxWide && qso.BubblesShown == (view == FtxView.Contact) && page.Tiles.Visible == (view == FtxView.Tiles), where);
+                Check(bar.Bottom <= table.Top && table.Right <= spectrum.Left && spectrum.Right <= list.Left && spectrum.Bottom <= own.Top && Math.Abs(own.X - spectrum.X) < 3, where + ", Anordnung");
+                // ganze Spalte, nicht nur die Liste: über ihr kann die Uhrzeitwarnung stehen
+                var column = At(page.Results);
+                Check(column.Top <= spectrum.Top && column.Bottom >= own.Bottom && list.Bottom == column.Bottom && list.Top < own.Top && list.Width >= 460 && list.Right <= page.Width && list.Bottom <= page.Height, where + ", Liste");
+                var under = view == FtxView.Tiles ? At(page.Tiles) : card;
+                Check(under.Top >= table.Bottom && under.Right <= spectrum.Left && under.Width > 400 && under.Height >= QsoCard.LadderMinHeight, where + $", links unten {under}");
+            }
+        }
+        // andere Betriebsarten und das kleine Fenster bekommen ihre Anordnung zurück
+        page.TestSelect("PSK31");
+        page.PerformLayout();
+        Check(!page.FtxWide && !page.Results.Panel2Collapsed && page.Contact.Parent == page.Results.Panel2 && page.Contact.Card.Parent == page.Contact && At(page.TransmitBar).Top >= At(page.Table).Bottom, "PSK31 nach FT8: Anordnung wie bisher");
+        page.TestSelect("FT8");
+        page.SetFtxView(FtxView.Tiles);
+        Check(page.FtxWide && page.Tiles.Visible, "zurück in FT8: großes Fenster");
+        page.Width = 1000;
+        page.PerformLayout();
+        Check(!page.FtxWide && page.Tiles.Parent == page.Messages.Parent && page.Contact.Parent == page.Results.Panel2 && !page.Results.Panel2Collapsed, "schmaler gezogen: Anordnung wie bisher");
+    }
+
+    /// <summary>Ansichten „Kontakt“ und „CQ-Kacheln“: Umschalten, Klick auf einen Schritt, schmales Fenster, andere Betriebsarten.</summary>
+    private static void Views(DigitalPage page)
+    {
+        var qso = page.Contact;
+        Check(qso.Card.Ladder && qso.BubblesShown && !page.Tiles.Visible, "Ansicht Kontakt: Leiter und Verlauf");
+        qso.Card.TestClick(QsoStep.Bye);
+        Check(page.TransmitBar.Prepared.Text == "G4ABC W9XYZ 73", "Klick auf einen Schritt der Leiter");
+        page.SetFtxView(FtxView.Tiles);
+        Check(!qso.Card.Ladder && !qso.BubblesShown && page.Results.Panel1.Width > page.Results.Panel2.Width, "Ansicht CQ-Kacheln: kompakte Karte");
+        // Blättern erreicht jeden Rufer genau einmal und endet wieder vorn
+        for (int i = 0; i < 30; i++) page.TestReceive(new FtxSpot("FT8", TimeSync.UtcNow, i - 20, 0, 1000, $"CQ N{i % 10}{(char)('A' + i / 10)}BC FN42"));
+        var tiles = page.Tiles;
+        var paged = new System.Collections.Generic.List<string>();
+        do
+        {
+            for (int i = 0; i < 40; i++) if (tiles.Shown(i) is { } shown) paged.Add(shown.Call);
+            tiles.Turn(1);
+        }
+        while (tiles.Page > 0 && paged.Count < 200);
+        Check(tiles.Visible && paged.Count == tiles.Callers.Count && paged.Distinct().Count() == paged.Count, $"CQ-Kacheln blättern: {paged.Count} von {tiles.Callers.Count}");
+        qso.Card.TestClick(QsoStep.Report);
+        Check(page.TransmitBar.Prepared.Text == "G4ABC W9XYZ +02", "Klick auf einen Schritt der Kette");
+        int width = page.Width;
+        page.Width = 640;
+        page.PerformLayout();
+        Check(!page.Tiles.Visible && page.Results.Panel1.Width > 0, "CQ-Kacheln im schmalen Fenster: nur die Liste");
+        page.Width = width;
+        page.PerformLayout();
+        page.SetFtxView(FtxView.Contact);
+        page.TestSelect("PSK31");
+        Check(!qso.Card.Visible && !qso.BubblesShown, "PSK31: Knöpfe und Liste wie bisher");
+        page.TestSelect("FT8");
+
+        Check(CqTiles.ColumnsIn(432) == 2 && CqTiles.ColumnsIn(452) == 2 && CqTiles.ColumnsIn(300) == 1 && CqTiles.ColumnsFor(1400) == 3 && CqTiles.ColumnsFor(950) == 2 && CqTiles.ColumnsFor(600) == 1 && CqTiles.ColumnsFor(500) == 0, "Kacheln je nach Breite");
+        for (int w = 200; w < 1200; w += 50)
+        {
+            var c = FtxColumns.For(w);
+            Check(c.TextRight - c.Text >= (w >= 350 ? 160 : 60) && (c.Distance < 0 || c.Distance >= c.TextRight), $"Spalten bei Breite {w}");
+        }
+    }
+
+    /// <summary>CQ-Rufer: feste Plätze, Ablauf, Gegenstation, besetzte Stationen.</summary>
+    private static void Callers()
+    {
+        var t0 = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
+        FtxSpot S(string m, int snr, int slot) => new("FT8", t0.AddSeconds(15 * slot), snr, 0, 1000, m);
+        string Shown(CqCallers c) => string.Join(",", c.Places.Select(p => p?.Call ?? "-"));
+        var list = new CqCallers();
+        list.Add(S("CQ K1ABC FN42", -10, 0), "W9XYZ");
+        list.Add(S("CQ DX G4ABC IO91", -3, 0), "W9XYZ");
+        list.Add(S("CQ W9XYZ EN61", 0, 0), "W9XYZ");
+        list.Add(S(QsoPanel.SentMark + "CQ W9XYZ EN61", 0, 0), "W9XYZ");
+        list.Add(S("K1ABC OH8XYZ KP34", 5, 0), "W9XYZ");
+        list.Arrange(3, t0, "");
+        Check(Shown(list) == "G4ABC,K1ABC,-", "CQ-Rufer: stärkste zuerst, eigene Rufe nicht, " + Shown(list));
+        list.Add(S("CQ OH8XYZ KP34", 9, 2), "W9XYZ");
+        list.Add(S("CQ K1ABC FN42", 12, 2), "W9XYZ");
+        list.Add(S("CQ EA8XYZ IL18", 1, 2), "W9XYZ");
+        list.Arrange(3, t0.AddSeconds(30), "");
+        Check(Shown(list) == "G4ABC,K1ABC,OH8XYZ" && list.Count == 4, "CQ-Rufer: Plätze springen nicht, " + Shown(list));
+        list.Add(S("VK2XYZ K1ABC -12", 3, 4), "W9XYZ");
+        Check(list.Places[1]!.With == "VK2XYZ", "CQ-Rufer: arbeitet mit anderer Station");
+        list.Arrange(3, t0.AddSeconds(15 * (CqCallers.KeepSlots + 1) + 1), "");
+        Check(Shown(list) == "EA8XYZ,K1ABC,OH8XYZ" && list.Count == 3, "CQ-Rufer: Abgelaufener macht Platz, " + Shown(list));
+        list.Arrange(1, t0.AddSeconds(120), "OH8XYZ");
+        Check(Shown(list) == "OH8XYZ", "CQ-Rufer: Gegenstation immer sichtbar, " + Shown(list));
+        list.Arrange(2, t0.AddSeconds(600), "OH8XYZ");
+        Check(Shown(list) == "OH8XYZ,-", "CQ-Rufer: Gegenstation bleibt, übrige laufen ab, " + Shown(list));
+
+        // Volles Band: alle rufen in jedem zweiten Takt weiter, trotzdem kommt jeder an die Reihe
+        list.Clear();
+        string[] calls = [.. Enumerable.Range(0, 20).Select(i => $"K{i % 10}{(char)('A' + i / 10)}BC")];
+        var seen = new HashSet<string>();
+        for (int slot = 0; slot < 40; slot++)
+        {
+            if (slot % 2 == 0) foreach (var c in calls) list.Add(S($"CQ {c} FN42", -10, slot), "W9XYZ");
+            string keepCall = list.Places[1]?.Call ?? "";
+            list.Arrange(4, t0.AddSeconds(15 * slot + 14), "", 1);
+            string at14 = Shown(list);
+            Check(keepCall.Length == 0 || list.Places[1]!.Call == keepCall, "CQ-Rufer: Kachel unter der Maus wechselt");
+            list.Arrange(4, t0.AddSeconds(15 * slot + 14.9), "");
+            Check(Shown(list) == at14, "CQ-Rufer: Wechsel nur am Taktende");
+            seen.UnionWith(list.Places.Select(p => p!.Call));
+        }
+        Check(seen.Count == 20, $"CQ-Rufer: nur {seen.Count} von 20 gezeigt");
+        // Neuer Rufer verdrängt gleich eine Station, die schon mit jemand anderem arbeitet
+        string leaving = list.Places[2]!.Call;
+        list.Add(S("CQ OH8XYZ KP34", -20, 40), "W9XYZ");
+        list.Add(S($"VK2XYZ {leaving} -12", -5, 40), "W9XYZ");
+        list.Arrange(4, t0.AddSeconds(15 * 40 + 14), "");
+        Check(!Shown(list).Contains(leaving) && Shown(list).Contains("OH8XYZ"), "CQ-Rufer: beschäftigte macht dem neuen Platz, " + Shown(list));
+        Check(list.Everyone("").Length == list.Count && list.Everyone("").Distinct().Count() == list.Count, "CQ-Rufer: Blättern zeigt alle");
+
+        var note = new TxPowerNote();
+        Check(note.Text == "", "Leistung während der Sendung");
+        note.Set("4,2 W", 4.2, 10);
+        Check(note.Text == "4,2 W (36 dBm)", "gemessene Leistung");
+        note.Set("0 W", 0, 10);
+        Check(note.Text == "0 W", "keine Leistung gemessen");
+        note.Set("", 0, 10);
+        Check(note.Text == L.F("einst. {0} W", 10) + " (40 dBm)", "eingestellte Leistung");
+        note.Set("", 0, 0);
+        Check(note.Text == "", "Leistung unbekannt");
+
+        var flow = new QsoFlow();
+        flow.Reset("FT8");
+        flow.Click(S("CQ K1ABC FN42", -10, 0), "W9XYZ");
+        flow.Sent(flow.Text(QsoStep.Call, "W9XYZ", "EN61"), "W9XYZ", "EN61");
+        Check(flow.SentSteps.SetEquals([QsoStep.Call]) && !flow.ReportSent, "gesendete Schritte");
+        flow.Click(S("CQ G4ABC IO91", -10, 0), "W9XYZ");
+        Check(flow.SentSteps.Count == 0, "neue Gegenstation: Schritte leer");
     }
 }

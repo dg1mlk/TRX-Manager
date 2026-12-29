@@ -1,0 +1,392 @@
+// FT8/FT4 im Reiter „Digital“: gemeinsames Aussehen der Meldungen und die Kacheln der CQ-Rufer.
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace Ft991aBackup.Digital;
+
+/// <summary>Ansicht des Bereichs unten bei FT8/FT4, vom Nutzer umschaltbar.</summary>
+internal enum FtxView { Contact, Tiles }
+
+/// <summary>Schriften, Farben und Zeichenhilfen für FT8/FT4-Meldungen.</summary>
+internal static class FtxLook
+{
+    internal const string SentMark = QsoPanel.SentMark;
+    private const TextFormatFlags Flat = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter;
+
+    // Nur vom Oberflächen-Thread benutzt, bleiben bis zum Programmende
+    internal static readonly Font Small = new("Segoe UI", 8.5f), SmallBold = new("Segoe UI Semibold", 8.5f), Normal = new("Segoe UI", 10.5f), Bold = new("Segoe UI Semibold", 10.5f),
+        Large = new("Segoe UI", 11.25f), LargeBold = new("Segoe UI Semibold", 11.25f), Title = new("Segoe UI Semibold", 14f), Partner = new("Segoe UI Semibold", 19f);
+
+    /// <summary>Eigene Sendungen: im Design „radio“ ist Warn rot wie Meldungen an mich, deshalb dort Bernstein.</summary>
+    internal static Color Own => Theme.Current is { RadioStyle: true } ? Color.FromArgb(0xE0, 0xA0, 0x2B) : Theme.Current.IsDark ? Theme.Current.Warn : Theme.Current.WarnHover;
+
+    internal static bool IsSent(FtxSpot s) => s.Message.StartsWith(SentMark, StringComparison.Ordinal);
+    internal static bool IsCq(FtxSpot s) => s.Message.StartsWith("CQ ", StringComparison.Ordinal);
+    internal static bool IsMine(FtxSpot s) => QsoFlow.IsFor(s.Message, TxGuard.Callsign);
+    internal static string Snr(FtxSpot s) => s.Snr.ToString("+0;-0;0", CultureInfo.InvariantCulture);
+    internal static string Clock(FtxSpot s) => s.Time.UtcDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+    /// <summary>Meldung ohne Kennzeichen, einzeilig.</summary>
+    internal static string Body(FtxSpot s) => (IsSent(s) ? s.Message[SentMark.Length..] : s.Message).Replace('\n', ' ');
+
+    /// <summary>Kennfarbe: eigene Sendung, an mich, CQ; null = Meldung zwischen anderen.</summary>
+    internal static Color? Mark(FtxSpot s) => IsSent(s) ? Own : IsMine(s) ? Theme.Current.Danger : IsCq(s) ? Theme.Current.Success : null;
+
+    internal static Color Tint(Color color, float share) => Theme.Mix(Theme.Current.Surface, color, share);
+
+    internal static void Text(Graphics g, string text, Font font, Rectangle r, Color color, TextFormatFlags align = TextFormatFlags.Left) =>
+        TextRenderer.DrawText(g, text, font, r, color, Flat | align | TextFormatFlags.EndEllipsis);
+
+    internal static int Width(Graphics g, string text, Font font) => TextRenderer.MeasureText(g, text, font, new Size(int.MaxValue, int.MaxValue), Flat).Width;
+
+    /// <summary>Zeilengrund mit Farbmarke links; Linie oben, wo ein neuer Takt beginnt.</summary>
+    internal static void Row(DrawItemEventArgs e, FtxSpot s, FtxSpot? above, bool tintCq)
+    {
+        var t = Theme.Current;
+        var mark = Mark(s);
+        var back = IsMine(s) ? Tint(t.Danger, 0.35f) : IsSent(s) ? Tint(Own, 0.12f) : tintCq && IsCq(s) ? Tint(t.Success, 0.12f) : t.Surface;
+        if ((e.State & DrawItemState.Selected) != 0) back = Theme.Mix(back, t.Selection, IsMine(s) ? 0.3f : 0.8f);
+        using (var brush = new SolidBrush(back)) e.Graphics.FillRectangle(brush, e.Bounds);
+        if (mark is { } color) using (var brush = new SolidBrush(color)) e.Graphics.FillRectangle(brush, e.Bounds.X, e.Bounds.Y, 4, e.Bounds.Height);
+        double period = TxSignal.PeriodOf(s.Mode);
+        if (above is null || period <= 0 || above.Mode == s.Mode && TxSignal.SlotIndex(above.Time, period) == TxSignal.SlotIndex(s.Time, period)) return;
+        using var pen = new Pen(Theme.Mix(t.Border, t.Muted, 0.4f));
+        e.Graphics.DrawLine(pen, e.Bounds.X, e.Bounds.Y, e.Bounds.Right, e.Bounds.Y);
+    }
+
+    /// <summary>Meldung: Der Absender (den man anruft) steht fett, der Empfänger tritt zurück.</summary>
+    internal static void Message(Graphics g, FtxSpot s, Font normal, Font bold, Rectangle r)
+    {
+        var t = Theme.Current;
+        string body = Body(s);
+        if (IsSent(s) || IsMine(s) || IsCq(s) || QsoFlow.Parse(body) is null || body.IndexOf(' ') is var first && first < 0)
+        {
+            Text(g, body, bold, r, IsSent(s) ? Own : IsCq(s) ? t.Success : t.Text);
+            return;
+        }
+        int second = body.IndexOf(' ', first + 1);
+        if (second < 0) second = body.Length;
+        (string Part, Font Font, Color Color)[] parts = [(body[..(first + 1)], normal, t.Muted), (body[(first + 1)..second], bold, t.Text), (body[second..], normal, t.Text)];
+        foreach (var (part, font, color) in parts)
+        {
+            if (part.Length == 0 || r.Width <= 0) continue;
+            Text(g, part, font, r, color);
+            int width = Width(g, part, font);
+            r = Rectangle.FromLTRB(Math.Min(r.Right, r.X + width), r.Y, r.Right, r.Bottom);
+        }
+    }
+
+    /// <summary>Abgerundetes Feld, wahlweise mit Rand.</summary>
+    internal static void Box(Graphics g, Rectangle r, Color fill, Color border, float radius = 6)
+    {
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using var path = Theme.RoundRect(new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1, r.Height - 1), radius);
+        using (var brush = new SolidBrush(fill)) g.FillPath(brush, path);
+        using (var pen = new Pen(border)) g.DrawPath(pen, path);
+    }
+
+    /// <summary>Fünf Balken für den Signal-Rausch-Abstand, von etwa −22 bis +8 dB.</summary>
+    internal static void Bars(Graphics g, int snr, int x, int bottom)
+    {
+        var t = Theme.Current;
+        int lit = Math.Clamp((int)Math.Round((snr + 22) / 6d), 1, 5);
+        g.SmoothingMode = SmoothingMode.None;
+        for (int i = 1; i <= 5; i++)
+            using (var brush = new SolidBrush(i <= lit ? t.Accent : t.Hover)) g.FillRectangle(brush, x + (i - 1) * 5, bottom - 2 - 2 * i, 3, 2 + 2 * i);
+    }
+
+    // ---------------------------------------------------------------- gewählte Ansicht
+
+    private static string ViewFile => AppPaths.WindowFile("digital-ansicht.txt");
+
+    internal static FtxView LoadView()
+    {
+        try { return File.Exists(ViewFile) && File.ReadAllText(ViewFile).Trim() == "kacheln" ? FtxView.Tiles : FtxView.Contact; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return FtxView.Contact; }
+    }
+
+    internal static void SaveView(FtxView view)
+    {
+        try { SafeFile.WriteAllLines(ViewFile, [view == FtxView.Tiles ? "kacheln" : "kontakt"]); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+}
+
+/// <summary>Spalten der Meldungstabelle, je nach Breite: Entfernung, Richtung, Hz und DT weichen zuerst dem Text.</summary>
+internal readonly record struct FtxColumns(int SnrRight, int Dt, int Hz, int Text, int TextRight, int Distance, int Bearing)
+{
+    /// <summary>−1 = Spalte entfällt.</summary>
+    internal static FtxColumns For(int width)
+    {
+        bool dt = width >= 900, hz = width >= 400, far = width >= 480;
+        int x = 126, dtAt = -1, hzAt = -1;
+        if (dt) { dtAt = x; x += 48; }
+        if (hz) { hzAt = x; x += 52; }
+        int bearing = far ? width - 46 : -1, distance = far ? width - 136 : -1;
+        return new(110, dtAt, hzAt, x, far ? distance - 6 : width - 6, distance, bearing);
+    }
+}
+
+/// <summary>
+/// Wer gerade CQ ruft und wer davon einen Platz hat. Gewechselt wird nur am Taktende und nie die Kachel unter der Maus.
+/// Bei mehr Rufern als Plätzen macht Platz, wer schon mit jemand anderem arbeitet, sonst nach einer Minute jeder;
+/// neu gehörte Stationen kommen zuerst dran, danach die am längsten nicht gezeigten. Nach sechs Takten ohne neuen
+/// CQ-Ruf verschwindet eine Station. Reine Daten, ohne Oberfläche prüfbar.
+/// </summary>
+internal sealed class CqCallers
+{
+    internal const int KeepSlots = 6;
+    /// <summary>So lange steht eine Station mindestens, wenn andere warten.</summary>
+    internal const int ShowSeconds = 60;
+    /// <summary>So viele Takte gilt eine erstmals gehörte Station als neu.</summary>
+    private const int NewSlots = 3;
+
+    internal sealed class Caller(string call, FtxSpot spot)
+    {
+        internal readonly string Call = call;
+        /// <summary>Erster CQ-Ruf, seit sie in der Liste steht.</summary>
+        internal readonly DateTimeOffset First = spot.Time;
+        internal FtxSpot Spot = spot;
+        /// <summary>Station, der sie inzwischen antwortet, sonst leer.</summary>
+        internal string With = "";
+        /// <summary>Takt, seit dem sie einen Platz hat, und Takt, in dem sie zuletzt einen bekam oder abgab.</summary>
+        internal long Since, Last = long.MinValue;
+        internal bool IsNew(DateTimeOffset now) => (now - First).TotalSeconds < NewSlots * TxSignal.PeriodOf(Spot.Mode);
+    }
+
+    private readonly Dictionary<string, Caller> all = [];
+    private Caller?[] places = [];
+    private long lastSlot = long.MinValue;
+
+    internal IReadOnlyList<Caller?> Places => places;
+    internal int Count => all.Count;
+
+    internal void Clear() { all.Clear(); Array.Clear(places); lastSlot = long.MinValue; }
+
+    internal void Add(FtxSpot spot, string myCall)
+    {
+        if (FtxLook.IsSent(spot) || QsoFlow.Parse(spot.Message) is not { } m || m.From == myCall) return;
+        if (m.To != "CQ") { if (all.TryGetValue(m.From, out var known)) known.With = m.To; return; }
+        if (all.TryGetValue(m.From, out var caller)) { caller.Spot = spot; caller.With = ""; }
+        else all.Add(m.From, new Caller(m.From, spot));
+    }
+
+    /// <summary>Plätze vergeben. partner bleibt immer stehen, keep ist der Platz unter der Maus (−1 = keiner).</summary>
+    internal void Arrange(int count, DateTimeOffset now, string partner, int keep = -1)
+    {
+        if (count != places.Length) Array.Resize(ref places, count);
+        if (all.Count == 0) return;
+        double period = TxSignal.PeriodOf(all.Values.First().Spot.Mode);
+        long slot = TxSignal.SlotIndex(now, period);
+        bool change = slot != lastSlot;
+        lastSlot = slot;
+        var held = keep >= 0 && keep < count ? places[keep] : null;
+        if (change)
+        {
+            foreach (var old in all.Values.Where(c => c.Call != partner && c != held && (now - c.Spot.Time).TotalSeconds > (KeepSlots + 1) * period).ToArray()) all.Remove(old.Call);
+            for (int i = 0; i < count; i++) if (places[i] is { } p && !all.ContainsKey(p.Call)) places[i] = null;
+        }
+        var waiting = new Queue<Caller>(Waiting(partner));
+        for (int i = 0; i < count && waiting.Count > 0; i++) if (places[i] is null) Put(i);
+        if (change)
+            for (int i = 0; i < count && waiting.Count > 0 && Free(waiting.Peek()); i++)
+                if (places[i] is { } p && p != held && p.Call != partner && (p.With.Length > 0 || (slot - p.Since) * period >= ShowSeconds)) Put(i);
+        // Kein Platz frei: Die Gegenstation muss trotzdem zu sehen sein
+        if (count > 0 && waiting.Count > 0 && waiting.Peek().Call == partner) Put(count > 1 && keep == count - 1 ? count - 2 : count - 1);
+
+        bool Free(Caller c) => c.With.Length == 0 || c.Call == partner;
+        void Put(int i)
+        {
+            if (places[i] is { } before) before.Last = slot;
+            var next = waiting.Dequeue();
+            next.Since = next.Last = slot;
+            places[i] = next;
+        }
+    }
+
+    /// <summary>Alle ohne Platz in der Reihenfolge, in der sie drankommen: nie gezeigte zuerst, davon die neuesten.</summary>
+    private IEnumerable<Caller> Waiting(string partner) => all.Values.Except(places.OfType<Caller>())
+        .OrderByDescending(c => c.Call == partner).ThenBy(c => c.With.Length > 0).ThenBy(c => c.Last)
+        .ThenByDescending(c => c.First).ThenByDescending(c => c.Spot.Snr);
+
+    /// <summary>Alle Rufer zum Blättern: erst die gezeigten, dann die wartenden.</summary>
+    internal Caller[] Everyone(string partner) => [.. places.OfType<Caller>(), .. Waiting(partner)];
+}
+
+/// <summary>
+/// Kacheln der CQ-Rufer. Ein Klick bereitet die Antwort vor wie ein Klick in der Liste. Mausrad oder Klick auf „weitere“ blättert durch alle;
+/// dabei steht die Reihenfolge fest. Eine halbe Minute ohne Maus geht es zurück zur ersten Seite, die von selbst wechselt.
+/// </summary>
+internal sealed class CqTiles : Control
+{
+    /// <summary>Übliche Breite einer Kachel; die wirkliche folgt aus der Breite des Bereichs.</summary>
+    private const int TileWidth = 220, MinTileWidth = 196, Gap = 6, HeadHeight = 22, MinTile = 48, MaxTile = 72, ThreeLines = 66, BackAfterMs = 30000;
+    private readonly CqCallers callers = new();
+    private readonly Func<string> partner;
+    private readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
+    private readonly ToolTip tip = new();
+    private int columns = 2, hover = -1, page;
+    private CqCallers.Caller[] browsing = [];
+    private long left;
+    private bool overMore;
+
+    internal event Action<FtxSpot>? SpotClicked;
+
+    internal CqTiles(Func<string> partner)
+    {
+        this.partner = partner;
+        DoubleBuffered = true;
+        ResizeRedraw = true;
+        TabStop = false; // mit der Tastatur geht dasselbe in der Liste daneben
+        AccessibleName = L.T("Rufen CQ");
+        tip.SetToolTip(this, L.T("Klick bereitet die Antwort vor. Mausrad blättert durch alle Rufer."));
+        timer.Tick += (_, _) => Renew();
+        VisibleChanged += (_, _) => { timer.Enabled = Visible; Renew(); };
+        SizeChanged += (_, _) => Renew();
+    }
+
+    /// <summary>Spalten, die neben der Liste Platz haben; 0 = schmales Fenster, nur die Liste.</summary>
+    internal static int ColumnsFor(int width) => width >= 1300 ? 3 : width >= 900 ? 2 : width >= 560 ? 1 : 0;
+    /// <summary>Spalten in einem Bereich nur für Kacheln; sie füllen ihn dann aus.</summary>
+    internal static int ColumnsIn(int width) => Math.Max(1, width / (MinTileWidth + Gap));
+    internal static int WidthFor(int columns) => columns * (TileWidth + Gap) + 2;
+    internal void SetColumns(int value) { columns = Math.Max(1, value); Renew(); }
+
+    internal CqCallers Callers => callers;
+    internal void Add(FtxSpot spot) { callers.Add(spot, TxGuard.Callsign); Renew(); }
+    internal void Clear() { callers.Clear(); page = 0; browsing = []; Invalidate(); }
+
+    private int Rows => Math.Max(1, (Height - HeadHeight + Gap) / (MinTile + Gap));
+    private int TileHeight => Math.Clamp((Height - HeadHeight + Gap) / Rows - Gap, MinTile, MaxTile);
+    private int PerPage => columns * Rows;
+    private int Pages => Math.Max(1, ((page > 0 ? browsing.Length : callers.Count) + PerPage - 1) / PerPage);
+
+    /// <summary>Gezeigte Station auf einem Platz der aktuellen Seite.</summary>
+    internal CqCallers.Caller? Shown(int i) => page == 0 ? (i < callers.Places.Count ? callers.Places[i] : null)
+        : i < PerPage && page * PerPage + i < browsing.Length ? browsing[page * PerPage + i] : null;
+    internal int Page => page;
+
+    internal void Renew()
+    {
+        if (!Visible) return;
+        if (page >= Pages || page > 0 && !ClientRectangle.Contains(PointToClient(MousePosition)) && Environment.TickCount64 - left > BackAfterMs) page = 0;
+        // Beim Blättern bleibt alles stehen; die Meldungen selbst laufen weiter ein
+        if (page == 0) callers.Arrange(PerPage, TimeSync.UtcNow, partner(), hover);
+        Invalidate();
+    }
+
+    /// <summary>Blättern: am Ende geht es vorn weiter.</summary>
+    internal void Turn(int step)
+    {
+        if (page == 0)
+        {
+            if (Pages < 2) return;
+            browsing = callers.Everyone(partner());
+        }
+        page = (page + step + Pages) % Pages;
+        left = Environment.TickCount64;
+        hover = -1;
+        Renew();
+    }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        if (e is HandledMouseEventArgs handled) handled.Handled = true; // nicht zugleich den ganzen Reiter rollen
+        if (e.Delta != 0) Turn(e.Delta < 0 ? 1 : -1);
+    }
+
+    private int Pitch => Math.Max(80, (Width - 2) / columns);
+    private Rectangle Tile(int i) => new(i % columns * Pitch, HeadHeight + i / columns * (TileHeight + Gap), Pitch - Gap, TileHeight);
+    private Rectangle More => new(columns * Pitch - Gap - 130, 0, 130, HeadHeight);
+
+    private int At(Point p)
+    {
+        for (int i = 0; i < PerPage; i++) if (Shown(i) is not null && Tile(i).Contains(p)) return i;
+        return -1;
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        int at = At(e.Location);
+        bool more = Pages > 1 && More.Contains(e.Location);
+        if (at == hover && more == overMore) return;
+        hover = at;
+        overMore = more;
+        Cursor = at >= 0 || more ? Cursors.Hand : Cursors.Default;
+        Invalidate();
+    }
+
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = -1; overMore = false; left = Environment.TickCount64; Invalidate(); }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        base.OnMouseClick(e);
+        if (e.Button != MouseButtons.Left) return;
+        if (Pages > 1 && More.Contains(e.Location)) Turn(1);
+        else if (At(e.Location) is >= 0 and var i) SpotClicked?.Invoke(Shown(i)!.Spot);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var t = Theme.Current;
+        var g = e.Graphics;
+        g.Clear(t.Bg);
+        string head = L.T("Rufen CQ");
+        FtxLook.Text(g, head, FtxLook.Bold, new Rectangle(2, 0, Width - 8, HeadHeight - 2), t.Text);
+        if (Pages > 1)
+        {
+            string more = page > 0 ? L.F("Seite {0} von {1}", page + 1, Pages) : L.F("+{0} weitere", Math.Max(0, callers.Count - callers.Places.Count(p => p is not null)));
+            FtxLook.Text(g, more + "  ›", FtxLook.Small, new Rectangle(More.X, 0, More.Width - 4, HeadHeight - 2), overMore ? t.Text : t.Accent, TextFormatFlags.Right);
+        }
+        if (callers.Count == 0)
+            FtxLook.Text(g, L.T("Zurzeit ruft niemand CQ."), FtxLook.Small, new Rectangle(2, HeadHeight + 4, Width - 8, 20), t.Muted);
+        for (int i = 0; i < PerPage; i++) if (Shown(i) is { } caller) Draw(g, caller, Tile(i), i == hover);
+    }
+
+    private void Draw(Graphics g, CqCallers.Caller caller, Rectangle r, bool hot)
+    {
+        var t = Theme.Current;
+        bool contact = caller.Call == partner();
+        var color = contact ? FtxLook.Own : caller.With.Length > 0 ? t.Muted : t.Success;
+        FtxLook.Box(g, r, hot ? t.Surface2 : t.Surface, contact ? color : t.Border);
+        using (var brush = new SolidBrush(color)) g.FillRectangle(brush, r.X + 1, r.Y + 5, 4, r.Height - 10);
+        string snr = FtxLook.Snr(caller.Spot);
+        int right = r.Right - 12, snrWidth = FtxLook.Width(g, snr, FtxLook.Bold);
+        FtxLook.Text(g, snr, FtxLook.Bold, new Rectangle(right - snrWidth, r.Y + 5, snrWidth + 1, 22), t.Text);
+        FtxLook.Bars(g, caller.Spot.Snr, right - snrWidth - 32, r.Y + 22);
+        FtxLook.Text(g, caller.Call, FtxLook.Title, new Rectangle(r.X + 16, r.Y + 3, right - snrWidth - 40 - r.X - 16, 26), color);
+        string locator = DigitalPage.FtxLocator(caller.Spot.Message);
+        string place = locator.Length == 0 ? L.T("ohne Locator") : DigitalPage.Distance(locator, out var km, out var bearing) ? $"{locator}  ·  {km}  ·  {bearing}" : locator;
+        int age = Math.Max(0, (int)(TimeSync.UtcNow - caller.Spot.Time).TotalSeconds);
+        bool busy = caller.With.Length > 0, fresh = !contact && !busy && caller.IsNew(TimeSync.UtcNow);
+        string when = contact ? L.T("im Kontakt") : busy ? L.F("arbeitet mit {0}", caller.With) : fresh ? L.T("neu")
+            : age < 2 * TxSignal.PeriodOf(caller.Spot.Mode) ? L.T("jetzt") : L.F("vor {0} s", age / 5 * 5);
+        var (whenFont, whenColor) = fresh ? (FtxLook.SmallBold, t.Accent) : (FtxLook.Small, t.Muted);
+        if (r.Height >= ThreeLines)
+        {
+            FtxLook.Text(g, place, FtxLook.Small, new Rectangle(r.X + 16, r.Y + 28, r.Width - 24, 17), locator.Length > 0 ? t.Text : t.Muted);
+            FtxLook.Text(g, when, whenFont, new Rectangle(r.X + 16, r.Y + 47, r.Width - 24, 17), whenColor);
+            return;
+        }
+        // Zwei Zeilen: Zustand rechts neben dem Ort; „im Kontakt“ und „arbeitet mit“ stehen statt des Orts
+        int y = r.Y + 27 + (r.Height - MinTile) / 3;
+        if (contact || busy) { FtxLook.Text(g, when, whenFont, new Rectangle(r.X + 16, y, r.Width - 24, 17), whenColor); return; }
+        int whenWidth = FtxLook.Width(g, when, whenFont);
+        FtxLook.Text(g, when, whenFont, new Rectangle(right - whenWidth, y, whenWidth + 1, 17), whenColor);
+        FtxLook.Text(g, place, FtxLook.Small, new Rectangle(r.X + 16, y, right - whenWidth - 6 - r.X - 16, 17), locator.Length > 0 ? t.Text : t.Muted);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) { timer.Dispose(); tip.Dispose(); }
+        base.Dispose(disposing);
+    }
+}
