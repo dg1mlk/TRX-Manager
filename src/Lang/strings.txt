@@ -1053,6 +1053,8 @@ Kontakt¦Contact¦Contact¦Contacto¦Collegamento
 CQ-Kacheln¦CQ tiles¦Tuiles CQ¦Mosaicos CQ¦Riquadri CQ
 Große Liste, daneben der laufende Kontakt mit allen Schritten und dem Verlauf.¦Large list, next to it the current contact with all steps and its history.¦Grande liste, à côté le contact en cours avec toutes les étapes et l'historique.¦Lista grande y, al lado, el contacto en curso con todos los pasos y el historial.¦Elenco grande, accanto il collegamento in corso con tutti i passi e lo storico.
 Stationen, die gerade CQ rufen, als Kacheln neben der Liste. In einem schmalen Fenster bleibt nur die Liste.¦Stations currently calling CQ as tiles next to the list. In a narrow window only the list remains.¦Stations qui appellent CQ, en tuiles à côté de la liste. Dans une fenêtre étroite, seule la liste reste.¦Estaciones que llaman CQ, como mosaicos junto a la lista. En una ventana estrecha solo queda la lista.¦Stazioni che chiamano CQ, come riquadri accanto all'elenco. In una finestra stretta resta solo l'elenco.
+Seite {0} von {1}¦Page {0} of {1}¦Page {0} sur {1}¦Página {0} de {1}¦Pagina {0} di {1}
+Klick bereitet die Antwort vor. Mausrad blättert durch alle Rufer.¦Click prepares the reply. The mouse wheel pages through all callers.¦Un clic prépare la réponse. La molette fait défiler tous les appelants.¦Un clic prepara la respuesta. La rueda del ratón recorre todas las estaciones.¦Un clic prepara la risposta. La rotellina scorre tutte le stazioni.
 Rufen CQ¦Calling CQ¦Appellent CQ¦Llaman CQ¦Chiamano CQ
 Zurzeit ruft niemand CQ.¦Nobody is calling CQ right now.¦Personne n'appelle CQ pour l'instant.¦Ahora nadie llama CQ.¦Al momento nessuno chiama CQ.
 +{0} weitere¦+{0} more¦+{0} autres¦+{0} más¦+{0} altri
