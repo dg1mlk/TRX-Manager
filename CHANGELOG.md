@@ -4,6 +4,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Neu
+- Digital: Senden in CW, RTTY, PSK31, FT8, FT4 und WSPR über USB und WLAN, bisher nur mit simulierten Geräten geprüft. „▾ Senden“ blendet die Leiste ein; ein Klick ist genau ein Durchgang, Esc bricht ab. Bei FT8/FT4 bereitet ein Klick auf eine Meldung die Antwort vor.
+  - Gesendet wird nur mit eingegebenem Rufzeichen, nur innerhalb der Amateurfunkbänder und mit Zeitbegrenzung. Danach prüft das Programm, ob das Gerät wieder auf Empfang ist, und stellt Frequenz und Betriebsart zurück.
+  - Bei PC-Absturz oder Verbindungsabbruch kann das Programm nicht mehr auf Empfang schalten: Sendezeitbegrenzung (Time-Out Timer) am Gerät einschalten.
+
 ### Geändert
 - Digital, alle Decoder deutlich empfindlicher (Störabstände bezogen auf 2,5 kHz, gemessen mit erzeugten Signalen im Prüfstand):
   - CW: neuer Decoder. Liest 12 bis 30 WPM bis etwa 0 dB nahezu fehlerfrei; 12 WPM war bisher kaum lesbar, leise Signale gar nicht. Braucht außerdem viel weniger Rechenzeit.
@@ -15,6 +20,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
   - Wetterfax: Bild bei schwachem Empfang rauschärmer.
 
 ### Behoben
+- RTTY fest gewählt: Mark und Space waren bei Amateurfunk-Signalen in LSB (und beim DWD in USB) vertauscht, der Text war unlesbar. Die Lage richtet sich jetzt nach Seitenband und Signalart; die Automatik war nicht betroffen.
 - FT4: Sender, die später als etwa 0,9 s nach Taktbeginn anfingen, wurden nie dekodiert.
 - RTTY, CW und PSK31 schreiben bei reinem Rauschen keine Zufallszeichen mehr.
 - SSTV Martin: Zeilendauer war um 0,57 ms zu kurz angesetzt.

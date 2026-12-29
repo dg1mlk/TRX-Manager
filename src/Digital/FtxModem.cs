@@ -31,7 +31,7 @@ internal sealed record FtxSpot(string Mode, DateTimeOffset Time, int Snr, double
 
 /// <summary>
 /// Erzeugt das Sendesignal: FT8 79 Töne (6,25 Hz, 0,16 s, GFSK BT 2), FT4 105 Töne (20,83 Hz, 48 ms, GFSK BT 1),
-/// mit weichem Ein-/Ausblenden. Das Programm sendet damit nichts – nur Selbsttest; Senden erst nach Freigabe (TxGuard).
+/// mit weichem Ein-/Ausblenden. Gesendet wird damit nur über DigitalTransmitter und TxGuard.
 /// </summary>
 internal static class FtxEncoder
 {
