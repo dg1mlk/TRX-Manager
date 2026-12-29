@@ -7,7 +7,7 @@ on:
 jobs:
   start:
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -32,28 +32,42 @@ jobs:
             $script:exe = Get-ChildItem "$env:LOCALAPPDATA\Programs","$env:ProgramFiles" -Recurse -Filter TRX-Manager.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
             Write-Host "== $setup Code $($p.ExitCode) -> $exe $((Get-Item $exe).VersionInfo.ProductVersion)"
           }
-          function Try-Start($name, $content, $expect) {
+          function Try-Start($name, $content, $expect, [switch]$again) {
             New-Item -ItemType Directory -Force $data | Out-Null
-            if ($null -eq $content) { Remove-Item $file -ErrorAction SilentlyContinue } else { [IO.File]::WriteAllText($file, $content) }
+            if ($again) { } elseif ($null -eq $content) { Remove-Item $file -ErrorAction SilentlyContinue } else { [IO.File]::WriteAllText($file, $content) }
             $p = Start-Process $exe -PassThru
-            $gone = $p.WaitForExit(9000); $title = ''
+            $gone = $p.WaitForExit(9000); $title = ''; $closed = '-'
             if (-not $gone) { $p.Refresh(); $title = $p.MainWindowTitle }
-            $up = -not $gone -and $title -like '*TRX-Manager 0.*'
-            if (-not $gone) { $p.Kill(); $p.WaitForExit() }
+            $up = -not $gone -and $title -like "*TRX-Manager $ver*"
+            if (-not $gone) {
+              # wie ein Nutzer schließen, damit die Einstellungen beim Beenden gespeichert werden
+              $null = $p.CloseMainWindow(); $closed = $p.WaitForExit(10000)
+              if (-not $closed) { $p.Kill(); $p.WaitForExit(); if ($expect) { $script:bad++ } }
+            }
             $kept = if (Test-Path $file) { [IO.File]::ReadAllText($file).Trim() } else { '-' }
             $ok = $up -eq $expect; if (-not $ok) { $script:bad++ }
-            Write-Host ("{0} {1,-22} gestartet={2} erwartet={3} Titel='{4}' Datei='{5}'" -f $(if ($ok) {'OK    '} else {'FEHLER'}), $name, $up, $expect, $title, $kept)
+            Write-Host ("{0} {1,-22} gestartet={2} erwartet={3} Titel='{4}' Datei='{5}' geschlossen={6}" -f $(if ($ok) {'OK    '} else {'FEHLER'}), $name, $up, $expect, $title, $kept, $closed)
           }
-          Invoke-WebRequest https://github.com/dg1mlk/TRX-Manager/releases/download/v0.19/TRX-Manager-Setup-0.19.exe -OutFile alt.exe -Headers @{ Authorization = "Bearer ${{ github.token }}" }
-          Install (Resolve-Path alt.exe).Path
-          Try-Start '0.19 ohne Datei' $null $true
-          Try-Start '0.19 versenkt' "versenkt`r`n" $false
-          $new = Get-ChildItem dist -Filter 'TRX-Manager-Setup-*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($new) {
-            Install $new.FullName
-            foreach ($s in 'versenkt','kopfzeilen','erhaben','flach') { Try-Start "neu $s" "$s`r`n" $true }
-            Try-Start 'neu ohne Datei' $null $true
-            Try-Start 'neu unbekannt' 'quatsch' $true
-            Try-Start 'neu leer' '' $true
+          $new = Get-ChildItem dist -Filter 'TRX-Manager-Setup-*.exe' | Select-Object -First 1
+          foreach ($old in '0.19','0.19.1') {
+            Invoke-WebRequest "https://github.com/dg1mlk/TRX-Manager/releases/download/v$old/TRX-Manager-Setup-$old.exe" -OutFile "alt-$old.exe" -Headers @{ Authorization = "Bearer ${{ github.token }}" }
+            Install (Resolve-Path "alt-$old.exe").Path; $ver = $old
+            Try-Start "$old ohne Datei" $null $true
+            Try-Start "$old versenkt" "versenkt`r`n" ($old -ne '0.19')
+            Install $new.FullName; $ver = [regex]::Match($new.Name, 'Setup-([\d.]+)\.exe').Groups[1].Value
+            Try-Start "$ver nach $old" $null $true -again
+            foreach ($s in 'versenkt','kopfzeilen','erhaben','flach') {
+              Try-Start "$ver $s" "$s`r`n" $true
+              Try-Start "$ver $s, nochmal" $null $true -again
+            }
+            Try-Start "$ver ohne Datei" $null $true
+            Try-Start "$ver unbekannt" 'quatsch' $true
+            Try-Start "$ver leer" '' $true
+            Try-Start "$ver leer, nochmal" $null $true -again
+            Get-ChildItem $data | ForEach-Object { Write-Host "   $($_.Name) $($_.Length)" }
+            # sauberer Ausgangspunkt für die nächste alte Version
+            $un = Get-ChildItem (Split-Path $exe) -Filter 'unins*.exe' | Select-Object -First 1
+            Start-Process $un.FullName '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait; Start-Sleep 3
+            Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
           }
           if ($bad) { throw "$bad Fehler" }
