@@ -30,6 +30,31 @@ namespace Ft991aBackup
 
         public static string DataFile(string name) { return Path.Combine(Data, name); }
 
+        /// <summary>Kennung des Geräts, wenn dieses Fenster ein weiteres neben dem ersten ist; sonst null.</summary>
+        public static string WindowId { get; private set; }
+
+        /// <summary>
+        /// Weiteres Fenster: Einstellungen, die zu Gerät und Fenster gehören (<see cref="WindowFile"/>), liegen in einem eigenen Ordner je Gerät.
+        /// Beim ersten Mal werden Aussehen, Bandspeicher und Spaltenbreite vom ersten Fenster übernommen.
+        /// </summary>
+        public static void UseWindow(string stationId)
+        {
+            WindowId = stationId;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(WindowFile("settings.txt")));
+                foreach (var name in new[] { "settings.txt", "bandstack.txt", "live-speicherbreite.txt" })
+                    if (!File.Exists(WindowFile(name)) && File.Exists(DataFile(name))) File.Copy(DataFile(name), WindowFile(name));
+            }
+            catch (Exception ex) when (SafeFile.IsFileError(ex)) { } // dann mit Standardwerten
+        }
+
+        /// <summary>Datei, die jedes Fenster für sich hat. Im ersten Fenster liegt sie wie bisher direkt im Datenordner.</summary>
+        public static string WindowFile(string name)
+        {
+            return WindowId == null ? DataFile(name) : Path.Combine(Data, "fenster", string.Concat(WindowId.Split(Path.GetInvalidFileNameChars())), name);
+        }
+
         private static string Migrate(Environment.SpecialFolder root)
         {
             string baseDir = Environment.GetFolderPath(root);

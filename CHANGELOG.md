@@ -5,6 +5,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ## [Unveröffentlicht]
 
 ### Neu
+- Zwei Geräte gleichzeitig: Der Knopf mit dem kleinen Fenster rechts neben dem Gerätenamen öffnet ein weiteres gespeichertes Gerät in einem eigenen Fenster, z. B. IC-7110 und IC-705 nebeneinander. Bisher nur mit simulierten Geräten geprüft.
+  - Ein Funkgerät gehört immer nur einem Fenster. Wer es ein zweites Mal öffnen will, bekommt das schon offene Fenster nach vorn oder kann ein anderes Gerät wählen.
+  - Das weitere Fenster merkt sich Verbindung, Bandspeicher, Ansichten und Sendepegel je Gerät für sich. Geräteliste, Rufzeichen und Sprache gelten für alle Fenster.
+  - Der Fenstertitel beginnt mit dem Gerätenamen, so sind die Fenster in der Taskleiste zu unterscheiden.
 - FT8/FT4 schneller beantworten: Meldungen werden schon kurz vor dem Taktende gelesen und am Taktende ein zweites Mal ausgewertet. Mit einem zügigen Druck auf „Senden“ geht die Antwort noch im direkt folgenden Takt hinaus, bei leicht verspätetem Beginn ohne den Anfang des Tons.
 - Digital: Knopf „Einmessen“ neben dem Pegel: Ein höchstens 10 Sekunden langer, lauter werdender Ton findet den Pegel, bei dem die ALC noch nicht eingreift. Am Gerät wird nichts verstellt. Eine Messung gilt für alle Betriebsarten; PSK31 bekommt einen eigenen, etwas kleineren Pegel und warnt schon ab 10 % ALC.
 - Digital, WSPR: Die am Gerät eingestellte Sendeleistung kommt automatisch als dBm-Zahl in den Sendetext. Selbst Eingetragenes bleibt stehen.

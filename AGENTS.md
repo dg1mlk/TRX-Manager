@@ -61,6 +61,9 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
   anlegen, nichts raten; gibt das Gerät keine Menüs heraus, `RigProfile.MenusUnavailableText` setzen. Der Selbsttest prüft das.
 - **Der COM-Port gehört allein dem `LiveController`.** Gerätebefehle immer über `RigControl` bzw.
   `LiveController.Enqueue(befehl, text)`, nie selbst einen Port öffnen.
+- **Mehrere Fenster** (Programmaufruf `--geraet <Id>`): Vor jedem Verbinden belegt das Fenster sein Funkgerät (`RadioLock.Own`), vor jedem Neustart
+  gibt es die Sperren frei (`ReleaseAll`). Dateien, die zu Gerät oder Fenster gehören, über `AppPaths.WindowFile`, gemeinsame über `AppPaths.DataFile`;
+  gemeinsame nur mit `SafeFile` schreiben, Lesen–Ändern–Schreiben in `SafeFile.Exclusive`.
 - **Senden nur mit Rufzeichen:** `src\TxGuard.cs` sperrt an der Schnittstelle jeden Sendebefehl (CAT TX1/TX2/MX1/VX1,
   CI-V 1C 00 01, 1C 01 02, 17, 28 …, Kenwood TX, KY, PB, AC111, VX1), solange kein gültiges Rufzeichen eingegeben ist (Entscheidung DG1MLK 2026-12-13;
   Eingabe im Reiter DX-Cluster, `TxGuard.SetCallsign`). Nicht umgehen, kein Rufzeichen vorbelegen.

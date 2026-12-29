@@ -37,7 +37,9 @@ namespace Ft991aBackup
         /// <summary>Linke Spalte für die Beschriftungen (lange Texte wie „IP-Adresse oder Name“).</summary>
         private const int LabelWidth = 200;
         private Station cur;
-        private bool loading;
+        private bool loading, elsewhere;
+        private readonly FlowLayoutPanel conn;
+        private readonly ModernButton btnConnect;
 
         /// <summary>Nach „Speichern und verbinden“: das Gerät, mit dem verbunden werden soll.</summary>
         public Station ConnectTo;
@@ -86,7 +88,7 @@ namespace Ft991aBackup
             };
             row(L.T("Name"), txtName, 38);
             row(L.T("Gerät"), cbModel, 38);
-            var conn = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Size = new Size(10, 10), WrapContents = false, BackColor = t.Surface, Margin = Padding.Empty }; // ohne GrowAndShrink bliebe sie 200×100 groß und verdeckte die Felder darunter
+            conn = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Size = new Size(10, 10), WrapContents = false, BackColor = t.Surface, Margin = Padding.Empty }; // ohne GrowAndShrink bliebe sie 200×100 groß und verdeckte die Felder darunter
             rbUsb.Margin = new Padding(0, 4, 20, 0); rbNet.Margin = new Padding(0, 4, 20, 0); rbTcp.Margin = new Padding(0, 4, 0, 0);
             conn.Controls.Add(rbUsb); conn.Controls.Add(rbNet); conn.Controls.Add(rbTcp);
             row(L.T("Verbindung"), conn, 40);
@@ -136,7 +138,7 @@ namespace Ft991aBackup
             chkSimulation.Text = L.T("Simulation (ohne Gerät)");
             chkSimulation.Checked = simulation;
             chkSimulation.Location = new Point(16, 18);
-            var btnConnect = new ModernButton(L.T("Speichern und verbinden"), ButtonKind.Primary) { Width = 190 };
+            btnConnect = new ModernButton(L.T("Speichern und verbinden"), ButtonKind.Primary) { Width = 190 };
             var btnSave = new ModernButton(L.T("Speichern")) { Width = 100 };
             var btnCancel = new ModernButton(L.T("Abbrechen")) { Width = 100, DialogResult = DialogResult.Cancel };
             bottom.Controls.AddRange(new Control[] { chkSimulation, btnConnect, btnSave, btnCancel });
@@ -214,6 +216,11 @@ namespace Ft991aBackup
         private void DeleteCurrent()
         {
             if (cur == null) return;
+            if (cur.Id == AppPaths.WindowId || RadioLock.Own.InUseElsewhere(cur))
+            {
+                MessageBox.Show(this, L.F("„{0}“ ist gerade in einem eigenen Fenster geöffnet. Bitte dieses Fenster zuerst schließen.", cur.Title), Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
             if (list.Count <= 1) { MessageBox.Show(this, L.T("Das letzte Gerät kann nicht gelöscht werden."), Text, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
             if (MessageBox.Show(this, L.F("Gerät „{0}“ löschen?", cur.Title), Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             int i = lst.SelectedIndex;
@@ -253,6 +260,9 @@ namespace Ft991aBackup
             txtCiv.Text = s.Civ;
             lblCivDefault.Text = icom != null ? L.F("leer = Standard {0}h", icom.DefaultAddress.ToString("X2")) : "";
             loading = false;
+            // Gerät eines anderen Fensters: hier nur ansehen
+            elsewhere = s.Id != Stations.ActiveId && RadioLock.Own.InUseElsewhere(s);
+            foreach (var c in new Control[] { txtName, cbModel, conn, usbPanel, netPanel, tcpPanel, civPanel, btnConnect }) c.Enabled = !elsewhere;
             UpdatePanels();
         }
 
@@ -277,7 +287,8 @@ namespace Ft991aBackup
             netPanel.Visible = net;
             tcpPanel.Visible = tcp;
             var rp = cbModel.SelectedItem as RigProfile ?? RigProfiles.Ft991a;
-            if (net) lblHint.Text = L.T("Am Gerät: MENU » SET » Wi-Fi Set » Remote Settings – „Network Control“ auf ON, Netzwerk-Benutzer und Kennwort festlegen, danach das Gerät neu starten. Die IP-Adresse steht unter Wi-Fi Set » Connection Settings. Das Kennwort wird für Ihr Windows-Konto verschlüsselt gespeichert.");
+            if (elsewhere) lblHint.Text = L.T("Dieses Gerät ist gerade in einem anderen Fenster geöffnet. Bitte dort ändern oder das Fenster zuerst schließen.");
+            else if (net) lblHint.Text = L.T("Am Gerät: MENU » SET » Wi-Fi Set » Remote Settings – „Network Control“ auf ON, Netzwerk-Benutzer und Kennwort festlegen, danach das Gerät neu starten. Die IP-Adresse steht unter Wi-Fi Set » Connection Settings. Das Kennwort wird für Ihr Windows-Konto verschlüsselt gespeichert.");
             else if (tcp) lblHint.Text = L.T("Adresse des Umsetzers (z. B. Raspberry Pi mit USB-RS232-Adapter und ser2net) und sein TCP-Port. Der Port muss die Daten unverändert weitergeben (raw, nicht telnet). Baudrate 19200, 8N1 wird dort eingestellt. Unverschlüsselt und ohne Kennwort: nur im eigenen Netz oder über VPN verwenden.");
             else if (rp is IcomProfile && ((IcomProfile)rp).IsR8500) lblHint.Text = L.T("Den COM-Port des USB-RS232-Adapters wählen, der an der RS-232C-Buchse des IC-R8500 steckt. CIV BAUD am Gerät auf AUTO oder 19200.");
             else if (rp.PrefersEnhancedPort) lblHint.Text = L.T("„automatisch“ wählt den „Enhanced COM Port“ des FT-991A. Die Baudrate muss zum Menü 031 CAT RATE passen; passt sie nicht, probiert das Programm die anderen.");
@@ -287,7 +298,7 @@ namespace Ft991aBackup
         /// <summary>Eingaben ins aktuelle Gerät übernehmen (ohne Prüfung).</summary>
         private void Commit()
         {
-            if (cur == null || loading) return;
+            if (cur == null || loading || elsewhere) return;
             cur.Name = txtName.Text.Trim();
             var rp = cbModel.SelectedItem as RigProfile;
             if (rp != null) cur.RigId = rp.Id;
@@ -320,9 +331,17 @@ namespace Ft991aBackup
                 MessageBox.Show(this, s.Title + ": " + err, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
+            string activeId = Stations.ActiveId;
+            if (list.All(s => s.Id != activeId))
+            {
+                // eigenes Gerät gelöscht: weiter mit einem, das kein anderes Fenster benutzt
+                var next = list.FirstOrDefault(s => !RadioLock.Own.InUseElsewhere(s));
+                if (next == null) { MessageBox.Show(this, L.T("Alle übrigen Geräte sind in anderen Fenstern geöffnet. Bitte zuerst eines davon schließen."), Text, MessageBoxButtons.OK, MessageBoxIcon.Information); return false; }
+                activeId = next.Id;
+            }
             Stations.All.Clear();
             Stations.All.AddRange(list);
-            if (Stations.All.All(s => s.Id != Stations.ActiveId)) Stations.ActiveId = Stations.All[0].Id;
+            Stations.ActiveId = activeId;
             try { Stations.Save(); }
             catch (Exception ex) { MessageBox.Show(this, L.T("Geräte konnten nicht gespeichert werden: ") + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error); return false; }
             return true;

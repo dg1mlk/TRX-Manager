@@ -388,17 +388,21 @@ namespace Ft991aBackup
         {
             try
             {
-                if (!File.Exists(SettingsFile)) return;
                 loadingSettings = true;
-                var l = File.ReadAllLines(SettingsFile);
+                var l = SafeFile.ReadLinesOrEmpty(SettingsFile);
                 if (l.Length > 0) address.Text = l[0];
                 if (l.Length > 1) callsign.Text = l[1];
                 if (l.Length > 2) { int i; if (int.TryParse(l[2], out i) && i >= 0 && i < bandFilter.Items.Count) bandFilter.SelectedIndex = i; }
                 if (l.Length > 3) { int i; if (int.TryParse(l[3], out i) && i >= 0 && i < modeFilter.Items.Count) modeFilter.SelectedIndex = i; }
             }
             catch { }
-            finally { loadingSettings = false; }
+            finally { loadingSettings = false; savedLines = SettingsLines(); }
         }
+
+        private string[] SettingsLines() { return new[] { address.Text.Trim(), callsign.Text.Trim(), bandFilter.SelectedIndex.ToString(), modeFilter.SelectedIndex.ToString() }; }
+
+        /// <summary>Zuletzt geladener oder gespeicherter Stand: Ein zweites Fenster überschreibt nur, was dort wirklich geändert wurde.</summary>
+        private string[] savedLines;
 
         private bool loadingSettings;
 
@@ -407,8 +411,9 @@ namespace Ft991aBackup
             try
             {
                 if (loadingSettings) return; // beim Laden nicht mit halb gefüllten Feldern überschreiben
-                Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile));
-                File.WriteAllLines(SettingsFile, new[] { address.Text.Trim(), callsign.Text.Trim(), bandFilter.SelectedIndex.ToString(), modeFilter.SelectedIndex.ToString() });
+                var own = SettingsLines();
+                SafeFile.MergeLines(SettingsFile, savedLines, own);
+                savedLines = own;
             }
             catch { }
         }

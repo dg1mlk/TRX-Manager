@@ -68,6 +68,16 @@ Der IC-R8500 hat eine RS-232C-Buchse. Es gibt zwei Wege:
 
 Das S-Meter ist nur ein Anhaltswert: Das Handbuch nennt keine Zuordnung zu S-Stufen, angenommen ist die Skala des IC-7300. Auch die Hz-Angabe beim IF-Shift ist angenommen.
 
+## Mehrere Geräte gleichzeitig
+Der Knopf mit dem kleinen Fenster und dem Plus, oben rechts neben dem Gerätenamen, zeigt die anderen gespeicherten Geräte. Ein Klick öffnet das gewählte Gerät in einem eigenen Fenster und verbindet es. Der Fenstertitel beginnt mit dem Gerätenamen.
+- **Ein Gerät, ein Fenster:** Dasselbe Funkgerät lässt sich nicht in zwei Fenstern öffnen. Ist es schon offen, kommt das vorhandene Fenster nach vorn. Startet man das Programm ein zweites Mal, fragt es, welches freie Gerät es öffnen soll.
+- **Getrennt je Fenster:** Verbindung, Bandspeicher, Ansichten und Sendepegel. Das weitere Fenster merkt sich diese Werte je Gerät. Den Sendepegel dort beim ersten Mal neu einmessen.
+- **Gemeinsam:** Geräteliste, Rufzeichen, Cluster-Adresse, Sprache und KW-Hörplan. Eine Änderung an Rufzeichen oder Sprache übernimmt ein schon offenes anderes Fenster erst beim nächsten Start.
+- **Ton:** „Ton am PC“ gilt je Fenster. Ist er in beiden eingeschaltet, hört man beide Geräte gemischt.
+- **Senden:** Jedes Fenster sendet für sich, das Programm verhindert gleichzeitiges Senden nicht. **Esc** beendet nur das Senden im vorderen Fenster. Bei nahe beieinander stehenden Antennen auf den Empfänger des anderen Geräts achten.
+- **Zwei Geräte an USB:** Beide melden sich in Windows als „USB Audio CODEC“. Digital und Spektrum nehmen den ersten Eingang; bitte prüfen, ob es das richtige Gerät ist. Über WLAN tritt das nicht auf.
+- **Update:** Vorher die weiteren Fenster schließen, das Programm weist darauf hin. Nach Updates sucht nur das erste Fenster.
+
 ## Kopfbereich
 Oben im Fenster zeigt das Programm laufend den Zustand des Geräts:
 - **Frequenzanzeige:** VFO, MEM oder MT (Memory Tune), Kanal, Frequenz und Betriebsart. Darunter leuchtet links ein rotes **TX**, solange das Gerät sendet, egal ob mit dem Knopf TX, der PTT-Taste am Mikrofon, VOX oder digital. Das Programm fragt den Zustand laufend ab, die Anzeige folgt deshalb mit kurzer Verzögerung. Ohne Verbindung und während Lesen oder Schreiben einer Sicherung ist der Zustand unbekannt, dann bleibt sie aus.

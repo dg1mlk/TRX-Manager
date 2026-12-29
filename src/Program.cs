@@ -65,19 +65,80 @@ namespace Ft991aBackup
                 Application.Run(f);
                 return 0;
             }
-            LoadRigSelection(); // Gerät aus settings.txt (fehlt die Zeile: FT-991A); Selbsttest und Snapshot bleiben beim FT-991A
+            string station = null; // weiteres Fenster: --geraet <Id aus geraete.txt>
+            if (args.Length > 1 && args[0] == StationArg) { station = args[1]; args = args.Skip(2).ToArray(); }
+            if (!LoadRigSelection(station)) return 0; // Gerät aus settings.txt (fehlt die Zeile: FT-991A); Selbsttest und Snapshot bleiben beim FT-991A
             Application.Run(new MainForm(args.Length > 0 ? args[0] : null));
+            RadioLock.Own.ReleaseAll();
             return 0;
         }
 
-        private static void LoadRigSelection()
+        private const string StationArg = "--geraet";
+
+        /// <summary>Weiteres Programmfenster für ein gespeichertes Gerät starten.</summary>
+        internal static void StartWindow(string stationId)
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = false };
+            psi.ArgumentList.Add(StationArg); psi.ArgumentList.Add(stationId);
+            using (System.Diagnostics.Process.Start(psi)) { }
+        }
+
+        /// <summary>So lange auf ein Fenster warten, das sich gerade beendet (Neustart, kurz hintereinander geschlossen und geöffnet).</summary>
+        private const int StartWaitMs = 1500;
+
+        /// <summary>
+        /// Gerät dieses Fensters belegen. Benutzt es schon ein anderes Fenster, fragt das Programm, ob es mit einem freien Gerät weitergehen soll.
+        /// false = nicht starten.
+        /// </summary>
+        private static bool ClaimStation(string station)
+        {
+            var wanted = station == null ? null : Stations.Find(station);
+            bool main = wanted == null && RadioLock.Own.TryClaimMain(StartWaitMs);
+            var st = wanted ?? Stations.Active;
+            int wait = wanted == null && !main ? 0 : StartWaitMs; // auf das erste Fenster wurde schon gewartet
+            while (st != null && !RadioLock.Own.TryClaim(st, wait))
+            {
+                st = AskOtherStation(st);
+                if (st == null) { RadioLock.Own.ReleaseAll(); return false; }
+                wait = 0;
+            }
+            if (st == null) return true;
+            Stations.ActiveId = st.Id;
+            if (!main) AppPaths.UseWindow(st.Id);
+            return true;
+        }
+
+        private static Station AskOtherStation(Station busy)
+        {
+            var page = new TaskDialogPage
+            {
+                Caption = AppInfo.Name, Icon = TaskDialogIcon.Information, AllowCancel = true,
+                Heading = L.F("„{0}“ ist schon in einem anderen Fenster geöffnet.", busy.Title),
+                Text = L.T("Ein Funkgerät lässt sich nur in einem Fenster bedienen.")
+            };
+            var show = new TaskDialogCommandLinkButton(L.T("Zum offenen Fenster wechseln"));
+            page.Buttons.Add(show);
+            foreach (var s in Stations.All.Where(s => s.Id != busy.Id && !RadioLock.Own.InUseElsewhere(s)))
+                page.Buttons.Add(new TaskDialogCommandLinkButton(L.F("„{0}“ in neuem Fenster öffnen", s.Title), s.Rig.Name + " · " + s.ConnectionText) { Tag = s });
+            page.Buttons.Add(TaskDialogButton.Cancel);
+            page.DefaultButton = show;
+            var answer = TaskDialog.ShowDialog(page, TaskDialogStartupLocation.CenterScreen);
+            if (answer == show) RadioLock.Own.ShowOther(busy);
+            return answer.Tag as Station;
+        }
+
+        private static bool LoadRigSelection(string station)
         {
             string[] lines = null;
             try { if (File.Exists(MainForm.SettingsFile)) { lines = File.ReadAllLines(MainForm.SettingsFile); RigProfiles.Load(lines); } }
             catch { }
             // gespeicherte Geräte: fehlt geraete.txt, entsteht das erste Gerät aus den bisherigen Einstellungen
-            try { Stations.Load(lines); Stations.ApplyActiveAtStartup(); Stations.Save(); }
+            try { Stations.Load(lines); }
+            catch { return true; }
+            if (!ClaimStation(station)) return false;
+            try { Stations.ApplyActiveAtStartup(); Stations.Save(); }
             catch { }
+            return true;
         }
 
         /// <summary>Sichern → Gerät verändern → Wiederherstellen → vergleichen (mit simuliertem Gerät).</summary>
@@ -467,6 +528,7 @@ namespace Ft991aBackup
             // Menülisten aller Geräte (Bezeichnungen und Klartextwerte im Reiter Menü-Einstellungen)
             ok &= RigMenuSelfTest.Run(Console.Out);
             ok &= MenuChangesSelfTest.Run(Console.Out);
+            ok &= MultiWindowSelfTest.Run(Console.Out);
             ok &= RobustSelfTest.Run(Console.Out);
             // Senden in digitalen Betriebsarten: nur simulierte Geräte, nichts geht auf Sendung
             ok &= Digital.TransmitSelfTest.Run(Console.Out);

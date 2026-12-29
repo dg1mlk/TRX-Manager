@@ -25,6 +25,8 @@ namespace Ft991aBackup
         private readonly ModernButton btnGear = new ModernButton("⚙", ButtonKind.Ghost);
         /// <summary>Gespeichertes Gerät wählen (auch im laufenden Betrieb), oben rechts neben der Verbindungsanzeige.</summary>
         private readonly ModernButton btnStation = new ModernButton("", ButtonKind.Ghost);
+        /// <summary>Rechts neben dem Gerätenamen: weiteres Gerät in einem neuen Fenster öffnen.</summary>
+        private readonly WindowButton btnNewWindow = new WindowButton();
         /// <summary>Live-Betrieb starten/pausieren, oben rechts neben ⏻ (früher im Live-Reiter).</summary>
         private readonly ModernButton btnLive = new ModernButton("");
         private readonly ContextMenuStrip stationMenu = new ContextMenuStrip();
@@ -244,18 +246,23 @@ namespace Ft991aBackup
             UpdateUi();
             Log(L.T("Willkommen! Daten mit „Aus Gerät lesen“ holen oder eine Sicherung öffnen."));
 
-            Load += (s, e) => LoadSettings();
+            Load += (s, e) =>
+            {
+                LoadSettings();
+                if (AppPaths.WindowId != null) Location = new Point(Left + 48, Top + 48); // weiteres Fenster nicht genau über das erste legen
+            };
             Shown += (s, e) =>
             {
                 if (!string.IsNullOrEmpty(fileToOpen) && File.Exists(fileToOpen)) OpenFile(fileToOpen);
                 var p = cbPort.SelectedItem as PortItem;
                 Updater.LoadState();
-                if (!NoAutoConnect && Updater.JustUpdated())
+                bool main = AppPaths.WindowId == null; // Versionshinweise und Update-Suche nur im ersten Fenster
+                if (!NoAutoConnect && main && Updater.JustUpdated())
                 {
                     var notes = Updater.ChangelogSection(AppInfo.Version);
                     if (notes != null) using (var d = new WhatsNewDialog(notes)) d.ShowDialog(this);
                 }
-                if (Updater.DueForAutoCheck && !NoAutoConnect) Updater.CheckAsync(this, false, OnUpdateFound);
+                if (main && Updater.DueForAutoCheck && !NoAutoConnect) Updater.CheckAsync(this, false, OnUpdateFound);
                 if (!NoAutoConnect) _ = Propagation.RefreshAsync(); // Sonnenfluss und K-Index für die Empfangsschätzung (NOAA)
                 // Bei laufendem Programm regelmäßig nachsehen (alle 3 Stunden, prüft jede Viertelstunde, ob es Zeit ist)
                 if (!NoAutoConnect)
@@ -263,7 +270,7 @@ namespace Ft991aBackup
                     updateTimer.Tick += (s2, e2) =>
                     {
                         if (announceWhenIdle != null && !busy && ContainsFocus) { var r = announceWhenIdle; announceWhenIdle = null; ShowUpdate(r); return; }
-                        if (Updater.DueWhileRunning) Updater.CheckAsync(this, false, OnUpdateFound);
+                        if (main && Updater.DueWhileRunning) Updater.CheckAsync(this, false, OnUpdateFound);
                         _ = Propagation.RefreshAsync();
                     };
                     updateTimer.Start();
@@ -334,6 +341,9 @@ namespace Ft991aBackup
             btnStation.Height = 34;
             btnStation.Font = new Font("Segoe UI Semibold", 9.5f);
             btnStation.Click += (s, e) => ShowStationMenu();
+            header.Controls.Add(btnNewWindow);
+            btnNewWindow.Click += (s, e) => ShowNewWindowMenu();
+            powerTip.SetToolTip(btnNewWindow, L.T("Weiteres Gerät in neuem Fenster öffnen"));
             UpdateStationButton();
             btnGear.Font = new Font("Segoe UI Symbol", 18f);
             btnGear.Size = new Size(44, 32); // so hoch wie das Symbol, damit es unten bündig wirkt
@@ -700,7 +710,13 @@ namespace Ft991aBackup
             SaveSettings();
             // neue Instanz erst starten, wenn die Verbindung frei ist (sonst ist der COM-Port noch belegt)
             if (live != null && live.Running && !await StopLiveAsync()) return;
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = false }); } catch { }
+            RadioLock.Own.ReleaseAll(); // der Nachfolger übernimmt das Gerät
+            try
+            {
+                if (AppPaths.WindowId != null) Program.StartWindow(AppPaths.WindowId);
+                else System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = false });
+            }
+            catch { }
             Close();
         }
 
@@ -880,11 +896,12 @@ namespace Ft991aBackup
             {
                 // Geräteauswahl als erste Zeile der Verbindungsanzeige, darunter einzeilig „● live · WLAN …“
                 btnStation.Height = 26;
-                int colWidth = Math.Max(btnStation.Width, lblConn.Width);
+                int colWidth = Math.Max(btnStation.Width - 6 + btnNewWindow.Width, lblConn.Width);
                 connLeft = connRight - colWidth;
                 btnStation.Location = new Point(connLeft - 6, rowTop);
                 lblConn.Location = new Point(connLeft, btnGear.Bottom - lblConn.Height - 2);
                 btnStation.Top = Math.Min(btnStation.Top, lblConn.Top - btnStation.Height);
+                btnNewWindow.Location = new Point(btnStation.Right, btnStation.Top);
             }
             else
             {
@@ -1595,6 +1612,11 @@ namespace Ft991aBackup
             using (var d = new UpdateDialog(r)) res = d.ShowDialog(this);
             if (res == DialogResult.Ignore) { Updater.Skip(r); btnUpdate.Visible = false; return; }
             if (res != DialogResult.Yes) return;
+            if (RadioLock.Own.OtherWindows())
+            {
+                MessageBox.Show(this, L.T("Vor dem Update bitte die anderen Fenster des TRX-Managers schließen und das Update dann noch einmal starten."), L.T("Update verfügbar"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
             if (!ConfirmDiscard()) return;
             Log(L.F("Lade Update {0} herunter …", r.Display));
             SetBusy(true);
@@ -1630,6 +1652,7 @@ namespace Ft991aBackup
                     : L.F("Live-Betrieb: kein COM-Port gefunden – ist das {0} per USB angeschlossen und eingeschaltet?", RigProfiles.Current.Name));
                 return;
             }
+            if (!ClaimRadio()) return;
             var opts = ConnectionSnapshot();
             LiveController lc = null;
             lc = new LiveController(ct =>
@@ -1845,6 +1868,7 @@ namespace Ft991aBackup
                 if (!simulate && pi.IsStandard &&
                     MessageBox.Show(this, L.F("{0} ist der „Standard COM Port“ (PTT/Tastung) – CAT läuft über den „Enhanced COM Port“.\nTrotzdem verwenden?", port),
                         L.T("Falscher Port?"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+                if (!ClaimRadio()) return;
             }
             var opts = ConnectionSnapshot();
             int baud = opts.Baud;
@@ -1954,7 +1978,7 @@ namespace Ft991aBackup
         private void SetBusy(bool b)
         {
             busy = b;
-            foreach (var btn in new Control[] { btnOpen, btnSave, btnSaveAs, btnRead, btnWrite, btnCsv, btnRefresh, btnNet, btnTest, chkSim, btnLive, btnStation }) btn.Enabled = !b;
+            foreach (var btn in new Control[] { btnOpen, btnSave, btnSaveAs, btnRead, btnWrite, btnCsv, btnRefresh, btnNet, btnTest, chkSim, btnLive, btnStation, btnNewWindow }) btn.Enabled = !b;
             cbPort.Enabled = cbBaud.Enabled = cbStop.Enabled = !b && !chkSim.Checked;
             UpdatePortFields();
             cbRig.Enabled = txtCiv.Enabled = !b;
@@ -2030,7 +2054,17 @@ namespace Ft991aBackup
             lblChanges.Text = memChanged + menuChanged > 0 ? L.F("● Geändert: {0} Kanäle, {1} Menüpunkte", memChanged, menuChanged) : "";
             tabMem.Text = L.T("Speicherkanäle  ") + used + (memChanged > 0 ? "  •" : "");
             tabMenu.Text = L.T("Menü-Einstellungen  ") + menuRows + (menuChanged > 0 ? "  •" : "");
-            Text = AppInfo.Name + " " + AppInfo.Version + " – " + where + (dirty ? " *" : "");
+            titleText = AppInfo.Name + " " + AppInfo.Version + " – " + where + (dirty ? " *" : "");
+            UpdateTitle();
+        }
+
+        private string titleText = "";
+
+        /// <summary>Gerät zuerst: So sind mehrere Fenster in der Taskleiste zu unterscheiden.</summary>
+        private void UpdateTitle()
+        {
+            var st = Stations.Loaded ? Stations.Active : null;
+            Text = (st != null ? st.Title + " – " : "") + titleText;
         }
 
         private static string FormatMHz(long hz)
@@ -2245,7 +2279,8 @@ namespace Ft991aBackup
         private void UpdateStationButton()
         {
             var st = Stations.Loaded ? Stations.Active : null;
-            btnStation.Visible = st != null;
+            btnStation.Visible = btnNewWindow.Visible = st != null;
+            UpdateTitle();
             if (st == null) return;
             btnStation.Text = st.Title + "  ▾";
             btnStation.Width = TextRenderer.MeasureText(btnStation.Text, btnStation.Font).Width + 24;
@@ -2256,31 +2291,86 @@ namespace Ft991aBackup
 
         private void ShowStationMenu()
         {
+            FillStationMenu(Stations.All, st => SwitchStation(st));
+            stationMenu.Show(btnStation, new Point(0, btnStation.Height));
+        }
+
+        /// <summary>Menü des Fensterknopfs: alle Geräte außer dem dieses Fensters; schon geöffnete kommen nach vorn.</summary>
+        private void ShowNewWindowMenu()
+        {
+            FillStationMenu(Stations.All.Where(s => s.Id != Stations.ActiveId), OpenInNewWindow);
+            stationMenu.Show(btnNewWindow, new Point(0, btnNewWindow.Height));
+        }
+
+        private void FillStationMenu(IEnumerable<Station> which, Action<Station> click)
+        {
             var t = Theme.Current;
+            Stations.Refresh(); // Geräte, die in einem anderen Fenster angelegt oder geändert wurden
             stationMenu.Items.Clear();
             stationMenu.BackColor = t.Surface; stationMenu.ForeColor = t.Text;
-            foreach (var s in Stations.All)
+            foreach (var s in which)
             {
                 var st = s;
-                var it = new ToolStripMenuItem(st.Title + "    " + st.Rig.Name + " · " + st.ConnectionText) { Checked = st.Id == Stations.ActiveId, ForeColor = t.Text };
-                it.Click += (o, e) => SwitchStation(st);
+                bool own = st.Id == Stations.ActiveId;
+                string text = st.Title + "    " + st.Rig.Name + " · " + st.ConnectionText;
+                if (!own && RadioLock.Own.InUseElsewhere(st)) text += "    " + L.T("(in anderem Fenster geöffnet)");
+                var it = new ToolStripMenuItem(text) { Checked = own, ForeColor = t.Text };
+                it.Click += (o, e) => click(st);
                 stationMenu.Items.Add(it);
             }
-            stationMenu.Items.Add(new ToolStripSeparator());
+            if (stationMenu.Items.Count > 0) stationMenu.Items.Add(new ToolStripSeparator());
             var manage = new ToolStripMenuItem(L.T("Geräte verwalten …")) { ForeColor = t.Text };
             manage.Click += (o, e) => ManageStations();
             stationMenu.Items.Add(manage);
-            stationMenu.Show(btnStation, new Point(0, btnStation.Height));
+        }
+
+        private void OpenInNewWindow(Station st)
+        {
+            if (ShownElsewhere(st)) return;
+            SyncActiveStation(); // das neue Fenster liest die Geräteliste aus der Datei
+            try { Program.StartWindow(st.Id); Log(L.F("„{0}“ wird in einem neuen Fenster geöffnet.", st.Title)); }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException || ex is IOException) { Log(L.T("FEHLER: ") + ex.Message); }
+        }
+
+        /// <summary>Benutzt ein anderes Fenster dieses Gerät, kommt es nach vorn (true).</summary>
+        private bool ShownElsewhere(Station st)
+        {
+            if (!RadioLock.Own.InUseElsewhere(st)) return false;
+            Log(L.F("„{0}“ ist schon in einem anderen Fenster geöffnet.", st.Title));
+            if (!RadioLock.Own.ShowOther(st)) RadioInUse(st);
+            return true;
+        }
+
+        private void RadioInUse(Station st)
+        {
+            MessageBox.Show(this, L.F("„{0}“ ist schon in einem anderen Fenster geöffnet.", st.Title) + "\n" + L.T("Ein Funkgerät lässt sich nur in einem Fenster bedienen."),
+                AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        /// <summary>Vor jedem Verbinden: Das gewählte Gerät mit dieser Verbindung gehört diesem Fenster. false = ein anderes benutzt es (Hinweis gezeigt).</summary>
+        private bool ClaimRadio()
+        {
+            var st = Stations.Loaded ? Stations.Active : null;
+            if (st == null || chkSim.Checked) return true;
+            st = st.Clone();
+            var p = cbPort.SelectedItem as PortItem;
+            if (p != null) st.Port = p.Name;
+            if (RadioLock.Own.TryClaim(st)) return true;
+            SetConn(false, L.T("in anderem Fenster geöffnet"));
+            RadioInUse(st);
+            return false;
         }
 
         private void ManageStations()
         {
             if (!Stations.Loaded) { ShowConnectionDialog(); return; }
+            Stations.Refresh();
             using (var d = new StationDialog(Stations.ActiveId, chkSim.Checked))
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 if (chkSim.Checked != d.Simulation) chkSim.Checked = d.Simulation;
                 var active = Stations.Active;
+                if (active != null) RadioLock.Own.TryClaim(active); // klappt es nicht, meldet das spätestens das Verbinden
                 if (d.ConnectTo != null) SwitchStation(d.ConnectTo, true);
                 else if (active != null && active.Rig == RigProfiles.Current)
                 {
@@ -2307,8 +2397,24 @@ namespace Ft991aBackup
             if (st == null) return;
             if (busy || liveStopping) { Log(L.T("Bitte warten, bis der laufende Vorgang beendet ist (oder Abbrechen).")); return; }
             if (!force && st.Id == Stations.ActiveId && live != null && live.Running) return;
-            if (st.Rig != RigProfiles.Current && !ConfirmDiscard()) return; // Neustart: ungespeicherte Änderungen vorher sichern
+            if (st.Id != Stations.ActiveId && ShownElsewhere(st)) return;
+            // Weiteres Fenster: Seine Einstellungen gehören zu seinem Gerät, deshalb startet es auch bei gleichem Modell neu
+            bool newWindow = AppPaths.WindowId != null && (st.Id != AppPaths.WindowId || st.Rig != RigProfiles.Current);
+            if ((newWindow || st.Rig != RigProfiles.Current) && !ConfirmDiscard()) return; // Neustart: ungespeicherte Änderungen vorher sichern
             if (live != null && live.Running && !await StopLiveAsync()) return;
+            if (newWindow)
+            {
+                Log(L.F("Wechsel zu {0} ({1}) – das Programm startet neu und verbindet sich danach.", st.Title, st.Rig.Name));
+                SaveSettings();
+                RadioLock.Own.ReleaseAll();
+                try { Program.StartWindow(st.Id); }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException || ex is IOException) { Log(L.T("FEHLER: ") + ex.Message); return; }
+                switchingRig = true;
+                Close();
+                switchingRig = false;
+                return;
+            }
+            if (st.Rig == RigProfiles.Current && !RadioLock.Own.TryClaim(st)) { RadioInUse(st); return; }
             bool restart;
             try { restart = stations.Activate(st, RigProfiles.Current, SettingsSnapshot("", "", "", new string[0])); }
             catch (Exception ex) { Log(L.T("Geräte konnten nicht gespeichert werden: ") + ex.Message); return; }
@@ -2316,6 +2422,7 @@ namespace Ft991aBackup
             {
                 Log(L.F("Wechsel zu {0} ({1}) – das Programm startet neu und verbindet sich danach.", st.Title, st.Rig.Name));
                 switchingRig = true;
+                RadioLock.Own.ReleaseAll(); // der Nachfolger übernimmt
                 Application.Restart();
                 switchingRig = false;
                 return;

@@ -281,7 +281,7 @@ namespace Ft991aBackup
                 var bytes = await http.GetByteArrayAsync(ReadmeUrl).ConfigureAwait(false);
                 var text = Encoding.Latin1.GetString(bytes);
                 if (!text.Contains("Transmitter site codes")) return;
-                File.WriteAllText(CacheFile, text.Replace("\r\n", "\n"), new UTF8Encoding(false));
+                SafeFile.WriteAllText(CacheFile, text.Replace("\r\n", "\n"), new UTF8Encoding(false));
                 Reload();
             }
             catch { }

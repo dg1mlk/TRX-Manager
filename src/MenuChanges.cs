@@ -55,7 +55,7 @@ namespace Ft991aBackup
             public Entry(string key, string before, string now) { Key = key; Before = before; Now = now; }
         }
 
-        private static readonly object gate = new object(); // mehrere Sitzungen, eine Datei
+        private static readonly object gate = new object(); // mehrere Sitzungen, eine Datei (mehrere Fenster: SafeFile.Exclusive)
         private readonly string? file;
         private readonly string device;
         private List<Entry> entries;
@@ -70,14 +70,14 @@ namespace Ft991aBackup
         public MenuChanges(string? file, string device)
         {
             this.file = file; this.device = device;
-            lock (gate) { try { entries = Mine(ReadLines()); } catch (Exception ex) when (IsFileError(ex)) { entries = new List<Entry>(); } }
+            lock (gate) { try { entries = Mine(file == null ? new string[0] : SafeFile.Exclusive(file, ReadLines)); } catch (Exception ex) when (IsFileError(ex)) { entries = new List<Entry>(); } }
         }
 
         public IReadOnlyList<Entry> Entries { get { lock (gate) return entries.ToArray(); } }
 
         private static bool IsFileError(Exception ex) { return ex is IOException || ex is UnauthorizedAccessException; }
 
-        private string[] ReadLines() { return file != null && File.Exists(file) ? File.ReadAllLines(file) : new string[0]; }
+        private string[] ReadLines() { return file != null && File.Exists(file) ? SafeFile.ReadLinesOrEmpty(file) : new string[0]; }
 
         private List<Entry> Mine(IEnumerable<string> lines)
         {
@@ -105,10 +105,13 @@ namespace Ft991aBackup
                 if (file != null)
                     try
                     {
-                        var others = ReadLines().Where(l => !l.StartsWith("#") && l.Split('¦')[0] != device && l.Length > 0);
-                        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-                        SafeFile.WriteAllLines(file, new[] { "# TRX-Manager – vom Programm geänderte Menüeinstellungen (Gerät ¦ Nummer ¦ vorher ¦ jetzt)" }
-                            .Concat(others).Concat(entries.Select(e => string.Join("¦", device, e.Key, e.Before, e.Now))).ToList());
+                        SafeFile.Exclusive(file, () =>
+                        {
+                            var others = ReadLines().Where(l => !l.StartsWith("#") && l.Split('¦')[0] != device && l.Length > 0);
+                            SafeFile.WriteAllLines(file, new[] { "# TRX-Manager – vom Programm geänderte Menüeinstellungen (Gerät ¦ Nummer ¦ vorher ¦ jetzt)" }
+                                .Concat(others).Concat(entries.Select(e => string.Join("¦", device, e.Key, e.Before, e.Now))).ToList());
+                            return true;
+                        });
                     }
                     catch (Exception ex) when (IsFileError(ex)) { error = ex.Message; }
             }

@@ -116,7 +116,7 @@ namespace Ft991aBackup
         private readonly Splitter gap = new Splitter { Dock = DockStyle.Left, Width = 12, MinSize = 240, MinExtra = 500, Cursor = Cursors.VSplit };
         /// <summary>Rechte Spalte: oben das Band-Scope (falls vorhanden), darunter die Funktionen.</summary>
         private readonly Panel rightCol = new Panel { Dock = DockStyle.Fill };
-        private static string MemWidthFile { get { return AppPaths.DataFile("live-speicherbreite.txt"); } }
+        private static string MemWidthFile { get { return AppPaths.WindowFile("live-speicherbreite.txt"); } }
 
         // rechts: Funktionen
         private readonly Panel right = new Panel { Dock = DockStyle.Fill, AutoScroll = true };

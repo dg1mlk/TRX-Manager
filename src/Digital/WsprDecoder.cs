@@ -236,9 +236,9 @@ internal sealed class WsprDecoder
     {
         try
         {
-            var dir = AppPaths.Data;
-            System.IO.Directory.CreateDirectory(dir);
-            using var w = new System.IO.BinaryWriter(System.IO.File.Create(System.IO.Path.Combine(dir, "wspr-letzter-zyklus.bin")));
+            var file = AppPaths.WindowFile("wspr-letzter-zyklus.bin");
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
+            using var w = new System.IO.BinaryWriter(System.IO.File.Create(file));
             w.Write(cycle); w.Write(_settings.CenterFrequency); w.Write(_settings.SearchWidth); w.Write(real.Length);
             for (var i = 0; i < real.Length; i++) { w.Write(real[i]); w.Write(imag[i]); }
         }

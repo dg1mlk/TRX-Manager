@@ -476,7 +476,7 @@ internal sealed class DigitalTransmitPanel : Panel
 
     // ---------------------------------------------------------------- Einstellungen: Pegel, Tonausgabe, CW-Tempo
 
-    private static string SettingsFile => AppPaths.DataFile("digital-senden.txt");
+    private static string SettingsFile => AppPaths.WindowFile("digital-senden.txt");
 
     private void Load()
     {
