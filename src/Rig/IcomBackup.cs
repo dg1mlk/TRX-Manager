@@ -11,7 +11,7 @@ namespace Ft991aBackup
     /// Speicherkanäle mit 1A 00 (Inhalt lesen/setzen), Set-Menü mit 1A 05 nnnn (Einstellung lesen/setzen).
     /// Gespeichert werden die Rohdaten des Geräts (hex); Frequenz, Betriebsart und Name werden nur zur Anzeige ausgelesen.
     /// Geschrieben wird nur beim Wiederherstellen, nur was sich unterscheidet, und nie die Einstellungen der
-    /// CI-V-/USB-Verbindung und der Sendetastung (siehe DeniedMenus), beim IC-7110 auch nicht Datum und Uhrzeit. Speicher werden nie gelöscht (0B, 1A 00 … FF).
+    /// CI-V-/USB-Verbindung und der Sendetastung (siehe DeniedMenus), beim IC-7110 auch nicht Datum und Uhrzeit. Speicher werden hier nie gelöscht (0B, 1A 00 … FF).
     /// // ungeprüft am Gerät: Datensatzlänge 1A 00 beim IC-7300, Menünummern IC-7300, leerer Kanal beim IC-7110 (Antwort FF)
     /// </summary>
     public sealed class IcomBackup : IRigBackup

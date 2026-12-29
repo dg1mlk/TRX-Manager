@@ -281,7 +281,7 @@ namespace Ft991aBackup
             var r5 = ib5.RestoreMemories(d5, (a, b) => { });
             Check(r5.Written == 1 && r5.Unchanged == 2 && IcomBackup.ToHex(sim5.Memories["00020005"]) == g2.Raw, "IC-705 Kanal zurückgeschrieben");
 
-            // IC-7110: Speichergruppen mit Anrufkanälen, eigene Menünummern, Datensatz mit einem Block
+            // IC-7110: Speichergruppen mit Anrufkanälen, eigene Menünummern, Datensatz wie im Reference Guide (111 Byte)
             var sim71 = new SimulatedCivRadio(0xBA, 4, true);
             sim71.Memories["01000002"] = sim71.MakeMemory(433500000, CivMode.Fm, "UHF Anruf");
             for (int i = 141; i <= 200; i++) sim71.Menus[i] = new byte[] { 0x01 };
@@ -290,7 +290,7 @@ namespace Ft991aBackup
             var d71 = ib71.Backup(true, true, (a, b) => { });
             var call = d71.Memories.FirstOrDefault(m => m.Channel == "100-02");
             Check(d71.RadioId == "IC-7110" && d71.Memories.Count == 4 && d71.Menus.ContainsKey("0432") && call != null && call.Label == "430 C1"
-                && call.Frequency == "433.500000" && call.Name == "UHF Anruf" && call.Raw.Length == 128, "IC-7110 Sicherung mit Anrufkanälen");
+                && call.Frequency == "433.500000" && call.Name == "UHF Anruf" && call.Raw.Length == 222, "IC-7110 Sicherung mit Anrufkanälen");
             int[] never = { 49, 130, 131, 132, 136, 137, 139, 141, 143, 148, 181, 182 };
             foreach (int n in never) if (sim71.Menus.ContainsKey(n)) sim71.Menus[n] = sim71.Menus[n].Select(x => (byte)(x + 1)).ToArray();
             sim71.Menus[11] = new byte[] { 0x00 }; sim71.Menus[432] = new byte[] { 0x00 };
