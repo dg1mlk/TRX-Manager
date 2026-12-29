@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 
 namespace Ft991aBackup.Digital;
 
-/// <summary>Im Selbsttest läuft keine Nachrichtenschleife: ohne festen Kontext käme „await“ aus der Oberfläche auf einem anderen Thread zurück.</summary>
+/// <summary>Im Selbsttest läuft keine Nachrichtenschleife: Ohne festen Kontext käme „await“ aus der Oberfläche auf einem anderen Thread zurück.</summary>
 internal sealed class UiContext : IDisposable
 {
     private readonly SynchronizationContext? before = SynchronizationContext.Current;
@@ -28,7 +28,7 @@ internal sealed class UiContext : IDisposable
     {
         System.Windows.Forms.WindowsFormsSynchronizationContext.AutoInstall = auto;
         SynchronizationContext.SetSynchronizationContext(before);
-        context.Dispose();
+        // context nicht freigeben: Eine beim Schließen abgebrochene Sendung meldet ihr Ende erst danach
     }
 }
 
