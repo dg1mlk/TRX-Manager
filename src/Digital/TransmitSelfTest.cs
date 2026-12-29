@@ -1068,6 +1068,17 @@ internal static class TransmitSelfTest
                         bar.SetFrequency(hz);
                         Check(power.Max == (int)rig.MaxPowerWattsAt(hz), $"RF PWR {rig.Name} {hz}: bis {power.Max} W");
                     }
+                    // − und +: jeder Schritt ist genau 1 W, an den Grenzen ist Schluss
+                    var steps = bar.Controls.OfType<LiveFuncStrip>().SelectMany(s => s.ControlsOf("PWR")).OfType<StepButton>().ToArray();
+                    Check(steps.Length == 2 && steps.All(b => !b.TabStop), $"RF PWR {rig.Name}: Tasten − und +");
+                    power.Enabled = true;
+                    var seen = new List<int>();
+                    power.Changing += seen.Add;
+                    power.Value = 7;
+                    power.Nudge(1); power.Nudge(1); power.Nudge(-1);
+                    power.Value = power.Max; power.Nudge(1);
+                    power.Value = power.Min; power.Nudge(-1);
+                    Check(seen.SequenceEqual(new[] { 8, 9, 8, power.Max, power.Min }), $"RF PWR {rig.Name}: Schritte {string.Join(" ", seen)}");
                 }
         }
         finally { RigProfiles.Current = keep; IcomNetAudio.Selected = keepAudio; }
