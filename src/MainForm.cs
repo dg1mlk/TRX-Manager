@@ -90,7 +90,7 @@ namespace Ft991aBackup
         private readonly ModernButton tabBeacon = new ModernButton(L.T("Baken"), ButtonKind.Tab);
         private readonly ModernButton tabMem = new ModernButton(L.T("Speicherkanäle"), ButtonKind.Tab);
         private readonly ModernButton tabMenu = new ModernButton(L.T("Menü-Einstellungen"), ButtonKind.Tab);
-        private readonly Panel tabLine = new Panel { Dock = DockStyle.Top, Height = 1 };
+        private readonly Panel tabLine = new Panel { Dock = DockStyle.Top, Height = 1 }, tabLineTop = new Panel { Dock = DockStyle.Top, Height = 1 };
 
         private readonly Panel content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(20, 10, 20, 10) };
         private readonly LivePage livePage = new LivePage();
@@ -367,6 +367,7 @@ namespace Ft991aBackup
             tabBar.Dock = DockStyle.Fill;
             actionsRow.Controls.Add(tabBar);       // füllt den Rest
             actionsRow.Controls.Add(actionsRight); // zuletzt hinzugefügt = zuerst angedockt -> rechts
+            actionsRow.Controls.Add(tabLineTop);   // feine Linie über die ganze Breite
 
             cbBaud.Items.AddRange(RigProfiles.Current.Bauds); // FT-991A: 4800, 9600, 19200, 38400 wie bisher
             cbStop.Items.AddRange(new object[] { "1", "2" });
@@ -398,6 +399,8 @@ namespace Ft991aBackup
             tabBar.Controls.Add(tabBeacon);
             tabBar.Controls.Add(tabMem);
             tabBar.Controls.Add(tabMenu);
+            foreach (ModernButton b in tabBar.Controls) b.OnTabBar = true;
+            btnCancel.OnTabBar = true;
             tabLive.Margin = tabDx.Margin = tabDigital.Margin = tabKw.Margin = tabBeacon.Margin = tabMem.Margin = tabMenu.Margin = new Padding(0, 0, 4, 0);
         }
 
@@ -734,11 +737,10 @@ namespace Ft991aBackup
             ForeColor = t.Text;
             header.BackColor = t.RadioStyle ? t.Bg : t.Surface;
             receiverBar.ApplyTheme(header.BackColor);
-            actionsRight.BackColor = actionsRow.BackColor = t.Bg;
+            actionsRight.BackColor = actionsRow.BackColor = tabBar.BackColor = t.TabBar;
             actions.BackColor = t.Bg;
             connBar.BackColor = t.Surface;
-            tabBar.BackColor = t.Bg;
-            tabLine.BackColor = t.Border;
+            tabLine.BackColor = tabLineTop.BackColor = t.IsDark ? Theme.Mix(t.Border, Color.White, 0.08f) : Theme.Mix(t.Border, Color.Black, 0.06f);
             content.BackColor = t.Bg;
             memPage.BackColor = menuPage.BackColor = t.Bg;
             logPanel.BackColor = t.Bg;

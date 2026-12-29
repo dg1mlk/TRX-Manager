@@ -36,6 +36,9 @@ namespace Ft991aBackup
 
         public static Theme Current = Dark;
 
+        /// <summary>Reiterzeile des Hauptfensters: hebt sich vom Kopf darüber und vom Inhalt darunter ab.</summary>
+        public Color TabBar { get { return IsDark ? Mix(Surface, Surface2, 0.8f) : Mix(Surface2, Border, 0.5f); } }
+
         /// <summary>"dark", "light" oder "radio".</summary>
         public string Name = "dark";
         /// <summary>FT-991A-Stil: Tasten mit Verlauf, Display-Flächen schwarz.</summary>
@@ -163,6 +166,7 @@ namespace Ft991aBackup
     {
         public ButtonKind Kind = ButtonKind.Normal;
         public bool Checked; // für Tab-Schaltflächen
+        public bool OnTabBar; // liegt in der Reiterzeile des Hauptfensters (Theme.TabBar): kräftigere Farben, damit Schrift und Knopf sich abheben
         private bool hover, down;
 
         public ModernButton(string text, ButtonKind kind = ButtonKind.Normal)
@@ -202,9 +206,9 @@ namespace Ft991aBackup
             {
                 case ButtonKind.Primary: bg = hover ? t.AccentHover : t.Accent; fg = Color.White; break;
                 case ButtonKind.Warn: bg = hover ? t.WarnHover : t.Warn; fg = Color.White; break;
-                case ButtonKind.Tab: bg = hover && !Checked ? t.Surface2 : Color.Transparent; fg = Checked ? t.Text : t.Muted; break;
+                case ButtonKind.Tab: bg = hover && !Checked ? (OnTabBar ? t.Hover : t.Surface2) : Color.Transparent; fg = Checked ? t.Text : OnTabBar ? Theme.Mix(t.Muted, t.Text, 0.4f) : t.Muted; break;
                 case ButtonKind.Ghost: bg = hover ? t.Surface2 : Color.Transparent; fg = Tag is Color tagColor ? tagColor : t.Text; break; // Tag = eigene Schriftfarbe (z. B. ⏻)
-                default: bg = hover ? t.Hover : t.Surface2; fg = t.Text; break;
+                default: bg = OnTabBar ? (hover ? Theme.Mix(t.Hover, t.Text, 0.12f) : t.Hover) : hover ? t.Hover : t.Surface2; fg = t.Text; break;
             }
             if (!Enabled) { fg = t.Muted; if (Kind != ButtonKind.Tab && Kind != ButtonKind.Ghost) bg = Blend(bg, Parent != null ? Parent.BackColor : t.Bg, 0.55f); }
             if (down && Enabled && bg.A > 0) bg = Blend(bg, Color.Black, 0.15f);
