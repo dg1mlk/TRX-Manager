@@ -1,6 +1,7 @@
 // Selbsttest „Rufe beantworten“: Ablauf eines Kontakts, selbsttätige Folgemeldungen, Rufzeichen im Text, Klicks im Reiter Digital. Sendet nur an ein simuliertes Gerät.
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -280,6 +281,17 @@ internal static class QsoSelfTest
         Check(page.TransmitBar.Prepared.Text == "G4ABC W9XYZ 73", "Klick auf einen Schritt der Leiter");
         page.SetFtxView(FtxView.Tiles);
         Check(!qso.Card.Ladder && !qso.BubblesShown && page.Results.Panel1.Width > page.Results.Panel2.Width, "Ansicht CQ-Kacheln: kompakte Karte");
+        // Blättern erreicht jeden Rufer genau einmal und endet wieder vorn
+        for (int i = 0; i < 30; i++) page.TestReceive(new FtxSpot("FT8", TimeSync.UtcNow, i - 20, 0, 1000, $"CQ N{i % 10}{(char)('A' + i / 10)}BC FN42"));
+        var tiles = page.Tiles;
+        var paged = new System.Collections.Generic.List<string>();
+        do
+        {
+            for (int i = 0; i < 40; i++) if (tiles.Shown(i) is { } shown) paged.Add(shown.Call);
+            tiles.Turn(1);
+        }
+        while (tiles.Page > 0 && paged.Count < 200);
+        Check(tiles.Visible && paged.Count == tiles.Callers.Count && paged.Distinct().Count() == paged.Count, $"CQ-Kacheln blättern: {paged.Count} von {tiles.Callers.Count}");
         qso.Card.TestClick(QsoStep.Report);
         Check(page.TransmitBar.Prepared.Text == "G4ABC W9XYZ +02", "Klick auf einen Schritt der Kette");
         int width = page.Width;
@@ -319,15 +331,39 @@ internal static class QsoSelfTest
         list.Add(S("CQ K1ABC FN42", 12, 2), "W9XYZ");
         list.Add(S("CQ EA8XYZ IL18", 1, 2), "W9XYZ");
         list.Arrange(3, t0.AddSeconds(30), "");
-        Check(Shown(list) == "G4ABC,K1ABC,OH8XYZ" && list.Hidden == 1, "CQ-Rufer: Plätze springen nicht, " + Shown(list));
+        Check(Shown(list) == "G4ABC,K1ABC,OH8XYZ" && list.Count == 4, "CQ-Rufer: Plätze springen nicht, " + Shown(list));
         list.Add(S("VK2XYZ K1ABC -12", 3, 4), "W9XYZ");
         Check(list.Places[1]!.With == "VK2XYZ", "CQ-Rufer: arbeitet mit anderer Station");
         list.Arrange(3, t0.AddSeconds(15 * (CqCallers.KeepSlots + 1) + 1), "");
-        Check(Shown(list) == "EA8XYZ,K1ABC,OH8XYZ" && list.Hidden == 0, "CQ-Rufer: Abgelaufener macht Platz, " + Shown(list));
+        Check(Shown(list) == "EA8XYZ,K1ABC,OH8XYZ" && list.Count == 3, "CQ-Rufer: Abgelaufener macht Platz, " + Shown(list));
         list.Arrange(1, t0.AddSeconds(120), "OH8XYZ");
         Check(Shown(list) == "OH8XYZ", "CQ-Rufer: Gegenstation immer sichtbar, " + Shown(list));
         list.Arrange(2, t0.AddSeconds(600), "OH8XYZ");
         Check(Shown(list) == "OH8XYZ,-", "CQ-Rufer: Gegenstation bleibt, übrige laufen ab, " + Shown(list));
+
+        // Volles Band: alle rufen in jedem zweiten Takt weiter, trotzdem kommt jeder an die Reihe
+        list.Clear();
+        string[] calls = [.. Enumerable.Range(0, 20).Select(i => $"K{i % 10}{(char)('A' + i / 10)}BC")];
+        var seen = new HashSet<string>();
+        for (int slot = 0; slot < 40; slot++)
+        {
+            if (slot % 2 == 0) foreach (var c in calls) list.Add(S($"CQ {c} FN42", -10, slot), "W9XYZ");
+            string keepCall = list.Places[1]?.Call ?? "";
+            list.Arrange(4, t0.AddSeconds(15 * slot + 14), "", 1);
+            string at14 = Shown(list);
+            Check(keepCall.Length == 0 || list.Places[1]!.Call == keepCall, "CQ-Rufer: Kachel unter der Maus wechselt");
+            list.Arrange(4, t0.AddSeconds(15 * slot + 14.9), "");
+            Check(Shown(list) == at14, "CQ-Rufer: Wechsel nur am Taktende");
+            seen.UnionWith(list.Places.Select(p => p!.Call));
+        }
+        Check(seen.Count == 20, $"CQ-Rufer: nur {seen.Count} von 20 gezeigt");
+        // Neuer Rufer verdrängt gleich eine Station, die schon mit jemand anderem arbeitet
+        string leaving = list.Places[2]!.Call;
+        list.Add(S("CQ OH8XYZ KP34", -20, 40), "W9XYZ");
+        list.Add(S($"VK2XYZ {leaving} -12", -5, 40), "W9XYZ");
+        list.Arrange(4, t0.AddSeconds(15 * 40 + 14), "");
+        Check(!Shown(list).Contains(leaving) && Shown(list).Contains("OH8XYZ"), "CQ-Rufer: beschäftigte macht dem neuen Platz, " + Shown(list));
+        Check(list.Everyone("").Length == list.Count && list.Everyone("").Distinct().Count() == list.Count, "CQ-Rufer: Blättern zeigt alle");
 
         var flow = new QsoFlow();
         flow.Reset("FT8");

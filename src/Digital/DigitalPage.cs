@@ -68,6 +68,9 @@ internal sealed class DigitalPage : Panel
     /// Solange nichts darin liegt, nutzt der obere Block den Platz.
     /// </summary>
     internal readonly Panel WsprBelow = new() { Visible = false, Margin = Padding.Empty };
+    /// <summary>Wer das eigene WSPR-Signal gehört hat.</summary>
+    private readonly WsprReportsPanel heard;
+    private bool wsprOnAir;
     private Action? fitLayout;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 65 };
     /// <summary>Beim Senden: eigenen Ton ins Spektrum.</summary>
@@ -137,6 +140,9 @@ internal sealed class DigitalPage : Panel
         transmit.SendPressed += () => { runner.Arm(); ShowRunner(); };
         transmit.StopPressed += () => StopRunner();
         transmit.Finished += ok => { runner.Ended(ok, TimeSync.UtcNow); ShowRunner(); };
+        heard = new WsprReportsPanel(() => Automatic) { Dock = DockStyle.Fill };
+        WsprBelow.Controls.Add(heard);
+        transmit.Finished += ok => { if (ok && wsprOnAir) heard.Sent(TimeSync.UtcNow); wsprOnAir = false; };
         runnerTimer.Tick += (_, _) => { if (!transmit.Active && runner.Tick(TimeSync.UtcNow) == QsoAction.Ask) ShowRunner(); };
         qso.SpotClicked += AnswerSpot;
         qso.StepChosen += step =>
@@ -534,6 +540,7 @@ internal sealed class DigitalPage : Panel
     /// <summary>Eigene Sendung im Ergebnis vermerken: Text (CW, RTTY, PSK31) bzw. Meldungsliste (FT8, FT4).</summary>
     private void OnTransmitted(TxSignal signal)
     {
+        wsprOnAir = signal.Mode == "WSPR";
         var now = TimeSync.UtcNow;
         if (signal.Mode is "FT8" or "FT4") AddFtxSpot(new FtxSpot(signal.Mode, now, 0, 0, signal.LowHz, SentMark + signal.Text));
         else if (signal.Mode != "WSPR")
@@ -685,6 +692,7 @@ internal sealed class DigitalPage : Panel
                 runner.SlotDecoded(t0.AddSeconds(15 * n));
                 n--;
             }
+            foreach (int i in Enumerable.Range(0, 24)) AddFtxSpot(S($"CQ K{i % 10}{(char)('A' + i / 10)}XYZ EN{i + 10}", i - 20, 500 + 80 * i));
             ShowRunner();
             return;
         }
@@ -990,6 +998,16 @@ internal sealed class DigitalPage : Panel
             var p = m.Split(' ');
             AddWsprSpot(new WsprSpot(t, 1420 + p[0].Length * 23, 0.3, p[0], p[1], int.Parse(p[2], CultureInfo.InvariantCulture), 40 + p[0].Length * 5));
         }
+    }
+
+    /// <summary>Für Bildschirmfotos: WSPR gewählt, mit erfundenen Rapporten.</summary>
+    internal void DemoReports()
+    {
+        Automatic = false;
+        TxGuard.SetCallsign("W9XYZ"); // nur für das Bild
+        modeBar.Mode = "WSPR";
+        SelectDecoder(new DecoderSelection("WSPR"));
+        heard.Demo();
     }
 
     private void AddWsprSpot(WsprSpot spot)
@@ -1324,6 +1342,7 @@ internal sealed class DigitalPage : Panel
         modeBar.ApplyTheme();
         transmit.ApplyTheme();
         qso.ApplyTheme();
+        heard.ApplyTheme();
         split.BackColor = theme.Bg;
         imageWindow?.ApplyTheme();
     }

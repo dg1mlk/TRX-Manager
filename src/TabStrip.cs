@@ -26,12 +26,16 @@ namespace Ft991aBackup
         {
             if (width <= 0 || height <= 0) return;
             var t = Theme.Current;
+            // Mit Kantenglättung bliebe die erste Spalte halb durchsichtig, dann schimmert alter Inhalt des Zeichenpuffers als Strich durch
+            var smoothing = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.None;
             Color light = Theme.Mix(t.TabBar, Color.White, t.IsDark ? 0.09f : 0.29f), dark = Theme.Mix(t.TabBar, Color.Black, t.IsDark ? 0.17f : 0.07f);
             // Verlauf einen Punkt größer als die Fläche, sonst wiederholt er sich am Rand
             using (var b = new LinearGradientBrush(new Rectangle(0, -top - 1, width, height + 2), light, dark, LinearGradientMode.Vertical))
                 g.FillRectangle(b, 0, -top, width, height);
             using (var p = new Pen(Theme.Mix(light, Color.White, t.IsDark ? 0.13f : 0.75f))) g.DrawLine(p, 0, -top, width, -top);
             using (var p = new Pen(Theme.Mix(dark, Color.Black, t.IsDark ? 0.43f : 0.14f))) g.DrawLine(p, 0, height - 1 - top, width, height - 1 - top);
+            g.SmoothingMode = smoothing;
         }
     }
 

@@ -5,9 +5,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ## [Unveröffentlicht]
 
 ### Neu
+- Live-Betrieb: Nach dem Programmstart stehen die zuletzt gelesenen Speicherkanäle wieder in der Liste links, je Gerät getrennt und mit Datum und Uhrzeit des Lesens. Ein abgebrochenes Lesen ersetzt den früheren Stand nicht. Die Tabellen in den Reitern bleiben leer, bis du liest oder eine Sicherung öffnest.
 - FT8/FT4: Der Bereich mit Meldungen und eigenem Funkverkehr ist neu gestaltet, mit größerer Schrift und zwei Ansichten zum Umschalten; die Wahl bleibt gespeichert.
   - „Kontakt“ zeigt neben der Liste die Gegenstation, alle Schritte mit Sendetext, den laufenden Versuch und den Verlauf als Sprechblasen.
-  - „CQ-Kacheln“ zeigt die Stationen, die gerade CQ rufen, als Kacheln zum Anklicken. In schmalen Fenstern sind es weniger Spalten, zuletzt bleibt nur die Liste.
+  - „CQ-Kacheln“ zeigt die Stationen, die gerade CQ rufen, als Kacheln zum Anklicken. In schmalen Fenstern sind es weniger Spalten, zuletzt bleibt nur die Liste. Rufen mehr Stationen, als Platz haben, wechseln die Kacheln am Taktende durch, neue Rufer zuerst; das Mausrad blättert durch alle.
   - CQ, Meldungen an das eigene Rufzeichen und eigene Sendungen haben eine Farbmarke, der Absender steht fett. Die Spalte DT erscheint nur noch in sehr breiten Fenstern.
 - Neuer Reiter „Logbuch“: Fertige Kontakte aus dem Reiter Digital werden von selbst eingetragen, FT8 und FT4 nach dem Austausch beider Rapporte mit RR73 oder 73, CW, RTTY und PSK31 nach dem eigenen 73. Andere Kontakte lassen sich von Hand eintragen. Bisher nur mit nachgestellten Meldungen geprüft.
   - Ausgabe als ADIF-Datei, alle Kontakte oder nur die neuen, z. B. zum Einlesen auf der Webseite von QRZ.com. ADIF-Dateien anderer Programme lassen sich übernehmen.
@@ -30,6 +31,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Digital: Beim Senden zeigt das Audio-Spektrum den eigenen Sendeton („TX-Audio“); der Decoder wertet ihn nicht aus. Danach steht dort wieder das Bild von vorher und der Empfang setzt es fort.
 - Digital: Der Empfang läuft jetzt von selbst, sobald der Reiter einmal geöffnet wurde, auch in anderen Reitern und nach einem Abriss. Die Knöpfe „Empfang starten“ und „Empfang stoppen“ entfallen, der gewählte Audioeingang bleibt gespeichert.
 - Digital: Das Audio-Spektrum endet bei 3 kHz statt 5 kHz und ist entsprechend schmaler; alle Decoder arbeiten darunter.
+- Digital, WSPR: Unter den Ergebnissen steht eine Liste „Rapporte: Wer hat mich gehört?“ mit den Meldungen der letzten 24 Stunden: Rufzeichen, Locator, Entfernung, Richtung, SNR und Frequenzdrift in Hz je Minute.
+  - Die Daten kommen von wspr.live. Abgefragt wird beim ersten Öffnen, einige Male nach jeder eigenen WSPR-Sendung und mit „Aktualisieren“. Übertragen wird nur das eigene Rufzeichen. Mit einer eigenen Sendung noch nicht geprüft.
 - Vom Digital-Teil ist bisher nur das Einmessen am IC-7110 ausprobiert, der Rest nur mit simulierten Geräten.
 
 - Digital: Das Programm stellt die Filterbandbreite am Gerät passend zur Betriebsart ein, einmal beim Wechsel der Betriebsart und bei „Einstellen“: FT8/FT4 3000 Hz, WSPR, PSK31, RTTY, Wetterfax und SSTV 2400 Hz, CW 500 Hz. Ein verschobener Durchlass kommt dabei in die Mitte. Danach lässt sich der Filter von Hand ändern.

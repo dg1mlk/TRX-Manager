@@ -261,6 +261,7 @@ namespace Ft991aBackup
             };
             Shown += (s, e) =>
             {
+                ShowLastChannels();
                 if (!string.IsNullOrEmpty(fileToOpen) && File.Exists(fileToOpen)) OpenFile(fileToOpen);
                 var p = cbPort.SelectedItem as PortItem;
                 Updater.LoadState();
@@ -1067,7 +1068,8 @@ namespace Ft991aBackup
         private void LoadDocument(BackupData data, string source, string file)
         {
             menusIncomplete = data.MenusIncomplete; memoriesIncomplete = data.MemoriesIncomplete; menuGaps = data.MenuGaps;
-            livePage.SetMemories(data.Memories.Select(MemItem.From));
+            // Ohne Kanäle (nur Menüs gelesen oder geöffnet) bleibt der gemerkte Stand mit seiner Zeitangabe stehen
+            if (data.Memories.Count > 0 || !livePage.ShowsRemembered) livePage.SetMemories(data.Memories.Select(MemItem.From));
             if (rigView != null)
             {
                 rigView.Show(data);
@@ -1153,6 +1155,7 @@ namespace Ft991aBackup
                 if (result == null) return;
                 WarnIncomplete(result);
                 if (mems && rigView != null) RememberDeviceMemories(result.NoAnswer == 0 ? result : null);
+                if (mems) { livePage.SetMemories(new MemItem[0]); RememberChannels(result); }
                 if (!menus) result.KeepMenus(before);
                 if (!mems) result.KeepMemories(before);
                 LoadDocument(result, "Gerät", null);
@@ -1165,10 +1168,35 @@ namespace Ft991aBackup
                 var part = f.Partial(before);
                 if (part == null) return; // vor dem ersten Eintrag gescheitert: Die Tabellen sind unverändert
                 LoadDocument(part, "Gerät", null);
+                if (part.Memories.Count == 0) ShowLastChannels(); // abgebrochen, bevor ein Kanal gelesen war
                 dirty = !part.Incomplete;
                 UpdateUi();
                 if (part.Incomplete) Log(L.F("Lesen nicht beendet: {0} Menüpunkte und {1} Kanäle stehen in den Tabellen. Der Stand ist unvollständig und lässt sich nicht speichern oder zurückschreiben.", part.Menus.Count, part.Memories.Count));
             });
+        }
+
+        /// <summary>Gelesene Kanäle für den nächsten Programmstart merken (nicht aus der Simulation, nicht nach einem Abbruch).</summary>
+        private void RememberChannels(BackupData data)
+        {
+            var st = Stations.Loaded ? Stations.Active : null;
+            var last = st == null || chkSim.Checked || data == null ? null : LastChannels.From(data, RigProfiles.Current);
+            if (last == null) return;
+            try { last.Save(LastChannels.FileFor(st.Id)); }
+            catch (Exception ex) when (SafeFile.IsFileError(ex)) { Log(L.F("Die Kanäle ließen sich nicht für den nächsten Start merken: {0}", ex.Message)); return; }
+            if (livePage.ShowsRemembered) livePage.ShowRemembered(last);
+        }
+
+        /// <summary>Zuletzt gelesene Kanäle des aktiven Geräts in der Liste im Live-Betrieb zeigen. Die Tabellen bleiben leer.</summary>
+        private void ShowLastChannels()
+        {
+            var st = Stations.Loaded ? Stations.Active : null;
+            if (st != null) livePage.ShowRemembered(LastChannels.Load(LastChannels.FileFor(st.Id), RigProfiles.Current));
+        }
+
+        /// <summary>Nach dem Schreiben in das Gerät: gemerkten Stand nachführen, wenn alle Kanäle angekommen sind.</summary>
+        private void RememberWritten(BackupResult r, BackupData written)
+        {
+            if (r != null && r.Memories != null && r.Memories.Failed == 0) RememberChannels(LastChannels.AfterWrite(r.Data, written));
         }
 
         private void EndFeed() { feedTimer.Stop(); feed = null; feedState = null; }
@@ -1670,6 +1698,7 @@ namespace Ft991aBackup
             {
                 d.ShowDialog(this);
                 RememberDeviceMemories(d.TargetState);
+                RememberChannels(d.TargetState);
                 // Tabelle nachführen, außer der Benutzer sieht sich gerade eine Datei an
                 if (!d.Wrote || currentFile != null) return;
                 var show = new BackupData { RadioId = deviceMemories.RadioId, Created = deviceMemories.Created, Memories = deviceMemories.Memories };
@@ -1692,6 +1721,7 @@ namespace Ft991aBackup
                 var service = Backups();
                 if (!await RunRadioAsync("Lesen", radio => { read = service.Read(radio, new BackupRequest { Memories = true }).Data; }) || read == null) return;
                 WarnIncomplete(read);
+                RememberChannels(read);
                 if (read.Memories.Count == 0) { MessageBox.Show(this, L.T("Das Gerät hat keine belegten Speicherkanäle."), btnTransfer.Text); return; }
                 if (rigView.Data != null && !rigView.Data.MenusIncomplete) read.KeepMenus(rigView.Data); // Unvollständiges ließe sich nicht sichern
                 LoadDocument(read, "Gerät", null);
@@ -1769,7 +1799,8 @@ namespace Ft991aBackup
                     "Schreiben", out menus, out mems, data.Menus.Count, data.Memories.Count)) return;
             var service = Backups();
             var req = new BackupRequest { Menus = menus, Memories = mems, Data = data };
-            RunRadio("Schreiben", radio => service.Write(radio, req, null));
+            BackupResult written = null;
+            RunRadio("Schreiben", radio => written = service.Write(radio, req, null), () => RememberWritten(written, data));
         }
 
         private void ReadFromRadio()
@@ -1812,7 +1843,8 @@ namespace Ft991aBackup
             Func<string, bool> confirmId = id => (bool)Invoke(new Func<bool>(() => MessageBox.Show(this,
                 L.F("Das verbundene Gerät meldet ID {0} (FT-991A = 0670). Trotzdem schreiben?", id),
                 L.T("Anderes Gerät"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes));
-            RunRadio("Schreiben", radio => service.Write(radio, req, confirmId), null);
+            BackupResult written = null;
+            RunRadio("Schreiben", radio => written = service.Write(radio, req, confirmId), () => RememberWritten(written, data));
         }
 
         private bool AskAreas(string title, string text, string okText, out bool menus, out bool mems, int menuCount = -1, int memCount = -1, bool menusOn = true, bool memsOn = true)
@@ -2239,7 +2271,7 @@ namespace Ft991aBackup
             beaconPage.Demo();
             logbookPage.Demo();
             digitalPage.Demo();
-            var contact = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_DIGITAL"); if (contact == "FT8" || contact == "PSK31") digitalPage.DemoContact(contact); else if (contact == "FT8FRAGE") digitalPage.DemoContact("FT8", true); else if (contact == "FT8LAUF") digitalPage.DemoContact("FT8", running: true);
+            var contact = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_DIGITAL"); if (contact == "FT8" || contact == "PSK31") digitalPage.DemoContact(contact); else if (contact == "WSPR") digitalPage.DemoReports(); else if (contact == "FT8FRAGE") digitalPage.DemoContact("FT8", true); else if (contact == "FT8LAUF") digitalPage.DemoContact("FT8", running: true);
             receiverBar.Demo();
             tuning.Demo(145600000, "FM");
             filter.Demo();
@@ -2712,6 +2744,7 @@ namespace Ft991aBackup
             SaveSettings();
             SetConn(null, null);
             UpdateStationButton();
+            if (livePage.ShowsRemembered || BuildDocument(new List<string>()).Memories.Count == 0) ShowLastChannels(); // Kanäle gehören zum Gerät
             Log(L.F("Gerät: {0} ({1}, {2}).", st.Title, st.Rig.Name, st.ConnectionText));
             var p = cbPort.SelectedItem as PortItem;
             if (chkSim.Checked) StartLive();
