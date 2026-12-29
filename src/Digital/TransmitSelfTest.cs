@@ -635,6 +635,16 @@ internal static class TransmitSelfTest
             }
         }
         finally { L.Set(keep); }
+        if (!OperatingSystem.IsWindows()) return;
+        // Der Hintergrund deckt jede Spalte: Nichts vom alten Inhalt des Zeichenpuffers bleibt als Strich stehen
+        using var bmp = new System.Drawing.Bitmap(60, TabStrip.BarHeight);
+        using var g = System.Drawing.Graphics.FromImage(bmp);
+        g.Clear(System.Drawing.Color.Magenta);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        TabStrip.PaintBar(g, bmp.Width, 0, bmp.Height);
+        for (int y = 0; y < bmp.Height; y++)
+            foreach (int x in new[] { 0, bmp.Width - 1 })
+                Check(bmp.GetPixel(x, y) == bmp.GetPixel(30, y), $"Reiterzeile: Strich bei {x}/{y}: {bmp.GetPixel(x, y)}");
     }
 
     /// <summary>Tasten neben der Frequenz: je Gerät vollständig, ohne Lücke und ohne Überlappung; RF PWR endet bei der Höchstleistung des Bands.</summary>
