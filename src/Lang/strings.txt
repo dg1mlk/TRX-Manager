@@ -1044,7 +1044,21 @@ Eigener Funkverkehr¦Own traffic¦Mon trafic¦Tráfico propio¦Traffico proprio
 Anruf¦Call¦Appel¦Llamada¦Chiamata
 Rapport¦Report¦Report¦Reporte¦Rapporto
 R+Rapport¦R+report¦R+report¦R+reporte¦R+rapporto
-Diese Meldung in das Sendefeld einsetzen. Gesendet wird erst mit „Senden“.¦Put this message into the transmit field. It is only sent when you press “Transmit”.¦Place ce message dans le champ d'émission. Il n'est envoyé qu'avec « Émission ».¦Pone este mensaje en el campo de transmisión. Solo se envía con «Transmisión».¦Inserisce questo messaggio nel campo di trasmissione. Viene inviato solo con «Trasmissione».
+Diese Meldung in das Sendefeld einsetzen. Gesendet wird erst mit „Senden“, danach läuft der Kontakt bis 73 von selbst weiter.¦Put this message into the transmit field. It is only sent when you press “Transmit”; after that the contact continues to 73 by itself.¦Place ce message dans le champ d'émission. Il n'est envoyé qu'avec « Émission » ; ensuite le contact continue tout seul jusqu'à 73.¦Pone este mensaje en el campo de transmisión. Solo se envía con «Transmisión»; después el contacto sigue solo hasta 73.¦Inserisce questo messaggio nel campo di trasmissione. Viene inviato solo con «Trasmissione»; poi il collegamento prosegue da solo fino a 73.
+Weiter versuchen¦Keep trying¦Continuer¦Seguir intentando¦Continua a provare
+{0} antwortet nicht. Weiter versuchen?¦{0} is not answering. Keep trying?¦{0} ne répond pas. Continuer ?¦{0} no responde. ¿Seguir intentando?¦{0} non risponde. Continuare?
+{0} arbeitet gerade mit {1}. Weiter versuchen?¦{0} is working {1}. Keep trying?¦{0} est en contact avec {1}. Continuer ?¦{0} está en contacto con {1}. ¿Seguir intentando?¦{0} è in collegamento con {1}. Continuare?
+{0} hat doch noch geantwortet. Weitermachen?¦{0} has answered after all. Continue?¦{0} a finalement répondu. Continuer ?¦{0} ha respondido al final. ¿Continuar?¦{0} ha infine risposto. Continuare?
+Angehalten: kein Empfang. Weiter versuchen?¦Paused: no reception. Keep trying?¦En pause : pas de réception. Continuer ?¦En pausa: sin recepción. ¿Seguir intentando?¦In pausa: nessuna ricezione. Continuare?
+Versuch {0} von {1}¦Attempt {0} of {1}¦Essai {0} sur {1}¦Intento {0} de {1}¦Tentativo {0} di {1}
+Als Nächstes: {0}¦Next: {0}¦Ensuite : {0}¦A continuación: {0}¦Prossimo: {0}
+Ablauf angehalten.¦Sequence stopped.¦Séquence arrêtée.¦Secuencia detenida.¦Sequenza fermata.
+Ablauf angehalten: Der Sendetext wurde geändert.¦Sequence stopped: the transmit text was changed.¦Séquence arrêtée : le texte à émettre a été modifié.¦Secuencia detenida: se ha cambiado el texto de transmisión.¦Sequenza fermata: il testo da trasmettere è stato modificato.
+Ablauf angehalten: Die Frequenz wurde geändert.¦Sequence stopped: the frequency was changed.¦Séquence arrêtée : la fréquence a été modifiée.¦Secuencia detenida: se ha cambiado la frecuencia.¦Sequenza fermata: la frequenza è stata cambiata.
+Geht nach dem nächsten Takt der Gegenstation weiter.¦Continues after the other station's next slot.¦Reprend après la prochaine période du correspondant.¦Continúa tras el próximo turno del corresponsal.¦Riprende dopo il prossimo turno del corrispondente.
+Es wird nichts mehr gesendet, bis du rechts die Rückfrage beantwortest.¦Nothing more is transmitted until you answer the question on the right.¦Plus rien n'est émis tant que tu n'as pas répondu à la question à droite.¦No se transmite nada más hasta que respondas a la pregunta de la derecha.¦Non viene trasmesso altro finché non rispondi alla domanda a destra.
+Kontakt abgebrochen.¦Contact aborted.¦Contact abandonné.¦Contacto cancelado.¦Collegamento interrotto.
+Kontakt mit {0} beendet.¦Contact with {0} finished.¦Contact avec {0} terminé.¦Contacto con {0} terminado.¦Collegamento con {0} concluso.
 Links einen Ruf anklicken, um zu antworten.¦Click a call on the left to reply.¦Cliquez sur un appel à gauche pour répondre.¦Haga clic en una llamada a la izquierda para responder.¦Fare clic su una chiamata a sinistra per rispondere.
 Rapport erhalten {0}¦Report received {0}¦Report reçu {0}¦Reporte recibido {0}¦Rapporto ricevuto {0}
 Nicht gesendet: Für diesen Takt war es zu spät. Bitte noch einmal „Senden“ drücken.¦Not transmitted: too late for this slot. Please press “Transmit” again.¦Non émis : trop tard pour ce créneau. Appuyez de nouveau sur « Émission ».¦No transmitido: demasiado tarde para este turno. Pulse «Transmisión» otra vez.¦Non trasmesso: troppo tardi per questo turno. Premere di nuovo «Trasmissione».

@@ -146,6 +146,8 @@ internal sealed class FtxDecoder
     public event Action<string>? TextDecoded;
     public event Action<string>? StatusChanged;
     public event Action<FtxSpot>? SpotDecoded;
+    /// <summary>Alle Meldungen eines Takts sind gemeldet (Taktbeginn); je Takt meist zweimal: vorab und am Taktende.</summary>
+    public event Action<DateTimeOffset>? SlotDecoded;
     /// <summary>Meldungen zeigen übereinstimmend einen großen Zeitversatz (Median DT in Sekunden).</summary>
     public event Action<double>? ClockSuspect;
 
@@ -318,6 +320,7 @@ internal sealed class FtxDecoder
         }
         _reportedSpots.AddRange(found);
         Status(time, _reportedSpots, final);
+        SlotDecoded?.Invoke(time);
     }
 
     /// <summary>Gelesene Meldung: Frequenz von Ton 0 (Hz) und Signalbeginn ab Taktanfang (s).</summary>

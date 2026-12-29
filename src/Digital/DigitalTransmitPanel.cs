@@ -59,6 +59,32 @@ internal sealed class DigitalTransmitPanel : Panel
 
     /// <summary>Ein Durchgang wird gesendet (Oberflächen-Thread).</summary>
     internal event Action<TxSignal>? Transmitted;
+    /// <summary>„Senden“ gedrückt und angenommen, noch vor dem Durchgang.</summary>
+    internal event Action? SendPressed;
+    /// <summary>Durchgang zu Ende; true = vollständig gesendet, ohne Fehler und mit Leistung.</summary>
+    internal event Action<bool>? Finished;
+    /// <summary>Stopp oder Esc.</summary>
+    internal event Action? StopPressed;
+    private bool following;
+    /// <summary>Ein FT8/FT4-Kontakt läuft selbst weiter: „Stopp“ bleibt auch zwischen den Sendungen bedienbar.</summary>
+    internal bool Following { get => following; set { if (following == value) return; following = value; UpdateButtons(); } }
+    /// <summary>Beginn des laufenden Durchgangs.</summary>
+    internal DateTimeOffset? SendStart => transmitter.Timing?.Start;
+
+    /// <summary>
+    /// Nächste Meldung des laufenden Kontakts senden. false = geht nicht, der Grund steht in der Statuszeile; null = dieser Takt ist verpasst.
+    /// </summary>
+    internal bool? SendNext(string expected, int parity)
+    {
+        if (transmitter.Active) return null;
+        if (!string.Equals(text.Text.Trim(), expected, StringComparison.OrdinalIgnoreCase)) { ShowStatus(L.T("Ablauf angehalten: Der Sendetext wurde geändert."), true); return false; }
+        var signal = TxSignal.Create(new TxRequest(selection.Mode, expected, (double)tone.Value), TxGuard.Callsign, out var error);
+        if (signal is null) { ShowStatus(error, true); return false; }
+        // Nicht vormerken: Bis zum übernächsten Takt kann die Gegenstation geantwortet haben
+        if ((DigitalTransmitter.NextStart(signal, TimeSync.UtcNow, parity) - TimeSync.UtcNow).TotalSeconds > 3) return null;
+        Run(signal, parity);
+        return transmitter.Active;
+    }
     /// <summary>Tonausgabe; der Selbsttest setzt eine eigene ein.</summary>
     internal Func<AudioOutputDevice, ITxAudioSink> OpenSink = TxAudioOutput.Open;
     /// <summary>Für den Selbsttest: senden wie über die Knöpfe.</summary>
@@ -200,7 +226,7 @@ internal sealed class DigitalTransmitPanel : Panel
     {
         if (!replace && text.TextLength > 0 && text.Text != lastTemplate) return;
         text.Text = lastTemplate = message;
-        if (!transmitter.Active) ShowStatus(L.F("Vorbereitet: {0} – „Senden“ schickt es ab.", message));
+        if (!transmitter.Active) ShowStatus(Following ? L.F("Als Nächstes: {0}", message) : L.F("Vorbereitet: {0} – „Senden“ schickt es ab.", message));
     }
 
     /// <summary>FT8/FT4: im Takt nach der Gegenstation senden.</summary>
@@ -215,11 +241,22 @@ internal sealed class DigitalTransmitPanel : Panel
     /// <summary>Für den Selbsttest: Sendetext, Ton und Taktauswahl.</summary>
     internal (string Text, int Tone, int Slot) Prepared => (text.Text, (int)tone.Value, slot.SelectedIndex);
     internal void TestType(string value) => text.Text = value;
+    internal void TestSend(AudioOutputDevice device)
+    {
+        loading = true; // Einstellungen des Nutzers nicht ändern
+        if (!output.Items.Contains(device)) output.Items.Add(device);
+        output.SelectedItem = device;
+        loading = false;
+        Send();
+    }
+    internal string StatusText => status.Text;
 
     /// <summary>Esc bricht Senden und Warten ab. true = es gab etwas abzubrechen.</summary>
     internal bool StopTransmission()
     {
-        if (!transmitter.Active) return false;
+        if (!transmitter.Active && !following) return false;
+        StopPressed?.Invoke();
+        if (!transmitter.Active) { ShowStatus(L.T("Ablauf angehalten.")); return true; }
         calibration = null; // abgebrochen: Pegel bleibt
         transmitter.Stop();
         cycle.ShowNow();
@@ -244,6 +281,7 @@ internal sealed class DigitalTransmitPanel : Panel
             }
             confirmed = asked;
         }
+        SendPressed?.Invoke();
         Run(signal, slot.Visible ? slot.SelectedIndex - 1 : -1);
     }
 
@@ -283,6 +321,7 @@ internal sealed class DigitalTransmitPanel : Panel
         else if (result.WasKeyed && power.HadHighAlc) ShowStatus(L.F("Senden beendet, Empfang. Gemessene Leistung: bis {0}.", MeterCal.WattsText(power.Max)) + " " + L.T("ALC hoch: Pegel senken"), true);
         else ShowStatus(result.WasKeyed && power.Max >= 0 ? L.F("Senden beendet, Empfang. Gemessene Leistung: bis {0}.", MeterCal.WattsText(power.Max))
             : result.WasKeyed ? L.T("Senden beendet, Empfang.") : L.T("Nicht gesendet (abgebrochen)."));
+        if (signal.Mode != "TUNE") Finished?.Invoke(result is { WasKeyed: true, Error: null, MayStillTransmit: false } && !power.NoPower);
     }
 
     private static bool IsNetwork(AudioOutputDevice device) => device.Id == TxAudioOutput.NetworkDevice.Id;
@@ -464,7 +503,7 @@ internal sealed class DigitalTransmitPanel : Panel
         text.Enabled = template.Enabled = tone.Enabled = speed.Enabled = slot.Enabled = possible;
         send.Enabled = tune.Enabled = calibrate.Enabled = output.Enabled = level.Enabled = possible && !active;
         switchInput.Enabled = !active;
-        stop.Enabled = active;
+        stop.Enabled = active || following;
     }
 
     /// <summary>Für den Selbsttest: Mindestens ein Knopf, der sendet, ist bedienbar.</summary>

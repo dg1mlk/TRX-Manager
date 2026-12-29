@@ -126,6 +126,9 @@ internal sealed class QsoFlow
         return true;
     }
 
+    /// <summary>Nach RR73 kam nichts mehr: Kontakt gilt als beendet.</summary>
+    internal void Finish() => Done = Partner.Length > 0;
+
     /// <summary>Eigene Sendung: CQ beendet den Bezug zur bisherigen Gegenstation, 73 den Kontakt.</summary>
     internal void Sent(string text, string myCall, string? locator)
     {

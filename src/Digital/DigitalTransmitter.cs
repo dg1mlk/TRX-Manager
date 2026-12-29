@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 namespace Ft991aBackup.Digital;
 
 /// <summary>
-/// Führt immer nur einen Durchgang aus und nur auf ausdrückliche Anforderung – keine automatische Wiederholung.
+/// Führt immer nur einen Durchgang aus und nur auf Anforderung, wiederholt nichts von selbst. Folgemeldungen eines FT8/FT4-Kontakts fordert <see cref="QsoRunner"/> einzeln an.
 /// Reihenfolge: Erst wenn die Tonausgabe offen und das Signal fertig ist, wird getastet; endet der Ton (auch durch einen Fehler),
 /// geht das Gerät sofort zurück auf Empfang. Die Zeitgrenze überwacht zusätzlich der Thread der Geräteverbindung.
 /// </summary>
@@ -80,14 +80,17 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
         finally { lock (gate) { running = null; timing = null; playing = ([], 0); } cancel.Dispose(); }
     }
 
+    /// <summary>Beginn des Tons, wenn jetzt gesendet würde (FT8, FT4, WSPR).</summary>
+    internal static DateTimeOffset NextStart(TxSignal signal, DateTimeOffset now, int parity) => TxSignal.NextStart(now, signal.Period, signal.StartOffset, parity,
+        signal.MaxLateSeconds > 0 ? LatePrepareSeconds - signal.MaxLateSeconds : PrepareSeconds);
+
     private async Task<TxResult> RunAsync(TxSignal signal, AudioOutputDevice device, double level, int parity, CancellationToken cancel)
     {
         if (!TxGuard.TxEnabled) return new TxResult { Error = L.T("Senden gesperrt – kein gültiges Rufzeichen eingegeben.") };
         DateTimeOffset? start = null;
         if (signal.Period > 0)
         {
-            var next = TxSignal.NextStart(TimeSync.UtcNow, signal.Period, signal.StartOffset, parity,
-                signal.MaxLateSeconds > 0 ? LatePrepareSeconds - signal.MaxLateSeconds : PrepareSeconds);
+            var next = NextStart(signal, TimeSync.UtcNow, parity);
             start = next;
             lock (gate) timing = timing! with { Start = next };
             StatusChanged?.Invoke(next <= TimeSync.UtcNow ? L.T("Senden wird vorbereitet …") : L.F("Senden vorgemerkt: {0} beginnt um {1} UTC.", signal.Mode, next.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)));
