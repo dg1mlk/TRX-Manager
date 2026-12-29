@@ -28,8 +28,18 @@ internal sealed class SendStopButton : ModernButton
     {
         int width = Width; // Platz für die längere der beiden Aufschriften
         Text = L.T("Senden");
-        MinimumSize = new System.Drawing.Size(Math.Max(width, Width), 0);
+        fullWidth = Math.Max(width, Width);
+        Width = fullWidth;
     }
+
+    private readonly int fullWidth;
+
+    /// <summary>
+    /// Nicht über MinimumSize: Die Anordnung rechnet mit der verlangten Breite, also nach einer Sendung mit der von „Senden“,
+    /// und der Knopf daneben läge halb darunter.
+    /// </summary>
+    protected override void SetBoundsCore(int x, int y, int width, int height, BoundsSpecified specified) =>
+        base.SetBoundsCore(x, y, Math.Max(width, fullWidth), height, specified);
 
     internal bool Stops => stops;
 

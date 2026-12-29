@@ -1,23 +1,38 @@
-// Tempo der Spektrum-Anzeige beim Empfang (Wunsch DG1MLK 2026-12-29: langsamer). Die Decoder rechnen getrennt davon.
+// Tempo der Spektrum-Anzeige beim Empfang, vom Nutzer gewählt (Wunsch DG1MLK 2026-12-29). Die Decoder rechnen getrennt davon.
 #nullable enable
 using System;
+using System.IO;
 
 namespace Ft991aBackup.Digital;
 
+internal enum SpectrumSpeed { Slow, Medium, Fast }
+
 /// <param name="Average">Mittelung der Kurve in s.</param>
-/// <param name="Repaint">Abstand, in dem die Kurve neu gezeichnet wird, in s.</param>
-/// <param name="Line">Dauer einer Zeile im Wasserfall in s; das Bild hat 72 Zeilen.</param>
+/// <param name="Repaint">Abstand, in dem die Kurve neu gezeichnet wird, in s; 0 = mit jedem Messwert (alle 0,085 s).</param>
+/// <param name="Line">Dauer einer Zeile im Wasserfall in s, 0 = jeder Messwert; das Bild hat 72 Zeilen.</param>
 internal readonly record struct SpectrumPace(double Average, double Repaint, double Line)
 {
-    /// <summary>Bis 0.0.17 überall: keine Mittelung, Kurve und Wasserfall alle 0,085 s (rund 6 s im Bild).</summary>
-    internal static SpectrumPace For(string mode) => mode switch
+    /// <summary>In allen Betriebsarten gleich. Je nach Betriebsart 12 bis 120 s im Bild waren viel zu langsam (Gerätetest DG1MLK, achte Testversion).</summary>
+    internal static SpectrumPace For(SpectrumSpeed speed) => speed switch
     {
-        "WSPR" => new(1.5, 0.5, 120.0 / DigitalSpectrum.History), // ein ganzer Zyklus von 2 min im Bild
-        "FT8" => new(0.8, 0.25, 30.0 / DigitalSpectrum.History), // zwei Takte
-        "FT4" => new(0.8, 0.25, 15.0 / DigitalSpectrum.History), // zwei Takte
-        "CW" => new(0.3, 0.17, 0.17), // Tastung bleibt erkennbar
-        _ => new(0.6, 0.25, 0.25)
+        SpectrumSpeed.Slow => new(0.5, 0.2, 20.0 / DigitalSpectrum.History),
+        SpectrumSpeed.Fast => new(0.001, 0, 0), // wie bis 0.0.17: ohne Mittelung, rund 6 s im Bild
+        _ => new(0.15, 0.125, 10.0 / DigitalSpectrum.History)
     };
+
+    private static string SpeedFile => AppPaths.WindowFile("digital-spektrum.txt");
+
+    internal static SpectrumSpeed Load()
+    {
+        try { return File.Exists(SpeedFile) ? File.ReadAllText(SpeedFile).Trim() switch { "langsam" => SpectrumSpeed.Slow, "schnell" => SpectrumSpeed.Fast, _ => SpectrumSpeed.Medium } : SpectrumSpeed.Medium; }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { return SpectrumSpeed.Medium; }
+    }
+
+    internal static void Save(SpectrumSpeed speed)
+    {
+        try { SafeFile.WriteAllLines(SpeedFile, [speed switch { SpectrumSpeed.Slow => "langsam", SpectrumSpeed.Fast => "schnell", _ => "mittel" }]); }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { }
+    }
 }
 
 /// <summary>Mittelt die Leistung der einzelnen Spektren zu einer ruhigen Kurve und zu Wasserfallzeilen.</summary>
