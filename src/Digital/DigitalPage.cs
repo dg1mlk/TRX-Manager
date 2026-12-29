@@ -68,6 +68,9 @@ internal sealed class DigitalPage : Panel
     /// Solange nichts darin liegt, nutzt der obere Block den Platz.
     /// </summary>
     internal readonly Panel WsprBelow = new() { Visible = false, Margin = Padding.Empty };
+    /// <summary>Wer das eigene WSPR-Signal gehört hat.</summary>
+    private readonly WsprReportsPanel heard;
+    private bool wsprOnAir;
     private Action? fitLayout;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 65 };
     /// <summary>Beim Senden: eigenen Ton ins Spektrum.</summary>
@@ -127,6 +130,9 @@ internal sealed class DigitalPage : Panel
         transmit.SendPressed += () => { runner.Arm(); ShowRunner(); };
         transmit.StopPressed += () => StopRunner();
         transmit.Finished += ok => { runner.Ended(ok, TimeSync.UtcNow); ShowRunner(); };
+        heard = new WsprReportsPanel(() => Automatic) { Dock = DockStyle.Fill };
+        WsprBelow.Controls.Add(heard);
+        transmit.Finished += ok => { if (ok && wsprOnAir) heard.Sent(TimeSync.UtcNow); wsprOnAir = false; };
         runnerTimer.Tick += (_, _) => { if (!transmit.Active && runner.Tick(TimeSync.UtcNow) == QsoAction.Ask) ShowRunner(); };
         qso.SpotClicked += AnswerSpot;
         qso.StepChosen += step =>
@@ -524,6 +530,7 @@ internal sealed class DigitalPage : Panel
     /// <summary>Eigene Sendung im Ergebnis vermerken: Text (CW, RTTY, PSK31) bzw. Meldungsliste (FT8, FT4).</summary>
     private void OnTransmitted(TxSignal signal)
     {
+        wsprOnAir = signal.Mode == "WSPR";
         var now = TimeSync.UtcNow;
         if (signal.Mode is "FT8" or "FT4") AddFtxSpot(new FtxSpot(signal.Mode, now, 0, 0, signal.LowHz, SentMark + signal.Text));
         else if (signal.Mode != "WSPR")
@@ -948,6 +955,16 @@ internal sealed class DigitalPage : Panel
         }
     }
 
+    /// <summary>Für Bildschirmfotos: WSPR gewählt, mit erfundenen Rapporten.</summary>
+    internal void DemoReports()
+    {
+        Automatic = false;
+        TxGuard.SetCallsign("W9XYZ"); // nur für das Bild
+        modeBar.Mode = "WSPR";
+        SelectDecoder(new DecoderSelection("WSPR"));
+        heard.Demo();
+    }
+
     private void AddWsprSpot(WsprSpot spot)
     {
         wsprSpots.Insert(0, spot);
@@ -1280,6 +1297,7 @@ internal sealed class DigitalPage : Panel
         modeBar.ApplyTheme();
         transmit.ApplyTheme();
         qso.ApplyTheme();
+        heard.ApplyTheme();
         split.BackColor = theme.Bg;
         imageWindow?.ApplyTheme();
     }

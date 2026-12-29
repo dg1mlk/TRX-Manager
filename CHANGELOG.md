@@ -30,6 +30,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Digital: Beim Senden zeigt das Audio-Spektrum den eigenen Sendeton („TX-Audio“); der Decoder wertet ihn nicht aus. Danach steht dort wieder das Bild von vorher und der Empfang setzt es fort.
 - Digital: Der Empfang läuft jetzt von selbst, sobald der Reiter einmal geöffnet wurde, auch in anderen Reitern und nach einem Abriss. Die Knöpfe „Empfang starten“ und „Empfang stoppen“ entfallen, der gewählte Audioeingang bleibt gespeichert.
 - Digital: Das Audio-Spektrum endet bei 3 kHz statt 5 kHz und ist entsprechend schmaler; alle Decoder arbeiten darunter.
+- Digital, WSPR: Unter den Ergebnissen steht eine Liste „Rapporte: Wer hat mich gehört?“ mit den Meldungen der letzten 24 Stunden: Rufzeichen, Locator, Entfernung, Richtung, SNR und Frequenzdrift in Hz je Minute.
+  - Die Daten kommen von wspr.live. Abgefragt wird beim ersten Öffnen, einige Male nach jeder eigenen WSPR-Sendung und mit „Aktualisieren“. Übertragen wird nur das eigene Rufzeichen. Mit einer eigenen Sendung noch nicht geprüft.
 - Vom Digital-Teil ist bisher nur das Einmessen am IC-7110 ausprobiert, der Rest nur mit simulierten Geräten.
 
 ### Geändert

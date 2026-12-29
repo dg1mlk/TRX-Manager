@@ -2229,7 +2229,7 @@ namespace Ft991aBackup
             beaconPage.Demo();
             logbookPage.Demo();
             digitalPage.Demo();
-            var contact = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_DIGITAL"); if (contact == "FT8" || contact == "PSK31") digitalPage.DemoContact(contact); else if (contact == "FT8FRAGE") digitalPage.DemoContact("FT8", true); else if (contact == "FT8LAUF") digitalPage.DemoContact("FT8", running: true);
+            var contact = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_DIGITAL"); if (contact == "FT8" || contact == "PSK31") digitalPage.DemoContact(contact); else if (contact == "WSPR") digitalPage.DemoReports(); else if (contact == "FT8FRAGE") digitalPage.DemoContact("FT8", true); else if (contact == "FT8LAUF") digitalPage.DemoContact("FT8", running: true);
             receiverBar.Demo();
             tuning.Demo(145600000, "FM");
             filter.Demo();
