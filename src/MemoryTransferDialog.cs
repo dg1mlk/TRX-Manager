@@ -212,7 +212,8 @@ namespace Ft991aBackup
                     break;
                 case Step.Channels:
                     title.Text = L.T("2  Welche Kanäle?");
-                    hint.Text = Path.GetFileName(sourceFile);
+                    hint.Text = Path.GetFileName(sourceFile) + "\n" + (items.Any(i => i.IsCall) ? L.F("Anrufkanäle (C1, C2) nur auf Wunsch anhaken. Sie kommen auf normale Plätze, die Anrufkanäle des {0} bleiben unverändert.", target.Name)
+                        : L.T("Diese Sicherung enthält keine Anrufkanäle. Ältere Sicherungen des IC-705 haben sie noch nicht."));
                     ShowCount();
                     break;
                 case Step.Target:
@@ -325,8 +326,8 @@ namespace Ft991aBackup
             foreach (var it in items)
             {
                 var c = it.Original;
-                it.Selected = c != null;
-                var row = list.Rows[list.Rows.Add(it.Selected, it.Source.Channel, c?.FrequencyText ?? it.Source.Frequency, c?.ModeText ?? it.Source.Mode, c?.Name ?? it.Source.Name, c?.Extras ?? L.T("Datensatz nicht lesbar"))];
+                it.Selected = c != null && !it.IsCall;
+                var row = list.Rows[list.Rows.Add(it.Selected, it.From, c?.FrequencyText ?? it.Source.Frequency, c?.ModeText ?? it.Source.Mode, c?.Name ?? it.Source.Name, c?.Extras ?? L.T("Datensatz nicht lesbar"))];
                 row.Tag = it;
                 if (c == null) { row.ReadOnly = true; row.DefaultCellStyle.ForeColor = t.Muted; }
             }
@@ -383,7 +384,7 @@ namespace Ft991aBackup
             preview.Rows.Clear();
             foreach (var it in items.Where(i => i.Selected))
             {
-                var row = preview.Rows[preview.Rows.Add(it.Level != TransferLevel.Impossible && !it.Skip, "●", it.Target ?? "–", it.Target != null ? transfer.Describe(it.Old) : "", (it.Channel ?? it.Original)?.Summary ?? it.Source.Frequency, it.Source.Channel, "", it.Note)];
+                var row = preview.Rows[preview.Rows.Add(it.Level != TransferLevel.Impossible && !it.Skip, "●", it.Target ?? "–", it.Target != null ? transfer.Describe(it.Old) : "", (it.Channel ?? it.Original)?.Summary ?? it.Source.Frequency, it.From, "", it.Note)];
                 row.Tag = it;
                 row.Cells[0].ReadOnly = it.Level == TransferLevel.Impossible || it.Exists;
                 if (it.Contested) { var box = (DataGridViewComboBoxCell)row.Cells[6]; box.Items.AddRange(ActionTexts); box.Value = ActionTexts[(int)it.IfOccupied]; }

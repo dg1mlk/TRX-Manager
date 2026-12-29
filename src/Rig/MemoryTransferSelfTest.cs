@@ -145,6 +145,22 @@ namespace Ft991aBackup
             t.Plan(items, new TransferPlacement { SamePlace = false, Group = 99, Channel = 98 });
             Check(Places(items) == "=00-01 99-98 - -" && items[3].Level == TransferLevel.Impossible, "am Ende kein freier Platz: " + Places(items));
 
+            // Anrufkanäle der Quelle: nur auf Wunsch, auf freie normale Plätze, nie auf die Anrufkanäle des Ziels
+            var calls = MemoryTransfer.Load(Backup(RigProfiles.Ic705, ("00-00", Fm(145525000, "B")), ("00-02", Fm(145550000, "C")), ("100-00", Fm(145500000, "Anruf")), ("100-03", Fm(433500000, "UHF"))));
+            var callDst = Backup(RigProfiles.Ic7110, ("00-01", Fm(430000000, "alt")), ("100-00", Fm(145500000, "Anruf")), ("100-03", Fm(433000000, "eigen")));
+            t = new MemoryTransfer(RigProfiles.Ic7110, callDst);
+            t.Plan(calls, new TransferPlacement());
+            Check(calls[2].IsCall && calls[2].From == "144 C1" && calls[3].From == "430 C2" && Places(calls) == "00-00 00-02 - -", "Anrufkanäle nicht vorausgewählt: " + Places(calls));
+            foreach (var action in new[] { OccupiedAction.NextFree, OccupiedAction.Overwrite, OccupiedAction.Skip })
+            {
+                foreach (var i in calls) { i.Selected = true; i.IfOccupied = action; }
+                t.Plan(calls, new TransferPlacement());
+                Check(Places(calls) == "00-00 00-02 00-03 00-04" && calls[2].Level == TransferLevel.Ok && calls.All(i => i.Old == null), "Anrufkanäle auf freie Plätze (" + action + "): " + Places(calls));
+            }
+            foreach (var i in calls) i.IfOccupied = OccupiedAction.NextFree;
+            t.Plan(calls, new TransferPlacement { SamePlace = false, Group = 7, Channel = 0 });
+            Check(Places(calls) == "07-00 07-01 07-02 07-03", "Anrufkanäle der Reihe nach: " + Places(calls));
+
             // 500 Kanäle sind die Grenze des Geräts
             var full = Backup(RigProfiles.Ic7110, Enumerable.Range(0, 499).Select(n => ((10 + n / 100).ToString("00") + "-" + (n % 100).ToString("00"), Fm(430000000 + n * 12500, "K" + n))).ToArray());
             t = new MemoryTransfer(RigProfiles.Ic7110, full);
@@ -216,6 +232,19 @@ namespace Ft991aBackup
             sim.Memories.Remove(Address("07-42"));
             Check(State(sim) == start, "alter Stand wiederhergestellt");
 
+            // Anrufkanal der Quelle landet auf einem normalen Platz und lässt sich zurücknehmen
+            var withCall = Backup(RigProfiles.Ic705, ("100-02", Fm(433500000, "UHF Anruf")));
+            t = new MemoryTransfer(RigProfiles.Ic7110, state);
+            var call = MemoryTransfer.Load(withCall);
+            call[0].Selected = true;
+            t.Plan(call, new TransferPlacement());
+            sim.Written.Clear(); r = new TransferResult();
+            t.Execute(bridge, call, r, _ => { }, () => false, none);
+            Check(r.Written == 1 && sim.Written.Count == 1 && sim.Written[0].StartsWith("1A 00 00 00 00 00 ") && IcomMemoryCodec.Parse(sim.Memories[Address("00-00")], RigProfiles.Ic7110)!.Name == "UHF Anruf", "Anrufkanal auf normalen Platz geschrieben");
+            r.Changes[0].Clear = true; u = new UndoResult();
+            t.Undo(bridge, r, u, _ => { }, () => false, none);
+            Check(u.Cleared == 1 && State(sim) == start, "Anrufkanal zurückgenommen, Anrufkanal des Ziels unverändert");
+
             // Kanal am Gerät geändert, nachdem die Vorschau stand: nicht überschreiben
             t = new MemoryTransfer(RigProfiles.Ic7110, state);
             t.Plan(items, new TransferPlacement());
@@ -269,6 +298,7 @@ namespace Ft991aBackup
                     ("01-00", Fm(145575000, "Würzburg")), ("01-01", Fm(300000000, "zu hoch"))
                 };
                 for (int n = 0; n < 15; n++) list.Add(("02-" + n.ToString("00"), Fm(430012500 + n * 25000, "Simplex " + (n + 1))));
+                list.Add(("100-00", Fm(145500000, "2 m Anruf"))); list.Add(("100-02", Fm(433500000, "70 cm Anruf")));
                 string file = Path.Combine(folder, "IC-705_Kanäle.json");
                 var src = Backup(RigProfiles.Ic705, list.ToArray());
                 foreach (var m in src.Memories.Where(m => m.Channel == "01-00")) m.Raw = m.Raw.Substring(0, 190) + "57FC727A62757267" + m.Raw.Substring(206); // „W·rzburg“ mit fremdem Zeichen

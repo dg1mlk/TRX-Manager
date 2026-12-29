@@ -280,6 +280,16 @@ namespace Ft991aBackup
             sim5.Memories["00020005"] = sim5.MakeMemory(145600000, CivMode.Fm, "neu");
             var r5 = ib5.RestoreMemories(d5, (a, b) => { });
             Check(r5.Written == 1 && r5.Unchanged == 2 && IcomBackup.ToHex(sim5.Memories["00020005"]) == g2.Raw, "IC-705 Kanal zurückgeschrieben");
+            // Anrufkanäle des IC-705: Gruppe 0100, Kanal 0000–0003 (CI-V Guide S. 17)
+            for (int i = 0; i < 4; i++) sim5.Memories["0100000" + i] = sim5.MakeMemory(i < 2 ? 145500000 + i * 25000 : 433500000 + i * 25000, CivMode.Fm, "Anruf " + i);
+            d5 = ib5.Backup(false, true, (a, b) => { });
+            Check(d5.NoAnswer == 0 && d5.Memories.Count == 7 && string.Join(",", d5.Memories.Skip(3).Select(m => m.Channel + "=" + m.Label)) == "100-00=144 C1,100-01=144 C2,100-02=430 C1,100-03=430 C2"
+                && d5.Memories[3].Frequency == "145.500000" && d5.Memories[3].Name == "Anruf 0" && d5.Validate() == null, "IC-705 Sicherung mit Anrufkanälen");
+            string c1 = d5.Memories[3].Raw;
+            sim5.Memories["01000000"] = sim5.MakeMemory(144800000, CivMode.Fm, "verstellt");
+            sim5.Written.Clear();
+            r5 = ib5.RestoreMemories(d5, (a, b) => { });
+            Check(r5.Written == 1 && r5.Unchanged == 6 && r5.Failed == 0 && sim5.Written.Count == 1 && IcomBackup.ToHex(sim5.Memories["01000000"]) == c1, "IC-705 Anrufkanal zurückgeschrieben");
 
             // IC-7110: Speichergruppen mit Anrufkanälen, eigene Menünummern, Datensatz wie im Reference Guide (111 Byte)
             var sim71 = new SimulatedCivRadio(0xBA, 4, true);
