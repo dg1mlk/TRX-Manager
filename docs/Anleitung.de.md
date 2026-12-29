@@ -320,6 +320,8 @@ Der Ablauf für Speicherkanäle und Menü-Einstellungen:
 
 Bei Icom- und Kenwood-Geräten zeigen die Tabellen die gelesenen Daten nur an. **Speichern** legt sie als Sicherung ab, **Öffnen** zeigt eine Sicherung des gewählten Geräts wieder an.
 
+Der Öffnen-Dialog listet nur Sicherungen des gewählten Geräts, erkannt am Dateinamen (z. B. `IC-7110_…`). Umbenannte Dateien erscheinen mit der Auswahl **Alle Sicherungen** unten rechts im Dialog. Das Programm prüft danach den Inhalt: Eine Sicherung eines anderen Geräts wird mit einem Hinweis abgelehnt.
+
 Tipp: Vor größeren Änderungen am Gerät zusätzlich die SD-Karten-Sicherung des FT-991A nutzen (MENU → SD CARD). Sie ist ein vollständiges 1:1-Abbild.
 
 ## Sprache und Darstellung
