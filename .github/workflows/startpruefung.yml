@@ -65,7 +65,7 @@ jobs:
               if (-not $closed) { $p.Kill(); $p.WaitForExit(); if ($ver -ne $old) { $script:bad++ } } # 0.19 selbst zeigt beim Start den Update-Hinweis und bleibt dann offen
             }
             $kept = if (Test-Path $file) { [IO.File]::ReadAllText($file).Trim() } else { '-' }
-            $ok = $up -eq $expect; if (-not $ok) { $script:bad++ }
+            $ok = $up -eq $expect; if (-not $ok -and $ver -ne $old) { $script:bad++ } # alte Versionen nur zum Vergleich
             Write-Host ("{0} {1,-22} gestartet={2} erwartet={3} Titel='{4}' Datei='{5}' geschlossen={6}" -f $(if ($ok) {'OK    '} else {'FEHLER'}), $name, $up, $expect, $title, $kept, $closed)
           }
           $new = Get-ChildItem dist -Filter 'TRX-Manager-Setup-*.exe' | Select-Object -First 1
