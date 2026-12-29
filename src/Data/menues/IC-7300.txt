@@ -1,0 +1,220 @@
+# Menü-Einstellungen des IC-7300 (CI-V 1A 05 nnnn). Quelle: Icom „IC-7300 Full Manual“, Abschnitt 19 (Control Command). Menüpfade nennt es in der Tabelle nicht.
+# Bezeichnungen wie im Handbuch (englisch). Aufbau der Spalten: siehe src\Rig\RigMenus.cs.
+# 0202/0203: Das Handbuch nennt für 08 und 09 zweimal „BAND DOWN“; 09 bleibt deshalb ohne Klartext.
+0001¦¦SSB RX HPF/LPF¦hpflpf¦
+0002¦¦SSB RX Tone (Bass) level¦zahl¦-5;1;0;
+0003¦¦SSB RX Tone (Treble) level¦zahl¦-5;1;0;
+0004¦¦AM RX HPF/LPF¦hpflpf¦
+0005¦¦AM RX Tone (Bass) level¦zahl¦-5;1;0;
+0006¦¦AM RX Tone (Treble) level¦zahl¦-5;1;0;
+0007¦¦FM RX HPF/LPF¦hpflpf¦
+0008¦¦FM RX Tone (Bass) level¦zahl¦-5;1;0;
+0009¦¦FM RX Tone (Treble) level¦zahl¦-5;1;0;
+0010¦¦CW RX HPF/LPF¦hpflpf¦
+0011¦¦RTTY RX HPF/LPF¦hpflpf¦
+0012¦¦SSB TX Tone (Bass) level¦zahl¦-5;1;0;
+0013¦¦SSB TX Tone (Treble) level¦zahl¦-5;1;0;
+0014¦¦SSB TX bandwidth (WIDE)¦tbw¦100,200,300,500
+0015¦¦SSB TX bandwidth (MID)¦tbw¦100,200,300,500
+0016¦¦SSB TX bandwidth (NARROW)¦tbw¦100,200,300,500
+0017¦¦AM TX Tone (Bass) level¦zahl¦-5;1;0;
+0018¦¦AM TX Tone (Treble) level¦zahl¦-5;1;0;
+0019¦¦FM TX Tone (Bass) level¦zahl¦-5;1;0;
+0020¦¦FM TX Tone (Treble) level¦zahl¦-5;1;0;
+0021¦¦Beep gain¦prozent¦
+0022¦¦Beep gain limit¦wahl¦00=OFF|01=ON
+0023¦¦Confirmation beep¦wahl¦00=OFF|01=ON
+0024¦¦Band edge beep¦wahl¦00=OFF|01=ON|02=ON (User)|03=ON (User) & TX Limit
+0025¦¦RF/SQL Control¦wahl¦00=Auto|01=SQL|02=RF+SQL
+0026¦¦TX Delay (HF)¦wahl¦00=OFF|01=10 ms|02=15 ms|03=20 ms|04=25 ms|05=30 ms
+0027¦¦TX Delay (50 MHz)¦wahl¦00=OFF|01=10 ms|02=15 ms|03=20 ms|04=25 ms|05=30 ms
+0028¦¦TX Delay (70 MHz)¦wahl¦00=OFF|01=10 ms|02=15 ms|03=20 ms|04=25 ms|05=30 ms
+0029¦¦Time-Out Timer¦wahl¦00=OFF|01=3 min.|02=5 min.|03=10min.|04=20 min.|05=30 min.
+0030¦¦Quick split¦wahl¦00=OFF|01=ON
+0031¦¦FM split offset (HF)¦split¦
+0032¦¦FM split offset (50 MHz)¦split¦
+0033¦¦Split lock¦wahl¦00=OFF|01=ON
+0034¦¦[TUNER] Switch¦wahl¦00=Manual|01=Auto
+0035¦¦PTT tune¦wahl¦00=OFF|01=ON
+0036¦¦RTTY mark frequency¦wahl¦00=1275 Hz|01=1615 Hz|02=2125 Hz
+0037¦¦RTTY shift width¦wahl¦00=170 Hz|01=200 Hz|02=425 Hz
+0038¦¦RTTY keying polarity¦wahl¦00=Normal|01=Reverse
+0039¦¦Speech language¦wahl¦00=English|01=Japanese
+0040¦¦Speech speed¦wahl¦00=Low|01=High
+0041¦¦S-level speech¦wahl¦00=OFF|01=ON
+0042¦¦Speech with a mode switch operation¦wahl¦00=OFF|01=ON
+0043¦¦Speech level¦prozent¦
+0044¦¦[SPEECH/LOCK] key function¦wahl¦00=Push: SPEECH, Hold down: LOCK|01=Push: LOCK, Hold down: SPEECH
+0045¦¦Lock function¦wahl¦00=MAIN DIAL|01=PANEL
+0046¦¦Memo pad numbers¦wahl¦00=5 ch|01=10 ch
+0047¦¦Main dial auto TS¦wahl¦00=OFF|01=Low|02=High
+0048¦¦Mic. up/down speed¦wahl¦00=Low|01=High
+0049¦¦Quick RIT/∂TX clear function¦wahl¦00=OFF|01=ON
+0050¦¦SSB notch operation¦wahl¦00=Auto|01=Manual|02=Auto/Manual
+0051¦¦AM notch operation¦wahl¦00=Auto|01=Manual|02=Auto/Manual
+0052¦¦SSB/CW synchronous tuning function¦wahl¦00=OFF|01=ON
+0053¦¦CW normal side¦wahl¦00=LSB|01=USB
+0054¦¦Screen capture by the [POWER] switch¦wahl¦00=OFF|01=ON
+0055¦¦Screen capture image data saving format¦wahl¦00=PNG format|01=BMP format
+0056¦¦Keyboard type¦wahl¦00=Ten-key|01=Full Keyboard
+0057¦¦Calibration marker¦wahl¦00=OFF|01=ON
+0058¦¦Reference frequency¦prozent¦
+0059¦¦AF/IF signal output to ACC/USB¦wahl¦00=AF|01=IF
+0060¦¦AF output level to ACC/USB¦prozent¦
+0061¦¦Squelch function for the AF signal output to ACC/USB¦wahl¦00=OFF (Open)|01=ON
+0062¦¦Beep and speech output to ACC/USB (when AF signal output is set)¦wahl¦00=OFF|01=ON
+0063¦¦IF signal output level to ACC/USB¦prozent¦
+0064¦¦MOD input level from ACC¦prozent¦
+0065¦¦MOD input level from USB¦prozent¦
+0066¦¦MOD input connector during DATA OFF¦wahl¦00=MIC|01=ACC|02=MIC/ACC|03=USB|04=MIC/USB
+0067¦¦MOD input connector during DATA¦wahl¦00=MIC|01=ACC|02=MIC/ACC|03=USB|04=MIC/USB
+0068¦¦External keypad setting for VOICE¦wahl¦00=OFF|01=ON
+0069¦¦External keypad setting for Memory KEYER¦wahl¦00=OFF|01=ON
+0070¦¦External keypad setting for RTTY Memory¦wahl¦00=OFF|01=ON
+0071¦¦CI-V transceive¦wahl¦00=OFF|01=ON
+0072¦¦Transceive CI-V Address for USB to REMOTE¦civadr¦
+0073¦¦CI-V Output (for ANT) capability¦wahl¦00=OFF|01=ON
+0074¦¦CI-V USB port¦wahl¦00=Link to [REMOTE]|01=Unlink to [REMOTE]
+0075¦¦Echo back setting for CI-V operation from USB¦wahl¦00=ON|01=OFF
+0076¦¦USB (serial port) function¦wahl¦00=CI-V|01=RTTY Decode
+0077¦¦Data transfer speed for RTTY decode output¦wahl¦00=4800 bps|01=9600 bps|02=19200 bps|03=38400 bps
+0078¦¦Transmission control line setting for USB¦wahl¦00=OFF|01=DTR|02=RTS
+0079¦¦CW keying line setting for USB¦wahl¦00=OFF|01=DTR|02=RTS
+0080¦¦RTTY (FSK) line setting for USB¦wahl¦00=OFF|01=DTR|02=RTS
+0081¦¦LCD unit backlight brightness¦prozent¦
+0082¦¦Screen image type¦wahl¦00=A|01=B
+0083¦¦Frequency readout font¦wahl¦00=Basic|01=Round
+0084¦¦Peak hold set for meter¦wahl¦00=OFF|01=ON
+0085¦¦Memory name indication¦wahl¦00=OFF|01=ON
+0086¦¦Manual notch width pop-up indication¦wahl¦00=OFF|01=ON
+0087¦¦PBT shifting value display setting while rotating [TWIN PBT]¦wahl¦00=OFF|01=ON
+0088¦¦IF filter width and shifting value display setting when the IF filter is switched¦wahl¦00=OFF|01=ON
+0089¦¦Screen saver function¦wahl¦00=OFF|01=15 minutes|02=30 minutes|03=60 minutes
+0090¦¦Opening message indication¦wahl¦00=OFF|01=ON
+0091¦¦Opening message contents¦text¦
+0092¦¦Power ON Check¦wahl¦00=OFF|01=ON
+0093¦¦Display Language¦wahl¦00=English|01=Japanese
+0094¦¦Date¦datum¦
+0095¦¦Time¦zeit¦
+0096¦¦UTC offset time¦utc¦
+0097¦¦Scope indication during TX¦wahl¦00=OFF|01=ON
+0098¦¦Scope max. hold¦wahl¦00=OFF|01=ON
+0099¦¦Scope center frequency¦wahl¦00=Filter center|01=Carrier point center|02=Carrier point center (Abs. Freq.)
+0100¦¦Scope marker position (FIX Type/SCROLL Type)¦wahl¦00=Filter center|01=Carrier point
+0101¦¦External monitor signal width¦wahl¦00=Narrow|01=Wide
+0102¦¦Averaging function for spectrum scope¦wahl¦00=OFF|01=2|02=3|03=4
+0103¦¦Spectrum display type¦wahl¦00=Fill|01=Fill+Line
+0104¦¦Spectrum fill color¦farbe¦
+0105¦¦Spectrum line color¦farbe¦
+0106¦¦Spectrum color for peak hold¦farbe¦
+0107¦¦Waterfall set for spectrum scope¦wahl¦00=OFF|01=ON
+0108¦¦Waterfall speed¦wahl¦00=Slow|01=Mid|02=Fast
+0109¦¦Waterfall height when expanded scope is selected¦wahl¦00=Small|01=Mid|02=Larger
+0110¦¦Peak color level set for waterfall of the spectrum scope¦wahl¦00=Grid 1|01=Grid 2|02=Grid 3|03=Grid 4|04=Grid 5|05=Grid 6|06=Grid 7|07=Grid 8
+0111¦¦Scope waterfall marker auto-hide¦wahl¦00=OFF|01=ON
+0112¦¦Scope edge 1 frequencies for 0.03 to 1.60 MHz band¦kanten¦
+0113¦¦Scope edge 2 frequencies for 0.03 to 1.60 MHz band¦kanten¦
+0114¦¦Scope edge 3 frequencies for 0.03 to 1.60 MHz band¦kanten¦
+0115¦¦Scope edge 1 frequencies for 1.60 to 2.00 MHz band¦kanten¦
+0116¦¦Scope edge 2 frequencies for 1.60 to 2.00 MHz band¦kanten¦
+0117¦¦Scope edge 3 frequencies for 1.60 to 2.00 MHz band¦kanten¦
+0118¦¦Scope edge 1 frequencies for 2.00 to 6.00 MHz band¦kanten¦
+0119¦¦Scope edge 2 frequencies for 2.00 to 6.00 MHz band¦kanten¦
+0120¦¦Scope edge 3 frequencies for 2.00 to 6.00 MHz band¦kanten¦
+0121¦¦Scope edge 1 frequencies for 6.00 to 8.00 MHz band¦kanten¦
+0122¦¦Scope edge 2 frequencies for 6.00 to 8.00 MHz band¦kanten¦
+0123¦¦Scope edge 3 frequencies for 6.00 to 8.00 MHz band¦kanten¦
+0124¦¦Scope edge 1 frequencies for 8.00 to 11.00 MHz band¦kanten¦
+0125¦¦Scope edge 2 frequencies for 8.00 to 11.00 MHz band¦kanten¦
+0126¦¦Scope edge 3 frequencies for 8.00 to 11.00 MHz band¦kanten¦
+0127¦¦Scope edge 1 frequencies for 11.00 to 15.00 MHz band¦kanten¦
+0128¦¦Scope edge 2 frequencies for 11.00 to 15.00 MHz band¦kanten¦
+0129¦¦Scope edge 3 frequencies for 11.00 to 15.00 MHz band¦kanten¦
+0130¦¦Scope edge 1 frequencies for 15.00 to 20.00 MHz band¦kanten¦
+0131¦¦Scope edge 2 frequencies for 15.00 to 20.00 MHz band¦kanten¦
+0132¦¦Scope edge 3 frequencies for 15.00 to 20.00 MHz band¦kanten¦
+0133¦¦Scope edge 1 frequencies for 20.00 to 22.00 MHz band¦kanten¦
+0134¦¦Scope edge 2 frequencies for 20.00 to 22.00 MHz band¦kanten¦
+0135¦¦Scope edge 3 frequencies for 20.00 to 22.00 MHz band¦kanten¦
+0136¦¦Scope edge 1 frequencies for 22.00 to 26.00 MHz band¦kanten¦
+0137¦¦Scope edge 2 frequencies for 22.00 to 26.00 MHz band¦kanten¦
+0138¦¦Scope edge 3 frequencies for 22.00 to 26.00 MHz band¦kanten¦
+0139¦¦Scope edge 1 frequencies for 26.00 to 30.00 MHz band¦kanten¦
+0140¦¦Scope edge 2 frequencies for 26.00 to 30.00 MHz band¦kanten¦
+0141¦¦Scope edge 3 frequencies for 26.00 to 30.00 MHz band¦kanten¦
+0142¦¦Scope edge 1 frequencies for 30.00 to 45.00 MHz band¦kanten¦
+0143¦¦Scope edge 2 frequencies for 30.00 to 45.00 MHz band¦kanten¦
+0144¦¦Scope edge 3 frequencies for 30.00 to 45.00 MHz band¦kanten¦
+0145¦¦Scope edge 1 frequencies for 45.00 to 60.00 MHz band¦kanten¦
+0146¦¦Scope edge 2 frequencies for 45.00 to 60.00 MHz band¦kanten¦
+0147¦¦Scope edge 3 frequencies for 45.00 to 60.00 MHz band¦kanten¦
+0148¦¦Scope edge 1 frequencies for 60.00 to 74.80 MHz band¦kanten¦
+0149¦¦Scope edge 2 frequencies for 60.00 to 74.80 MHz band¦kanten¦
+0150¦¦Scope edge 3 frequencies for 60.00 to 74.80 MHz band¦kanten¦
+0151¦¦Audio FFT scope display type¦wahl¦00=Fill|01=Fill+Line
+0152¦¦Audio FFT scope waveform color¦farbe¦
+0153¦¦Audio FFT scope waterfall display¦wahl¦00=OFF|01=ON
+0154¦¦Audio Oscilloscope scope waveform color¦farbe¦
+0155¦¦Contest number style¦wahl¦00=Normal|01=190→ANO|02=190→ANT|03=90→NO|04=90→NT
+0156¦¦Count up trigger channel¦wahl¦01=M1|02=M2|03=M3|04=M4|05=M5|06=M6|07=M7|08=M8
+0157¦¦Present number¦zahl¦0;1;0;
+0158¦¦CW side tone gain¦prozent¦
+0159¦¦CW side tone gain limit¦wahl¦00=OFF|01=ON
+0160¦¦CW keyer repeat time¦zahl¦0;1;0; sec
+0161¦¦CW keyer dot/dash ratio¦zahl¦0;0.1;1;;1:1:
+0162¦¦Rise time¦wahl¦00=2 msec.|01=4 msec.|02=6 msec.|03=8 msec.
+0163¦¦Paddle polarity¦wahl¦00=Normal|01=Reverse
+0164¦¦Keyer type¦wahl¦00=Straight|01=Bug|02=Paddle
+0165¦¦Mic. up/down keyer¦wahl¦00=OFF|01=ON
+0166¦¦Averaging function for RTTY FFT scope¦wahl¦00=OFF|01=2|02=3|03=4
+0167¦¦RTTY FFT scope waveform color¦farbe¦
+0168¦¦RTTY decode USOS¦wahl¦00=OFF|01=ON
+0169¦¦RTTY decode new line code¦wahl¦00=CR,LF,CR+LF|01=CR+LF
+0170¦¦RTTY TX USOS¦wahl¦00=OFF|01=ON
+0171¦¦Received RTTY text font color¦farbe¦
+0172¦¦Transmitted RTTY text font color¦farbe¦
+0173¦¦RTTY log function¦wahl¦00=OFF|01=ON
+0174¦¦File saving format for the RTTY log¦wahl¦00=Text|01=HTML
+0175¦¦RTTY time stamp¦wahl¦00=OFF|01=ON
+0176¦¦RTTY Decode Log Time Stamp¦wahl¦00=Local|01=UTC
+0177¦¦RTTY frequency stamp¦wahl¦00=OFF|01=ON
+0178¦¦Scan speed¦wahl¦00=Low|01=High
+0179¦¦Scan resume¦wahl¦00=OFF|01=ON
+0180¦¦Auto monitor function setting when transmitting a recorded voice memory¦wahl¦00=OFF|01=ON
+0181¦¦Repeat interval to transmit recorded voice audio¦zahl¦0;1;0; sec
+0182¦¦Recording mode for QSO recorder¦wahl¦00=TX&RX|01=RX Only
+0183¦¦Recording TX audio for QSO recorder¦wahl¦00=Microphone audio|01=TX monitor audio
+0184¦¦Squelch relation to recording RX audio for QSO recorder¦wahl¦00=Always|01=Squelch Auto
+0185¦¦QSO record file split function¦wahl¦00=OFF|01=ON
+0186¦¦PTT Automatic Recording function¦wahl¦00=OFF|01=ON
+0187¦¦RX audio recording status for PTT Automatic Recording function¦wahl¦00=OFF (records no RX audio)|01=Records the RX audio just before 5 sec.|02=Records the RX audio just before 10 sec.|03=Records the RX audio just before 15 sec.
+0188¦¦QSO PLAY Skip time¦wahl¦00=3 sec.|01=5 sec.|02=10 sec.|03=30 sec.
+0189¦¦NB depth¦zahl¦1;1;0;
+0190¦¦NB width¦skala100¦
+0191¦¦VOX delay¦zahl¦0;0.1;1; sec
+0192¦¦VOX voice delay¦wahl¦00=OFF|01=Short|02=Mid.|03=Long
+0193¦¦MF band attenuator¦wahl¦00=OFF|01=ON
+0194¦¦On-screen keyboard layout¦wahl¦00=English|01=German|02=French
+0195¦¦Transmit voice level for the VOICE TX function¦prozent¦
+0196¦¦SSB-D TX bandwidth¦tbw¦100,200,300,500
+0197¦¦Inhibit Timer at USB connection¦wahl¦00=OFF|01=ON
+0198¦¦Front key customize [VOX/BK-IN]¦wahl¦00=VOX/BK-IN|01=PRESET|02=Voice/Keyer/RTTY Memory 1|03=Voice/Keyer/RTTY Memory 2|04=Voice/Keyer/RTTY Memory 3|05=Voice/Keyer/RTTY Memory 4
+0199¦¦Front key customize [AUTOTUNE]¦wahl¦00=AUTOTUNE|01=PRESET|02=Voice/Keyer/RTTY Memory 1|03=Voice/Keyer/RTTY Memory 2|04=Voice/Keyer/RTTY Memory 3|05=Voice/Keyer/RTTY Memory 4
+0200¦¦Front key customize [▲]¦wahl¦00=M-CH UP|01=M-CH DOWN|02=PRESET|03=Voice/Keyer/RTTY Memory 1|04=Voice/Keyer/RTTY Memory 2|05=Voice/Keyer/RTTY Memory 3|06=Voice/Keyer/RTTY Memory 4
+0201¦¦Front key customize [▼]¦wahl¦00=M-CH UP|01=M-CH DOWN|02=PRESET|03=Voice/Keyer/RTTY Memory 1|04=Voice/Keyer/RTTY Memory 2|05=Voice/Keyer/RTTY Memory 3|06=Voice/Keyer/RTTY Memory 4
+0202¦¦MIC key customize [UP]¦wahl¦00=No function|01=UP|02=DOWN|03=UP (VFO: kHz)|04=DOWN (VFO: kHz)|05=XFC|06=VFO/MEMO|07=BAND UP|08=BAND DOWN|10=MODE|11=Voice/Keyer/RTTY Memory 1|12=Voice/Keyer/RTTY Memory 2|13=Voice/Keyer/RTTY Memory 3|14=Voice/Keyer/RTTY Memory 4|15=TS|16=MPAD|17=SPLIT|18=A/B|19=TUNER
+0203¦¦MIC key customize [DOWN]¦wahl¦00=No function|01=UP|02=DOWN|03=UP (VFO: kHz)|04=DOWN (VFO: kHz)|05=XFC|06=VFO/MEMO|07=BAND UP|08=BAND DOWN|10=MODE|11=Voice/Keyer/RTTY Memory 1|12=Voice/Keyer/RTTY Memory 2|13=Voice/Keyer/RTTY Memory 3|14=Voice/Keyer/RTTY Memory 4|15=TS|16=MPAD|17=SPLIT|18=A/B|19=TUNER
+0204¦¦Scope edge 4 frequencies for 0.03 - 1.60 MHz¦kanten¦
+0205¦¦Scope edge 4 frequencies for 1.60 - 2.00 MHz¦kanten¦
+0206¦¦Scope edge 4 frequencies for 2.00 - 6.00 MHz¦kanten¦
+0207¦¦Scope edge 4 frequencies for 6.00 - 8.00 MHz¦kanten¦
+0208¦¦Scope edge 4 frequencies for 8.00 - 11.00 MHz¦kanten¦
+0209¦¦Scope edge 4 frequencies for 11.00 - 15.00 MHz¦kanten¦
+0210¦¦Scope edge 4 frequencies for 15.00 - 20.00 MHz¦kanten¦
+0211¦¦Scope edge 4 frequencies for 20.00 - 22.00 MHz¦kanten¦
+0212¦¦Scope edge 4 frequencies for 22.00 - 26.00 MHz¦kanten¦
+0213¦¦Scope edge 4 frequencies for 26.00 - 30.00 MHz¦kanten¦
+0214¦¦Scope edge 4 frequencies for 30.00 - 45.00 MHz¦kanten¦
+0215¦¦Scope edge 4 frequencies for 45.00 - 60.00 MHz¦kanten¦
+0216¦¦Scope edge 4 frequencies for 60.00 - 74.80 MHz¦kanten¦
+0217¦¦PTT Port Function¦wahl¦00=PTT Input|01=PTT Input + SEND Output

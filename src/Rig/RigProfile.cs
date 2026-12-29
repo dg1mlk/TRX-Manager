@@ -81,6 +81,13 @@ namespace Ft991aBackup
         /// transport = Übertragungsweg der laufenden Sitzung; null = nicht möglich.
         /// </summary>
         public virtual IRigBackup CreateBackup(ICatTransport transport, Action<string> log, Func<bool> cancel) { return null; }
+        /// <summary>Menüliste des Geräts (Bezeichnungen, Klartextwerte) für den Reiter Menü-Einstellungen; FT-991A: MenuNames.</summary>
+        public RigMenuCatalog Menus { get { return RigMenuCatalog.For(Id); } }
+        /// <summary>
+        /// Nur für Geräte, deren Menüs sich nicht auslesen lassen: Erklärung für den Reiter. null = das Gerät hat eine Menüliste.
+        /// Jedes neue Gerät braucht das eine oder das andere (Selbsttest).
+        /// </summary>
+        public virtual string MenusUnavailableText { get { return null; } }
         /// <summary>Platzhalter: Bandscope-Daten vom Gerät (Icom: CI-V 27). Noch nicht umgesetzt.</summary>
         public virtual IRigScope Scope { get { return null; } }
 
@@ -354,7 +361,11 @@ namespace Ft991aBackup
                 return L.F("Keine Antwort vom Funkgerät. COM-Port, Baudrate (CI-V USB Baud Rate), CI-V-Adresse ({0}h) und USB-Kabel prüfen.", Address.ToString("X2"));
             }
         }
-        /// <summary>Sicherung als Datei über IcomBackup (1A 00/1A 05); die Tabellen „Speicher“/„Menüs“ bleiben FT-991A.</summary>
+        public override string MenusUnavailableText
+        {
+            get { return IsR8500 ? L.T("Der IC-R8500 gibt seine Menü-Einstellungen über CI-V nicht heraus. Auslesen lassen sich die Speicherkanäle (Reiter „Speicherkanäle“).") : null; }
+        }
+        /// <summary>Sicherung als Datei über IcomBackup (1A 00/1A 05); die Reiter zeigen die Daten nur an.</summary>
         public override bool SupportsBackup { get { return true; } }
         public override IRigBackup CreateBackup(ICatTransport transport, Action<string> log, Func<bool> cancel)
         {
@@ -610,7 +621,7 @@ namespace Ft991aBackup
         {
             get { return L.T("Keine Antwort vom Funkgerät. COM-Port, Baudrate (Menü 061 COM bzw. 062 USB) und Kabel prüfen."); }
         }
-        /// <summary>Sicherung als Datei über KenwoodBackup (MR/MW, EX); die Tabellen „Speicher“/„Menüs“ bleiben FT-991A.</summary>
+        /// <summary>Sicherung als Datei über KenwoodBackup (MR/MW, EX); die Reiter zeigen die Daten nur an.</summary>
         public override bool SupportsBackup { get { return true; } }
         public override IRigBackup CreateBackup(ICatTransport transport, Action<string> log, Func<bool> cancel)
         {

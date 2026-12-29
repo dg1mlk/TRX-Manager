@@ -33,6 +33,8 @@ namespace Ft991aBackup
             {
                 // Entwickler-Hilfe: Fenster mit Datei laden und als Bild speichern
                 MainForm.NoAutoConnect = true;
+                string snapRig = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_RIG"); // z. B. IC-7110; sonst FT-991A
+                if (!string.IsNullOrEmpty(snapRig)) RigProfiles.Current = RigProfiles.Selected = RigProfiles.ById(snapRig) ?? RigProfiles.Ft991a;
                 var f = new MainForm(args[1]);
                 int snapW; if (int.TryParse(Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_WIDTH"), out snapW)) f.Width = snapW;
                 if (args.Length > 5) { f.SetThemeForSnapshot(args[5]); f.DemoLive(); }
@@ -452,6 +454,8 @@ namespace Ft991aBackup
             ok &= CivSelfTest.Run(Console.Out);
             // Kenwood TS-590S: Betriebsarten, Messwerte, Sendesperre, Simulation, Sicherung
             ok &= KenwoodSelfTest.Run(Console.Out);
+            // Menülisten aller Geräte (Bezeichnungen und Klartextwerte im Reiter Menü-Einstellungen)
+            ok &= RigMenuSelfTest.Run(Console.Out);
             ok &= RobustSelfTest.Run(Console.Out);
             // Senden in digitalen Betriebsarten: nur simulierte Geräte, nichts geht auf Sendung
             ok &= Digital.TransmitSelfTest.Run(Console.Out);
