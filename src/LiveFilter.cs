@@ -192,7 +192,8 @@ namespace Ft991aBackup
             if (!connected) width.Text = "–";
             else if (!adjustable) width.Text = FilterWidth.Mode == '0' ? "–" : (narValue == "1" ? L.T("schmal") : L.T("breit"));
             else width.Text = widthValue != null && int.TryParse(widthValue, out idx) ? FilterWidth.Text(idx) : "…";
-            if (!connected) range.Text = "";
+            if (connected && RigProfiles.Current.Filters is FixedFilters) { width.Text = "–"; range.Text = L.T("fest – schmal/breit über FIL"); }
+            else if (!connected) range.Text = "";
             else if (!adjustable) range.Text = FilterWidth.Mode == '0' ? "" : L.T("AM/FM: nur NAR");
             else if (!FilterWidth.UsesNarrow) range.Text = FilterWidth.RangeText(FilterWidth.Mode, false);
             else range.Text = FilterWidth.Narrow == null ? "" : (FilterWidth.Narrow.Value ? L.T("schmal") : L.T("breit")) + " " + FilterWidth.RangeText(FilterWidth.Mode, FilterWidth.Narrow.Value);

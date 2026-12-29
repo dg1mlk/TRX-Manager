@@ -17,7 +17,7 @@ namespace Ft991aBackup
         public string RigId = "FT-991A";
         /// <summary>CI-V-Adresse hex, leer = Standard des Modells.</summary>
         public string Civ = "";
-        /// <summary>COM-Port („COM5“), „WLAN“ oder leer (= automatisch).</summary>
+        /// <summary>COM-Port („COM5“), „WLAN“, „tcp://host:port“ (seriell über TCP) oder leer (= automatisch).</summary>
         public string Port = "";
         public string Baud = "";
         public string Stop = "1";
@@ -25,6 +25,8 @@ namespace Ft991aBackup
 
         public RigProfile Rig { get { return RigProfiles.ById(RigId) ?? RigProfiles.Ft991a; } }
         public bool UsesNetwork { get { return Port == PortItem.NetworkName; } }
+        /// <summary>Seriell über TCP (ser2net).</summary>
+        public bool UsesTcp { get { return TcpAddress.IsTcp(Port); } }
 
         /// <summary>„WLAN 192.168.1.20“, „USB · COM5“, „USB (automatisch)“.</summary>
         public string ConnectionText
@@ -32,6 +34,7 @@ namespace Ft991aBackup
             get
             {
                 if (UsesNetwork) return L.T("WLAN") + " " + (Net.Host.Length > 0 ? Net.Host : L.T("(nicht eingerichtet)"));
+                if (UsesTcp) return TcpAddress.Text(Port);
                 return Port.Length > 0 ? "USB · " + Port : L.T("USB (automatisch)");
             }
         }

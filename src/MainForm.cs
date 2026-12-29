@@ -195,7 +195,7 @@ namespace Ft991aBackup
             filter = new FilterPanel();
             livePage.SetFilter(filter); // in der Spalte „Filter“
             livePage.AddTuning(tuning);
-            if (RigProfiles.Current is IcomProfile)
+            if (RigProfiles.Current is IcomProfile && ((IcomProfile)RigProfiles.Current).HasScope)
             {
                 bandScope = new BandScopePanel(() => live);
                 bandScope.TuneRequested += hz => rig.Tune(hz, null, L.T("Band-Scope"));
@@ -911,7 +911,7 @@ namespace Ft991aBackup
             string modeText = s != null && s.Valid ? MemoryFields.ModeText(s.Mode) : "";
             display.SetStatus(s, modeText);
             // AM und FM haben mehr NF-Bandbreite: Spektrum, Kurve und Equalizer bis 5 kHz
-            waterfall.MaxHz = modeText.StartsWith("AM") || modeText.StartsWith("FM") || modeText.Contains("C4FM") ? 5000 : 3000;
+            waterfall.MaxHz = modeText.StartsWith("AM") || modeText.StartsWith("FM") || modeText.Contains("C4FM") || modeText == "WFM" ? 5000 : 3000;
             if (s != null && s.DisplayColor >= 0 && s.DisplayColor != displayColor)
             {
                 displayColor = s.DisplayColor;
@@ -1388,7 +1388,7 @@ namespace Ft991aBackup
         {
             bool menus, mems;
             if (!AskAreas(L.T("Aus Gerät lesen"), RigProfiles.Brand(L.T("Was soll aus dem FT-991A gelesen werden?\nDauer: etwa 1–2 Minuten.")),
-                          "Lesen", out menus, out mems)) return;
+                          "Lesen", out menus, out mems, RigProfiles.Current == RigProfiles.IcR8500 ? 0 : -1)) return; // IC-R8500: keine Menüs über CI-V
             BackupData result = null;
             var service = Backups();
             var req = new BackupRequest { Menus = menus, Memories = mems };
@@ -1600,7 +1600,7 @@ namespace Ft991aBackup
                 int used = c.UsedBaud;
                 // nur, solange diese Sitzung noch die aktuelle ist (nicht nach Stop oder Wechsel)
                 if (used != opts.Baud) Ui(() => { if (IsCurrentLive(lc)) { cbBaud.SelectedIndex = cbBaud.Items.IndexOf(used.ToString()); SaveSettings(); } });
-                string text = opts.Rig.LiveText + (opts.IsNetwork ? L.T("WLAN") + " " + opts.Host : opts.Port + "  ·  " + used + L.T(" Bd"));
+                string text = opts.Rig.LiveText + (opts.NetworkText ?? opts.Port + "  ·  " + used + L.T(" Bd"));
                 Ui(() => { if (IsCurrentLive(lc)) { liveConnText = text; SetConn(true, text); } });
                 return c.Transport;
             }, Log, opts.Rig);
@@ -1801,9 +1801,8 @@ namespace Ft991aBackup
             int baud = opts.Baud;
 
             SetBusy(true);
-            bool net = opts.IsNetwork;
-            string host = opts.Host;
-            if (!quiet) Log("── " + L.T(title) + (simulate ? L.T(" (Simulation)") : net ? L.T(" über ") + L.T("WLAN") + " " + host : L.T(" über ") + port + ", " + baud + L.T(" Baud")) + " ──");
+            string net = opts.NetworkText;
+            if (!quiet) Log("── " + L.T(title) + (simulate ? L.T(" (Simulation)") : net != null ? L.T(" über ") + net : L.T(" über ") + port + ", " + baud + L.T(" Baud")) + " ──");
             int used = baud;
             var lc = inLive ? live : new LiveController(ct => { var c = connections.Open(opts, false, ct); used = c.UsedBaud; return c.Transport; }, Log, opts.Rig);
             opController = lc;
@@ -1817,7 +1816,7 @@ namespace Ft991aBackup
                 string id = radio.RadioId;
                 var rp = opts.Rig;
                 Ui(() => SetConn(rp.IsExpectedId(id), rp.ConnectedText(id) +
-                    (simulate ? L.T(" (Simulation)") : net ? "  ·  " + L.T("WLAN") + " " + host : "  ·  " + port + "  ·  " + used + " Bd")));
+                    (simulate ? L.T(" (Simulation)") : net != null ? "  ·  " + net : "  ·  " + port + "  ·  " + used + " Bd")));
                 work(radio);
                 try { var st = radio.ReadStatus(); Ui(() => ShowRadioStatus(st)); } catch { }
             };
@@ -1979,11 +1978,19 @@ namespace Ft991aBackup
             return true;
         }
 
+        /// <summary>Port eines gespeicherten Geräts für RefreshPorts; „automatisch“ behält den bisherigen COM-Port, aber keine Netzwerkadresse eines anderen Geräts.</summary>
+        private string PreferredPort(Station st)
+        {
+            var old = cbPort.SelectedItem as PortItem;
+            return st.Port.Length > 0 ? st.Port : old != null && old.IsTcp ? "" : null;
+        }
+
         /// <summary>Portliste neu einlesen; den „Enhanced COM Port“ des FT-991A automatisch wählen.</summary>
         private void RefreshPorts(bool preferEnhanced, string preferred = null)
         {
             var old = cbPort.SelectedItem as PortItem;
             string keep = preferred ?? (old != null ? old.Name : null);
+            string oldTcp = cbPort.Items.OfType<PortItem>().Where(p => p.IsTcp).Select(p => p.Name).FirstOrDefault();
             var ports = PortFinder.Find();
             cbPort.Items.Clear();
             foreach (var p in ports) cbPort.Items.Add(p);
@@ -1995,11 +2002,22 @@ namespace Ft991aBackup
                 cbPort.Items.Add(ni);
                 if (keep == PortItem.NetworkName) { cbPort.SelectedItem = ni; SetConn(null, null); return; }
             }
+            if (icom != null && icom.SupportsSerialTcp)
+            {
+                // Netzwerkadresse des Geräts (⚙): bleibt in der Liste, auch wenn gerade ein COM-Port gewählt ist
+                string tcp = TcpAddress.IsTcp(keep) ? keep : preferred == null ? oldTcp : null;
+                if (tcp != null)
+                {
+                    var ti = new PortItem { Name = tcp };
+                    cbPort.Items.Add(ti);
+                    if (keep == tcp) { cbPort.SelectedItem = ti; SetConn(null, null); return; }
+                }
+            }
             if (ports.Count == 0)
             {
                 if (cbPort.Items.Count > 0) cbPort.SelectedIndex = 0;
                 var sel = cbPort.SelectedItem as PortItem;
-                if (sel != null && sel.IsNetwork) SetConn(null, null); // nur WLAN: kein Fehler
+                if (sel != null && (sel.IsNetwork || sel.IsTcp)) SetConn(null, null); // nur WLAN: kein Fehler
                 else SetConn(false, L.T("kein COM-Port gefunden"));
                 return;
             }
@@ -2024,7 +2042,7 @@ namespace Ft991aBackup
             var pi = cbPort.SelectedItem as PortItem;
             IcomNetAudio.Selected = pi != null && pi.IsNetwork && !chkSim.Checked; // Wasserfall, Scope, Decoder: Ton über WLAN
             receiverBar.RefreshPcAudio();
-            if (pi != null && pi.IsNetwork) cbBaud.Enabled = cbStop.Enabled = false;
+            if (pi != null && (pi.IsNetwork || pi.IsTcp)) cbBaud.Enabled = cbStop.Enabled = false;
             else if (!busy && !chkSim.Checked) cbBaud.Enabled = cbStop.Enabled = true;
         }
 
@@ -2152,7 +2170,7 @@ namespace Ft991aBackup
         {
             var st = Stations.Loaded && stationSync ? Stations.Active : null;
             var p = cbPort.SelectedItem as PortItem;
-            if (!stations.Sync(st, RigProfiles.Current, p == null ? null : p.Name, p != null && p.IsNetwork, (string)cbBaud.SelectedItem, (string)cbStop.SelectedItem)) return;
+            if (!stations.Sync(st, RigProfiles.Current, p == null ? null : p.Name, p != null && (p.IsNetwork || p.IsTcp), (string)cbBaud.SelectedItem, (string)cbStop.SelectedItem)) return;
             UpdateStationButton();
         }
 
@@ -2202,7 +2220,7 @@ namespace Ft991aBackup
                     try { active.Net.Save(); } catch { }
                     Stations.ApplyRig(active);
                     savedPort = active.Port;
-                    RefreshPorts(false, active.Port.Length > 0 ? active.Port : null);
+                    RefreshPorts(false, PreferredPort(active));
                     UpdatePortFields();
                     UpdateStationButton();
                 }
@@ -2236,7 +2254,7 @@ namespace Ft991aBackup
             }
             civSim = null;
             savedPort = st.Port;
-            RefreshPorts(false, st.Port.Length > 0 ? st.Port : null);
+            RefreshPorts(false, PreferredPort(st));
             if (st.Baud.Length > 0 && cbBaud.Items.Contains(st.Baud)) cbBaud.SelectedItem = st.Baud;
             cbStop.SelectedItem = st.Stop == "2" ? "2" : "1";
             UpdatePortFields();

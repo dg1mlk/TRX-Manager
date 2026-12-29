@@ -25,7 +25,7 @@ namespace Ft991aBackup
     }
 
     /// <summary>
-    /// Erzeugt Transporte für USB, WLAN und Simulation – nur im Auftrag des Aufrufers (Live-Controller bzw. exklusive
+    /// Erzeugt Transporte für USB, WLAN, seriell über TCP und Simulation – nur im Auftrag des Aufrufers (Live-Controller bzw. exklusive
     /// Geräteoperation), ohne selbst eine Verbindung zu halten. Baudratensuche über <see cref="SerialProbe"/>.
     /// </summary>
     public sealed class RadioConnectionFactory
@@ -55,6 +55,7 @@ namespace Ft991aBackup
             if (o.Simulate) return new RadioConnection(simulation(o.Rig), o.Baud, o, true);
             if (string.IsNullOrEmpty(o.Port)) throw new IOException(L.T("Kein COM-Port gewählt."));
             if (o.IsNetwork) return OpenNetwork(o, keepOpenIfSilent, cancel);
+            if (o.IsTcp) return OpenTcp(o, keepOpenIfSilent, cancel);
 
             int used;
             var bauds = o.Rig.Bauds.Select(int.Parse).ToList();
@@ -74,7 +75,24 @@ namespace Ft991aBackup
             if (icom == null || !icom.SupportsNetwork) throw new IOException(L.F("{0}: keine WLAN-Fernsteuerung – bitte USB verwenden.", o.Rig.Name));
             if (o.Network == null) throw new IOException(L.T("WLAN ist nicht eingerichtet."));
             cancel.ThrowIfCancellationRequested();
-            var t = openNetwork(icom, o.Network);
+            return Probe(openNetwork(icom, o.Network), o, keepOpenIfSilent, cancel,
+                () => L.F("Das {0} ist über WLAN angemeldet, antwortet aber nicht auf CI-V. Ist es eingeschaltet?", icom.Name));
+        }
+
+        /// <summary>CI-V seriell über TCP (ser2net). Die Baudrate steht im Umsetzer, hier wird keine gesucht.</summary>
+        private static RadioConnection OpenTcp(ConnectionOptions o, bool keepOpenIfSilent, CancellationToken cancel)
+        {
+            var icom = o.Rig as IcomProfile;
+            if (icom == null || !icom.SupportsSerialTcp) throw new IOException(L.F("{0}: keine Verbindung über „Netzwerk (seriell über TCP)“ – bitte USB verwenden.", o.Rig.Name));
+            if (!TcpAddress.TryParse(o.Port, out string host, out int port)) throw new IOException(L.F("Ungültige Netzwerkadresse: {0}", o.Port!));
+            cancel.ThrowIfCancellationRequested();
+            return Probe(icom.OpenTcp(host, port, cancel), o, keepOpenIfSilent, cancel,
+                () => L.F("Die Netzwerkverbindung zu {0} steht, aber der {1} antwortet nicht. Ist er eingeschaltet, stimmen Baudrate im Umsetzer (ser2net) und CI-V-Adresse?", TcpAddress.Format(host, port), icom.Name));
+        }
+
+        /// <summary>Mit „ID;“ (19 00) prüfen, ob das Gerät antwortet; der Transport wird übergeben oder geschlossen.</summary>
+        private static RadioConnection Probe(ICatTransport t, ConnectionOptions o, bool keepOpenIfSilent, CancellationToken cancel, Func<string> silentText)
+        {
             bool handedOver = false;
             try
             {
@@ -89,7 +107,7 @@ namespace Ft991aBackup
             {
                 if (!handedOver) try { t.Dispose(); } catch { }
             }
-            throw new RadioSilentException(L.F("Das {0} ist über WLAN angemeldet, antwortet aber nicht auf CI-V. Ist es eingeschaltet?", icom.Name));
+            throw new RadioSilentException(silentText());
         }
     }
 }

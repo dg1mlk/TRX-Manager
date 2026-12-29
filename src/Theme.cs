@@ -375,7 +375,7 @@ namespace Ft991aBackup
             modeMenu.Renderer = new ToolStripProfessionalRenderer(new ThemedColorTable());
             modeMenu.Items.Clear();
             modeMenu.BackColor = Theme.Current.Surface;
-            foreach (var m in MemoryFields.ModeTexts)
+            foreach (var m in RigProfiles.Current.ModeChoices ?? MemoryFields.ModeTexts)
             {
                 bool cur = m == modeText;
                 var it = new ToolStripMenuItem(m) { Checked = cur, ForeColor = cur ? Theme.Current.Accent : Theme.Current.Text };
@@ -415,7 +415,8 @@ namespace Ft991aBackup
             if (hz == 0 || !RigControl.InRxRange(hz))
             {
                 editor.BackColor = Color.FromArgb(90, 24, 24);
-                var i = Info; if (i != null) i(L.F("Ungültige Frequenz: „{0}“ – Empfangsbereich 0,03–56 MHz, 118–164 MHz, 420–470 MHz.", editor.Text));
+                var i = Info; if (i != null) i(RigProfiles.Current == RigProfiles.IcR8500 ? L.F("Ungültige Frequenz: „{0}“ – Empfangsbereich 0,1–2000 MHz; ab 1000 MHz mit Einheit eingeben (z. B. „1296 MHz“).", editor.Text)
+                    : L.F("Ungültige Frequenz: „{0}“ – Empfangsbereich 0,03–56 MHz, 118–164 MHz, 420–470 MHz.", editor.Text));
                 return;
             }
             EndEdit();

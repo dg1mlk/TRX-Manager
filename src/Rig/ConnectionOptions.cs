@@ -14,7 +14,7 @@ namespace Ft991aBackup
         public RigProfile Rig { get; }
         /// <summary>CI-V-Adresse dieser Verbindung (Icom), sonst 0.</summary>
         public byte CivAddress { get; }
-        /// <summary>COM-Port oder <see cref="PortItem.NetworkName"/>; null nur bei Simulation.</summary>
+        /// <summary>COM-Port oder <see cref="PortItem.NetworkName"/> oder tcp://host:port; null nur bei Simulation.</summary>
         public string? Port { get; }
         public int Baud { get; }
         public StopBits Stop { get; }
@@ -32,6 +32,10 @@ namespace Ft991aBackup
         }
 
         public bool IsNetwork { get { return !Simulate && Port == PortItem.NetworkName; } }
+        /// <summary>Seriell über TCP: Port = tcp://host:port.</summary>
+        public bool IsTcp { get { return !Simulate && TcpAddress.IsTcp(Port); } }
+        /// <summary>Verbindungsweg für Protokoll und Anzeige, wenn kein COM-Port („WLAN host“, „Netzwerk host:port“), sonst null.</summary>
+        public string? NetworkText { get { return IsNetwork ? L.T("WLAN") + " " + Host : IsTcp ? TcpAddress.Text(Port) : null; } }
         public string Host { get { return network != null ? network.Host : ""; } }
 
         private static IcomNetSettings Copy(IcomNetSettings s)

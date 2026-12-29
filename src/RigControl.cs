@@ -181,6 +181,7 @@ namespace Ft991aBackup
                 case "DATA-LSB": return '8';
                 case "DATA-FM": return 'A';
                 case "C4FM": return 'E';
+                case "WFM": return 'W'; // nur IC-R8500
                 default: return '\0';
             }
         }

@@ -11,7 +11,7 @@ namespace Ft991aBackup
     /// Jeder Befehl wird synchron ausgeführt: senden, Echo überspringen, auf Antwort oder OK (FB) / NG (FA) warten.
     /// NG, Zeitüberschreitung, gesperrte und nicht unterstützte Befehle ergeben die Antwort „?;“ (wie beim FT-991A).
     /// </summary>
-    public sealed class CivCatBridge : ICatTransport, ICatPower
+    public sealed partial class CivCatBridge : ICatTransport, ICatPower
     {
         /// <summary>Wartezeit je CI-V-Abfrage. Bei 19200 Bd und mehr antwortet das Gerät in wenigen Millisekunden.</summary>
         public int TimeoutMs = 300;
@@ -35,6 +35,7 @@ namespace Ft991aBackup
         {
             this.port = port;
             this.profile = profile;
+            if (profile.IsR8500) TimeoutMs = 600; // älteres Gerät, langsamere Baudraten, Netzwerk dazwischen
         }
 
         public bool IsSimulation { get { return port.IsSimulation; } }
@@ -73,14 +74,14 @@ namespace Ft991aBackup
         public void PowerOn()
         {
             DiscardInput();
-            memoryMode = false; lastHz = -1;
+            memoryMode = false; lastHz = -1; known.Clear();
             var frame = CivFrame.Build(profile.Address, CivFrame.Controller, 0x18, 0x01);
             LastSent = frame;
             port.WriteWake(frame);
         }
 
         /// <summary>Ausschalten: 18 00. // ungeprüft am Gerät</summary>
-        public void PowerOff() { memoryMode = false; Set(0x18, 0x00); }
+        public void PowerOff() { memoryMode = false; known.Clear(); Set(0x18, 0x00); }
 
         // ------------------------------------------------------------ CI-V-Austausch
 
@@ -167,6 +168,7 @@ namespace Ft991aBackup
         /// <summary>Ein Befehl ohne ';'. Liefert die Antwort in der Zwischensprache oder null (Set-Befehl ohne Antwort).</summary>
         private string Handle(string c)
         {
+            if (profile.IsR8500) return HandleR8500(c); // eigener, kleinerer Befehlssatz
             if (c == "ID")
             {
                 var d = Query(0x19, 0x00); // Geräte-ID = CI-V-Adresse

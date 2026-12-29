@@ -18,6 +18,7 @@ namespace Ft991aBackup
         private readonly ModernCombo cbModel = new ModernCombo { Width = 140 };
         private readonly RadioButton rbUsb = new RadioButton { Text = "USB", AutoSize = true };
         private readonly RadioButton rbNet = new RadioButton { Text = "WLAN", AutoSize = true };
+        private readonly RadioButton rbTcp = new RadioButton { Text = L.T("Netzwerk (seriell über TCP)"), AutoSize = true };
         private readonly ModernCombo cbPort = new ModernCombo { Width = 260 };
         private readonly ModernButton btnScan = new ModernButton("");
         private readonly Label lblScan = new Label { AutoSize = true };
@@ -27,10 +28,11 @@ namespace Ft991aBackup
         private readonly TextBox txtUser = new TextBox { Width = 260, MaxLength = 16 };
         private readonly TextBox txtPass = new TextBox { Width = 260, MaxLength = 16, UseSystemPasswordChar = true };
         private readonly TextBox txtCtl = new TextBox { Width = 70 }, txtSer = new TextBox { Width = 70 }, txtAud = new TextBox { Width = 70 };
+        private readonly TextBox txtTcpHost = new TextBox { Width = 260 }, txtTcpPort = new TextBox { Width = 70, MaxLength = 5 };
         private readonly TextBox txtCiv = new TextBox { Width = 50, MaxLength = 3 };
         private readonly Label lblCivDefault = new Label { AutoSize = true };
         private readonly Label lblHint = new Label { AutoSize = false };
-        private readonly Panel usbPanel = new Panel(), netPanel = new Panel(), civPanel = new Panel();
+        private readonly Panel usbPanel = new Panel(), netPanel = new Panel(), tcpPanel = new Panel(), civPanel = new Panel();
         private readonly CheckBox chkSimulation = new CheckBox { AutoSize = true };
         /// <summary>Linke Spalte für die Beschriftungen (lange Texte wie „IP-Adresse oder Name“).</summary>
         private const int LabelWidth = 200;
@@ -85,8 +87,8 @@ namespace Ft991aBackup
             row(L.T("Name"), txtName, 38);
             row(L.T("Gerät"), cbModel, 38);
             var conn = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Size = new Size(10, 10), WrapContents = false, BackColor = t.Surface, Margin = Padding.Empty }; // ohne GrowAndShrink bliebe sie 200×100 groß und verdeckte die Felder darunter
-            rbUsb.Margin = new Padding(0, 4, 20, 0); rbNet.Margin = new Padding(0, 4, 0, 0);
-            conn.Controls.Add(rbUsb); conn.Controls.Add(rbNet);
+            rbUsb.Margin = new Padding(0, 4, 20, 0); rbNet.Margin = new Padding(0, 4, 20, 0); rbTcp.Margin = new Padding(0, 4, 0, 0);
+            conn.Controls.Add(rbUsb); conn.Controls.Add(rbNet); conn.Controls.Add(rbTcp);
             row(L.T("Verbindung"), conn, 40);
 
             // USB
@@ -113,6 +115,11 @@ namespace Ft991aBackup
             ports.Controls.Add(new Label { Text = "Audio", AutoSize = true, Margin = new Padding(10, 6, 4, 0), ForeColor = t.Muted });
             ports.Controls.Add(txtAud);
             AddRow(netPanel, L.T("UDP-Ports"), 114, ports);
+
+            // Seriell über TCP (ser2net)
+            tcpPanel.Location = new Point(0, y); tcpPanel.Size = new Size(600, 80); tcpPanel.BackColor = t.Surface;
+            AddRow(tcpPanel, L.T("IP-Adresse oder Name"), 0, txtTcpHost);
+            AddRow(tcpPanel, L.T("TCP-Port"), 38, txtTcpPort);
             y += 170;
 
             civPanel.Location = new Point(0, y); civPanel.Size = new Size(600, 40); civPanel.BackColor = t.Surface;
@@ -122,7 +129,7 @@ namespace Ft991aBackup
             y += 44;
 
             lblHint.Location = new Point(16, y); lblHint.Size = new Size(580, 90); lblHint.ForeColor = t.Muted;
-            right.Controls.AddRange(new Control[] { usbPanel, netPanel, civPanel, lblHint });
+            right.Controls.AddRange(new Control[] { usbPanel, netPanel, tcpPanel, civPanel, lblHint });
 
             // ---- unten
             var bottom = new Panel { Dock = DockStyle.Bottom, Height = 56, BackColor = t.Surface, Padding = new Padding(16, 10, 16, 10) };
@@ -147,11 +154,11 @@ namespace Ft991aBackup
 
             foreach (var rp in RigProfiles.All) cbModel.Items.Add(rp);
             cbStop.Items.AddRange(new object[] { "1", "2" });
-            foreach (var tb in new[] { txtName, txtHost, txtUser, txtPass, txtCtl, txtSer, txtAud, txtCiv })
+            foreach (var tb in new[] { txtName, txtHost, txtUser, txtPass, txtCtl, txtSer, txtAud, txtTcpHost, txtTcpPort, txtCiv })
             { tb.BackColor = t.Surface2; tb.ForeColor = t.Text; tb.BorderStyle = BorderStyle.FixedSingle; }
             foreach (var c in new[] { cbModel, cbPort, cbBaud, cbStop }) { c.BackColor = t.Surface2; c.ForeColor = t.Text; }
             lst.BackColor = t.Surface2; lst.ForeColor = t.Text;
-            foreach (var rb in new[] { rbUsb, rbNet }) rb.ForeColor = t.Text;
+            foreach (var rb in new[] { rbUsb, rbNet, rbTcp }) rb.ForeColor = t.Text;
             chkSimulation.ForeColor = t.Text;
             var tip = new ToolTip();
             tip.SetToolTip(btnScan, L.T("COM-Ports neu suchen (z. B. nach dem Einstecken des USB-Kabels)"));
@@ -162,9 +169,10 @@ namespace Ft991aBackup
             btnNew.Click += (o, e) => AddStation(new Station { RigId = RigProfiles.Current.Id, Name = "" });
             btnCopy.Click += (o, e) => { if (cur != null) { Commit(); var c = cur.Clone(); c.Id = new Station().Id; c.Name = cur.Title + " " + L.T("(Kopie)"); AddStation(c); } };
             btnDel.Click += (o, e) => DeleteCurrent();
-            cbModel.SelectionChangeCommitted += (o, e) => { Commit(); var rp = cbModel.SelectedItem as RigProfile; if (cur != null && rp != null) { cur.RigId = rp.Id; cur.Civ = ""; if (!(rp is IcomProfile) || !((IcomProfile)rp).SupportsNetwork) { if (cur.UsesNetwork) cur.Port = ""; } ShowStation(cur); } };
+            cbModel.SelectionChangeCommitted += (o, e) => { Commit(); var rp = cbModel.SelectedItem as RigProfile; if (cur != null && rp != null) { cur.RigId = rp.Id; cur.Civ = ""; if (!(rp is IcomProfile) || !((IcomProfile)rp).SupportsNetwork) { if (cur.UsesNetwork) cur.Port = ""; } if (!(rp is IcomProfile) || !((IcomProfile)rp).SupportsSerialTcp) { if (cur.UsesTcp) cur.Port = ""; } ShowStation(cur); } };
             rbUsb.CheckedChanged += (o, e) => { if (!loading) UpdatePanels(); };
             rbNet.CheckedChanged += (o, e) => { if (!loading) UpdatePanels(); };
+            rbTcp.CheckedChanged += (o, e) => { if (!loading) UpdatePanels(); };
             btnScan.Click += (o, e) => FillPorts(cbPort.SelectedItem is PortItem ? ((PortItem)cbPort.SelectedItem).Name : null, true);
             txtName.TextChanged += (o, e) => { if (!loading && cur != null) { cur.Name = txtName.Text; lst.Invalidate(); } };
             btnSave.Click += (o, e) => { if (Accept()) { DialogResult = DialogResult.OK; Close(); } };
@@ -228,11 +236,17 @@ namespace Ft991aBackup
             cbModel.SelectedItem = rp;
             rbNet.Enabled = canNet;
             rbNet.Checked = canNet && s.UsesNetwork;
-            rbUsb.Checked = !rbNet.Checked;
+            bool canTcp = icom != null && icom.SupportsSerialTcp;
+            rbTcp.Enabled = canTcp;
+            rbTcp.Checked = canTcp && s.UsesTcp;
+            rbUsb.Checked = !rbNet.Checked && !rbTcp.Checked;
+            string th, tp;
+            TcpAddress.Split(s.Port, out th, out tp);
+            txtTcpHost.Text = th; txtTcpPort.Text = tp;
             cbBaud.Items.Clear(); cbBaud.Items.AddRange(rp.Bauds);
             cbBaud.SelectedItem = rp.Bauds.Contains(s.Baud) ? s.Baud : rp.Bauds.Last();
             cbStop.SelectedItem = s.Stop == "2" ? "2" : "1";
-            FillPorts(s.UsesNetwork ? null : s.Port, false);
+            FillPorts(s.UsesNetwork || s.UsesTcp ? null : s.Port, false);
             txtHost.Text = s.Net.Host; txtUser.Text = s.Net.User; txtPass.Text = s.Net.Password;
             txtCtl.Text = s.Net.ControlPort.ToString(); txtSer.Text = s.Net.SerialPort.ToString(); txtAud.Text = s.Net.AudioPort.ToString();
             civPanel.Visible = icom != null;
@@ -258,11 +272,14 @@ namespace Ft991aBackup
 
         private void UpdatePanels()
         {
-            bool net = rbNet.Checked;
-            usbPanel.Visible = !net;
+            bool net = rbNet.Checked, tcp = rbTcp.Checked;
+            usbPanel.Visible = !net && !tcp;
             netPanel.Visible = net;
+            tcpPanel.Visible = tcp;
             var rp = cbModel.SelectedItem as RigProfile ?? RigProfiles.Ft991a;
             if (net) lblHint.Text = L.T("Am Gerät: MENU » SET » Wi-Fi Set » Remote Settings – „Network Control“ auf ON, Netzwerk-Benutzer und Kennwort festlegen, danach das Gerät neu starten. Die IP-Adresse steht unter Wi-Fi Set » Connection Settings. Das Kennwort wird für Ihr Windows-Konto verschlüsselt gespeichert.");
+            else if (tcp) lblHint.Text = L.T("Adresse des Umsetzers (z. B. Raspberry Pi mit USB-RS232-Adapter und ser2net) und sein TCP-Port. Der Port muss die Daten unverändert weitergeben (raw, nicht telnet). Baudrate 19200, 8N1 wird dort eingestellt. Unverschlüsselt und ohne Kennwort: nur im eigenen Netz oder über VPN verwenden.");
+            else if (rp is IcomProfile && ((IcomProfile)rp).IsR8500) lblHint.Text = L.T("Den COM-Port des USB-RS232-Adapters wählen, der an der RS-232C-Buchse des IC-R8500 steckt. CIV BAUD am Gerät auf AUTO oder 19200.");
             else if (rp.PrefersEnhancedPort) lblHint.Text = L.T("„automatisch“ wählt den „Enhanced COM Port“ des FT-991A. Die Baudrate muss zum Menü 031 CAT RATE passen; passt sie nicht, probiert das Programm die anderen.");
             else lblHint.Text = L.T("Den COM-Port des USB-Kabels wählen. Wird er nicht angezeigt: Gerät einschalten, Kabel einstecken, „Suchen“. Die Baudrate muss zur Einstellung am Gerät passen (CI-V USB Baud Rate bzw. Menü COM).");
         }
@@ -275,6 +292,7 @@ namespace Ft991aBackup
             var rp = cbModel.SelectedItem as RigProfile;
             if (rp != null) cur.RigId = rp.Id;
             if (rbNet.Checked) cur.Port = PortItem.NetworkName;
+            else if (rbTcp.Checked) cur.Port = TcpAddress.Join(txtTcpHost.Text, txtTcpPort.Text);
             else
             {
                 var pi = cbPort.SelectedItem as PortItem;
@@ -315,6 +333,12 @@ namespace Ft991aBackup
             var icom = s.Rig as IcomProfile;
             if (icom != null && s.Civ.Length > 0 && RigProfiles.ParseAddress(s.Civ) < 0)
                 return L.F("Ungültige CI-V-Adresse „{0}“ – erlaubt sind 01 bis DF (hex), z. B. {1}.", s.Civ, icom.DefaultAddress.ToString("X2"));
+            if (s.UsesTcp)
+            {
+                string th; int tp;
+                if (icom == null || !icom.SupportsSerialTcp) return L.F("{0}: keine Verbindung über „Netzwerk (seriell über TCP)“ – bitte USB verwenden.", s.Rig.Name);
+                return TcpAddress.TryParse(s.Port, out th, out tp) ? null : L.T("Bitte IP-Adresse oder Name und TCP-Port (1 bis 65535) des Umsetzers eintragen.");
+            }
             if (!s.UsesNetwork) return null;
             if (icom == null || !icom.SupportsNetwork) return L.F("{0}: keine WLAN-Fernsteuerung – bitte USB verwenden.", s.Rig.Name);
             string host = s.Net.Host;

@@ -38,7 +38,7 @@ namespace Ft991aBackup
     /// </summary>
     public sealed class TuningPanel : Panel
     {
-        private static readonly string[] Modes = { "LSB", "USB", "CW-U", "CW-L", "AM", "FM", "FM-N", "DATA-USB", "DATA-LSB", "RTTY-LSB", "RTTY-USB", "C4FM" };
+        private readonly string[] Modes = RigProfiles.Current.ModeChoices ?? new[] { "LSB", "USB", "CW-U", "CW-L", "AM", "FM", "FM-N", "DATA-USB", "DATA-LSB", "RTTY-LSB", "RTTY-USB", "C4FM" };
         private static readonly long[] Steps = { 10, 100, 500, 1000, 2500, 5000, 9000, 10000, 12500, 25000, 100000 };
 
         private readonly RigControl rig;

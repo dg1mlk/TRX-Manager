@@ -32,7 +32,7 @@ namespace Ft991aBackup
         // ------------------------------------------------------------ Gerätedaten
 
         /// <summary>Höchste abgefragte Menünummer (1A 05 0001 … ); nicht vorhandene Nummern antworten mit NG.</summary>
-        public int MenuLast { get { return profile.IsIc7110 ? 440 : profile.IsIc705 ? 400 : 250; } }
+        public int MenuLast { get { return profile.IsR8500 ? 0 : profile.IsIc7110 ? 440 : profile.IsIc705 ? 400 : 250; } }
 
         /// <summary>
         /// Menüs der Verbindung (CI-V, USB) – werden beim Wiederherstellen nie geschrieben, sonst reißt die Verbindung ab.
@@ -79,12 +79,17 @@ namespace Ft991aBackup
         }
 
         /// <summary>Länge des Namens am Ende eines Speichersatzes (IC-7300: 10, IC-705/IC-7110: 16 Zeichen).</summary>
-        public int NameLength { get { return profile.HasMemoryGroups ? 16 : 10; } }
+        public int NameLength { get { return profile.IsR8500 ? 8 : profile.HasMemoryGroups ? 16 : 10; } }
 
         /// <summary>Adressen aller Speicherkanäle: IC-7300 0001–0099, 0100/0101 (P1/P2); IC-705/IC-7110 Gruppe 00–99 × Kanal 00–99, IC-7110 dazu Gruppe 100 (Anrufkanäle 00–03).</summary>
         public IEnumerable<byte[]> MemoryAddresses()
         {
-            if (profile.HasMemoryGroups)
+            if (profile.IsR8500)
+            {
+                for (int b = 0; b < R8500Banks; b++)
+                    for (int c = 0; c < R8500Channels; c++) yield return R8500Address(b, c);
+            }
+            else if (profile.HasMemoryGroups)
             {
                 for (int g = 0; g <= 99; g++)
                     for (int c = 0; c <= 99; c++)
@@ -98,9 +103,46 @@ namespace Ft991aBackup
 
         public string ChannelKey(byte[] adr)
         {
+            if (adr.Length == 3) return Bcd.FromBcd(adr, 0, 1).ToString("00") + "-" + Bcd.FromBcd(adr, 1, 2).ToString("00"); // IC-R8500
             return adr.Length == 4 ? Bcd.FromBcd(adr, 0, 2).ToString("00") + "-" + Bcd.FromBcd(adr, 2, 2).ToString("00")
                                    : Bcd.FromBcd(adr, 0, 2).ToString("000");
         }
+
+        // ---- IC-R8500: normale Speicherbänke 00–19 mit ab Werk je 40 Kanälen (je Bank änderbar); Adresse = Bank 1 Byte, Kanal 2 Byte BCD
+        public const int R8500Banks = 20, R8500Channels = 40, R8500MaxChannels = 800;
+
+        public static byte[] R8500Address(int bank, int channel) { return Bcd.ToBcd(bank, 1).Concat(Bcd.ToBcd(channel, 2)).ToArray(); }
+
+        public static byte[] ParseR8500Key(string key)
+        {
+            var p = (key ?? "").Split('-');
+            int b, c;
+            return p.Length == 2 && int.TryParse(p[0], NumberStyles.None, CultureInfo.InvariantCulture, out b) && int.TryParse(p[1], NumberStyles.None, CultureInfo.InvariantCulture, out c)
+                && b < R8500Banks && c < R8500MaxChannels ? R8500Address(b, c) : null;
+        }
+
+        /// <summary>Datensatz des IC-R8500: Frequenz 5, Betriebsart 1, Filter 1, Schrittweite 1 (bei 13 zwei weitere), ATT 1, Suchlauf 1, Name 8 Byte.</summary>
+        private static bool IsR8500Record(byte[] d)
+        {
+            return d != null && d.Length >= 18 && d[0] != 0xFF && d.Length == (d[7] == 0x13 ? 20 : 18) && Bcd.BcdToFrequency(d, 0, 5) > 0;
+        }
+
+        private MemoryEntry DecodeR8500(string key, byte[] d)
+        {
+            if (!IsR8500Record(d)) return null;
+            char m = CivCatBridge.R8500Mode(d[5], d[6]);
+            return new MemoryEntry
+            {
+                Channel = key, Label = key,
+                Frequency = (Bcd.BcdToFrequency(d, 0, 5) / 1e6).ToString("0.000000", CultureInfo.InvariantCulture),
+                Mode = m != '0' ? MemoryFields.ModeText(m) : d[5].ToString("X2"),
+                Name = new string(d.Skip(d.Length - 8).Select(x => x >= 0x20 && x < 0x7F ? (char)x : ' ').ToArray()).TrimEnd(), Shift = "", Raw = ToHex(d)
+            };
+        }
+
+        /// <summary>Lesebefehl: 1A 00 + Adresse; IC-R8500 1A 01 (dort ist 1A 00 das Setzen).</summary>
+        private byte[] ReadCommand(byte[] adr) { return new byte[] { 0x1A, profile.IsR8500 ? (byte)0x01 : (byte)0x00 }.Concat(adr).ToArray(); }
+        private IDisposable ReadScope() { return profile.IsR8500 ? TxGuard.BeginR8500MemoryRead() : null; }
 
         public static byte[] ParseChannelKey(string key)
         {
@@ -135,6 +177,7 @@ namespace Ft991aBackup
         /// <summary>Anzeige aus dem Speichersatz (nach der Kanaladresse): [0] Split/Select, [1–5] Frequenz, [6] Mode, [7] Filter, [8] Datenmodus … Name am Ende.</summary>
         public MemoryEntry Decode(string key, byte[] d)
         {
+            if (profile.IsR8500) return DecodeR8500(key, d);
             if (d == null || d.Length < 9 || d[0] == 0xFF) return null; // FF = leerer Kanal
             long hz = Bcd.BcdToFrequency(d, 1, 5);
             if (hz <= 0) return null;
@@ -183,19 +226,37 @@ namespace Ft991aBackup
             if (memories)
             {
                 log(L.T("Lese Speicherkanäle ..."));
+                using (ReadScope())
                 foreach (var adr in adrs)
                 {
                     CheckCancel();
                     bool ng;
-                    var d = bridge.RawQuery(new byte[] { 0x1A, 0x00 }.Concat(adr).ToArray(), out ng);
+                    var d = bridge.RawQuery(ReadCommand(adr), out ng);
                     if (d == null && !ng) data.NoAnswer++; // leere Kanäle antworten mit Daten, nicht vorhandene mit NG
                     var m = Decode(ChannelKey(adr), d);
+                    if (m == null && profile.IsR8500 && d != null && d[0] != 0xFF) { data.NoAnswer++; log(L.T("  Lese Kanal ") + ChannelKey(adr) + L.T(" … Antwort nicht erkannt: ") + ToHex(d)); }
                     if (m != null) { data.Memories.Add(m); log(L.T("  Lese Kanal ") + m.Label + ": " + m.Frequency + " MHz " + m.Mode + (m.Name.Length > 0 ? " \"" + m.Name + "\"" : "")); }
                     progress(++done, total);
+                    if (profile.IsR8500 && d != null && Bcd.FromBcd(adr, 1, 2) == R8500Channels - 1) ReadMoreR8500(data, Bcd.FromBcd(adr, 0, 1));
                 }
                 log(data.Memories.Count + L.T(" belegte Speicherkanäle gelesen."));
             }
             return data;
+        }
+
+        /// <summary>IC-R8500: Bank mit mehr als 40 Kanälen weiterlesen, bis das Gerät keinen Kanal mehr meldet.</summary>
+        private void ReadMoreR8500(BackupData data, int bank)
+        {
+            for (int c = R8500Channels; c < R8500MaxChannels; c++)
+            {
+                CheckCancel();
+                bool ng;
+                var adr = R8500Address(bank, c);
+                var d = bridge.RawQuery(ReadCommand(adr), out ng);
+                if (d == null) return;
+                var m = Decode(ChannelKey(adr), d);
+                if (m != null) { data.Memories.Add(m); log(L.T("  Lese Kanal ") + m.Label + ": " + m.Frequency + " MHz " + m.Mode + (m.Name.Length > 0 ? " \"" + m.Name + "\"" : "")); }
+            }
         }
 
         // ------------------------------------------------------------ Wiederherstellung
@@ -234,23 +295,25 @@ namespace Ft991aBackup
         {
             var r = new RestoreResult();
             log(L.F("Schreibe {0} Speicherkanäle ...", data.Memories.Count));
+            using (ReadScope())
             using (TxGuard.BeginCivRestore(DeniedMenus))
                 for (int i = 0; i < data.Memories.Count; i++)
                 {
                     CheckCancel();
                     var m = data.Memories[i];
                     progress(i + 1, data.Memories.Count);
-                    var adr = ParseChannelKey(m.Channel);
+                    var adr = profile.IsR8500 ? ParseR8500Key(m.Channel) : ParseChannelKey(m.Channel);
                     var want = FromHex(m.Raw);
-                    if (adr == null || adr.Length != (profile.HasMemoryGroups ? 4 : 2) || want == null || want.Length < 9 || want[0] == 0xFF)
+                    if (adr == null || adr.Length != (profile.IsR8500 ? 3 : profile.HasMemoryGroups ? 4 : 2) || (profile.IsR8500 && !IsR8500Record(want)) || want == null || want.Length < 9 || want[0] == 0xFF)
                     { r.Failed++; log(L.T("  Kanal ") + m.Label + L.T(": ungültiger Eintrag in der Datei")); continue; }
                     var cmd = new byte[] { 0x1A, 0x00 }.Concat(adr).ToArray();
+                    var read = ReadCommand(adr);
                     bool ng;
-                    var before = bridge.RawQuery(cmd, out ng);
+                    var before = bridge.RawQuery(read, out ng);
                     if (before != null && before.SequenceEqual(want)) { r.Unchanged++; log(L.T("  Kanal ") + m.Label + L.T(" (unverändert)")); continue; }
                     log(L.T("  Schreibe Kanal ") + m.Label + ": " + m.Frequency + " MHz " + m.Mode + " …");
                     bridge.RawSet(cmd.Concat(want).ToArray());
-                    var now = bridge.RawQuery(cmd, out ng);
+                    var now = bridge.RawQuery(read, out ng);
                     if (now != null && now.SequenceEqual(want)) { r.Written++; log(L.T("  Kanal ") + m.Label + L.T(" ✓ geschrieben")); }
                     else { r.Failed++; log(L.T("  Kanal ") + m.Label + L.T(" FEHLER, Gerät meldet ") + (now != null ? ToHex(now) : L.T("nichts"))); }
                 }
