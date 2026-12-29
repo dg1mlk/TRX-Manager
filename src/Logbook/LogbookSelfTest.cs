@@ -33,7 +33,7 @@ internal static class LogbookSelfTest
             Format();
             Tracker();
             Store(dir);
-            if (OperatingSystem.IsWindows()) { Page(dir); Digital(); }
+            if (OperatingSystem.IsWindows()) { Page(dir); Digital(); Worked(dir); }
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
         finally
@@ -174,6 +174,35 @@ internal static class LogbookSelfTest
         Check(d.TestRead("K1ABC", "29.12.2026 18:00", (14.07524m).ToString("0.000###", System.Globalization.CultureInfo.CurrentCulture), "FT8", out _) is { } same && same.Start == source.Start && same.FrequencyHz == source.FrequencyHz, "Dialog: Unverändertes bleibt");
         Check(d.TestRead("DL/K1ABC", "29.12.2026 19:00", "7,1", "LSB", out _) is { Band: "40m", Mode: "LSB", Call: "DL/K1ABC" } moved && moved.End == T0.AddHours(1).AddSeconds(103), "Dialog: geändert");
         Check(d.TestRead("ABC", "29.12.2026 19:00", "7,1", "LSB", out var p1) is null && p1.Length > 0 && d.TestRead("K1ABC", "gestern", "7,1", "LSB", out _) is null && d.TestRead("K1ABC", "29.12.2026 19:00", "6,1", "LSB", out _) is null, "Dialog: ungültige Angaben");
+    }
+
+    /// <summary>Warnung beim Anruf einer Station, die vor Kurzem auf demselben Band im Logbuch steht.</summary>
+    private static void Worked(string dir)
+    {
+        var store = new LogStore(Path.Combine(dir, "gearbeitet.adi"));
+        var now = DateTime.UtcNow;
+        foreach (var (call, days, hz, mode) in new[] { ("K1ABC", 2.0, 7075000L, "FT4"), ("K1ABC", 5, 7075000, "FT8"), ("G4ABC", 1, 14075000, "FT8"), ("OH8XYZ", 7.1, 7075000, "FT8"), ("EA8XYZ", 6.9, 7050000, "LSB") })
+            store.Add(new QsoRecord { Call = call, Start = now.AddDays(-days), FrequencyHz = hz, Mode = mode });
+        var rig = new RigControl(() => null);
+        using var book = new LogbookPage(rig, () => false, store);
+        Check(book.WorkedBefore("K1ABC", "40m") is { Mode: "FT4" }, "schon gearbeitet: jüngster Kontakt");
+        Check(book.WorkedBefore("G4ABC", "40m") is null && book.WorkedBefore("OH8XYZ", "40m") is null && book.WorkedBefore("EA8XYZ", "40m") is { Mode: "LSB" }, "schon gearbeitet: Band und sieben Tage");
+        using var page = new DigitalPage(rig) { Width = 1460, Height = 700 };
+        page.WorkedBefore = book.WorkedBefore;
+        page.TestSelect("FT8");
+        bool Warns(string message)
+        {
+            page.TestClick(new FtxSpot("FT8", DateTimeOffset.UtcNow, -9, 0, 1500, message));
+            return page.TransmitBar.StatusText.StartsWith(L.F("Schon gearbeitet: {0} am {1} UTC auf {2} in {3}. „Senden“ ruft trotzdem an.", "|", "", "", "").Split('|')[0], StringComparison.Ordinal);
+        }
+        Check(!Warns("CQ K1ABC FN42"), "ohne bekanntes Band keine Warnung");
+        rig.OnStatus(new RadioStatus { Valid = true, FrequencyHz = 7074000, Mode = 'C' });
+        Check(Warns("CQ K1ABC FN42") && page.TransmitBar.StatusText.Contains("40m") && page.TransmitBar.StatusText.Contains("FT4") && page.TransmitBar.Prepared.Text.StartsWith("K1ABC W9XYZ", StringComparison.Ordinal), "Warnung beim Klick auf CQ, Antwort trotzdem vorbereitet");
+        Check(!Warns("CQ G4ABC IO91") && !Warns("CQ OH8XYZ KP34"), "keine Warnung: anderes Band, länger her");
+        Check(!Warns("W9XYZ K1ABC -12"), "keine Warnung, wenn die Station mich ruft");
+        new LogStore(store.FilePath).Add(new QsoRecord { Call = "G4ABC", Start = now, FrequencyHz = 7075000, Mode = "FT8" });
+        File.SetLastWriteTimeUtc(store.FilePath, DateTime.UtcNow.AddSeconds(2)); // grobe Zeitstempel mancher Dateisysteme
+        Check(Warns("CQ G4ABC IO91"), "Kontakt aus dem anderen Fenster zählt");
     }
 
     /// <summary>Durchgang im Reiter Digital bis zum fertigen Kontakt. Es wird nie gesendet.</summary>

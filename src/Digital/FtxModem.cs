@@ -22,9 +22,23 @@ internal sealed record FtxProtocol(string Name, char Marker, double SymbolPeriod
     internal byte[] TonesFor(byte[] payload) => IsFt4 ? Ftx.Ft4Tones(payload) : Ftx.Ft8Tones(payload);
 }
 
+/// <summary>Leistung einer eigenen Sendung als fertiger Text; steht erst nach ihrem Ende fest, bis dahin leer.</summary>
+internal sealed class TxPowerNote
+{
+    internal string Text { get; private set; } = "";
+
+    /// <summary>Gemessen „4,2 W (36 dBm)“, ohne Messwert die am Gerät eingestellte „einst. 10 W (40 dBm)“, sonst leer.</summary>
+    internal void Set(string measured, double measuredWatts, int setWatts) =>
+        Text = measured.Length > 0 ? measured + Dbm(measuredWatts) : setWatts > 0 ? L.F("einst. {0} W", setWatts) + Dbm(setWatts) : "";
+
+    private static string Dbm(double watts) => watts > 0 ? $" ({Math.Round(10 * Math.Log10(watts * 1000)):0} dBm)" : ""; // 0 W hat keinen dBm-Wert
+}
+
 /// <summary>Eine empfangene FT8- oder FT4-Meldung.</summary>
 internal sealed record FtxSpot(string Mode, DateTimeOffset Time, int Snr, double Dt, double AudioHz, string Message)
 {
+    /// <summary>Nur bei eigenen Sendungen.</summary>
+    internal TxPowerNote? Power { get; init; }
     internal string Line => string.Create(CultureInfo.InvariantCulture,
         $"{Time:HHmmss} {Snr,4} {Dt,5:0.0;-0.0;0.0} {AudioHz,5:0} {(Mode == "FT4" ? '+' : '~')}  {Message}\n");
 }

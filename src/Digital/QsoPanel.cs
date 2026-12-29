@@ -35,6 +35,7 @@ internal sealed class QsoPanel : Panel
     private readonly ListBox bubbles = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 48, BorderStyle = BorderStyle.None, IntegralHeight = false, Cursor = Cursors.Hand, Visible = false };
     private readonly Panel gap = new() { Visible = false };
     private FtxView view;
+    private Control? cardHost;
 
     internal event Action? ResumeClicked, CancelClicked;
     internal event Action<QsoStep>? StepChosen;
@@ -116,6 +117,16 @@ internal sealed class QsoPanel : Panel
 
     /// <summary>Gewählte Ansicht für FT8/FT4; andere Betriebsarten behalten Knöpfe und Liste.</summary>
     internal FtxView View { get => view; set { view = value; Arrange(); } }
+    /// <summary>
+    /// FT8/FT4 im großen Fenster: eigener Platz für die Kontaktkarte in der Ansicht „Kontakt“; hier bleibt dann nur der Verlauf.
+    /// null = alles in diesem Bereich.
+    /// </summary>
+    internal Control? CardHost
+    {
+        get => cardHost;
+        set { cardHost = value; Padding = new Padding(value is null ? 10 : 0, 0, 0, 0); Arrange(); }
+    }
+
     /// <summary>Für den Selbsttest.</summary>
     internal QsoCard Card => card;
     internal bool BubblesShown { get; private set; }
@@ -127,13 +138,22 @@ internal sealed class QsoPanel : Panel
         int width = ClientSize.Width - Padding.Horizontal;
         question.Height = width < 560 ? 52 : 38; // schmal: Rückfrage zweizeilig, damit sie ganz zu lesen ist
         int height = ClientSize.Height - (runner.Pause is null ? 0 : question.Height);
-        BubblesShown = ftx && view == FtxView.Contact && width >= LadderMinWidth + CardGap + BubblesMinWidth && height >= QsoCard.LadderMinHeight;
+        bool apart = ftx && cardHost is not null && view == FtxView.Contact;
+        BubblesShown = apart || ftx && view == FtxView.Contact && width >= LadderMinWidth + CardGap + BubblesMinWidth && height >= QsoCard.LadderMinHeight;
         SuspendLayout();
         station.Visible = steps.Visible = !ftx;
-        card.Visible = gap.Visible = ftx;
+        if (apart != (card.Parent != this))
+        {
+            if (apart) cardHost!.Controls.Add(card);
+            else { Controls.Add(card); Controls.SetChildIndex(card, Controls.GetChildIndex(gap) + 1); }
+        }
+        card.Visible = ftx;
+        gap.Visible = ftx && !apart;
         card.Ladder = BubblesShown;
-        card.Dock = gap.Dock = BubblesShown ? DockStyle.Left : DockStyle.Top;
-        if (BubblesShown) { card.Width = Math.Max(LadderMinWidth, Math.Min(470, (width - CardGap) / 2)); gap.Width = CardGap; }
+        card.Dock = apart ? DockStyle.Fill : BubblesShown ? DockStyle.Left : DockStyle.Top;
+        gap.Dock = BubblesShown ? DockStyle.Left : DockStyle.Top;
+        if (apart) { }
+        else if (BubblesShown) { card.Width = Math.Max(LadderMinWidth, Math.Min(470, (width - CardGap) / 2)); gap.Width = CardGap; }
         else { card.Height = QsoCard.ChainHeight; gap.Height = 4; }
         bool shown = bubbles.Visible;
         bubbles.Visible = BubblesShown;
@@ -199,7 +219,7 @@ internal sealed class QsoPanel : Panel
             var row = e.Bounds;
             FtxLook.Text(e.Graphics, FtxLook.Clock(s), FtxLook.Normal, new Rectangle(row.X + 14, row.Y, 66, row.Height), t.Muted);
             FtxLook.Text(e.Graphics, own ? "TX" : FtxLook.Snr(s), FtxLook.Normal, new Rectangle(row.X + 82, row.Y, 32, row.Height), own ? FtxLook.Own : t.Text, TextFormatFlags.Right);
-            FtxLook.Message(e.Graphics, s, FtxLook.Normal, FtxLook.Bold, Rectangle.FromLTRB(row.X + 130, row.Y, row.Right - 4, row.Bottom));
+            FtxLook.Message(e.Graphics, s, FtxLook.Normal, FtxLook.Bold, Rectangle.FromLTRB(row.X + 130, row.Y, DrawPower(e.Graphics, s, row), row.Bottom));
             return;
         }
         FillRow(e, s, list.BackColor);
@@ -207,12 +227,27 @@ internal sealed class QsoPanel : Panel
         using var bold = new Font("Segoe UI Semibold", 9f);
         for (int i = 0; i < cells.Length; i++)
         {
-            int right = i + 1 < Columns.Length ? e.Bounds.X + Columns[i + 1] - 4 : e.Bounds.Right;
+            int right = i + 1 < Columns.Length ? e.Bounds.X + Columns[i + 1] - 4 : DrawPower(e.Graphics, s, e.Bounds);
             var r = Rectangle.FromLTRB(e.Bounds.X + Columns[i], e.Bounds.Y, Math.Max(e.Bounds.X + Columns[i] + 10, right), e.Bounds.Bottom);
             TextRenderer.DrawText(e.Graphics, cells[i], i == 2 ? bold : list.Font, r, i == 2 ? MessageColor(s.Message) : t.Text,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
         }
     }
+
+    /// <summary>Leistung einer eigenen Sendung rechtsbündig in der Zeile. Liefert, wo der Text davor enden muss.</summary>
+    private static int DrawPower(Graphics g, FtxSpot s, Rectangle row)
+    {
+        if (s.Power is not { Text.Length: > 0 } power) return row.Right - 4;
+        int width = FtxLook.Width(g, power.Text, FtxLook.Small);
+        FtxLook.Text(g, power.Text, FtxLook.Small, new Rectangle(row.Right - 8 - width, row.Y, width + 1, row.Height), Theme.Current.Muted);
+        return row.Right - 16 - width;
+    }
+
+    /// <summary>Für den Selbsttest: Leistung der letzten eigenen Sendung.</summary>
+    internal string LastPower => list.Items.OfType<FtxSpot>().FirstOrDefault(FtxLook.IsSent)?.Power?.Text ?? "";
+
+    /// <summary>Eine Leistung ist eingetragen: Verlauf neu zeichnen.</summary>
+    internal void ShowPower() { bubbles.Invalidate(); list.Invalidate(); }
 
     /// <summary>Verlauf wie ein Gespräch: Empfangenes links, eigene Sendungen rechts.</summary>
     private void DrawBubble(object? sender, DrawItemEventArgs e)
@@ -222,13 +257,16 @@ internal sealed class QsoPanel : Panel
         var g = e.Graphics;
         using (var brush = new SolidBrush(bubbles.BackColor)) g.FillRectangle(brush, e.Bounds);
         bool own = FtxLook.IsSent(s), mine = FtxLook.IsMine(s);
-        string head = FtxLook.Clock(s) + "   " + (own ? L.T("gesendet") : FtxLook.Snr(s) + " dB"), body = FtxLook.Body(s);
+        // Oben rechts, wie stark: Empfangenes in dB, eigene Sendung mit ihrer Leistung
+        string head = FtxLook.Clock(s) + (own ? "   " + L.T("gesendet") : ""), strength = own ? s.Power?.Text ?? "" : FtxLook.Snr(s) + " dB", body = FtxLook.Body(s);
         int room = e.Bounds.Width - 16;
-        int width = Math.Min(room, Math.Max(Math.Min(210, room), 26 + Math.Max(FtxLook.Width(g, head, FtxLook.Small), FtxLook.Width(g, body, FtxLook.LargeBold))));
+        int width = Math.Min(room, Math.Max(Math.Min(210, room), 26 + Math.Max(FtxLook.Width(g, head, FtxLook.Small) + 14 + FtxLook.Width(g, strength, FtxLook.Small), FtxLook.Width(g, body, FtxLook.LargeBold))));
         var r = new Rectangle(own ? e.Bounds.Right - 8 - width : e.Bounds.X + 8, e.Bounds.Y + 3, width, e.Bounds.Height - 6);
         var fill = own ? FtxLook.Tint(FtxLook.Own, 0.2f) : mine ? FtxLook.Tint(t.Danger, 0.35f) : t.Surface2;
         FtxLook.Box(g, r, fill, (e.State & DrawItemState.Selected) != 0 && bubbles.Focused ? t.Accent : own ? FtxLook.Own : mine ? t.Danger : t.Border, 8);
-        FtxLook.Text(g, head, FtxLook.Small, new Rectangle(r.X + 12, r.Y + 3, r.Width - 16, 16), mine ? Theme.Mix(t.Muted, t.Text, 0.5f) : t.Muted);
+        var quiet = mine ? Theme.Mix(t.Muted, t.Text, 0.5f) : t.Muted;
+        FtxLook.Text(g, head, FtxLook.Small, new Rectangle(r.X + 12, r.Y + 3, r.Width - 16, 16), quiet);
+        FtxLook.Text(g, strength, FtxLook.Small, new Rectangle(r.X + 12, r.Y + 3, r.Width - 24, 16), quiet, TextFormatFlags.Right);
         FtxLook.Text(g, body, FtxLook.LargeBold, new Rectangle(r.X + 12, r.Y + 18, r.Width - 16, 21), FtxLook.IsCq(s) && !own ? t.Success : t.Text);
     }
 

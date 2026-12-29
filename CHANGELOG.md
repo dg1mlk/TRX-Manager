@@ -9,10 +9,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - FT8/FT4: Der Bereich mit Meldungen und eigenem Funkverkehr ist neu gestaltet, mit größerer Schrift und zwei Ansichten zum Umschalten; die Wahl bleibt gespeichert.
   - „Kontakt“ zeigt neben der Liste die Gegenstation, alle Schritte mit Sendetext, den laufenden Versuch und den Verlauf als Sprechblasen.
   - „CQ-Kacheln“ zeigt die Stationen, die gerade CQ rufen, als Kacheln zum Anklicken. In schmalen Fenstern sind es weniger Spalten, zuletzt bleibt nur die Liste. Rufen mehr Stationen, als Platz haben, wechseln die Kacheln am Taktende durch, neue Rufer zuerst; das Mausrad blättert durch alle.
+  - In einem großen Fenster stehen die Meldungen rechts über die ganze Höhe, Spektrum und eigener Funkverkehr in der Mitte und die Bedienzeilen mit „Senden“ darüber. In kleineren Fenstern bleibt die Anordnung wie bisher.
+  - Bei eigenen Sendungen steht im Verlauf die gemessene Leistung in Watt und dBm, ohne Messwert die eingestellte („einst.“).
   - CQ, Meldungen an das eigene Rufzeichen und eigene Sendungen haben eine Farbmarke, der Absender steht fett. Die Spalte DT erscheint nur noch in sehr breiten Fenstern.
 - Neuer Reiter „Logbuch“: Fertige Kontakte aus dem Reiter Digital werden von selbst eingetragen, FT8 und FT4 nach dem Austausch beider Rapporte mit RR73 oder 73, CW, RTTY und PSK31 nach dem eigenen 73. Andere Kontakte lassen sich von Hand eintragen. Bisher nur mit nachgestellten Meldungen geprüft.
   - Ausgabe als ADIF-Datei, alle Kontakte oder nur die neuen, z. B. zum Einlesen auf der Webseite von QRZ.com. ADIF-Dateien anderer Programme lassen sich übernehmen.
   - Mehrere Fenster schreiben in dasselbe Logbuch.
+  - Warnung beim Anklicken eines CQ-Rufs, wenn mit der Station in den letzten sieben Tagen auf demselben Band schon ein Kontakt im Logbuch steht. Antworten geht trotzdem.
 - Zwei Geräte gleichzeitig: Der Knopf mit dem kleinen Fenster rechts neben dem Gerätenamen öffnet ein weiteres gespeichertes Gerät in einem eigenen Fenster, z. B. IC-7110 und IC-705 nebeneinander. Bisher nur mit simulierten Geräten geprüft.
   - Ein Funkgerät gehört immer nur einem Fenster. Wer es ein zweites Mal öffnen will, bekommt das schon offene Fenster nach vorn oder kann ein anderes Gerät wählen.
   - Das weitere Fenster merkt sich Verbindung, Bandspeicher, Ansichten und Sendepegel je Gerät für sich. Geräteliste, Rufzeichen und Sprache gelten für alle Fenster.

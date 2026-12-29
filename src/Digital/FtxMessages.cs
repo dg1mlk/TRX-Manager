@@ -225,7 +225,8 @@ internal sealed class CqCallers
 /// </summary>
 internal sealed class CqTiles : Control
 {
-    private const int TileWidth = 220, Gap = 6, HeadHeight = 22, MinTile = 48, MaxTile = 72, ThreeLines = 66, BackAfterMs = 30000;
+    /// <summary>Übliche Breite einer Kachel; die wirkliche folgt aus der Breite des Bereichs.</summary>
+    private const int TileWidth = 220, MinTileWidth = 196, Gap = 6, HeadHeight = 22, MinTile = 48, MaxTile = 72, ThreeLines = 66, BackAfterMs = 30000;
     private readonly CqCallers callers = new();
     private readonly Func<string> partner;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
@@ -252,6 +253,8 @@ internal sealed class CqTiles : Control
 
     /// <summary>Spalten, die neben der Liste Platz haben; 0 = schmales Fenster, nur die Liste.</summary>
     internal static int ColumnsFor(int width) => width >= 1300 ? 3 : width >= 900 ? 2 : width >= 560 ? 1 : 0;
+    /// <summary>Spalten in einem Bereich nur für Kacheln; sie füllen ihn dann aus.</summary>
+    internal static int ColumnsIn(int width) => Math.Max(1, width / (MinTileWidth + Gap));
     internal static int WidthFor(int columns) => columns * (TileWidth + Gap) + 2;
     internal void SetColumns(int value) { columns = Math.Max(1, value); Renew(); }
 
@@ -299,8 +302,9 @@ internal sealed class CqTiles : Control
         if (e.Delta != 0) Turn(e.Delta < 0 ? 1 : -1);
     }
 
-    private Rectangle Tile(int i) => new(i % columns * (TileWidth + Gap), HeadHeight + i / columns * (TileHeight + Gap), TileWidth, TileHeight);
-    private Rectangle More => new(columns * (TileWidth + Gap) - Gap - 130, 0, 130, HeadHeight);
+    private int Pitch => Math.Max(80, (Width - 2) / columns);
+    private Rectangle Tile(int i) => new(i % columns * Pitch, HeadHeight + i / columns * (TileHeight + Gap), Pitch - Gap, TileHeight);
+    private Rectangle More => new(columns * Pitch - Gap - 130, 0, 130, HeadHeight);
 
     private int At(Point p)
     {

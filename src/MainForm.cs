@@ -240,6 +240,7 @@ namespace Ft991aBackup
             logbookPage = new Logbook.LogbookPage(rig, () => chkSim.Checked);
             logbookPage.Info += (text, problem) => { Log(text); if (problem) Refused(text); };
             digitalPage.Contacts.Completed += logbookPage.Record;
+            digitalPage.WorkedBefore = logbookPage.WorkedBefore;
 
             BuildHeader();
             BuildBars();
