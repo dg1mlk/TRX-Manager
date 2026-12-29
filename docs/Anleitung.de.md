@@ -359,7 +359,7 @@ Der Reiter zeigt alle 153 Menüpunkte des FT-991A.
 - Öffnen mit **„Änderungen zurücksetzen …“** in diesem Reiter, mit **„↺“** im Band-Scope oder mit einem Klick auf „DATA MOD …“ in der Sendezeile.
 - Je Einstellung stehen dort der jetzige Wert und die Knöpfe **„Zurück auf vorher“** und **„Werkseinstellung“**. Sind mehrere geändert, gibt es beides auch für alle zusammen.
 - Zurückgestellt werden nur diese Punkte. Ein Werksreset des Geräts ist das nicht.
-- „Werkseinstellung nicht bekannt“ heißt, dass die vorliegenden Handbücher den Wert nicht nennen (Averaging beim IC-7110, DATA MOD beim IC-705). „Zurück auf vorher“ geht trotzdem.
+- „Werkseinstellung nicht bekannt“ heißt, dass die vorliegenden Handbücher den Wert nicht nennen (DATA MOD beim IC-705). „Zurück auf vorher“ geht trotzdem.
 
 **IC-R8500:** Das Gerät gibt seine Menü-Einstellungen nicht heraus. Lesen lassen sich nur die Speicherkanäle.
 

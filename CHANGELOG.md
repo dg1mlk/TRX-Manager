@@ -39,6 +39,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
   - Nach einem Abbruch bleibt das Gelesene sichtbar, ist aber als unvollständig gekennzeichnet und lässt sich weder speichern noch ins Gerät zurückschreiben.
   - Icom und Kenwood: Menüpunkte der Handbuchliste, die das Gerät ablehnt oder nicht beantwortet, stehen mit dem Grund grau in der Tabelle; ihre Anzahl steht neben dem Suchfeld.
   - IC-7110 und IC-705: Sind alle 500 Speicherplätze gefunden, endet das Lesen der Kanäle früher.
+- IC-7110: Averaging lässt sich jetzt auch auf Werkseinstellung (OFF) zurücksetzen, bisher ging nur „Zurück auf vorher“.
 
 ### Behoben
 - Hilfe: F1 und „Hilfe“ öffnen wieder das Kapitel zum gerade sichtbaren Reiter; seit dem neuen Kapitel zum IC-R8500 war es das jeweils vorige.
