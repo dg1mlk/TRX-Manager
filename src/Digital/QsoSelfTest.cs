@@ -302,7 +302,9 @@ internal static class QsoSelfTest
                 string where = $"FT8 groß {width}×{height}, {view}: Liste {list}, Funkverkehr {own}, Spektrum {spectrum}, Tabelle {table}, Karte {card}";
                 Check(page.FtxWide && qso.BubblesShown == (view == FtxView.Contact) && page.Tiles.Visible == (view == FtxView.Tiles), where);
                 Check(bar.Bottom <= table.Top && table.Right <= spectrum.Left && spectrum.Right <= list.Left && spectrum.Bottom <= own.Top && Math.Abs(own.X - spectrum.X) < 3, where + ", Anordnung");
-                Check(list.Height > 1.6 * own.Height && list.Width >= 460 && list.Right <= page.Width && list.Bottom <= page.Height, where + ", Liste");
+                // ganze Spalte, nicht nur die Liste: über ihr kann die Uhrzeitwarnung stehen
+                var column = At(page.Results);
+                Check(column.Top <= spectrum.Top && column.Bottom >= own.Bottom && list.Bottom == column.Bottom && list.Top < own.Top && list.Width >= 460 && list.Right <= page.Width && list.Bottom <= page.Height, where + ", Liste");
                 var under = view == FtxView.Tiles ? At(page.Tiles) : card;
                 Check(under.Top >= table.Bottom && under.Right <= spectrum.Left && under.Width > 400 && under.Height >= QsoCard.LadderMinHeight, where + $", links unten {under}");
             }
