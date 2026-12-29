@@ -52,9 +52,13 @@ namespace Ft991aBackup
             return b;
         }
 
-        public BackupResult Read(Ft991a radio, BackupRequest req)
+        /// <summary>Lesen; <paramref name="feed"/> erhält jeden Eintrag sofort (Anzeige während des Lesens, Teilstand bei Abbruch).</summary>
+        public BackupResult Read(Ft991a radio, BackupRequest req, BackupFeed? feed = null)
         {
-            return new BackupResult { Data = For(radio).Backup(req.Menus, req.Memories, progress) };
+            var b = For(radio);
+            b.Feed = feed;
+            try { return new BackupResult { Data = b.Backup(req.Menus, req.Memories, progress) }; }
+            finally { b.Feed = null; }
         }
 
         /// <summary>Vorab-Sicherung muss vollständig sein: sonst wird nichts ins Gerät geschrieben (Rückweg wäre lückenhaft).</summary>
@@ -71,6 +75,7 @@ namespace Ft991aBackup
         public BackupResult Write(Ft991a radio, BackupRequest req, Func<string, bool>? confirmUnexpectedId)
         {
             if (req.Data == null) throw new ArgumentException("Data");
+            req.Data.RequireFullyRead();
             bool yaesu = rig.Protocol == RigProtocol.YaesuCat;
             if (yaesu && radio.RadioId != Ft991a.Ft991aId && (confirmUnexpectedId == null || !confirmUnexpectedId(radio.RadioId)))
                 throw new OperationCanceledException(L.T("Abgebrochen."));

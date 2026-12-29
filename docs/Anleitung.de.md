@@ -310,6 +310,7 @@ Der Reiter zeigt alle 153 Menüpunkte des FT-991A.
 **IC-7110, IC-705, IC-7300, TS-590S:** Nach „Aus Gerät lesen“ (Menüs) zeigt der Reiter alle Menüpunkte, die das Gerät meldet.
 - Spalten: Nummer, Menüpfad, Bezeichnung wie im Handbuch (englisch), Wert im Klartext und Rohwert. IC-7300 und TS-590S haben keinen Menüpfad, weil ihre Befehlstabelle keinen nennt.
 - Das Suchfeld findet auch mehrere Wörter, z. B. `mod usb`.
+- Graue Zeilen sind Menüpunkte aus dem Handbuch ohne Wert vom Gerät. „im Gerät nicht vorhanden“ heißt, dass das Gerät die Abfrage ablehnt; bei „keine Antwort vom Gerät“ hilft erneutes Lesen. Der Zähler im Reiter zählt nur Punkte mit Wert.
 - Nur Anzeige: Geändert wird am Gerät. Leerer Klartext heißt, dass das Handbuch den Wert nicht eindeutig erklärt; der Rohwert steht daneben.
 - Die Liste des TS-590S gilt nicht für den TS-590SG, der andere Nummern hat.
 
@@ -324,7 +325,10 @@ Der Reiter zeigt alle 153 Menüpunkte des FT-991A.
 ## Sichern und zurückschreiben
 Der Ablauf für Speicherkanäle und Menü-Einstellungen:
 
-1. **Aus Gerät lesen** (⬇). Holt Menüs und/oder Kanäle (etwa 1–2 Minuten). Das Protokoll zeigt jeden Punkt einzeln.
+1. **Aus Gerät lesen** (⬇). Holt Menüs und/oder Kanäle (FT-991A: etwa 1–2 Minuten; IC-7110 und IC-705 mit Kanälen: mehrere Minuten).
+   - Jede gelesene Zeile erscheint sofort in der Tabelle. Neben dem Suchfeld steht der Fortschritt, z. B. „2400 von 10004 Plätzen abgefragt, 37 belegt“.
+   - **Abbrechen** behält das bis dahin Gelesene zur Ansicht. Es ist als unvollständig gekennzeichnet und lässt sich weder speichern noch zurückschreiben.
+   - IC-7110 und IC-705 verteilen 500 Kanäle frei auf 100 Gruppen mit je 100 Nummern und melden nicht, welche belegt sind. Das Programm muss deshalb alle Nummern abfragen; erst wenn 500 gefunden sind, hört es früher auf.
 2. **Ansehen und bearbeiten** in den Tabellen.
 3. **Speichern** (💾, Strg+S) als `.json`-Datei. **Öffnen** mit Strg+O oder die Datei einfach auf das Fenster ziehen.
 4. **Ins Gerät schreiben** (⬆):

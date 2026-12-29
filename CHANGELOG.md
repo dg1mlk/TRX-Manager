@@ -22,6 +22,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Die Reiterzeile hebt sich mit eigenem Hintergrund und feinen Linien vom Rest ab, die Namen der Reiter sind größer und besser lesbar.
 - S-Meter: Beim Senden erscheint unter der S-Skala eine Watt-Skala, und der Zeiger zeigt die Ausgangsleistung. Darunter stehen Leistung und SWR als Zahl. Das Skalenende richtet sich nach Gerät und Band (10, 50 oder 100 W), kleine Leistungen sind gespreizt.
 - Öffnen-Dialog: Es erscheinen nur noch Sicherungen des gewählten Geräts (z. B. `IC-7110…`), auch beim Zurückschreiben ins Gerät. Mit „Alle Sicherungen“ im Dialog bleiben umbenannte und ältere Dateien erreichbar.
+- Aus Gerät lesen: Gelesene Menü-Einstellungen und Kanäle erscheinen sofort in der Tabelle, bei allen Geräten. Die Zähler in den Reitern laufen mit, und neben dem Suchfeld steht, wie weit das Lesen ist.
+  - Nach einem Abbruch bleibt das Gelesene sichtbar, ist aber als unvollständig gekennzeichnet und lässt sich weder speichern noch ins Gerät zurückschreiben.
+  - Icom und Kenwood: Menüpunkte der Handbuchliste, die das Gerät ablehnt oder nicht beantwortet, stehen mit dem Grund grau in der Tabelle; ihre Anzahl steht neben dem Suchfeld.
+  - IC-7110 und IC-705: Sind alle 500 Speicherplätze gefunden, endet das Lesen der Kanäle früher.
 
 ### Entfernt
 - Live-Reiter: Favoriten-Kacheln samt Rechtsklick-Menü. Alle Funktionen stehen im Kopf, in der Leiste oben oder in den Karten. Gespeicherte Favoriten werden übergangen.
