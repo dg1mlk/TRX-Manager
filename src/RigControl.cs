@@ -48,6 +48,15 @@ namespace Ft991aBackup
             return true;
         }
 
+        /// <summary>Icom: Ablage (DUP) bzw. Split ausschalten – nur auf Knopfdruck, nie von selbst. Das Ergebnis kommt mit dem nächsten Status (Shift).</summary>
+        public bool ClearShift()
+        {
+            var l = live();
+            if (l == null || !l.Running || l.Transmitting || !TxShift.CanClear(RigProfiles.Current)) return false;
+            l.Enqueue(TxShift.Command + "0;", L.T("DUP und Split ausschalten"));
+            return true;
+        }
+
         /// <summary>Vom Programm geänderte Menüeinstellungen des laufenden Geräts, ohne Verbindung die gespeicherten.</summary>
         public MenuChanges MenuChanges { get { var l = live(); return l != null && l.Running ? l.MenuChanges : SavedMenuChanges(); } }
         /// <summary>Quelle ohne laufende Verbindung (setzt MainForm); ohne sie leer.</summary>

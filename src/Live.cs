@@ -481,7 +481,7 @@ namespace Ft991aBackup
             {
                 if (s != session || before == null) return;
                 var h = StatusChanged;
-                if (h != null) h(new RadioStatus { Valid = true, Channel = before.Channel, MemoryKey = before.MemoryKey, FrequencyHz = before.FrequencyHz, Mode = before.Mode, State = before.State, SMeter = 0, PowerW = powerW, DataMod = dataMod, Transmitting = on, TxUnconfirmed = unconfirmed });
+                if (h != null) h(new RadioStatus { Valid = true, Channel = before.Channel, MemoryKey = before.MemoryKey, FrequencyHz = before.FrequencyHz, Mode = before.Mode, State = before.State, SMeter = 0, PowerW = powerW, DataMod = dataMod, Shift = txShift, Transmitting = on, TxUnconfirmed = unconfirmed });
             };
             var finished = new ManualResetEvent(false);
             // Programm endet oder stürzt ab, während gesendet wird: kurz warten, bis das Gerät wieder auf Empfang ist
@@ -497,7 +497,8 @@ namespace Ft991aBackup
                     Drain(s, radio); // vorher angeforderte Befehle (z. B. Frequenz) noch ausführen
                     var st = radio.ReadIf();
                     if (!st.Valid) throw new InvalidOperationException(L.T("Nicht gesendet: Das Gerät meldet Frequenz und Betriebsart nicht."));
-                    var plan = TxPlan.For(st, job);
+                    txShift = TxShift.Read(rig, radio);
+                    var plan = TxPlan.For(st, job, txShift);
                     if (plan.Error != null) throw new InvalidOperationException(plan.Error);
                     before = st;
                     if (plan.Mode != st.Mode || plan.DialHz != st.FrequencyHz)
@@ -526,7 +527,8 @@ namespace Ft991aBackup
                         var clock = System.Diagnostics.Stopwatch.StartNew();
                         radio.SendCommand(job.Manual ? rig.ManualKeyCommand : "TX1;");
                         if (QueryKeyed(radio) == false) throw new InvalidOperationException(L.T("Das Gerät hat nicht auf Senden geschaltet (Sendesperre am Gerät?)."));
-                        log("▲ " + L.F("Senden: {0}", job.Name + "  " + RigControl.FormatMHz(plan.DialHz) + " MHz") + (mod == null ? "" : "  ·  " + mod.Text));
+                        if (!job.Manual && rig.Protocol == RigProtocol.IcomCiv) CheckSentFrequency(radio, plan.DialHz);
+                        log("▲ " + L.F("Senden: {0}", job.Name + "  " + RigControl.FormatMHz(plan.DialHz) + " MHz" + (txShift is { Active: true } ? "  ·  " + txShift.Name + " " + RigControl.FormatMHz(txShift.TxHz) + " MHz" : "")) + (mod == null ? "" : "  ·  " + mod.Text));
                         if (job.Keyed != null) job.Keyed();
                         report(true, false);
                         int released = 0;
@@ -544,7 +546,7 @@ namespace Ft991aBackup
                                 released = keyed == "TX0;" ? released + 1 : 0;
                                 if (released >= 2) { log(L.T("Das Gerät hat das Senden selbst beendet.")); break; }
                             }
-                            var tx = new RadioStatus { Valid = true, Channel = st.Channel, MemoryKey = st.MemoryKey, FrequencyHz = st.FrequencyHz, Mode = st.Mode, State = st.State, SMeter = 0, PowerW = powerW, Transmitting = OnAir(keyed) ?? true, DataMod = mod };
+                            var tx = new RadioStatus { Valid = true, Channel = st.Channel, MemoryKey = st.MemoryKey, FrequencyHz = st.FrequencyHz, Mode = st.Mode, State = st.State, SMeter = 0, PowerW = powerW, Transmitting = OnAir(keyed) ?? true, DataMod = mod, Shift = txShift };
                             tx.PoRaw = ReadMeter(radio, "RM5");
                             if (!Ending(s, job)) tx.SwrRaw = ReadMeter(radio, "RM6");
                             if (!Ending(s, job)) tx.AlcRaw = ReadMeter(radio, "RM4");
@@ -577,6 +579,42 @@ namespace Ft991aBackup
                 Volatile.Write(ref s.Tx, null);
                 job.Complete(result);
             }
+        }
+
+        /// <summary>
+        /// Zweites Netz gleich nach dem Tasten, noch ohne Ton: Icom zeigt beim Senden die Sendefrequenz an. Weicht sie ab (DUP, Split oder ∂TX
+        /// zwischen der Prüfung und dem Takt eingeschaltet), sofort zurück auf Empfang.
+        /// </summary>
+        private static void CheckSentFrequency(Ft991a radio, long wantedHz)
+        {
+            long hz = 0;
+            for (int i = 0; i < 2; i++)
+            {
+                string a = radio.QueryFast("FA;", "FA");
+                if (a == null || !long.TryParse(a.Substring(2).TrimEnd(';'), out hz) || Math.Abs(hz - wantedHz) < 1000) return;
+            }
+            throw new InvalidOperationException(L.F("Abgebrochen: Das Gerät sendet auf {0} MHz statt auf {1} MHz. Bitte DUP, Split und ∂TX am Gerät ausschalten.", RigControl.FormatMHz(hz), RigControl.FormatMHz(wantedHz)));
+        }
+
+        /// <summary>VOX sendet von selbst: Einschalten nur, wenn die wirkliche Sendefrequenz in einem Amateurfunkband liegt.</summary>
+        private bool VoxAllowed(Session s, Ft991a radio)
+        {
+            var st = radio.ReadIf();
+            string error = st.Valid ? TxPlan.For(st, TxJob.Voice(), TxShift.Read(rig, radio)).Error : L.T("Nicht gesendet: Das Gerät meldet Frequenz und Betriebsart nicht.");
+            if (error == null) return true;
+            log("⚠ " + L.F("VOX bleibt aus. {0}", error));
+            if (s == session) { var h = ValueChanged; if (h != null) h("VOX", "0"); }
+            return false;
+        }
+
+        /// <summary>Ablage bzw. Split ausschalten (Knopf im Reiter Digital) und zurücklesen.</summary>
+        private void ClearShift(Ft991a radio, string text)
+        {
+            radio.SendCommand(TxShift.Command + "0;");
+            log("→ " + text);
+            var now = TxShift.Read(rig, radio);
+            log(now is { Active: false } ? "✓ " + L.T("Gerät bestätigt") : "⚠ " + L.T("Das Gerät hat DUP bzw. Split nicht ausgeschaltet. Bitte am Gerät ausschalten."));
+            nextDataMod = DateTime.MinValue; // Anzeige sofort auffrischen
         }
 
         private static bool Ending(Session s, TxJob job) { return s.Stop || job.Released || !TxGuard.TxEnabled; }
@@ -780,6 +818,7 @@ namespace Ft991aBackup
 
         /// <summary>RMn; lesen, Antwort RMnNNN; → 0–255, sonst -1.</summary>
         private DataMod dataMod;
+        private TxShift txShift;
         private DateTime nextDataMod;
 
         /// <summary>Icom: Modulationseingang für den Datenmodus lesen; null = Gerät ohne belegte Menünummer oder keine Antwort.</summary>
@@ -805,7 +844,7 @@ namespace Ft991aBackup
                 foreach (var cmd in live)
                 {
                     if (s.Stop) break; // jeder Reglerwert ist eine eigene Operation: nach Stop keinen weiteren beginnen (Rest verfällt)
-                    radio.SendCommand(cmd);
+                    if (cmd != "VX1;" || VoxAllowed(s, radio)) radio.SendCommand(cmd);
                 }
             string item;
             while (!s.Stop && s.Commands.TryDequeue(out item))
@@ -814,6 +853,8 @@ namespace Ft991aBackup
                 var sent = parts[0].Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
                 if (sent.Length == 1 && sent[0].StartsWith(MenuSwitch.Prefix, StringComparison.Ordinal)) { SwitchMenu(s, radio, sent[0], parts[1]); continue; }
                 if (sent.Length == 1 && sent[0].StartsWith(FilterCommand, StringComparison.Ordinal)) { ChangeFilter(s, radio, sent[0].Substring(FilterCommand.Length)); continue; }
+                if (sent.Length == 1 && sent[0] == TxShift.Command + "0") { ClearShift(radio, parts[1]); continue; }
+                if (sent.Length == 1 && sent[0] == "VX1" && !VoxAllowed(s, radio)) continue;
                 foreach (var cmd in sent) radio.SendCommand(cmd + ";");
                 if (parts[1].StartsWith(Quiet, StringComparison.Ordinal)) continue;
                 log("→ " + parts[1] + "   (" + parts[0] + ")");
@@ -979,8 +1020,9 @@ namespace Ft991aBackup
                     st.PoRaw = ReadMeter(radio, "RM5");
                     st.Transmitting = rig.CanTransmit && (OnAir(radio.QueryFast("TX;", "TX")) == true || st.PoRaw > 8);
                     if (st.Transmitting) { st.SwrRaw = ReadMeter(radio, "RM6"); st.AlcRaw = ReadMeter(radio, "RM4"); }
-                    if (DateTime.UtcNow >= nextDataMod) { dataMod = ReadDataMod(radio); nextDataMod = DateTime.UtcNow.AddSeconds(2); }
+                    if (DateTime.UtcNow >= nextDataMod) { dataMod = ReadDataMod(radio); if (!st.Transmitting) txShift = TxShift.Read(rig, radio); nextDataMod = DateTime.UtcNow.AddSeconds(2); }
                     st.DataMod = dataMod;
+                    st.Shift = txShift;
                     // anderes Band: Leistung sofort neu lesen, der alte Wert gilt dort nicht unbedingt
                     if (pcFunc != null && st.FrequencyHz / 1000000 != powerMHz)
                     {

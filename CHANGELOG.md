@@ -18,6 +18,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - FT8/FT4: Der Hinweis an den CQ-Kacheln ist kürzer und erscheint erst, wenn die Maus eineinhalb Sekunden auf einer Kachel steht. Bisher verdeckte er sofort die Reihe darunter.
 
 ### Behoben
+- Senden auf falscher Frequenz: War am Gerät eine Ablage (DUP−, DUP+) oder Split eingeschaltet, sendeten „Einmessen“, „Pegelton“ und „Senden“ im Reiter Digital um die Ablage versetzt, ohne Warnung. Jetzt liest das Programm Ablage und Split und sendet digital dann nicht. Eine rote Warnung nennt die Sendefrequenz. Am Icom steht daneben ein Knopf zum Ausschalten; von selbst verstellt das Programm nichts.
+- Knopf TX und VOX: Die Bandgrenzen gelten bei Ablage oder Split für die wirkliche Sendefrequenz statt für die angezeigte. Relaisbetrieb mit Ablage geht weiter. VOX lässt sich nur noch einschalten, wenn das Gerät in einem Amateurfunkband senden würde.
 - Reiter Digital: Nach dem Verkleinern des Fensters blieb rechts manchmal ein Rollbalken stehen, obwohl alles hineinpasste.
 - Baken: Das Feld „Mein Locator“ war unten abgeschnitten.
 

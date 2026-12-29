@@ -29,6 +29,11 @@ namespace Ft991aBackup
         /// <summary>Messwerte beim Senden je Unterbefehl (0x11 Po, 0x12 SWR, 0x13 ALC) selbst bestimmen; null = feste Werte.</summary>
         public Func<byte, int> TxMeter;
         public bool MemoryMode;
+        /// <summary>Antwort auf 0F: 00 = aus, 01 = Split, 11 = DUP−, 12 = DUP+; -1 = kennt den Befehl nicht.</summary>
+        public int Shift;
+        /// <summary>Ablage bzw. Sendefrequenz bei Split; SplitHz -1 = 1C 03 nicht bekannt.</summary>
+        public long OffsetHz = 600000, SplitHz = -1;
+        private long SentHz { get { return Shift == 0x11 ? FrequencyHz - OffsetHz : Shift == 0x12 ? FrequencyHz + OffsetHz : Shift == 0x01 && SplitHz > 0 ? SplitHz : FrequencyHz; } }
         /// <summary>Eingestellte Speichergruppe (IC-705/IC-7110).</summary>
         public int MemoryGroup;
 
@@ -151,7 +156,7 @@ namespace Ft991aBackup
             int len = p.Length;
             switch (cmd)
             {
-                case 0x03: return len == 1 ? Join(p, Bcd.FrequencyToBcd(FrequencyHz)) : Ng;
+                case 0x03: return len == 1 ? Join(p, Bcd.FrequencyToBcd(Transmitting ? SentHz : FrequencyHz)) : Ng; // beim Senden die Sendefrequenz wie im Display
                 case 0x04: return len == 1 ? Join(p, Mode, Filter) : Ng;
                 case 0x05:
                     {
@@ -239,7 +244,14 @@ namespace Ft991aBackup
                         return Done(p);
                     }
                     return Ng;
+                case 0x0C: return len == 1 ? Join(p, Bcd.FrequencyToBcd(OffsetHz / 100, 3)) : Ng;
+                case 0x0F:
+                    if (Shift < 0 || len > 2) return Ng;
+                    if (len == 1) return Join(p, (byte)Shift);
+                    Shift = p[1] == 0x10 ? 0 : p[1];
+                    return Done(p);
                 case 0x1C:
+                    if (len == 2 && p[1] == 0x03) return Shift == 0x01 && SplitHz < 0 ? Ng : Join(p, Bcd.FrequencyToBcd(SentHz));
                     if (len == 2 && p[1] == 0x00) return Join(p, Transmitting ? (byte)0x01 : (byte)0x00);
                     if (len == 3 && p[1] == 0x00) { Transmitting = p[2] != 0x00; return Done(p); } // 01 nur mit Rufzeichen (TxGuard)
                     return Ng;

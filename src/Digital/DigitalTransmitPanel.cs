@@ -87,6 +87,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private (string Band, int PowerW)? MeasuredFor => measured[LevelSlot];
     private int powerW = -1;
     private DataMod? dataMod;
+    /// <summary>Ablage (DUP) oder Split am Gerät: Das Gerät sendet dann woanders, digital wird nicht gesendet.</summary>
+    private TxShift? shift;
     private long dialHz;
     private (string Mode, long DialHz) asked, confirmed;
     private long askedAt;
@@ -190,7 +192,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         calibrate.Click += (_, _) => Run(TxSignal.LevelSweep((double)tone.Value), -1, new LevelCalibration());
         text.TextChanged += (_, _) => { if (idleShown && selection.Mode == "WSPR" && !transmitter.Active) ShowIdle(); };
         text.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; if (send.MaySend()) Send(); } };
-        switchInput.Click += (_, _) => { if (!transmitter.Active && output.SelectedItem is AudioOutputDevice d) rig.SetDataMod(IsNetwork(d)); };
+        switchInput.Click += (_, _) => { if (transmitter.Active) return; if (shift is { Active: true }) rig.ClearShift(); else if (output.SelectedItem is AudioOutputDevice d) rig.SetDataMod(IsNetwork(d)); };
         level.Changing += _ => ShowLevel();
         level.Committed += _ => { if (level.ShowsLive) return; levels[LevelSlot] = level.Value; measured[LevelSlot] = null; ShowLevel(); Save(); if (idleShown) ShowIdle(); };
         speed.ValueChanged += (_, _) => Save();
@@ -452,6 +454,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         var signal = TxSignal.Create(new TxRequest(selection.Mode, text.Text, (double)tone.Value, (int)speed.Value,
             selection.RttyBaudX100 > 0 ? selection.RttyBaudX100 : 4545, selection.RttyShiftHz > 0 ? selection.RttyShiftHz : 170), TxGuard.Callsign, out var error);
         if (signal is null) { ShowStatus(LocatorMissing && text.Text.Trim().Length == 0 ? MissingLocatorText : error, true); return; }
+        if (shift is { Active: true }) { Run(signal, -1); return; } // sendet nicht, sagt nur warum
         // Falsche Frequenz: erst nachfragen. Der zweite Klick gilt für diese Frequenz und Betriebsart; ein Doppelklick zählt nicht
         if (FrequencyHint is { } hint && confirmed != (selection.Mode, dialHz))
         {
@@ -474,6 +477,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         if (transmitter.Active) return;
         if (!TxGuard.TxEnabled) { ShowIdle(); return; }
         if (output.SelectedItem is not AudioOutputDevice device) { ShowStatus(L.T("Bitte die Tonausgabe zum Funkgerät wählen (meist „USB Audio CODEC“)."), true); return; }
+        if (shift?.Problem is { } moved) { ShowStatus(L.F("Nicht gesendet: {0}", moved), true); idleShown = true; return; }
         // Nicht erst den Takt abwarten, wenn der Ton gar nicht auf Sendung ginge (geprüft wird vor dem Tasten noch einmal)
         if (IsNetwork(device) && dataMod?.Problem(true) is { } wrong) { ShowStatus(L.F("Nicht gesendet: {0}", wrong), true); idleShown = true; return; }
         power.Reset(TxSignal.IsLinear(signal.Mode));
@@ -535,10 +539,11 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
             if (power.NoPower && !before) ShowStatus(NoPowerText, true);
             return;
         }
-        bool changed = state.FrequencyHz != dialHz || state.DataMod?.Text != dataMod?.Text || state.PowerW != powerW;
+        bool changed = state.FrequencyHz != dialHz || state.DataMod?.Text != dataMod?.Text || TxShift.Key(state.Shift) != TxShift.Key(shift) || state.PowerW != powerW;
         powerW = state.PowerW;
         dialHz = state.FrequencyHz;
         dataMod = state.DataMod;
+        shift = state.Shift;
         bool over = notice.Length > 0 && Environment.TickCount64 >= noticeUntil;
         if (over) notice = "";
         if (!changed) { if (over && idleShown && !transmitter.Active) ShowIdle(); return; }
@@ -589,6 +594,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         // Falscher Eingang: Der Knopf zum Umstellen steht an der Stelle der Anzeige (der jetzige Wert steht in der Warnung daneben)
         bool wrong = InputProblem is not null && output.SelectedItem is AudioOutputDevice d && !dataMod!.Fits(IsNetwork(d));
         if (wrong) switchInput.Text = L.F("DATA MOD auf {0}", IsNetwork((AudioOutputDevice)output.SelectedItem!) ? dataMod!.NetworkName : "USB");
+        if (shift is { Active: true } && TxShift.CanClear(RigProfiles.Current)) { wrong = true; switchInput.Text = L.F("{0} ausschalten", shift.Name); }
         input.Visible = !wrong;
         switchInput.Visible = wrong;
         input.ForeColor = InputProblem is null ? BarSurface.Caption : Theme.Current.Warn;
@@ -712,6 +718,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     {
         if (!TxGuard.TxEnabled) ShowStatus(L.T("Senden gesperrt: Bitte zuerst im Reiter DX-Cluster das eigene Rufzeichen eingeben."), true);
         else if (!TxSignal.CanSend(selection.Mode)) ShowStatus(L.T("Senden geht in CW, RTTY, PSK31, FT8, FT4 und WSPR – bitte oben eine dieser Betriebsarten wählen."));
+        else if (shift?.Problem is { } moved) ShowStatus(moved, true);
         else if (LocatorMissing) ShowStatus(MissingLocatorText, true);
         else if (InputProblem is { } wrong) ShowStatus(wrong, true);
         else if (FrequencyHint is { } hint) ShowStatus(hint, true);

@@ -60,14 +60,14 @@ internal static class TransmitSelfTest
             Cycle();
             Power();
             // Signale und Geräteabläufe sind unabhängig voneinander: gleichzeitig prüfen
-            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio)];
+            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio), Task.Run(Shifted)];
             Task.WaitAll(tests);
             Timed(); // misst Echtzeit: nicht neben den rechenintensiven Prüfungen (auf GitHub nur wenige Kerne)
             SilenceWhileSending(); // rechnet lange auf allen Kernen und würde die Zeitprüfungen stören
             SpectrumTempo();
             Pairs();
             SliderSteps();
-            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
+            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); ShiftWarning(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
@@ -1010,6 +1010,133 @@ internal static class TransmitSelfTest
         Check(found is { Outcome: CalibrationOutcome.HighSwr, Swr: > 3.8 and < 4.2 } && sent is { WasKeyed: true, Error: null, MayStillTransmit: false } && !sim.Transmitting && spent.Elapsed.TotalSeconds < 6,
             $"Einmessen bei hohem SWR am simulierten Gerät: {found}, {spent.Elapsed.TotalSeconds:0.0} s, {sent.Error}");
         live.Stop();
+    }
+
+    /// <summary>
+    /// Ablage und Split: digital nie tasten (Fall DG1MLK 2026-12-30: Einmessen auf 7,074 MHz mit DUP− ging auf 6,574 MHz), Knopf TX und VOX
+    /// nach der wirklichen Sendefrequenz, ausschalten nur mit eigenem Befehl, nie einschalten.
+    /// </summary>
+    private static void Shifted()
+    {
+        bool Sent(LiveController live, TxSignal signal, out TxResult r) { r = new DigitalTransmitter(live.TransmitAsync, _ => new FakeSink()).SendAsync(signal, Device, 1).GetAwaiter().GetResult(); return r.WasKeyed; }
+        bool Voiced(LiveController live) { var job = TxJob.Voice(); job.Prepare = _ => 0.3; return live.TransmitAsync(job).GetAwaiter().GetResult().WasKeyed; }
+
+        var sim = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 7074000, Shift = 0x11, OffsetHz = 500000 };
+        sim.Menus[128] = [5];
+        var said = new List<string>();
+        RadioStatus? shown = null;
+        var live = Live(new CivCatBridge(sim, RigProfiles.Ic7110), RigProfiles.Ic7110, x => { lock (said) said.Add(x); });
+        live.StatusChanged += st => shown = st;
+        Check(SpinWait.SpinUntil(() => shown?.Shift is { State: TxShift.Kind.Minus, TxHz: 6574000, Name: "DUP−" }, 5000), "DUP− nicht gelesen");
+        foreach (var signal in new[] { TxSignal.LevelSweep(1500), TxSignal.LevelTone(1500), Signal("PSK31", "TEST", 1500) })
+            Check(!Sent(live, signal, out var r) && r.Error?.Contains("DUP−") == true && r.Error.Contains("6,574"), "trotz DUP− getastet: " + r.Error);
+        Check(!Voiced(live), "TX: DUP− führt aus dem Band");
+        sim.Shift = 0x12; sim.OffsetHz = 100000;
+        Check(!Sent(live, TxSignal.LevelTone(1500), out _) && Voiced(live), "DUP+ im Band: digital gesperrt, TX erlaubt");
+        sim.Shift = 0x01; sim.SplitHz = 7060000;
+        Check(!Sent(live, TxSignal.LevelTone(1500), out var split) && split.Error?.Contains("Split") == true && Voiced(live), "Split: digital gesperrt, TX im Band erlaubt");
+        sim.SplitHz = 7250000;
+        Check(!Voiced(live), "TX: Split außerhalb des Bands");
+        sim.SplitHz = -1;
+        Check(!Sent(live, TxSignal.LevelTone(1500), out _) && !Voiced(live), "Split mit unbekannter Sendefrequenz");
+
+        // VOX und Relaisbetrieb
+        var vox = RigProfiles.Ic7110.LiveFuncs.First(f => f.Key == "VOX");
+        bool VoxOn() { live.Set(vox, "1"); SpinWait.SpinUntil(() => sim.Written.ToArray().Contains("16 46 01"), 700); return sim.Written.ToArray().Contains("16 46 01"); }
+        Check(!VoxOn(), "VOX trotz Sendefrequenz außerhalb des Bands");
+        sim.FrequencyHz = 145600000; sim.Mode = CivMode.Fm; sim.Data = false; sim.Shift = 0x11; sim.OffsetHz = 600000;
+        Check(Voiced(live) && VoxOn(), "Relaisbetrieb mit DUP− gesperrt");
+        sim.OffsetHz = 2000000;
+        Check(!Voiced(live), "Relais: Eingabe außerhalb des Bands");
+        Check(!sim.Written.ToArray().Any(w => w.StartsWith("0F", StringComparison.Ordinal)), "Ablage von selbst verstellt");
+
+        // Ausschalten auf Knopfdruck, danach geht digital wieder
+        live.Enqueue(TxShift.Command + "0;", "Test");
+        Check(SpinWait.SpinUntil(() => sim.Shift == 0 && shown?.Shift is { Active: false }, 5000) && sim.Written.ToArray().Contains("0F 10"), "DUP nicht ausgeschaltet");
+        sim.Shift = 0x01;
+        live.Enqueue(TxShift.Command + "0;", "Test");
+        Check(SpinWait.SpinUntil(() => sim.Shift == 0, 5000) && sim.Written.ToArray().Count(w => w == "0F 00") == 1, "Split nicht ausgeschaltet");
+        sim.FrequencyHz = 7074000; sim.Mode = CivMode.Usb; sim.Data = true;
+        Check(Sent(live, Signal("PSK31", "E", 1500), out var free) && free.Error == null, "ohne Ablage nicht gesendet: " + free.Error);
+        // erst nach der Prüfung eingeschaltet: vor dem ersten Ton wieder auf Empfang
+        bool toned = false;
+        var late = new TxJob { Name = "Test", LowHz = 1500, HighHz = 1510, Prepare = _ => { sim.OffsetHz = 500000; sim.Shift = 0x11; return 2.0; }, Keyed = () => toned = true };
+        var cut = live.TransmitAsync(late).GetAwaiter().GetResult();
+        Check(cut.Error?.Contains("6,574") == true && !toned && !sim.Transmitting, "DUP− nach der Prüfung eingeschaltet: " + cut.Error);
+        // Gerät kennt den Befehl nicht: kein Grund zum Sperren
+        sim.Shift = -1;
+        Check(Sent(live, Signal("PSK31", "E", 1500), out var unknown), "ohne Auskunft über die Ablage gesperrt: " + unknown.Error);
+        live.Stop();
+
+        foreach (var (rig, transport, on, off) in new (RigProfile, ICatTransport, Action, Action)[] { Yaesu(), Kenwood() })
+        {
+            var other = Live(transport, rig);
+            on();
+            Check(!Sent(other, TxSignal.LevelTone(1500), out var blocked) && blocked.Error?.Contains("Split") == true && !Voiced(other), rig.Name + ": Split: " + blocked.Error);
+            off();
+            Check(Sent(other, Signal("PSK31", "E", 1500), out var fine), rig.Name + ": ohne Split gesperrt: " + fine.Error);
+            other.Stop();
+        }
+        static (RigProfile, ICatTransport, Action, Action) Yaesu()
+        {
+            var radio = new SimulatedRadio { SimVfo = true, SimFrequencyHz = 14070000 };
+            return (RigProfiles.Ft991a, radio, () => radio.SimSplitHz = 14500000, () => radio.SimSplitHz = 0);
+        }
+        static (RigProfile, ICatTransport, Action, Action) Kenwood()
+        {
+            var radio = new SimulatedKenwoodRadio { FrequencyHz = 14070000, Mode = '2', Data = true };
+            return (RigProfiles.Ts590s, new KenwoodCatBridge(radio, RigProfiles.Ts590s), () => radio.SplitHz = 14500000, () => radio.SplitHz = 0);
+        }
+        // FT-991A in FM: Ablage aus Menü 082, außerhalb von FM ohne Wirkung
+        var fm = new SimulatedRadio { SimVfo = true, SimMode = '4', SimFrequencyHz = 145600000, SimShift = '2' };
+        fm.Menus["082"] = "0600";
+        TxShift? Read() { using var radio = new Ft991a(fm, _ => { }); return TxShift.Read(RigProfiles.Ft991a, radio); }
+        Check(Read() is { State: TxShift.Kind.Minus, TxHz: 145000000 }, "FT-991A: Ablage in FM: " + TxShift.Key(Read()));
+        fm.SimMode = 'C';
+        Check(Read() is { Active: false }, "FT-991A: Ablage außerhalb von FM");
+
+        bool Allowed(params byte[] p) => TxGuard.CivBlockReason(p) == null;
+        Check(Allowed(0x0F) && Allowed(0x0C) && Allowed(0x1C, 0x03) && Allowed(0x0F, 0x00) && Allowed(0x0F, 0x10), "Ablage lesen und ausschalten");
+        Check(!Allowed(0x0F, 0x01) && !Allowed(0x0F, 0x11) && !Allowed(0x0F, 0x12) && !Allowed(0x0D, 0, 0, 0) && !Allowed(0x0C, 0) && !Allowed(0x1C, 0x03, 0), "Ablage einschalten muss gesperrt sein");
+    }
+
+    /// <summary>Reiter Digital: Warnung und Knopf zum Ausschalten, „Senden“ tastet nicht, der Knopf schaltet DUP aus.</summary>
+    private static void ShiftWarning()
+    {
+        using var context = new UiContext();
+        var keep = RigProfiles.Current;
+        RigProfiles.Current = RigProfiles.Ic7110;
+        var sim = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 7074000, Shift = 0x11, OffsetHz = 500000 };
+        LiveController? live = null;
+        try
+        {
+            var rig = new RigControl(() => live);
+            using var form = new System.Windows.Forms.Form { ClientSize = new System.Drawing.Size(1400, 700), ShowInTaskbar = false };
+            using var page = new DigitalPage(rig) { Visible = true };
+            form.Controls.Add(page);
+            form.Show();
+            live = Live(new CivCatBridge(sim, RigProfiles.Ic7110), RigProfiles.Ic7110);
+            live.StatusChanged += st => { try { form.BeginInvoke(() => rig.OnStatus(st)); } catch (InvalidOperationException) { } };
+            bool Until(Func<bool> done) { var clock = Stopwatch.StartNew(); while (!done() && clock.ElapsedMilliseconds < 8000) { System.Windows.Forms.Application.DoEvents(); Thread.Sleep(10); } return done(); }
+            var bar = page.TransmitBar;
+            bar.SetSelection(new DecoderSelection("FT8"));
+            bar.TestType("CQ W9XYZ JO31");
+            Check(Until(() => bar.StatusText.Contains("DUP−")) && bar.StatusText.Contains("6,574"), "Warnung bei DUP− fehlt: " + bar.StatusText);
+            bool pressed = false;
+            bar.SendPressed += () => pressed = true;
+            bar.TestSend(Device);
+            System.Windows.Forms.Application.DoEvents();
+            Check(!bar.Active && !pressed && bar.StatusText.StartsWith("Nicht gesendet", StringComparison.Ordinal), "Senden trotz DUP−: " + bar.StatusText);
+            Check(bar.SendNext("CQ W9XYZ JO31", 0) != true && !bar.Active, "Ablauf sendet trotz DUP−");
+            IEnumerable<System.Windows.Forms.Control> All(System.Windows.Forms.Control c) => c.Controls.Cast<System.Windows.Forms.Control>().SelectMany(x => new[] { x }.Concat(All(x)));
+            var off = All(bar).OfType<ModernButton>().FirstOrDefault(b => b.Visible && b.Text == "DUP− ausschalten");
+            Check(off != null && sim.Shift == 0x11, "Knopf zum Ausschalten fehlt");
+            off?.PerformClick();
+            Check(Until(() => sim.Shift == 0 && !bar.StatusText.Contains("DUP")) && off is { Visible: false } or { Text: not "DUP− ausschalten" }, "DUP− nach dem Knopf: " + bar.StatusText);
+            Check(!sim.Written.ToArray().Contains("1C 00 01"), "mit DUP− getastet");
+            form.Close();
+        }
+        finally { live?.Stop(); RigProfiles.Current = keep; }
     }
 
     /// <summary>DATA MOD (IC-7110, IC-705): lesen, bei falschem Eingang nicht tasten, umstellen nur auf Netzwerk oder USB und nur über die Brücke.</summary>
