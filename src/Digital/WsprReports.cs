@@ -12,9 +12,19 @@ using System.Threading.Tasks;
 
 namespace Ft991aBackup.Digital;
 
-/// <summary>Eine Empfangsmeldung des eigenen Signals. Drift in Hz je Minute.</summary>
+/// <summary>Eine Empfangsmeldung des eigenen Signals. Drift in Hz vom Anfang bis zum Ende der Sendung: so rechnet wsprd (WSJT-X), auch wenn manche Anleitung Hz je Minute nennt.</summary>
 internal sealed record WsprReport(DateTime Utc, string Call, string Locator, string SentLocator, long Hz, int Dbm, int Snr, int Drift)
 {
+    /// <summary>Dauer einer Sendung: 162 Symbole.</summary>
+    internal const double Seconds = 162 * WsprEncoder.SymbolPeriod;
+
+    /// <summary>Median der gemeldeten Drift, unempfindlich gegen einzelne driftende Empfänger.</summary>
+    internal static double MedianDrift(IEnumerable<WsprReport> reports)
+    {
+        int[] d = [.. reports.Select(r => r.Drift).Order()];
+        return d.Length == 0 ? 0 : (d[(d.Length - 1) / 2] + d[d.Length / 2]) / 2.0;
+    }
+
     /// <summary>Entfernung und Richtung vom gesendeten Locator zum Empfänger; false = ein Locator fehlt.</summary>
     internal bool Path(out double km, out double deg)
     {

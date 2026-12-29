@@ -34,8 +34,12 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Digital: Beim Senden zeigt das Audio-Spektrum den eigenen Sendeton („TX-Audio“); der Decoder wertet ihn nicht aus. Danach steht dort wieder das Bild von vorher und der Empfang setzt es fort.
 - Digital: Der Empfang läuft jetzt von selbst, sobald der Reiter einmal geöffnet wurde, auch in anderen Reitern und nach einem Abriss. Die Knöpfe „Empfang starten“ und „Empfang stoppen“ entfallen, der gewählte Audioeingang bleibt gespeichert.
 - Digital: Das Audio-Spektrum endet bei 3 kHz statt 5 kHz und ist entsprechend schmaler; alle Decoder arbeiten darunter.
-- Digital, WSPR: Unter den Ergebnissen steht eine Liste „Rapporte: Wer hat mich gehört?“ mit den Meldungen der letzten 24 Stunden: Rufzeichen, Locator, Entfernung, Richtung, SNR und Frequenzdrift in Hz je Minute.
+- Digital, WSPR: Unter den Ergebnissen steht eine Liste „Rapporte: Wer hat mich gehört?“ mit den Meldungen der letzten 24 Stunden: Rufzeichen, Locator, Entfernung, Richtung, SNR und Frequenzdrift.
+  - Darüber steht die Drift des eigenen Signals, berechnet als Median aller Rapporte.
+  - Zu jeder Station stehen Land und Ortszeit zum Zeitpunkt der Sendung, mit Sommerzeit. Nahe einer Zeitzonengrenze steht „ca.“ davor, Unbekanntes bleibt leer.
   - Die Daten kommen von wspr.live. Abgefragt wird beim ersten Öffnen, einige Male nach jeder eigenen WSPR-Sendung und mit „Aktualisieren“. Übertragen wird nur das eigene Rufzeichen. Mit einer eigenen Sendung noch nicht geprüft.
+- Digital, WSPR: Die Leistung steht in beiden Listen in Watt mit dBm in Klammern, z. B. „5 W (37 dBm)“.
+- Digital, WSPR: Die Liste der selbst empfangenen Stationen zeigt jetzt auch deren Drift. Sie wird wie bei WSJT-X als Änderung in Hz über die ganze Sendung angegeben.
 - Vom Digital-Teil ist bisher nur das Einmessen am IC-7110 ausprobiert, der Rest nur mit simulierten Geräten.
 
 - Digital: Das Programm stellt die Filterbandbreite am Gerät passend zur Betriebsart ein, einmal beim Wechsel der Betriebsart und bei „Einstellen“: FT8/FT4 3000 Hz, WSPR, PSK31, RTTY, Wetterfax und SSTV 2400 Hz, CW 500 Hz. Ein verschobener Durchlass kommt dabei in die Mitte. Danach lässt sich der Filter von Hand ändern.

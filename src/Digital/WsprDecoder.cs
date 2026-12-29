@@ -1,6 +1,7 @@
 ﻿// Übernommen aus Shortwave Decoder (DG1MLK), angepasst für TRX-Manager
 #nullable enable
 using System;
+using System.Globalization;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -9,17 +10,24 @@ namespace Ft991aBackup.Digital;
 
 internal sealed record WsprSettings(int CenterFrequency, int SearchWidth, int MinimumSyncPercent, int StartToleranceMs);
 
-/// <summary>Eine WSPR-Meldung (Typ 1: Rufzeichen, 4er-Locator, Leistung).</summary>
-internal sealed record WsprSpot(DateTimeOffset Time, double AudioHz, double Dt, string Call, string Locator, int Dbm, int SyncPercent)
+/// <summary>Eine WSPR-Meldung (Typ 1: Rufzeichen, 4er-Locator, Leistung). Drift in Hz vom Anfang bis zum Ende der Sendung, wie bei WSJT-X und wsprnet.org.</summary>
+internal sealed record WsprSpot(DateTimeOffset Time, double AudioHz, double Dt, string Call, string Locator, int Dbm, int SyncPercent, double Drift = 0)
 {
     /// <summary>Leistung in Watt aus dBm (37 dBm = 5 W).</summary>
     internal double Watts => Math.Pow(10, (Dbm - 30) / 10.0);
 
-    internal static WsprSpot? Parse(DateTimeOffset time, double audioHz, double dt, int syncPercent, string message)
+    /// <summary>Leistung als „5 W (37 dBm)“, kleine auf eine Stelle gerundet: „0,2 W (23 dBm)“.</summary>
+    internal static string PowerText(int dbm)
+    {
+        double watts = Math.Pow(10, (dbm - 30) / 10.0), step = Math.Pow(10, Math.Floor(Math.Log10(watts) + 1e-9));
+        return (watts < 10 ? Math.Round(watts / step) * step : Math.Round(watts)).ToString("0.######", CultureInfo.CurrentCulture) + $" W ({dbm} dBm)";
+    }
+
+    internal static WsprSpot? Parse(DateTimeOffset time, double audioHz, double dt, int syncPercent, string message, double drift = 0)
     {
         var p = message.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (p.Length < 3 || !int.TryParse(p[2], out var dbm)) return null;
-        return new WsprSpot(time, audioHz, dt, p[0], p[1], dbm, syncPercent);
+        return new WsprSpot(time, audioHz, dt, p[0], p[1], dbm, syncPercent, drift);
     }
 }
 
@@ -353,7 +361,7 @@ internal sealed class WsprDecoder
                 var audioFrequency = _settings.CenterFrequency + result.Hz;
                 var dt = (result.Start - BasebandRate) / (double)BasebandRate;
                 lines.Add((audioFrequency, $"{cycleTime:HH:mm}  WSPR  {audioFrequency:0.0} Hz  DT {dt:+0.00;-0.00;0.00} s  {decoded}  (Sync {result.Sync * 100:0} %, FEC {result.Quality:0.00})\n"));
-                if (WsprSpot.Parse(cycleTime, audioFrequency, dt, (int)Math.Round(result.Sync * 100), decoded) is { } spot) SpotDecoded?.Invoke(spot);
+                if (WsprSpot.Parse(cycleTime, audioFrequency, dt, (int)Math.Round(result.Sync * 100), decoded, result.Drift) is { } spot) SpotDecoded?.Invoke(spot);
             }
             if (!found) break;
         }

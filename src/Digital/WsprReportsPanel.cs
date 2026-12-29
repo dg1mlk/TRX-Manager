@@ -23,18 +23,21 @@ internal sealed class WsprReportsPanel : Panel
 
     private sealed record Column(string Head, int Width, Func<WsprReport, string> Cell, bool Right = false);
     /// <summary>In schmalen Fenstern entfallen diese Spalten zuerst, in dieser Reihenfolge.</summary>
-    private static readonly string[] Optional = ["Leistung", "Frequenz", "Locator", "Richtung"];
+    private static readonly string[] Optional = ["Frequenz", "Locator", "Leistung", "Richtung", "Ortszeit", "Land"];
+    private readonly Dictionary<WsprReport, (string Country, string Time)> places = [];
     private static readonly Column[] AllColumns =
     [
         new("UTC", 86, r => r.Utc.ToString(r.Utc.Date == TimeSync.UtcNow.UtcDateTime.Date ? "HH:mm" : "dd.MM. HH:mm", CultureInfo.InvariantCulture)),
         new("Rufzeichen", 92, r => r.Call),
+        new("Land", 160, _ => ""), // Land und Ortszeit kommen aus places
+        new("Ortszeit", 96, _ => ""),
         new("Locator", 66, r => r.Locator.Length > 0 ? r.Locator : "–"),
         new("Entfernung", 84, r => r.Path(out var km, out _) ? km.ToString("#,0", CultureInfo.CurrentCulture) + " km" : "–", true),
         new("Richtung", 66, r => r.Path(out _, out var deg) ? deg.ToString("0", CultureInfo.InvariantCulture) + "°" : "–", true),
         new("SNR", 64, r => Signed(r.Snr) + " dB", true),
-        new("Drift", 86, r => Signed(r.Drift) + " Hz/min", true),
+        new("Drift", 66, r => Signed(r.Drift) + " Hz", true),
         new("Frequenz", 108, r => (r.Hz / 1e6).ToString("0.000000", CultureInfo.CurrentCulture) + " MHz", true),
-        new("Leistung", 76, r => r.Dbm + " dBm", true)
+        new("Leistung", 126, r => WsprSpot.PowerText(r.Dbm), true)
     ];
 
     private readonly Label title = new() { Dock = DockStyle.Left, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI Semibold", 9.5f) };
@@ -69,7 +72,8 @@ internal sealed class WsprReportsPanel : Panel
         list.AccessibleName = title.Text;
         var tips = new ToolTip { AutoPopDelay = 20000 };
         tips.SetToolTip(refresh, L.T("Fragt wspr.live nach den Meldungen der letzten 24 Stunden. Übertragen wird nur das eigene Rufzeichen."));
-        tips.SetToolTip(head, L.T("Entfernung und Richtung gelten vom gesendeten Locator aus.\nSNR: Signal-Rausch-Abstand beim Empfänger, bezogen auf 2500 Hz.\nDrift: Frequenzänderung in Hz je Minute, + steigend, − fallend. Mehr als ±1 kommt meist vom Sender.\n0 heißt keine messbare Drift; ein eigenes Zeichen für „nicht gemessen“ gibt es in den Daten nicht."));
+        tips.SetToolTip(head, L.T("Land nach dem Rufzeichen. Ortszeit der Station zum Zeitpunkt der Sendung, mit Sommerzeit; „ca.“ nahe einer Zeitzonengrenze, (+1) am nächsten Tag.\nEntfernung und Richtung gelten vom gesendeten Locator aus.\nSNR: Signal-Rausch-Abstand beim Empfänger, bezogen auf 2500 Hz.\nDrift: Frequenzänderung in Hz vom Anfang bis zum Ende der Sendung (knapp 2 Minuten), + steigend, - fallend. Mehr als ±1 kommt meist vom Sender.\nDie Empfänger melden ganze Zahlen. 0 heißt meist weniger als 1 Hz, kann aber auch „nicht gemessen“ bedeuten."));
+        tips.SetToolTip(state, L.T("Drift: Median aller Rapporte, damit einzelne driftende Empfänger nicht stören. Dahinter steht, wie viele Rapporte überhaupt eine Drift nennen.\nDie übrigen melden 0: meist weniger als 1 Hz, vielleicht auch nicht gemessen."));
         refresh.Click += async (_, _) => await Load();
         head.Paint += (_, e) => DrawHead(e.Graphics);
         head.SizeChanged += (_, _) => { head.Invalidate(); list.Invalidate(); };
@@ -135,6 +139,12 @@ internal sealed class WsprReportsPanel : Panel
 
     private void Fill()
     {
+        places.Clear();
+        foreach (var r in reports)
+        {
+            var country = r.Call.Equals(r.Locator, StringComparison.OrdinalIgnoreCase) ? null : Countries.Of(r.Call);
+            places[r] = (country?.Name ?? "", Countries.LocalTimeText(country, r.Locator, r.Utc));
+        }
         list.BeginUpdate();
         list.Items.Clear();
         list.Items.AddRange([.. reports]);
@@ -165,9 +175,18 @@ internal sealed class WsprReportsPanel : Panel
 
     private string Summary()
     {
-        string text = L.F("24 Stunden: {0} Rapporte von {1} Stationen, Stand {2:HH:mm} UTC.", reports.Count, reports.Select(r => r.Call).Distinct().Count(), loadedAt!.Value.UtcDateTime);
+        string text = L.F("24 Stunden: {0} Rapporte von {1} Stationen, Stand {2:HH:mm} UTC.", reports.Count, reports.Select(r => r.Call).Distinct().Count(), loadedAt!.Value.UtcDateTime) + " " + DriftText(reports);
         var far = reports.Where(r => r.Path(out _, out _)).MaxBy(r => { r.Path(out var km, out _); return km; });
         return far is null ? text : text + " " + L.F("Am weitesten: {0}, {1:#,0} km.", far.Call, far.Path(out var most, out _) ? most : 0);
+    }
+
+    /// <summary>Drift des eigenen Signals aus allen Rapporten. Die Anzahl zeigt, wie weit hinter einer 0 auch „nicht gemessen“ stehen kann.</summary>
+    internal static string DriftText(IReadOnlyCollection<WsprReport> all)
+    {
+        double hz = WsprReport.MedianDrift(all);
+        int with = all.Count(r => r.Drift != 0);
+        return hz == 0 ? L.F("Drift: 0 Hz je Sendung ({0} von {1} melden eine).", with, all.Count)
+            : L.F("Drift: {0:+0.#;-0.#} Hz je Sendung, {1:+0.0;-0.0} Hz/min ({2} von {3} melden eine).", hz, hz * 60 / WsprReport.Seconds, with, all.Count);
     }
 
     private static string Signed(int value) => value.ToString("+0;-0;0", CultureInfo.InvariantCulture);
@@ -214,8 +233,18 @@ internal sealed class WsprReportsPanel : Panel
         if (e.Index > 0 && list.Items[e.Index - 1] is WsprReport above && above.Utc != r.Utc) // nächste Sendung
             using (var pen = new Pen(Theme.Mix(t.Border, t.Muted, 0.4f))) e.Graphics.DrawLine(pen, e.Bounds.X, e.Bounds.Y, e.Bounds.Right, e.Bounds.Y);
         foreach (var (c, area) in Cells(e.Bounds))
-            TextRenderer.DrawText(e.Graphics, c.Cell(r), c.Head == "Rufzeichen" ? bold : list.Font, area, c.Head == "Rufzeichen" ? t.Accent : t.Text, Flat | (c.Right ? TextFormatFlags.Right : 0));
+            TextRenderer.DrawText(e.Graphics, Cell(c, r), c.Head == "Rufzeichen" ? bold : list.Font, area, c.Head == "Rufzeichen" ? t.Accent : t.Text, Flat | (c.Right ? TextFormatFlags.Right : 0));
     }
+
+    private string Cell(Column c, WsprReport r)
+    {
+        if (c.Head is not ("Land" or "Ortszeit")) return c.Cell(r);
+        var place = places.GetValueOrDefault(r);
+        string text = c.Head == "Land" ? place.Country : place.Time;
+        return string.IsNullOrEmpty(text) ? "–" : text;
+    }
+
+    internal string PlaceText(WsprReport r) => places.TryGetValue(r, out var p) ? p.Country + "|" + p.Time : "";
 
     internal void ApplyTheme()
     {

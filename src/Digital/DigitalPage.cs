@@ -42,7 +42,7 @@ internal sealed class DigitalPage : Panel
     private readonly Panel wsprHead = new() { Dock = DockStyle.Top, Height = 22 };
     private readonly Panel wsprView = new() { Dock = DockStyle.Fill, Visible = false };
     private readonly List<WsprSpot> wsprSpots = [];
-    private static readonly int[] WsprColumns = [6, 50, 140, 196, 316, 396, 456, 526];
+    private static readonly int[] WsprColumns = [6, 50, 136, 192, 304, 376, 432, 488, 546];
     // FT8/FT4-Meldungen als Tabelle: UTC, dB, DT, Hz, Nachricht, Entfernung, Richtung
     private readonly ModernButton resultFtx = new(L.T("Meldungen"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
     private readonly ListBox ftxList = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 22, BorderStyle = BorderStyle.None, IntegralHeight = false };
@@ -184,6 +184,7 @@ internal sealed class DigitalPage : Panel
         ftxList.HandleCreated += (_, _) => Theme.ApplyScrollbars(ftxList, Theme.Current.IsDark);
         resultWspr.Click += (_, _) => ShowView(2);
         wsprView.Controls.AddRange([wsprList, wsprHead]);
+        new ToolTip { AutoPopDelay = 20000 }.SetToolTip(wsprHead, L.T("Drift: Frequenzänderung in Hz vom Anfang bis zum Ende der Sendung (knapp 2 Minuten), + steigend, - fallend.\nBerechnet beim Decodieren. Auch der eigene Empfänger kann driften."));
         wsprHead.Paint += (_, e) => DrawWsprHead(e.Graphics);
         wsprList.DrawItem += DrawWsprSpot;
         wsprList.HandleCreated += (_, _) => Theme.ApplyScrollbars(wsprList, Theme.Current.IsDark);
@@ -1078,7 +1079,7 @@ internal sealed class DigitalPage : Panel
         foreach (var m in new[] { "K1ABC FN42 37", "VK2XYZ QF56 33", "G4ABC IO91 23", "OH8XYZ KP34 30", "W6ABC CM87 37", "EA8XYZ IL18 27" })
         {
             var p = m.Split(' ');
-            AddWsprSpot(new WsprSpot(t, 1420 + p[0].Length * 23, 0.3, p[0], p[1], int.Parse(p[2], CultureInfo.InvariantCulture), 40 + p[0].Length * 5));
+            AddWsprSpot(new WsprSpot(t, 1420 + p[0].Length * 23, 0.3, p[0], p[1], int.Parse(p[2], CultureInfo.InvariantCulture), 40 + p[0].Length * 5, p[0].Length % 3 * -0.5));
         }
     }
 
@@ -1256,7 +1257,7 @@ internal sealed class DigitalPage : Panel
         return true;
     }
 
-    private static readonly string[] WsprHeads = ["UTC", "Rufzeichen", "Locator", "Leistung", "Entfernung", "Richtung", "Ton", "Sync"];
+    private static readonly string[] WsprHeads = ["UTC", "Rufzeichen", "Locator", "Leistung", "Entfernung", "Richtung", "Ton", "Drift", "Sync"];
 
     private void DrawWsprHead(Graphics g)
     {
@@ -1274,12 +1275,12 @@ internal sealed class DigitalPage : Panel
         bool selected = (e.State & DrawItemState.Selected) != 0;
         using (var b = new SolidBrush(selected ? t.Selection : wsprList.BackColor)) e.Graphics.FillRectangle(b, e.Bounds);
         string distance = WsprDistance(s, ShortwaveInfo.MyLocator, out var bearing);
-        string watts = s.Watts >= 1 ? s.Watts.ToString("0.#", CultureInfo.CurrentCulture) + " W" : (s.Watts >= 0.1 ? Math.Round(s.Watts * 100) * 10 : Math.Round(s.Watts * 1000)).ToString("0", CultureInfo.CurrentCulture) + " mW";
         string[] cells =
         [
             s.Time.UtcDateTime.ToString("HH:mm", CultureInfo.InvariantCulture), s.Call, s.Locator,
-            s.Dbm + " dBm  " + watts, distance.Length > 0 ? distance : "–", bearing.Length > 0 ? bearing : "–",
-            s.AudioHz.ToString("0", CultureInfo.InvariantCulture) + " Hz", s.SyncPercent + " %"
+            WsprSpot.PowerText(s.Dbm), distance.Length > 0 ? distance : "–", bearing.Length > 0 ? bearing : "–",
+            s.AudioHz.ToString("0", CultureInfo.InvariantCulture) + " Hz",
+            s.Drift.ToString("+0.0;-0.0;0.0", CultureInfo.CurrentCulture) + " Hz", s.SyncPercent + " %"
         ];
         using var bold = new Font("Segoe UI Semibold", 9f);
         for (int i = 0; i < cells.Length; i++)

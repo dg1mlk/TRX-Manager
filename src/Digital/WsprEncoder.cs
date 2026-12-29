@@ -12,8 +12,8 @@ internal static class WsprEncoder
     /// <summary>Rufzeichen, 4er-Locator, Leistung (dBm: 0, 3, 7, 10 … 60) → 162 Symbole; null bei ungültigen Angaben.</summary>
     internal static byte[]? Symbols(string callsign, string locator, int dbm) => WsprDecoder.EncodeSymbols(callsign, locator, dbm);
 
-    /// <summary>Audio (-1 … 1), 162 × 0,683 s ≈ 110,6 s. centerHz ist die Signalmitte (z. B. 1500 Hz).</summary>
-    internal static float[] Audio(byte[] symbols, int sampleRate, double centerHz, double amplitude = 1.0)
+    /// <summary>Audio (-1 … 1), 162 × 0,683 s ≈ 110,6 s. centerHz ist die Signalmitte (z. B. 1500 Hz). driftHz: Änderung über die ganze Sendung, nur für den Selbsttest.</summary>
+    internal static float[] Audio(byte[] symbols, int sampleRate, double centerHz, double amplitude = 1.0, double driftHz = 0)
     {
         var total = (int)Math.Round(symbols.Length * SymbolPeriod * sampleRate);
         var signal = new float[total];
@@ -22,7 +22,7 @@ internal static class WsprEncoder
         {
             var symbol = Math.Min(symbols.Length - 1, (int)(n / (SymbolPeriod * sampleRate)));
             signal[n] = (float)(amplitude * Math.Sin(phase));
-            phase += 2 * Math.PI * (centerHz + (symbols[symbol] - 1.5) * ToneSpacing) / sampleRate;
+            phase += 2 * Math.PI * (centerHz + driftHz * (n / (double)total - .5) + (symbols[symbol] - 1.5) * ToneSpacing) / sampleRate;
             if (phase > 2 * Math.PI) phase -= 2 * Math.PI;
         }
         // 10 ms weiches Ein- und Ausblenden gegen Tastklicks
