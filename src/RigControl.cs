@@ -48,6 +48,29 @@ namespace Ft991aBackup
             return true;
         }
 
+        /// <summary>Vom Programm geänderte Menüeinstellungen des laufenden Geräts, ohne Verbindung die gespeicherten.</summary>
+        public MenuChanges MenuChanges { get { var l = live(); return l != null && l.Running ? l.MenuChanges : SavedMenuChanges(); } }
+        /// <summary>Quelle ohne laufende Verbindung (setzt MainForm); ohne sie leer.</summary>
+        public Func<MenuChanges> SavedMenuChanges = () => new MenuChanges(null, "");
+
+        /// <summary>Menüeinstellung aus RigProfile.MenuSwitches schreiben – nur auf Knopfdruck. Gemerkt und zurückgelesen wird im LiveController.</summary>
+        public bool SetMenu(string key, string raw)
+        {
+            var l = live();
+            var p = RigProfiles.Current;
+            if (l == null || !l.Running || l.Transmitting || !MenuSwitch.Valid(p, key, raw)) return false;
+            l.Enqueue(MenuSwitch.SetCommand(key, raw), MenuSwitch.Name(p, key) + " → " + MenuSwitch.Text(p, key, raw));
+            return true;
+        }
+
+        /// <summary>Werte frisch vom Gerät lesen (hält MenuChanges aktuell).</summary>
+        public void ReadMenus(System.Collections.Generic.IEnumerable<string> keys)
+        {
+            var l = live();
+            if (l == null || !l.Running) return;
+            foreach (var k in keys) l.Enqueue(MenuSwitch.ReadCommand(k), LiveController.Quiet);
+        }
+
         public RadioStatus LastStatus { get { return last; } }
         public long CurrentFrequencyHz { get { return last != null && last.Valid ? last.FrequencyHz : 0; } }
 

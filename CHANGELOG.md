@@ -22,6 +22,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
   - Der IC-R8500 gibt seine Menü-Einstellungen nicht heraus. Der Reiter sagt das, die Speicherkanäle werden angezeigt.
 - Neue Verbindungsart „Netzwerk (seriell über TCP)“, nur für den IC-R8500: Der Empfänger hängt mit einem USB-RS232-Adapter an einem Raspberry Pi mit ser2net (Einrichtung in der Anleitung). Der Ton wird nicht übertragen. Die Verbindung ist unverschlüsselt und ohne Kennwort, daher nur im eigenen Netz oder über VPN benutzen.
 
+- Band-Scope: Knopf „AVG“ neben VBW schaltet die Mittelung des Spektrums am Gerät um (OFF, 2, 3, 4). Für IC-7110, IC-705 und IC-7300, bisher nur mit simulierten Geräten geprüft.
+- Geräteeinstellungen zurücksetzen: Der TRX Manager merkt sich, was er per Knopf in den Menüs des Geräts ändert (Averaging, DATA MOD), auch nach einem Neustart. „↺“ im Band-Scope, ein Klick auf „DATA MOD …“ in der Sendezeile oder „Änderungen zurücksetzen …“ im Reiter Menü-Einstellungen zeigen vorher, jetzt und Werkseinstellung und stellen auf Klick zurück. Andere Einstellungen am Gerät bleiben unberührt.
+
 ### Geändert
 - Reiter Digital neu aufgeteilt: Betriebsart, Band und „Decoder mitschalten“ stehen in einer Zeile, die immer sichtbar bleibt. Darunter links die Frequenztabelle, rechts Spektrum und Wasserfall, die Ergebnisse auf voller Breite. Das Ein- und Ausblenden der Frequenzliste entfällt.
 - Live-Reiter: Was schon in der Leiste oben steht, erscheint in den Karten darunter nicht noch einmal (je Gerät z. B. AF GAIN, SQL, AGC, ATT, Vorverstärker, NR, NB, NOTCH, Bandbreite, VOX, Mic Gain, MOX). Leere Karten entfallen, RF GAIN steht jetzt unter „Empfang“, FIL unter „Filter“. „Funktion suchen“ nennt Treffer, die oben stehen.

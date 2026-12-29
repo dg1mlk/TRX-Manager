@@ -65,8 +65,10 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
   CI-V 1C 00 01, 1C 01 02, 17, 28 …, Kenwood TX, KY, PB, AC111, VX1), solange kein gültiges Rufzeichen eingegeben ist (Entscheidung DG1MLK 2026-12-13;
   Eingabe im Reiter DX-Cluster, `TxGuard.SetCallsign`). Nicht umgehen, kein Rufzeichen vorbelegen.
   Keine Speicher-Schreibbefehle (`MW`, `AM`, `VM`, CI-V 09/0B/1A 00/1A 05, Kenwood MW/EX/QI/SV/SR) beim Abstimmen;
-  Icom-/Kenwood-Speicher und -Menüs nur beim Wiederherstellen. Einzige Ausnahme: DATA MOD (Icom) nach Klick auf den Knopf im
-  Reiter Digital (`TxGuard.WithDataModWrite`, Entscheidung DG1MLK 2026-12-29).
+  Icom-/Kenwood-Speicher und -Menüs nur beim Wiederherstellen. Einzige Ausnahme: Einstellungen aus `RigProfile.MenuSwitches`
+  (Icom DATA MOD, Averaging), nur nach Klick auf einen Knopf (`TxGuard.WithMenuWrite`, Entscheidungen DG1MLK 2026-12-29).
+- **Menüänderung per Knopf = rücksetzbar** (Dauerregel DG1MLK 2026-12-29): neue Knöpfe dafür immer in `RigProfile.MenuSwitches` eintragen,
+  Werkswert nur aus dem Handbuch, sonst `null`. Merken und Zurücksetzen laufen dann von selbst (`MenuChanges`, `MenuChangesDialog`).
 - Sichtbare Texte immer über `L.T("deutscher Text")` bzw. `L.F("… {0} …", wert)` und eine Zeile in
   `src\Lang\strings.txt` (Spalten `de¦en¦fr¦es¦it`). `build\check-lang.ps1` meldet fehlende Zeilen.
   Texte im Selbsttest bleiben deutsch.

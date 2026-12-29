@@ -194,12 +194,7 @@ namespace Ft991aBackup
             if (c == "RM5") return Meter("RM5", 0x11, v => IcomMeter.PoRaw(v, MaxPower(false))); // Po
             if (c == "RM6") return Meter("RM6", 0x12, IcomMeter.SwrRaw); // SWR
             if (c == "ZQ") return ReadDataMod();
-            if (c.Length == 3 && c == (DataMod.SetCommand(profile, true) ?? "").TrimEnd(';') || c.Length == 3 && c == (DataMod.SetCommand(profile, false) ?? "").TrimEnd(';'))
-            {
-                int menu = DataMod.Menu(profile);
-                byte value = (byte)(c[2] - '0');
-                return TxGuard.WithDataModWrite(menu, value, () => Set(Cat(Cat(new byte[] { 0x1A, 0x05 }, Bcd.ToBcd(menu, 2)), new[] { value }))) ? null : "?;";
-            }
+            if (c.StartsWith(MenuSwitch.Prefix, StringComparison.Ordinal)) return MenuValue(c.Substring(2));
             // Senden (nur mit Rufzeichen, siehe TxGuard): TX1 = ein, TX0 = aus, TX = Zustand (1C 00)
             if (c == "TX") { var d = Query(0x1C, 0x00); return d != null && d.Length >= 1 ? (d[0] != 0x00 ? "TX1;" : "TX0;") : null; }
             if (c == "TX1") return Set(0x1C, 0x00, 0x01) ? null : "?;";
@@ -281,6 +276,27 @@ namespace Ft991aBackup
         {
             var d = Query(0x1A, 0x06);
             return d != null && d.Length >= 1 ? d[0] != 0x00 : (bool?)null;
+        }
+
+        /// <summary>
+        /// Freigegebene Menüeinstellung (MenuSwitch) lesen „nnnn“ oder schreiben „nnnnww“. Geschrieben werden nur Einstellungen aus
+        /// RigProfile.MenuSwitches und nur Werte, die das Handbuch nennt.
+        /// </summary>
+        private string MenuValue(string s)
+        {
+            int menu;
+            if (s.Length < 4 || !int.TryParse(s.Substring(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out menu)) return "?;";
+            string key = s.Substring(0, 4), raw = s.Substring(4);
+            if (MenuSwitch.Find(profile, key) == null) return "?;";
+            var address = Cat(new byte[] { 0x1A, 0x05 }, Bcd.ToBcd(menu, 2));
+            if (raw.Length == 0)
+            {
+                var d = Query(address);
+                return d != null && d.Length == 1 ? MenuSwitch.SetCommand(key, d[0].ToString("X2")) : "?;";
+            }
+            if (!MenuSwitch.Valid(profile, key, raw)) return "?;";
+            byte value = byte.Parse(raw, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+            return TxGuard.WithMenuWrite(menu, value, () => Set(Cat(address, new[] { value }))) ? null : "?;";
         }
 
         /// <summary>DATA MOD und Pegel des Eingangs lesen (1A 05 nnnn ohne Daten = nur lesen), siehe DataMod.</summary>

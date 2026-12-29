@@ -462,6 +462,7 @@ namespace Ft991aBackup
             ok &= KenwoodSelfTest.Run(Console.Out);
             // Menülisten aller Geräte (Bezeichnungen und Klartextwerte im Reiter Menü-Einstellungen)
             ok &= RigMenuSelfTest.Run(Console.Out);
+            ok &= MenuChangesSelfTest.Run(Console.Out);
             ok &= RobustSelfTest.Run(Console.Out);
             // Senden in digitalen Betriebsarten: nur simulierte Geräte, nichts geht auf Sendung
             ok &= Digital.TransmitSelfTest.Run(Console.Out);

@@ -508,10 +508,12 @@ internal static class TransmitSelfTest
             }
             Check(Send(true) is { WasKeyed: false, Error: not null }, rig.Name + ": trotz falschem DATA MOD getastet");
             Check(!TxGuard.AllowCiv(CivFrame.Build(rig.Address, 0xE0, 0x1A, 0x05, 0x01, Bcd.ToBcd(menu % 100, 1)[0], (byte)net)) && sim.Menus[menu][0] == 1, rig.Name + ": DATA MOD ohne Knopf geschrieben");
-            live.Enqueue("ZQ2;", "Test"); // nur Netzwerk-Eingang und USB sind vorgesehen
+            live.Enqueue("ZQ2;", "Test");
+            live.Enqueue(MenuSwitch.SetCommand("0001", "01"), "Test"); // nicht freigegeben
             live.Enqueue(DataMod.SetCommand(rig, true), "Test");
             Check(SpinWait.SpinUntil(() => shown?.DataMod is { Network: true }, 5000) && shown!.DataMod.Name == netName && sim.Menus[menu][0] == net, rig.Name + ": DATA MOD nicht umgestellt");
             Check(sim.Written.ToArray().Count(w => w.StartsWith("1A 05", StringComparison.Ordinal)) == 1, rig.Name + ": andere Menüs geschrieben");
+            Check(live.MenuChanges.Entries is [{ Before: "01" } change] && change.Now == "0" + net, rig.Name + ": Wert vor DATA MOD nicht gemerkt");
             sim.PoMeter = 0;
             Check(Send(true) is { WasKeyed: true } && watts == 0, rig.Name + ": 0 W nicht gemeldet");
             sim.PoMeter = 3;
