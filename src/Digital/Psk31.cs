@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
 namespace Ft991aBackup.Digital;
@@ -51,30 +52,40 @@ internal static class Psk31Varicode
 }
 
 /// <summary>
-/// PSK31-Empfänger (BPSK, 31,25 Baud): Mischung auf Basisband, Mittelung über 1/16 Symbol, Symbolfilter (gleitender
-/// Mittelwert über ein Symbol), Takt aus der Amplitude je Unterabtastung, Bit aus der Phasendifferenz
-/// (gleich = 1, Umkehr = 0), Frequenznachführung (AFC) und Rauschsperre über die Phasenqualität.
+/// PSK31-Empfänger (BPSK, 31,25 Baud): Mischung auf Basisband, an die Impulsform angepasster Symbolfilter, Takt aus dem
+/// Betrag. Die Trägerablage wird über das quadrierte Signal gesucht (dort steht der Träger ohne Modulation), beim
+/// Einrasten wird der gespeicherte Ton von vorn gelesen. Jedes Symbol wird mit der über mehrere Symbole gemittelten
+/// Phase verglichen (gleich = 1, Umkehr = 0); das ist empfindlicher als der Vergleich nur mit dem Vorgänger.
 /// </summary>
 internal sealed class Psk31Decoder
 {
     private const double Baud = 31.25;
-    private const int Sub = 16; // Unterabtastungen je Symbol
+    private const int Sub = 16;                           // Unterabtastungen je Symbol
+    private const int Taps = 2 * Sub - 5;                 // Filterlänge
+    private const int HistorySteps = 3 * 500;             // 3 s
+    private const double SearchHz = 40, FollowHz = 80;
 
     private readonly int _rate;
-    private double _carrier;
     private readonly double _startCarrier;
-    private double _phase;
-    private double _accI, _accQ, _accN, _subPos;
+    private double _carrier;
+    private double _phase, _accI, _accQ, _subPos;
     private readonly double _subLen;
-    private readonly double[] _histI = new double[Sub], _histQ = new double[Sub];
-    private double _sumI, _sumQ;
-    private int _histPos;
+    private static readonly double[] Shape = Enumerable.Range(0, Taps)
+        .Select(i => Math.Pow(Math.Sin(Math.PI * (i + 1) / (Taps + 1)), 2)).ToArray();
+
+    // Unterabtastwerte bei fester Mischfrequenz _startCarrier; die Feinablage dreht _tune heraus
+    private readonly double[] _rawI = new double[HistorySteps], _rawQ = new double[HistorySteps];
+    private long _steps, _nextSearch = 500, _printed;
+    private double _tunePhase;
+    private readonly double[] _filterI = new double[Taps], _filterQ = new double[Taps];
+    private int _filterPos;
+
     private readonly double[] _binAmp = new double[Sub];
     private int _subIndex, _sampleAt;
-    private double _prevI, _prevQ;
-    private bool _havePrev;
+    private double _refI, _refQ;
+    private double _level, _codeLevel;
     private double _quality;
-    private double _afcR, _afcI, _sqPrevR, _sqPrevI;
+    private bool _carrierFound, _open;
     private string _bits = "";
 
     public event Action<string>? TextDecoded;
@@ -95,67 +106,158 @@ internal sealed class Psk31Decoder
     {
         foreach (var s in samples)
         {
-            double x = s / 32768.0;
+            var x = s / 32768.0;
             _accI += x * Math.Cos(_phase);
             _accQ -= x * Math.Sin(_phase);
-            _accN++;
-            _phase += 2 * Math.PI * _carrier / _rate;
+            _phase += 2 * Math.PI * _startCarrier / _rate;
             if (_phase > Math.PI) _phase -= 2 * Math.PI;
-            _subPos += 1;
-            if (_subPos >= _subLen)
-            {
-                _subPos -= _subLen;
-                SubSample(_accI / _accN, _accQ / _accN);
-                _accI = _accQ = _accN = 0;
-            }
+            if (++_subPos < _subLen) continue;
+            _subPos -= _subLen;
+            var at = _steps % HistorySteps;
+            _rawI[at] = _accI / _subLen;
+            _rawQ[at] = _accQ / _subLen;
+            _accI = _accQ = 0;
+            _steps++;
+            SubSample(_rawI[at], _rawQ[at]);
+            if (_steps < _nextSearch) continue;
+            _nextSearch += _open ? 250 : 125;
+            FindCarrier();
         }
     }
 
-    private void SubSample(double i, double q)
+    /// <summary>Ablage aus dem quadrierten Signal: Quadrieren hebt die Phasensprünge auf, die Linie liegt bei der doppelten Ablage.</summary>
+    private void FindCarrier()
     {
-        // Symbolfilter: gleitender Mittelwert über ein Symbol (16 Unterabtastungen)
-        _sumI += i - _histI[_histPos]; _sumQ += q - _histQ[_histPos];
-        _histI[_histPos] = i; _histQ[_histPos] = q;
-        _histPos = (_histPos + 1) % Sub;
-        double fi = _sumI / Sub, fq = _sumQ / Sub;
-
-        // AFC: Quadrieren entfernt die BPSK-Modulation; die Drehung von z² je Unterabtastung entspricht der doppelten Ablage.
-        double wr = fi * fi - fq * fq, wi = 2 * fi * fq;
-        _afcR = _afcR * 0.98 + (wr * _sqPrevR + wi * _sqPrevI) * 0.02;
-        _afcI = _afcI * 0.98 + (wi * _sqPrevR - wr * _sqPrevI) * 0.02;
-        _sqPrevR = wr; _sqPrevI = wi;
-        if (_afcR * _afcR + _afcI * _afcI > 1e-20)
+        var count = (int)Math.Min(_steps, _open ? 1000 : HistorySteps);
+        var squareI = new double[count];
+        var squareQ = new double[count];
+        double energy = 0;
+        for (var k = 0; k < count; k++)
         {
-            double offset = Math.Atan2(_afcI, _afcR) * (Baud * Sub) / (4 * Math.PI);
-            _carrier = Math.Clamp(_carrier + Math.Clamp(offset * 0.01, -0.5, 0.5), _startCarrier - 80, _startCarrier + 80);
+            var at = (_steps - count + k) % HistorySteps;
+            double i = _rawI[at], q = _rawQ[at];
+            squareI[k] = i * i - q * q;
+            squareQ[k] = 2 * i * q;
+            energy += squareI[k] * squareI[k] + squareQ[k] * squareQ[k];
+        }
+        if (energy <= 0) return;
+        var current = _carrier - _startCarrier;
+        double low = _open ? current - 4 : -SearchHz, high = _open ? current + 4 : SearchHz;
+        low = Math.Max(low, -FollowHz);
+        high = Math.Min(high, FollowHz);
+        double bestPower = 0, best = current;
+        const double step = .1;
+        for (var offset = low; offset <= high; offset += step)
+        {
+            var power = LinePower(squareI, squareQ, offset);
+            if (power > bestPower) { bestPower = power; best = offset; }
+        }
+        // Eine halbe Baudrate daneben liegt eine schwächere Nebenlinie. War das Einrasten dort, neu beginnen.
+        if (_open)
+            foreach (var side in new[] { current - Baud / 2, current + Baud / 2 })
+                for (var offset = side - 1; offset <= side + 1; offset += step)
+                {
+                    var power = LinePower(squareI, squareQ, offset);
+                    if (power < bestPower * 1.3) continue;
+                    _open = _carrierFound = false;
+                    (bestPower, best) = (power, offset);
+                }
+        // Rauschen: Leistung der Linie im Mittel gleich energy, das Maximum über alle Schritte rund das Siebenfache
+        if (bestPower < energy * (_open ? 6 : 14)) return;
+        if (_open) { _carrier = _startCarrier + current + .5 * (best - current); return; }
+        if (_carrierFound && Math.Abs(best - current) < .5) return;
+        // Ohne gesicherten Träger wird nichts ausgegeben: 15,6 Hz daneben sähe das Signal sauber, aber umgekehrt aus
+        _carrierFound = true;
+        // Schon ausgegebenen Text nicht wiederholen
+        count = (int)Math.Min(count, _steps - _printed);
+        // Neu eingerastet: gespeicherte Unterabtastwerte mit richtiger Ablage noch einmal lesen
+        _carrier = _startCarrier + best;
+        Array.Clear(_filterI);
+        Array.Clear(_filterQ);
+        Array.Clear(_binAmp);
+        _refI = _refQ = _quality = 0;
+        _bits = "";
+        // Takt zuerst über den ganzen Abschnitt bestimmen, dann lesen
+        for (var round = 0; round < 2; round++)
+        {
+            _filterPos = 0;
+            _tunePhase = 0;
+            _subIndex = 0;
+            for (var k = 0; k < count; k++)
+            {
+                var at = (_steps - count + k) % HistorySteps;
+                SubSample(_rawI[at], _rawQ[at], round == 0);
+            }
+            if (round > 0) break;
+            _sampleAt = Array.IndexOf(_binAmp, _binAmp.Max());
+        }
+    }
+
+    private static double LinePower(double[] squareI, double[] squareQ, double offset)
+    {
+        var angle = -4 * Math.PI * offset / (Baud * Sub);
+        double cos = Math.Cos(angle), sin = Math.Sin(angle), wr = 1, wi = 0, re = 0, im = 0;
+        for (var k = 0; k < squareI.Length; k++)
+        {
+            re += squareI[k] * wr - squareQ[k] * wi;
+            im += squareI[k] * wi + squareQ[k] * wr;
+            var next = wr * cos - wi * sin;
+            wi = wr * sin + wi * cos;
+            wr = next;
+        }
+        return re * re + im * im;
+    }
+
+    private void SubSample(double rawI, double rawQ, bool timingOnly = false)
+    {
+        // restliche Ablage herausdrehen
+        double c = Math.Cos(_tunePhase), s = Math.Sin(_tunePhase);
+        _tunePhase -= 2 * Math.PI * (_carrier - _startCarrier) / (Baud * Sub);
+        if (_tunePhase < -Math.PI) _tunePhase += 2 * Math.PI;
+        else if (_tunePhase > Math.PI) _tunePhase -= 2 * Math.PI;
+        _filterI[_filterPos] = rawI * c - rawQ * s;
+        _filterQ[_filterPos] = rawI * s + rawQ * c;
+        _filterPos = (_filterPos + 1) % Taps;
+        double fi = 0, fq = 0;
+        for (var k = 0; k < Taps; k++)
+        {
+            var at = _filterPos + k < Taps ? _filterPos + k : _filterPos + k - Taps;
+            fi += _filterI[at] * Shape[k];
+            fq += _filterQ[at] * Shape[k];
         }
 
         // Takt: in der Symbolmitte ist der gefilterte Betrag am größten
-        double amp = Math.Sqrt(fi * fi + fq * fq);
-        _binAmp[_subIndex] = _binAmp[_subIndex] * 0.985 + amp * 0.015;
-        int best = 0;
-        for (int k = 1; k < Sub; k++) if (_binAmp[k] > _binAmp[best]) best = k;
-        int bin = _subIndex;
+        var amp = Math.Sqrt(fi * fi + fq * fq);
+        _binAmp[_subIndex] = _binAmp[_subIndex] * .97 + amp * .03;
+        var bin = _subIndex;
         _subIndex = (_subIndex + 1) % Sub;
-        if (bin != _sampleAt) return; // genau eine Entscheidung je Symbol
-        // Abtastzeitpunkt schrittweise zur Stelle mit dem größten Betrag ziehen (Symbolmitte nach dem Filter)
+        if (timingOnly || bin != _sampleAt) return;       // genau eine Entscheidung je Symbol
+        var best = 0;
+        for (var k = 1; k < Sub; k++) if (_binAmp[k] > _binAmp[best]) best = k;
         if (_binAmp[best] < _binAmp[_sampleAt] * 1.03) best = _sampleAt; // Totzone: nur bei deutlichem Unterschied nachstellen
-        int diff = ((best - _sampleAt + Sub + Sub / 2) % Sub) - Sub / 2;
+        var diff = (best - _sampleAt + Sub + Sub / 2) % Sub - Sub / 2;
         if (diff > 0) _sampleAt = (_sampleAt + 1) % Sub;
         else if (diff < 0) _sampleAt = (_sampleAt + Sub - 1) % Sub;
 
-        if (!_havePrev) { _prevI = fi; _prevQ = fq; _havePrev = true; return; }
-        // Phasendifferenz zum vorigen Symbol
-        double dr = fi * _prevI + fq * _prevQ, di = fq * _prevI - fi * _prevQ;
-        _prevI = fi; _prevQ = fq;
-        double mag = Math.Sqrt(dr * dr + di * di);
-        if (mag < 1e-12) return;
-        double angle = Math.Atan2(di, dr);
-        bool one = dr > 0;
-
-        // Qualität: bei BPSK liegt die Differenz nahe 0° oder 180° → cos(2·Winkel) ≈ 1; Rauschen ≈ 0
-        _quality = _quality * 0.9 + Math.Cos(2 * angle) * 0.1;
-
+        // Vergleich mit der gemittelten Phase der letzten Symbole
+        var projection = fi * _refI + fq * _refQ;
+        var size = Math.Sqrt((_refI * _refI + _refQ * _refQ) * (fi * fi + fq * fq));
+        var one = projection >= 0;
+        // Betragsquadrat des Kosinus: 1 bei 0° und 180°, im Mittel ½ bei Rauschen
+        if (size > 1e-15)
+        {
+            var cosine = projection / size;
+            _quality += .06 * (2 * cosine * cosine - 1 - _quality);
+        }
+        // Bezugsphase mitführen: letztes Symbol zählt voll, frühere mit richtigem Vorzeichen abklingend
+        var sign = one ? 1 : -1;
+        _refI = .72 * _refI * sign + fi;
+        _refQ = .72 * _refQ * sign + fq;
+        if (_carrierFound && _quality > .42) _open = true;
+        else if (_quality < .22) { if (_open) _carrierFound = false; _open = false; }
+        var symbol = Math.Sqrt(fi * fi + fq * fq);
+        _level += .05 * (symbol - _level);
+        _codeLevel += .25 * (symbol - _codeLevel);
         Bit(one);
     }
 
@@ -164,22 +266,18 @@ internal sealed class Psk31Decoder
         if (one)
         {
             _bits += '1';
-            if (_bits.Length > 12) _bits = ""; // kein gültiger Code
+            if (_bits.Length > 12) _bits = "";            // kein gültiger Code
             return;
         }
-        if (_bits.Length == 0) return;       // Leerlauf (nur Phasenumkehr)
-        if (_bits[^1] == '0')
-        {
-            string code = _bits[..^1];
-            _bits = "";
-            if (_quality > 0.35 && Psk31Varicode.TryDecode(code, out var c))
-            {
-                if (c == '\n' || c == '\r') TextDecoded?.Invoke(c == '\n' ? "\n" : "");
-                else if (c >= ' ' && c != (char)127) TextDecoded?.Invoke(c.ToString());
-            }
-            return;
-        }
-        _bits += '0';
+        if (_bits.Length == 0) return;                    // Leerlauf (nur Phasenumkehr)
+        if (_bits[^1] != '0') { _bits += '0'; return; }
+        var code = _bits[..^1];
+        _bits = "";
+        // Nach dem Sendeende bricht der Pegel ein: das Rauschen danach nicht mehr als Zeichen lesen
+        if (!_open || _codeLevel < .45 * _level || !Psk31Varicode.TryDecode(code, out var c)) return;
+        _printed = _steps;
+        if (c == '\n') TextDecoded?.Invoke("\n");
+        else if (c >= ' ' && c != (char)127) TextDecoded?.Invoke(c.ToString());
     }
 }
 

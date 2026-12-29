@@ -160,22 +160,24 @@ internal sealed class WsprDecoder
         n = n * 27 + (uint)(Code(call[3]) - 10);
         n = n * 27 + (uint)(Code(call[4]) - 10);
         n = n * 27 + (uint)(Code(call[5]) - 10);
-        var message = ((ulong)n << 22) | PackTestGrid(grid, dbm);
-        var convolutional = new byte[SymbolCount];
+        return MessageSymbols(((ulong)n << 22) | PackTestGrid(grid, dbm));
+    }
+
+    /// <summary>50 Nachrichtenbits → Faltungscode, Verschachtelung und Sync → 162 Kanalsymbole.</summary>
+    private static byte[] MessageSymbols(ulong message)
+    {
+        var symbols = new byte[SymbolCount];
         uint state = 0;
-        for (var index = 0; index < 81; index++)
+        for (int index = 0, i = 0; index < 81; index++)
         {
             var bit = index < 50 ? (int)((message >> (49 - index)) & 1) : 0;
             state = (state << 1) | (uint)bit;
-            convolutional[index * 2] = (byte)Parity(state & Polynomial1);
-            convolutional[index * 2 + 1] = (byte)Parity(state & Polynomial2);
-        }
-        var symbols = new byte[SymbolCount];
-        var p = 0;
-        for (var i = 0; p < SymbolCount; i++)
-        {
-            var j = ReverseByte((byte)i);
-            if (j < SymbolCount) symbols[j] = (byte)(Sync[j] + 2 * convolutional[p++]);
+            foreach (var value in new[] { Parity(state & Polynomial1), Parity(state & Polynomial2) })
+            {
+                int j;
+                do j = ReverseByte((byte)i++); while (j >= SymbolCount);
+                symbols[j] = (byte)(Sync[j] + 2 * value);
+            }
         }
         return symbols;
     }
@@ -320,178 +322,262 @@ internal sealed class WsprDecoder
     {
         StatusChanged?.Invoke(L.T("WSPR-Zyklus wird ausgewertet …"));
         if (!DecodeSynchronously) SaveCycle(real, imag, cycle);
-        var nominalStart = BasebandRate;
-        var tolerance = Math.Clamp(_settings.StartToleranceMs, 0, 2000) * BasebandRate / 1000;
-        var step = Math.Max(6, BasebandRate / 40);
-        var halfBins = Math.Max(4, (int)Math.Round(_settings.SearchWidth / 2 / ToneSpacing));
-        // Mindest-Sync = Kandidatenschwelle wie eingestellt (Standard 20 %); angenommen wird ein Decode zusätzlich
-        // nur mit ausreichender FEC-Güte (Pfadmetrik je Symbol). Echte Decodes lagen in Tests bei ≥ 2,3, Fehldecodes bei ≤ 1,6.
-        var threshold = Math.Clamp(_settings.MinimumSyncPercent, 1, 100) / 100.0;
-        const double minimumMetric = 2.0;
-
-        // Suche: je Frequenz (Bin, zusätzlich halber Bin versetzt) den besten Startzeitpunkt bestimmen.
-        var offsets = new[] { 0.0, .5 };
-        var best = new Dictionary<(int Offset, int Bin), (int Start, double Score)>();
-        for (var o = 0; o < offsets.Length; o++)
-        {
-            var (shiftedReal, shiftedImag) = Shift(real, imag, offsets[o]);
-            for (var start = nominalStart - tolerance; start <= nominalStart + tolerance; start += step)
-            {
-                if (start < 0 || start + SymbolCount * SymbolSamples >= real.Length) continue;
-                var power = SymbolPowers(shiftedReal, shiftedImag, start);
-                for (var baseBin = -halfBins; baseBin <= halfBins - 3; baseBin++)
-                {
-                    var score = SyncScore(power, baseBin);
-                    if (!best.TryGetValue((o, baseBin), out var current) || score > current.Score)
-                        best[(o, baseBin)] = (start, score);
-                }
-            }
-        }
-
-        // Kandidaten: lokale Maxima über der Schwelle, stärkste zuerst, höchstens 16 je Zyklus.
-        var candidates = best
-            .Where(entry => entry.Value.Score >= threshold)
-            .Select(entry => (entry.Key.Offset, entry.Key.Bin, entry.Value.Start, entry.Value.Score,
-                Frequency: entry.Key.Bin + offsets[entry.Key.Offset]))
-            .OrderByDescending(candidate => candidate.Score)
-            .ToList();
-        var chosen = new List<(int Offset, int Bin, int Start, double Score, double Frequency)>();
-        foreach (var candidate in candidates)
-        {
-            if (chosen.Any(other => Math.Abs(other.Frequency - candidate.Frequency) < 1.5)) continue;
-            chosen.Add(candidate);
-            if (chosen.Count == 16) break;
-        }
-        if (chosen.Count == 0)
-        {
-            var top = best.Count == 0 ? 0 : best.Values.Max(value => value.Score);
-            StatusChanged?.Invoke(L.F("WSPR: kein decodierbares Signal (Sync {0:0} %)", top * 100));
-            return;
-        }
-
         var cycleTime = DateTimeOffset.FromUnixTimeSeconds(cycle * 120);
         var messages = new HashSet<string>();
         var lines = new List<(double Frequency, string Text)>();
-        foreach (var candidate in chosen)
+        real = (double[])real.Clone();
+        imag = (double[])imag.Clone();
+        var checkedCandidates = 0;
+        double topSync = 0;
+        // Zwei Durchgänge: Nach dem ersten werden die gelesenen Signale abgezogen, damit schwächere daneben sichtbar werden.
+        for (var pass = 0; pass < 2; pass++)
         {
-            var (shiftedReal, shiftedImag) = Shift(real, imag, offsets[candidate.Offset]);
-            string? decoded = null; var decodedStart = candidate.Start; double metric = 0;
-            // Feinsuche um den besten Start (± halber Suchschritt) und über die Frequenzdrift, erst dann FEC.
-            foreach (var drift in new[] { 0.0, -1.0, 1.0, -2.0, 2.0 })
+            var candidates = FindCandidates(real, imag);
+            if (candidates.Count > 0) topSync = Math.Max(topSync, candidates[0].Sync);
+            // Die Grobsuche trifft Zeit und Frequenz nur ungefähr und zeigt gut die Hälfte der eingestellten Güte
+            var threshold = Math.Clamp(_settings.MinimumSyncPercent, 1, 100) * .55 / 100;
+            var results = candidates.Where(c => c.Sync >= threshold).Take(MaxCandidates)
+                .AsParallel().AsOrdered().WithDegreeOfParallelism(Workers)
+                .Select(c => DecodeCandidate(real, imag, c)).ToList();
+            checkedCandidates = Math.Max(checkedCandidates, results.Count);
+            var found = false;
+            var accepted = new List<Decoded>();
+            foreach (var result in results.OfType<Decoded>().OrderByDescending(r => r.Quality))
             {
-                var (driftReal, driftImag) = drift == 0 ? (shiftedReal, shiftedImag)
-                    : Drift(shiftedReal, shiftedImag, candidate.Start, drift);
-                foreach (var delta in new[] { 0, -step / 2, step / 2 })
-                {
-                    var start = candidate.Start + delta;
-                    if (start < 0 || start + SymbolCount * SymbolSamples >= real.Length) continue;
-                    var soft = SoftBits(SymbolPowers(driftReal, driftImag, start), candidate.Bin);
-                    if (DecodeConvolutional(Deinterleave(soft), out var messageBits, out var pathMetric) &&
-                        pathMetric >= minimumMetric && UnpackMessage(messageBits, out var message))
-                    { decoded = message; decodedStart = start; metric = pathMetric; break; }
-                }
-                if (decoded is not null) break;
+                // Um zwei Töne versetzt passt derselbe Sync noch halb: Scheinergebnis neben einem gelesenen Signal
+                if (accepted.Any(other => Math.Abs(other.Hz - result.Hz) < 5)) continue;
+                if (!UnpackMessage(result.Bits, out var decoded) || !messages.Add(decoded)) continue;
+                found = true;
+                accepted.Add(result);
+                Subtract(real, imag, result);
+                var audioFrequency = _settings.CenterFrequency + result.Hz;
+                var dt = (result.Start - BasebandRate) / (double)BasebandRate;
+                lines.Add((audioFrequency, $"{cycleTime:HH:mm}  WSPR  {audioFrequency:0.0} Hz  DT {dt:+0.00;-0.00;0.00} s  {decoded}  (Sync {result.Sync * 100:0} %, FEC {result.Quality:0.00})\n"));
+                if (WsprSpot.Parse(cycleTime, audioFrequency, dt, (int)Math.Round(result.Sync * 100), decoded) is { } spot) SpotDecoded?.Invoke(spot);
             }
-            if (decoded is null || !messages.Add(decoded)) continue;
-            var audioFrequency = _settings.CenterFrequency + candidate.Frequency * ToneSpacing;
-            var dt = (decodedStart - BasebandRate) / (double)BasebandRate;
-            lines.Add((audioFrequency, $"{cycleTime:HH:mm}  WSPR  {audioFrequency:0.0} Hz  DT {dt:+0.00;-0.00;0.00} s  {decoded}  (Sync {candidate.Score * 100:0} %, FEC {metric:0.00})\n"));
-            if (WsprSpot.Parse(cycleTime, audioFrequency, dt, (int)Math.Round(candidate.Score * 100), decoded) is { } spot) SpotDecoded?.Invoke(spot);
+            if (!found) break;
         }
 
         foreach (var line in lines.OrderBy(line => line.Frequency)) TextDecoded?.Invoke(line.Text);
         StatusChanged?.Invoke(lines.Count > 0
-            ? L.F("WSPR {0:HH:mm} UTC · {1} Decode(s) · {2} Kandidaten geprüft", cycleTime, lines.Count, chosen.Count)
-            : L.F("WSPR-Signal(e) erkannt, FEC nicht eindeutig · {0} Kandidaten · bester Sync {1:0} %", chosen.Count, chosen[0].Score * 100));
+            ? L.F("WSPR {0:HH:mm} UTC · {1} Decode(s) · {2} Kandidaten geprüft", cycleTime, lines.Count, checkedCandidates)
+            : checkedCandidates == 0
+                ? L.F("WSPR: kein decodierbares Signal (Sync {0:0} %)", topSync * 100)
+                : L.F("WSPR-Signal(e) erkannt, FEC nicht eindeutig · {0} Kandidaten · bester Sync {1:0} %", checkedCandidates, topSync * 100));
     }
 
-    /// <summary>Verschiebt das Basisband um einen Bruchteil des Tonabstands (Signale zwischen zwei FFT-Bins).</summary>
-    private static (double[] Real, double[] Imag) Shift(double[] real, double[] imag, double binOffset)
+    private const int MaxCandidates = 40, Paths = 6000;
+    /// <summary>
+    /// Mindestgüte des FEC-Ergebnisses: Anteil der weichen Bits, der zum gefundenen Codewort passt.
+    /// Im Prüfstand lagen Fehldecodes bei höchstens 0,77, richtige fast immer darüber.
+    /// </summary>
+    private const double MinimumQuality = .775;
+    private static readonly int Workers = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
+
+    /// <summary>Hz: Signalmitte relativ zur Suchmitte; Drift: Änderung in Hz über die ganze Aussendung.</summary>
+    private sealed record Candidate(double Hz, double Drift, int Start, double Sync);
+    private sealed record Decoded(ulong Bits, double Hz, double Drift, int Start, double Sync, double Quality);
+
+    /// <summary>
+    /// Grobsuche in Schritten von einem halben Tonabstand, einem Viertelsymbol und 1 Hz Drift:
+    /// je Frequenz die beste Zeitlage, daraus die örtlichen Maxima, stärkste zuerst.
+    /// </summary>
+    private List<Candidate> FindCandidates(double[] real, double[] imag)
     {
-        if (binOffset == 0) return (real, imag);
-        var resultReal = new double[real.Length];
-        var resultImag = new double[imag.Length];
-        var step = -2 * Math.PI * binOffset * ToneSpacing / BasebandRate;
-        for (var n = 0; n < real.Length; n++)
+        const int size = 2 * SymbolSamples, hop = SymbolSamples / 4;
+        var tolerance = Math.Clamp(_settings.StartToleranceMs, 0, 2000) * BasebandRate / 1000;
+        var firstStart = Math.Max(0, BasebandRate - tolerance);
+        var starts = Math.Min(2 * tolerance, real.Length - SymbolCount * SymbolSamples - firstStart - 1) / hop + 1;
+        var rows = SymbolCount * 4 + starts;
+        const int span = 8;                               // Rand für Drift und Töne
+        var half = Math.Min(size / 2 - 16, (int)Math.Round(_settings.SearchWidth / ToneSpacing));
+        var width = 2 * (half + span) + 1;
+        var amplitude = new float[rows][];
+        var parallel = new ParallelOptions { MaxDegreeOfParallelism = Workers };
+        Parallel.For(0, rows, parallel, row =>
         {
-            var c = Math.Cos(step * n); var sn = Math.Sin(step * n);
-            resultReal[n] = real[n] * c - imag[n] * sn;
-            resultImag[n] = real[n] * sn + imag[n] * c;
-        }
-        return (resultReal, resultImag);
-    }
+            var data = new ComplexSample[size];
+            var offset = firstStart + row * hop;
+            for (var i = 0; i < SymbolSamples && offset + i < real.Length; i++) data[i] = new ComplexSample(real[offset + i], imag[offset + i]);
+            Fft(data);
+            var line = new float[width];
+            for (var k = 0; k < width; k++)
+            {
+                var value = data[((k - half - span) % size + size) % size];
+                line[k] = (float)Math.Sqrt(value.Real * value.Real + value.Imaginary * value.Imaginary);
+            }
+            amplitude[row] = line;
+        });
 
-    /// <summary>Gleicht eine lineare Frequenzdrift (gesamt driftHz über die Aussendung) aus.</summary>
-    private static (double[] Real, double[] Imag) Drift(double[] real, double[] imag, int start, double driftHz)
-    {
-        var resultReal = new double[real.Length];
-        var resultImag = new double[imag.Length];
-        var length = (double)(SymbolCount * SymbolSamples);
-        var center = start + length / 2;
-        double phase = 0;
-        for (var n = 0; n < real.Length; n++)
+        var best = new Candidate[2 * half + 1];
+        Parallel.For(0, best.Length, parallel, index =>
         {
-            var frequency = driftHz * (n - center) / length;
-            phase -= 2 * Math.PI * frequency / BasebandRate;
-            var c = Math.Cos(phase); var sn = Math.Sin(phase);
-            resultReal[n] = real[n] * c - imag[n] * sn;
-            resultImag[n] = real[n] * sn + imag[n] * c;
-        }
-        return (resultReal, resultImag);
+            // Die vier Töne liegen bei Mitte −1,5 … +1,5 Abständen = −3, −1, +1, +3 halbe Schritte
+            var middle = index + span;
+            var top = new Candidate(0, 0, 0, -1);
+            var shifts = new int[SymbolCount];
+            for (var drift = -3; drift <= 3; drift++)
+            {
+                for (var symbol = 0; symbol < SymbolCount; symbol++)
+                    shifts[symbol] = middle + (int)Math.Round(drift * (symbol / (double)SymbolCount - .5) / (ToneSpacing / 2));
+                for (var start = 0; start < starts; start++)
+                {
+                    double match = 0, total = 0;
+                    for (var symbol = 0; symbol < SymbolCount; symbol++)
+                    {
+                        var line = amplitude[start + 4 * symbol];
+                        var c = shifts[symbol];
+                        double even = line[c - 3] + line[c + 1], odd = line[c - 1] + line[c + 3];
+                        match += Sync[symbol] == 0 ? even - odd : odd - even;
+                        total += even + odd;
+                    }
+                    var sync = match / (total + 1e-18);
+                    if (sync > top.Sync) top = new Candidate((index - half) * ToneSpacing / 2, drift, firstStart + start * hop, sync);
+                }
+            }
+            best[index] = top;
+        });
+        var result = new List<Candidate>();
+        foreach (var candidate in best.OrderByDescending(c => c.Sync))
+            if (result.All(other => Math.Abs(other.Hz - candidate.Hz) >= 1.4 * ToneSpacing)) result.Add(candidate);
+        return result;
     }
 
-    private static double SyncScore(double[][] power, int baseBin)
+    /// <summary>Feinabstimmung von Frequenz, Zeit und Drift auf besten Sync, danach FEC.</summary>
+    private static Decoded? DecodeCandidate(double[] real, double[] imag, Candidate candidate)
     {
-        double score = 0;
+        var tones = new double[SymbolCount, 4];
+        var best = candidate with { Sync = Correlate(real, imag, candidate, tones) };
+        foreach (var (hz, start, drift) in new[] { (.37, 32, .5), (.18, 16, .25), (.09, 8, .25) })
+            for (var round = 0; round < 2; round++)
+            {
+                var before = best.Sync;
+                var center = best;
+                Try(center with { Hz = center.Hz + hz });
+                Try(center with { Hz = center.Hz - hz });
+                center = best;
+                Try(center with { Start = center.Start + start });
+                Try(center with { Start = center.Start - start });
+                center = best;
+                Try(center with { Drift = center.Drift + drift });
+                Try(center with { Drift = center.Drift - drift });
+                if (best.Sync <= before) break;
+            }
+        Correlate(real, imag, best, tones);
+        if (!DecodeConvolutional(Deinterleave(SoftBits(tones)), out var bits, out var quality) || quality < MinimumQuality) return null;
+        return new Decoded(bits, best.Hz, best.Drift, best.Start, best.Sync, quality);
+
+        void Try(Candidate next)
+        {
+            if (next.Start < 0 || next.Start + SymbolCount * SymbolSamples >= real.Length) return;
+            var sync = Correlate(real, imag, next, tones);
+            if (sync > best.Sync) best = next with { Sync = sync };
+        }
+    }
+
+    /// <summary>Beträge der vier Töne je Symbol bei genauer Frequenz, Zeit und Drift; liefert die Sync-Güte.</summary>
+    private static double Correlate(double[] real, double[] imag, Candidate c, double[,] tones)
+    {
+        double match = 0, total = 0;
         for (var symbol = 0; symbol < SymbolCount; symbol++)
         {
-            var p = power[symbol];
-            double P(int tone) => p[((baseBin + tone) % SymbolSamples + SymbolSamples) % SymbolSamples];
-            var expected = Sync[symbol] == 0 ? Math.Max(P(0), P(2)) : Math.Max(P(1), P(3));
-            var opposite = Sync[symbol] == 0 ? Math.Max(P(1), P(3)) : Math.Max(P(0), P(2));
-            score += (expected - opposite) / (expected + opposite + 1e-18);
+            var offset = c.Start + symbol * SymbolSamples;
+            var center = c.Hz + c.Drift * ((symbol + .5) / SymbolCount - .5);
+            for (var tone = 0; tone < 4; tone++)
+            {
+                var step = -2 * Math.PI * (center + (tone - 1.5) * ToneSpacing) / BasebandRate;
+                double cos = Math.Cos(step), sin = Math.Sin(step), wr = 1, wi = 0, re = 0, im = 0;
+                for (var i = 0; i < SymbolSamples; i++)
+                {
+                    double x = real[offset + i], y = imag[offset + i];
+                    re += x * wr - y * wi;
+                    im += x * wi + y * wr;
+                    var next = wr * cos - wi * sin;
+                    wi = wr * sin + wi * cos;
+                    wr = next;
+                }
+                tones[symbol, tone] = Math.Sqrt(re * re + im * im);
+            }
+            double even = tones[symbol, 0] + tones[symbol, 2], odd = tones[symbol, 1] + tones[symbol, 3];
+            match += Sync[symbol] == 0 ? even - odd : odd - even;
+            total += even + odd;
         }
-        return score / SymbolCount;
+        return match / (total + 1e-18);
     }
 
     /// <summary>
-    /// Weiche Datenbits unter Nutzung des bekannten Sync-Vektors: Ton = Sync + 2·Daten, also wird nur
-    /// Ton (Sync+2) gegen Ton (Sync) verglichen – statt jeweils des Maximums zweier Töne.
+    /// Weiche Datenbits: Der Sync-Vektor ist bekannt, also stehen nur zwei Töne zur Wahl. Die beiden anderen Töne
+    /// liefern das Rauschen; Signal- und Rauschpegel werden über die Nachbarsymbole gemittelt (Schwund).
     /// </summary>
-    private static double[] SoftBits(double[][] power, int baseBin)
+    private static double[] SoftBits(double[,] tones)
     {
         var soft = new double[SymbolCount];
+        const int range = 12;
         for (var symbol = 0; symbol < SymbolCount; symbol++)
         {
-            var p = power[symbol];
-            double P(int tone) => p[((baseBin + tone) % SymbolSamples + SymbolSamples) % SymbolSamples];
+            double noise = 0, both = 0;
+            var count = 0;
+            for (var k = Math.Max(0, symbol - range); k <= Math.Min(SymbolCount - 1, symbol + range); k++)
+            {
+                int s = Sync[k];
+                noise += tones[k, 1 - s] * tones[k, 1 - s] + tones[k, 3 - s] * tones[k, 3 - s];
+                both += tones[k, s] * tones[k, s] + tones[k, s + 2] * tones[k, s + 2];
+                count++;
+            }
+            noise = noise / (2 * count) + 1e-18;
+            var signal = Math.Max(both / count - 2 * noise, .3 * noise);
+            var factor = 2 * Math.Sqrt(signal) / noise;
             var sync = Sync[symbol];
-            soft[symbol] = Math.Log(P(sync + 2) + 1e-18) - Math.Log(P(sync) + 1e-18);
+            soft[symbol] = Math.Clamp(LogBessel(factor * tones[symbol, sync + 2]) - LogBessel(factor * tones[symbol, sync]), -12, 12);
         }
         return soft;
     }
 
-    private static readonly double[] Window = Enumerable.Range(0, SymbolSamples)
-        .Select(i => .5 - .5 * Math.Cos(2 * Math.PI * i / (SymbolSamples - 1))).ToArray();
-    private static readonly ComplexSample[] Twiddles = Enumerable.Range(0, SymbolSamples / 2)
-        .Select(k => new ComplexSample(Math.Cos(-2 * Math.PI * k / SymbolSamples), Math.Sin(-2 * Math.PI * k / SymbolSamples))).ToArray();
-
-    private static double[][] SymbolPowers(double[] real, double[] imag, int start)
+    /// <summary>ln I0(x), Näherung nach Abramowitz/Stegun 9.8.1 und 9.8.2.</summary>
+    internal static double LogBessel(double x)
     {
-        var result = new double[SymbolCount][];
-        var data = new ComplexSample[SymbolSamples];
-        for (var symbol = 0; symbol < SymbolCount; symbol++)
+        if (x < 3.75)
         {
-            var offset = start + symbol * SymbolSamples;
-            for (var i = 0; i < SymbolSamples; i++)
-                data[i] = new ComplexSample(real[offset + i] * Window[i], imag[offset + i] * Window[i]);
-            Fft(data);
-            var power = new double[SymbolSamples];
-            for (var i = 0; i < SymbolSamples; i++) power[i] = data[i].Real * data[i].Real + data[i].Imaginary * data[i].Imaginary;
-            result[symbol] = power;
+            var t = x / 3.75;
+            t *= t;
+            return Math.Log(1 + t * (3.5156229 + t * (3.0899424 + t * (1.2067492 + t * (.2659732 + t * (.0360768 + t * .0045813))))));
         }
-        return result;
+        var u = 3.75 / x;
+        return x - .5 * Math.Log(x) + Math.Log(.39894228 + u * (.01328592 + u * .00225319));
     }
+
+    /// <summary>Gelesenes Signal nachbilden und abziehen; Betrag und Phase folgen dem Empfang (Mittel über rund 1,5 s).</summary>
+    private static void Subtract(double[] real, double[] imag, Decoded signal)
+    {
+        var symbols = MessageSymbols(signal.Bits);
+        const int length = SymbolCount * SymbolSamples, half = 280;
+        var referenceReal = new double[length];
+        var referenceImag = new double[length];
+        var productReal = new double[length + 1];
+        var productImag = new double[length + 1];
+        double phase = 0;
+        for (var n = 0; n < length; n++)
+        {
+            referenceReal[n] = Math.Cos(phase);
+            referenceImag[n] = Math.Sin(phase);
+            var symbol = n / SymbolSamples;
+            var hz = signal.Hz + signal.Drift * ((symbol + .5) / SymbolCount - .5) + (symbols[symbol] - 1.5) * ToneSpacing;
+            phase = (phase + 2 * Math.PI * hz / BasebandRate) % (2 * Math.PI);
+            double x = real[signal.Start + n], y = imag[signal.Start + n];
+            productReal[n + 1] = productReal[n] + x * referenceReal[n] + y * referenceImag[n];
+            productImag[n + 1] = productImag[n] + y * referenceReal[n] - x * referenceImag[n];
+        }
+        for (var n = 0; n < length; n++)
+        {
+            int from = Math.Max(0, n - half), to = Math.Min(length, n + half + 1);
+            double a = (productReal[to] - productReal[from]) / (to - from), b = (productImag[to] - productImag[from]) / (to - from);
+            real[signal.Start + n] -= a * referenceReal[n] - b * referenceImag[n];
+            imag[signal.Start + n] -= a * referenceImag[n] + b * referenceReal[n];
+        }
+    }
+
+    private static readonly ComplexSample[] Twiddles = Enumerable.Range(0, SymbolSamples)
+        .Select(k => new ComplexSample(Math.Cos(-Math.PI * k / SymbolSamples), Math.Sin(-Math.PI * k / SymbolSamples))).ToArray();
 
     private static void Fft(ComplexSample[] data)
     {
@@ -505,7 +591,7 @@ internal sealed class WsprDecoder
         }
         for (var length = 2; length <= data.Length; length <<= 1)
         {
-            var stride = SymbolSamples / length;
+            var stride = 2 * Twiddles.Length / length;
             for (var offset = 0; offset < data.Length; offset += length)
                 for (var k = 0; k < length / 2; k++)
                 {
@@ -537,35 +623,59 @@ internal sealed class WsprDecoder
         return (byte)(((value & 0xaa) >> 1) | ((value & 0x55) << 1));
     }
 
-    private static bool DecodeConvolutional(double[] soft, out ulong message, out double metric)
+    /// <summary>
+    /// Faltungscode (Gedächtnis 32): die besten Pfade parallel verfolgen. quality = Übereinstimmung des Ergebnisses
+    /// mit den weichen Bits (1 = alle passen, 0 = so viele dagegen wie dafür).
+    /// </summary>
+    private static bool DecodeConvolutional(double[] soft, out ulong message, out double quality)
     {
-        var paths = new Dictionary<uint, PathNode> { [0] = new PathNode(0, 0, 0) };
-        for (var bitIndex = 0; bitIndex < 81; bitIndex++)
+        var states = new uint[2 * Paths]; var bits = new ulong[2 * Paths]; var scores = new double[2 * Paths];
+        var nextStates = new uint[2 * Paths]; var nextBits = new ulong[2 * Paths]; var nextScores = new double[2 * Paths];
+        var order = new double[2 * Paths];
+        var count = 1;
+        for (var index = 0; index < 81; index++)
         {
-            var next = new Dictionary<uint, PathNode>();
-            foreach (var path in paths.Values)
-            {
-                var maximumBit = bitIndex < 50 ? 1 : 0;
-                for (var bit = 0; bit <= maximumBit; bit++)
+            double a = soft[index * 2], b = soft[index * 2 + 1];
+            var next = 0;
+            var branches = index < 50 ? 2 : 1;            // danach nur noch Nullen (Endbits)
+            for (var p = 0; p < count; p++)
+                for (var bit = 0; bit < branches; bit++)
                 {
-                    var state = (path.State << 1) | (uint)bit;
-                    var output1 = Parity(state & Polynomial1);
-                    var output2 = Parity(state & Polynomial2);
-                    var score = path.Score + (output1 == 1 ? soft[bitIndex * 2] : -soft[bitIndex * 2]) +
-                                (output2 == 1 ? soft[bitIndex * 2 + 1] : -soft[bitIndex * 2 + 1]);
-                    var bits = bitIndex < 50 ? (path.Message << 1) | (uint)bit : path.Message;
-                    if (!next.TryGetValue(state, out var previous) || score > previous.Score)
-                        next[state] = new PathNode(state, bits, score);
+                    var state = (states[p] << 1) | (uint)bit;
+                    nextStates[next] = state;
+                    nextBits[next] = index < 50 ? (bits[p] << 1) | (uint)bit : bits[p];
+                    nextScores[next++] = scores[p] + (Parity(state & Polynomial1) == 1 ? a : -a) + (Parity(state & Polynomial2) == 1 ? b : -b);
                 }
+            if (next > Paths)
+            {
+                Array.Copy(nextScores, order, next);
+                Array.Sort(order, 0, next);
+                var limit = order[next - Paths];
+                // Gleichstände an der Grenze nur so weit zulassen, dass kein besserer Pfad verdrängt wird
+                var ties = 0;
+                for (var i = next - Paths; i < next && order[i] == limit; i++) ties++;
+                var kept = 0;
+                for (var p = 0; p < next; p++)
+                {
+                    if (nextScores[p] < limit || nextScores[p] == limit && ties-- <= 0) continue;
+                    nextScores[kept] = nextScores[p];
+                    nextStates[kept] = nextStates[p];
+                    nextBits[kept++] = nextBits[p];
+                }
+                next = kept;
             }
-            paths = next.Count <= 8192
-                ? next
-                : next.Values.OrderByDescending(path => path.Score).Take(8192).ToDictionary(path => path.State);
+            (states, nextStates) = (nextStates, states);
+            (bits, nextBits) = (nextBits, bits);
+            (scores, nextScores) = (nextScores, scores);
+            count = next;
         }
-        var best = paths.Values.OrderByDescending(path => path.Score).FirstOrDefault();
-        message = best.Message;
-        metric = best.Score / 162;
-        return paths.Count > 0;
+        var best = 0;
+        for (var p = 1; p < count; p++) if (scores[p] > scores[best]) best = p;
+        message = bits[best];
+        var sum = 0.0;
+        foreach (var value in soft) sum += Math.Abs(value);
+        quality = sum > 0 ? scores[best] / sum : 0;
+        return sum > 0;
     }
 
     private static int Parity(uint value)
@@ -581,7 +691,7 @@ internal sealed class WsprDecoder
     {
         var n = (uint)(bits >> 22);
         var m = (uint)(bits & 0x3fffff);
-        var call = UnpackCall(n);
+        var call = UnpackCall(n) is { } raw && PlausibleCall(raw) ? raw : null;
         var type = (int)(m & 127) - 64;
         if (call is null || type < 0 || type > 62 || type % 10 is not (0 or 3 or 7))
         {
@@ -593,6 +703,10 @@ internal sealed class WsprDecoder
         message = $"{call} {locator} {type} dBm";
         return true;
     }
+
+    /// <summary>Rufzeichenform: Buchstabe im Präfix und keine Lücken; das sortiert die meisten Zufallsergebnisse aus.</summary>
+    private static bool PlausibleCall(string call) =>
+        call.Length >= 3 && !call.Contains(' ') && (char.IsAsciiLetter(call[0]) || char.IsAsciiLetter(call[1]));
 
     private static string? UnpackCall(uint value)
     {
@@ -637,7 +751,6 @@ internal sealed class WsprDecoder
         internal double Process(double x)
         { var y = _b0 * x + _z1; _z1 = _b1 * x - _a1 * y + _z2; _z2 = _b2 * x - _a2 * y; return y; }
     }
-    private readonly record struct PathNode(uint State, ulong Message, double Score);
     private readonly record struct ComplexSample(double Real, double Imaginary)
     {
         public static ComplexSample operator +(ComplexSample a, ComplexSample b) => new(a.Real + b.Real, a.Imaginary + b.Imaginary);

@@ -2,6 +2,27 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … aufsteigend.
 
+## [Unveröffentlicht]
+
+### Geändert
+- Digital, alle Decoder deutlich empfindlicher (Störabstände bezogen auf 2,5 kHz, gemessen mit erzeugten Signalen im Prüfstand):
+  - CW: neuer Decoder. Liest 12 bis 30 WPM bis etwa 0 dB nahezu fehlerfrei; 12 WPM war bisher kaum lesbar, leise Signale gar nicht. Braucht außerdem viel weniger Rechenzeit.
+  - WSPR: Grenze etwa −29 dB statt −24 dB; mehrere Sender auf fast gleicher Frequenz werden getrennt.
+  - FT8 und FT4: gut 2,5 dB empfindlicher; in vollen Bändern werden überlagerte Sender nacheinander herausgerechnet.
+  - RTTY: bei selektivem Schwund und Verstimmung (bis etwa 50 Hz) wesentlich weniger Fehler.
+  - PSK31: bei leisen Signalen etwa ein Drittel der bisherigen Fehler.
+  - SSTV: VIS-Kopf wird ab etwa 3 dB erkannt (bisher um 15 dB), auch bei verstimmtem Empfänger. Bilder rauschärmer; ein Taktfehler der Soundkarte wird selbst ausgeglichen (kein Schräglauf). Ein neuer VIS-Kopf bricht ein stehen gebliebenes Bild ab.
+  - Wetterfax: Bild bei schwachem Empfang rauschärmer.
+
+### Behoben
+- FT4: Sender, die später als etwa 0,9 s nach Taktbeginn anfingen, wurden nie dekodiert.
+- RTTY, CW und PSK31 schreiben bei reinem Rauschen keine Zufallszeichen mehr.
+- SSTV Martin: Zeilendauer war um 0,57 ms zu kurz angesetzt.
+
+### Intern
+- Selbsttest um zwölf Schwachsignal-Prüfungen aller digitalen Betriebsarten erweitert.
+- Die automatische Erkennung prüft CW nur noch viermal je Sekunde (weniger Prozessorlast).
+
 ## [0.0.16] – 2026-12-28
 
 ### Geändert

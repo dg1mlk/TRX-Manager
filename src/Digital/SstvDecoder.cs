@@ -30,26 +30,49 @@ internal sealed class SstvDecoder
         new("PD 240", 97, 640, 496, 20, SstvFamily.Pd, 244.48, 2.08)
     ];
 
-    private readonly int _sampleRate;
+    private const double Center = 1750;
+    private const int RingSize = 1 << 17, RingMask = RingSize - 1;
+
     private readonly SstvSettings _settings;
-    private readonly List<double> _line = [];
-    private readonly Queue<double> _history = new();
+    private readonly bool _auto;
+
+    // Basisband um 1750 Hz mit rund 11–12 kHz Abtastrate, dazu laufende Summen für die Frequenzmessung
+    private readonly int _decimation;
+    private readonly double _rate;
+    private readonly double[] _taps, _inI, _inQ;
+    private int _inPosition, _skip;
+    private readonly double _step;
+    private double _oscillator;
+    private readonly double[] _re = new double[RingSize], _im = new double[RingSize];
+    private readonly double[] _sumRe = new double[RingSize], _sumIm = new double[RingSize], _sumPower = new double[RingSize];
+    private long _count, _nextCheck, _visBlockedUntil;
+
     private SstvModeSpec? _mode;
-    private double _oscillator, _i, _q, _lastPhase, _frequency = 1900;
-    private bool _hasPhase, _sync, _havePreviousSync;
-    private int _syncSamples, _syncStart, _lineNumber, _linePeriod;
-    private long _samplesSinceRealSync;
+    private double _noise;               // Beitrag des Rauschens zum Phasendifferenz-Produkt je Sample
+    private readonly double _noiseCorrelation;
+    private double _offset;              // Ablage des Senders gegenüber der Sollfrequenz in Hz
+    private bool _active, _complete, _startedByVis;
+    private int _lineNumber, _group;
+    private long _lastRealSync;
+
+    // Zeilenraster: Sync der Zeilengruppe k liegt bei _start + k · _period
+    private double _start, _period, _priorStart, _priorPeriod;
+    private readonly List<(int Group, double Time, double Weight)> _syncs = [];
+    private int _missedSyncs, _jumps;
+
+    // Zeilensuche bei fest eingestelltem Modus: Sync-Güte im Millisekundenraster
+    private readonly List<double> _syncScores = [];
+    private double _scoreStart;
+
+    private double _robotParity;
     private byte[]? _robotY, _robotChroma;
-    private byte[]? _scottieGreen, _scottieBlue;
 
     /// <summary>
     /// Im Auto-Modus: ein per VIS gestartetes Bild läuft noch. Gilt nur, solange echte Zeilen-Syncs kommen
     /// (höchstens 3 s ohne Sync) – ein abgebrochenes Bild blockiert die übrige Auto-Erkennung nicht bis zum
     /// rechnerischen Bildende.
     /// </summary>
-    internal bool IsReceivingImage => _mode is not null && _havePreviousSync &&
-        _samplesSinceRealSync < _sampleRate * 3 &&
-        _settings.Mode.StartsWith("Auto", StringComparison.OrdinalIgnoreCase);
+    internal bool IsReceivingImage => _auto && _active && _count - _lastRealSync < _rate * 3;
 
     public event Action<string>? StatusChanged;
     public event Action<string, int, int>? ImageStarted;
@@ -58,311 +81,488 @@ internal sealed class SstvDecoder
 
     public SstvDecoder(int sampleRate, SstvSettings settings)
     {
-        _sampleRate = sampleRate;
         _settings = settings;
-        if (!settings.Mode.StartsWith("Auto", StringComparison.OrdinalIgnoreCase))
-            _mode = Modes.FirstOrDefault(mode => mode.Name == settings.Mode) ?? Modes[0];
+        _auto = settings.Mode.StartsWith("Auto", StringComparison.OrdinalIgnoreCase);
+        if (!_auto) _mode = Modes.FirstOrDefault(mode => mode.Name == settings.Mode) ?? Modes[0];
+        _decimation = Math.Max(1, sampleRate / 11000);
+        _rate = sampleRate / (double)_decimation;
+
+        // Linearphasiger Tiefpass ±850 Hz: lässt 1100–2300 Hz durch und verschiebt Kanten nicht
+        var half = Math.Max(4, (int)Math.Round(sampleRate * .0009));
+        _taps = new double[2 * half + 1];
+        for (var k = -half; k <= half; k++)
+        {
+            var x = 2 * 850.0 * k / sampleRate;
+            var sinc = k == 0 ? 1 : Math.Sin(Math.PI * x) / (Math.PI * x);
+            _taps[k + half] = sinc * (.54 + .46 * Math.Cos(Math.PI * k / (half + 1)));
+        }
+        var sum = _taps.Sum();
+        for (var k = 0; k < _taps.Length; k++) _taps[k] /= sum;
+        double own = 0, next = 0;
+        for (var k = 0; k < _taps.Length; k++)
+        {
+            own += _taps[k] * _taps[k];
+            if (k + _decimation < _taps.Length) next += _taps[k] * _taps[k + _decimation];
+        }
+        _noiseCorrelation = next / own;
+        _inI = new double[_taps.Length];
+        _inQ = new double[_taps.Length];
+        _step = 2 * Math.PI * (Center + settings.FrequencyCorrectionHz) / sampleRate;
     }
 
     public void Process(short[] samples)
     {
         foreach (var sample in samples)
         {
-            var frequency = Demodulate(sample) - _settings.FrequencyCorrectionHz;
-            _samplesSinceRealSync++;
-            _history.Enqueue(frequency);
-            while (_history.Count > _sampleRate) _history.Dequeue();
-            // Ohne Modus wird keine Zeile gebraucht (VIS nutzt _history); sonst höchstens vier Zeilendauern
-            // puffern – ein Dauerträger oder ein Bildende ohne Syncs darf den Speicher nicht füllen.
-            if (_mode is null) _line.Clear();
-            else
-            {
-                var limit = 4 * Math.Max(_linePeriod, ExpectedLinePeriod(_mode));
-                if (_line.Count >= limit)
-                {
-                    var drop = _line.Count - limit / 2;
-                    _line.RemoveRange(0, drop);
-                    _syncStart = Math.Max(0, _syncStart - drop);
-                }
-            }
-            _line.Add(frequency);
+            var x = sample / 32768.0;
+            _oscillator += _step;
+            if (_oscillator >= 2 * Math.PI) _oscillator -= 2 * Math.PI;
+            _inI[_inPosition] = x * Math.Cos(_oscillator);
+            _inQ[_inPosition] = -x * Math.Sin(_oscillator);
+            if (++_inPosition == _inI.Length) _inPosition = 0;
+            if (++_skip < _decimation) continue;
+            _skip = 0;
 
-            // Schwungrad: bleibt ein Zeilen-Sync aus (Bildende, Fading), wird die Zeile nach der
-            // zuletzt gemessenen Zeilendauer trotzdem ausgewertet.
-            if (_havePreviousSync && _mode is not null && _linePeriod > 0 && !_sync &&
-                _line.Count >= _linePeriod * 1.15 && _lineNumber < _mode.Height)
+            double re = 1e-12, im = 0;
+            var position = _inPosition;
+            foreach (var tap in _taps)
             {
-                DecodeLine(_line.GetRange(0, _linePeriod).ToArray());
-                _line.RemoveRange(0, _linePeriod);
-                if (RearmIfComplete()) continue;
+                re += tap * _inI[position];
+                im += tap * _inQ[position];
+                if (++position == _inI.Length) position = 0;
             }
-
-            var syncNow = Math.Abs(frequency - 1200) <= _settings.SyncToleranceHz;
-            if (syncNow)
-            {
-                if (!_sync) { _sync = true; _syncSamples = 0; _syncStart = _line.Count - 1; }
-                _syncSamples++;
-                continue;
-            }
-            if (!_sync) continue;
-
-            var syncMs = _syncSamples * 1000.0 / _sampleRate;
-            _sync = false;
-            var modeBeforeVis = _mode;
-            if (_mode is null) TryDetectVis();
-            if (modeBeforeVis is null && _mode is not null)
-            {
-                // The VIS stop bit is followed directly by the first sync pulse (1200 Hz as well),
-                // so this sync run already ended with the first line sync: start the image now.
-                _line.Clear();
-                _line.Add(frequency);
-                _havePreviousSync = true;
-                _lineNumber = 0;
-                _samplesSinceRealSync = 0;
-                _scottieGreen = _scottieBlue = null;
-                _linePeriod = ExpectedLinePeriod(_mode);
-                ImageStarted?.Invoke(_mode.Name, _mode.Width, _mode.Height);
-                StatusChanged?.Invoke(L.F("{0} erkannt – Bildempfang läuft", _mode.Name));
-                continue;
-            }
-            if (_mode is null || syncMs < _mode.SyncMs * .55 || syncMs > _mode.SyncMs * 1.4) continue;
-            _samplesSinceRealSync = 0;
-
-            if (_havePreviousSync && _syncStart > 0)
-            {
-                var expected = ExpectedLinePeriod(_mode);
-                if (_syncStart > expected * .8 && _syncStart < expected * 1.2) _linePeriod = _syncStart;
-                DecodeLine(_line.GetRange(0, _syncStart).ToArray());
-                if (RearmIfComplete()) continue;
-            }
-            else
-            {
-                _havePreviousSync = true;
-                _lineNumber = 0;
-                _scottieGreen = _scottieBlue = null;
-                _linePeriod = ExpectedLinePeriod(_mode);
-                ImageStarted?.Invoke(_mode.Name, _mode.Width, _mode.Height);
-                StatusChanged?.Invoke(L.F("{0} erkannt – Bildempfang läuft", _mode.Name));
-            }
-            _line.Clear();
-            _line.Add(frequency);
+            Append(re, im);
+            if (_count < _nextCheck) continue;
+            _nextCheck = _count + Samples(5);
+            Advance();
         }
     }
 
+    private void Append(double re, double im)
+    {
+        var n = (int)(_count & RingMask);
+        var p = (int)((_count - 1) & RingMask);
+        _re[n] = re;
+        _im[n] = im;
+        _sumRe[n] = _sumRe[p] + re * _re[p] + im * _im[p];
+        _sumIm[n] = _sumIm[p] + im * _re[p] - re * _im[p];
+        _sumPower[n] = _sumPower[p] + re * re + im * im;
+        _count++;
+    }
+
+    private void Advance()
+    {
+        // Auch während eines Bildes: ein neuer VIS-Kopf heißt, dass das alte Bild abgebrochen wurde
+        TryDetectVis();
+        if (_mode is null || _complete) return;
+        if (!_active) SearchLines(_mode);
+        while (_active && _mode is not null && TryDecodeGroup(_mode)) { }
+    }
+
+    private int Samples(double ms) => Math.Max(1, (int)Math.Round(ms * _rate / 1000));
+
+    /// <summary>Mittlere Frequenz im Abschnitt (Mitte und Länge in Samples), nach Leistung gewichtet.</summary>
+    private double Frequency(double center, double length)
+    {
+        var from = center - length / 2;
+        var to = from + length;
+        var re = Interpolate(_sumRe, to) - Interpolate(_sumRe, from);
+        var im = Interpolate(_sumIm, to) - Interpolate(_sumIm, from);
+        // Rauschen zöge das Ergebnis zur Bandmitte (Kontrastverlust): seinen bekannten Beitrag abziehen
+        re -= _noise * length;
+        return Center + Math.Atan2(im, re) * _rate / (2 * Math.PI) - _offset;
+    }
+
+    private double Interpolate(double[] sums, double time)
+    {
+        time = Math.Clamp(time, Math.Max(0, _count - RingSize + 2), _count - 1.001);
+        var index = (long)time;
+        var fraction = time - index;
+        return sums[index & RingMask] * (1 - fraction) + sums[(index + 1) & RingMask] * fraction;
+    }
+
+    /// <summary>Anteil der Leistung im Abschnitt, der auf den angegebenen Ton entfällt (0 … 1).</summary>
+    private double ToneShare(double start, int count, double frequency)
+    {
+        var first = (long)Math.Round(start);
+        if (first < 0 || first < _count - RingSize + 1 || first + count > _count) return 0;
+        var angle = -2 * Math.PI * (frequency - Center) / _rate;
+        double cos = Math.Cos(angle), sin = Math.Sin(angle), wr = 1, wi = 0, re = 0, im = 0, power = 1e-20;
+        for (var k = 0; k < count; k++)
+        {
+            var n = (int)((first + k) & RingMask);
+            re += _re[n] * wr - _im[n] * wi;
+            im += _re[n] * wi + _im[n] * wr;
+            power += _re[n] * _re[n] + _im[n] * _im[n];
+            (wr, wi) = (wr * cos - wi * sin, wr * sin + wi * cos);
+        }
+        return (re * re + im * im) / (count * power);
+    }
+
+    private double MaximumOffset => Math.Clamp(_settings.SyncToleranceHz, 20, 150);
+
     /// <summary>
-    /// Im Auto-Modus nach der letzten Bildzeile wieder auf ein neues VIS warten, damit ein zweites Bild
-    /// (auch im selben Modus) erkannt wird. Bei fest eingestelltem Modus bleibt das Verhalten unverändert.
+    /// Sucht den VIS-Kopf (Vorspann 1900 Hz, Startbit 1200 Hz, 7 Datenbits 1100/1300 Hz, Parität, Stoppbit).
+    /// Der Vorspann liefert zugleich die Frequenzablage; die Bits werden über den Leistungsanteil ihrer
+    /// beiden Töne entschieden und nicht über die Momentanfrequenz – das trägt auch bei starkem Rauschen.
     /// </summary>
+    private void TryDetectVis()
+    {
+        var bit = Samples(30);
+        var start = _count - Samples(300 + 12);
+        if (start < Samples(260) || start < _visBlockedUntil) return;
+
+        // Schnelle Vorprüfung mit den laufenden Summen
+        var (savedOffset, savedNoise) = (_offset, _noise);
+        _offset = _noise = 0;
+        var leaderOffset = Frequency(start - Samples(105), Samples(190)) - 1900;
+        var startFrequency = Frequency(start + bit / 2.0, bit * .7);
+        (_offset, _noise) = (savedOffset, savedNoise);
+        if (Math.Abs(leaderOffset) > MaximumOffset + 40 || Math.Abs(startFrequency - 1200 - leaderOffset) > 330) return;
+
+        double bestShare = 0, offset = 0;
+        for (var candidate = leaderOffset - 40; candidate <= leaderOffset + 40; candidate += 2)
+        {
+            var share = ToneShare(start - Samples(200), Samples(95), 1900 + candidate) +
+                        ToneShare(start - Samples(105), Samples(95), 1900 + candidate);
+            if (share > bestShare) { bestShare = share; offset = candidate; }
+        }
+        if (bestShare < .6 || Math.Abs(offset) > MaximumOffset) return;
+
+        var bestScore = 0.0; var bestStart = 0.0; var code = -1;
+        for (var shift = -9.0; shift <= 9; shift += .5)
+        {
+            var s = start + shift * _rate / 1000;
+            var first = ToneShare(s, bit, 1200 + offset);
+            var last = ToneShare(s + 9 * _rate * .03, bit, 1200 + offset);
+            if (first < .25 || last < .25) continue;
+            var score = first + last;
+            var weakest = 1.0; var bits = 0;
+            for (var k = 0; k < 8; k++)
+            {
+                var at = s + (k + 1) * _rate * .03;
+                var one = ToneShare(at, bit, 1100 + offset);
+                var zero = ToneShare(at, bit, 1300 + offset);
+                if (one > zero) bits |= 1 << k;
+                weakest = Math.Min(weakest, Math.Abs(one - zero));
+                score += Math.Max(one, zero);
+            }
+            if (weakest < .12 || score <= bestScore) continue;
+            (bestScore, bestStart, code) = (score, s, bits);
+        }
+        if (bestScore < 4.5 || (System.Numerics.BitOperations.PopCount((uint)code) & 1) != 0) return;
+        // Der nächste Kopf kann frühestens nach diesem beginnen
+        _visBlockedUntil = _count + Samples(300);
+        var mode = Modes.FirstOrDefault(m => m.VisCode == (code & 127));
+        if (mode is null || !_auto && mode != _mode) return;
+
+        _mode = mode;
+        _offset = offset;
+        StatusChanged?.Invoke($"VIS {mode.VisCode}: {mode.Name}");
+        ModeIdentified?.Invoke(mode.Name);
+        var sync = bestStart + .3 * _rate;
+        // Scottie sendet nach dem VIS einen eigenen Start-Sync; der Zeilen-Sync steht erst vor dem Rot
+        if (mode.Family == SstvFamily.Scottie)
+            sync += (mode.SyncMs + 2 * (mode.SeparatorMs + mode.ScanMs)) * _rate / 1000;
+        _startedByVis = true;
+        StartImage(mode, sync);
+    }
+
+    private void StartImage(SstvModeSpec mode, double firstSync)
+    {
+        _active = true;
+        _complete = false;
+        _lineNumber = _group = 0;
+        _lastRealSync = _count;
+        _start = _priorStart = firstSync;
+        _period = _priorPeriod = PeriodMs(mode) * _rate / 1000 * (1 + _settings.SlantPpm / 1e6);
+        _syncs.Clear();
+        _missedSyncs = _jumps = 0;
+        _robotParity = 0;
+        _robotY = _robotChroma = null;
+        ImageStarted?.Invoke(mode.Name, mode.Width, mode.Height);
+        StatusChanged?.Invoke(L.F("{0} erkannt – Bildempfang läuft", mode.Name));
+    }
+
     /// <summary>
-    /// Gibt eine Zeile aus und zählt weiter – auch ohne Abonnenten. (Mit LineReady?.Invoke(_lineNumber++, …)
-    /// würde der Zähler ohne Abonnenten nicht erhöht, z. B. im SSTV-Probe der Auto-Erkennung.)
+    /// Fest eingestellter Modus ohne VIS (mitten im Bild eingeschaltet): beginnt, sobald vier
+    /// Zeilen-Syncs im richtigen Abstand aufeinander folgen.
     /// </summary>
+    private void SearchLines(SstvModeSpec mode)
+    {
+        var length = Samples(mode.SyncMs);
+        var millisecond = _rate / 1000;
+        var period = PeriodMs(mode) * (1 + _settings.SlantPpm / 1e6);
+        if (_syncScores.Count == 0) _scoreStart = Math.Max(0, _count - length - 1);
+        while (_scoreStart + _syncScores.Count * millisecond + length <= _count - 1)
+        {
+            var at0 = _scoreStart + _syncScores.Count * millisecond;
+            _syncScores.Add(Math.Max(ToneShare(at0, length, 1200),
+                Math.Max(ToneShare(at0, length, 1140), ToneShare(at0, length, 1260))));
+            var first = _syncScores.Count - 2 - (int)Math.Ceiling(3 * period);
+            if (first < 1) continue;
+            double Score(int at)
+            {
+                double sum = 0, least = 1;
+                for (var k = 0; k < 4; k++)
+                {
+                    var index = (int)Math.Round(at + k * period);
+                    var value = Math.Max(_syncScores[index], Math.Max(_syncScores[index - 1], _syncScores[index + 1]));
+                    sum += value;
+                    least = Math.Min(least, value);
+                }
+                return least < .25 ? 0 : sum / 4;
+            }
+            var score = Score(first);
+            if (score > .5)
+            {
+                // Auf den Höchstwert der Umgebung setzen; die Feinlage bestimmt die Sync-Messung
+                var sync = _scoreStart + first * millisecond;
+                double best = 0, bestTime = sync;
+                for (var time = sync; time <= sync + length + 2 * millisecond; time++)
+                {
+                    var value = 0.0;
+                    for (var k = 0; k < 3; k++) value += ToneShare(time + k * period * millisecond, length, 1200);
+                    if (value > best) { best = value; bestTime = time; }
+                }
+                best = 0;
+                for (var candidate = -MaximumOffset; candidate <= MaximumOffset; candidate += 5)
+                {
+                    var value = 0.0;
+                    for (var k = 0; k < 3; k++)
+                        value += ToneShare(bestTime + k * period * millisecond, length, 1200 + candidate);
+                    if (value > best) { best = value; _offset = candidate; }
+                }
+                _syncScores.Clear();
+                _scoreStart = 0;
+                _startedByVis = false;
+                StartImage(mode, bestTime);
+                return;
+            }
+            if (_syncScores.Count > 20000)
+            {
+                _syncScores.RemoveRange(0, 10000);
+                _scoreStart += 10000 * millisecond;
+            }
+        }
+    }
+
+    /// <summary>Wertet die nächste Zeilengruppe (PD: zwei Zeilen) aus, sobald sie vollständig empfangen ist.</summary>
+    private bool TryDecodeGroup(SstvModeSpec mode)
+    {
+        var expected = _start + _group * _period;
+        var scale = _rate / 1000 * _period / _priorPeriod * (1 + _settings.SlantPpm / 1e6);
+        var end = mode.Family == SstvFamily.Scottie
+            ? mode.SyncMs + mode.SeparatorMs + mode.ScanMs
+            : PeriodMs(mode);
+        var search = _syncs.Count < 5 || _missedSyncs > 8 ? 8 : 2.5;
+        if (_count < expected + end * scale + 2 || _count < expected + (mode.SyncMs + search + .5) * scale) return false;
+
+        // Nach VIS geht das Stoppbit (ebenfalls 1200 Hz) ohne Kante in den ersten Sync über: nicht messbar
+        if (_group > 0 || !_startedByVis || mode.Family == SstvFamily.Scottie) MeasureSync(mode, expected, search * _rate / 1000);
+        DecodeLines(mode, _start + _group * _period, scale);
+        _group++;
+        if (_lineNumber < mode.Height) return true;
+
+        _active = false;
+        if (_auto)
+        {
+            StatusChanged?.Invoke(L.F("{0}: Bild vollständig – warte auf nächstes VIS", mode.Name));
+            _mode = null;
+        }
+        else _complete = true;
+        return false;
+    }
+
+    private void MeasureSync(SstvModeSpec mode, double expected, double search)
+    {
+        var length = Samples(mode.SyncMs);
+        var first = (int)Math.Round(expected - search);
+        var shares = new double[(int)(2 * search) + 1];
+        var best = 0;
+        for (var k = 0; k < shares.Length; k++)
+        {
+            shares[k] = ToneShare(first + k, length, 1200 + _offset);
+            if (shares[k] > shares[best]) best = k;
+        }
+        if (shares[best] < .4 || best == 0 || best == shares.Length - 1) { _missedSyncs++; return; }
+        _missedSyncs = 0;
+        _lastRealSync = _count;
+
+        // Feinlage: Sync (1200 Hz) und anschließende Schwarzschulter (1500 Hz) gemeinsam einpassen. Der Sync
+        // allein säße zu spät, weil sich 1200 und 1500 Hz auf so kurze Zeit kaum trennen lassen.
+        var porch = Samples(mode.PorchMs > 0 ? mode.PorchMs : mode.SeparatorMs);
+        double Fit(double at) => length * ToneShare(at, length, 1200 + _offset) +
+                                 porch * ToneShare(at + length, porch, 1500 + _offset);
+        var near = first + best;
+        var reach = Samples(1);
+        var peak = near;
+        var peakValue = 0.0;
+        for (var at = near - reach; at <= near + reach; at++)
+        {
+            var value = Fit(at);
+            if (value > peakValue) { peakValue = value; peak = at; }
+        }
+        double before = Fit(peak - 2), after = Fit(peak + 2), bend = 2 * peakValue - before - after;
+        // Die Kante liegt ein halbes Sample vor dem ersten Sample des Syncs
+        var time = peak - .5 + (bend > 0 ? Math.Clamp((after - before) / bend, -1, 1) : 0);
+
+        // Ausgelassene Samples (überlastete Soundkarte): sitzen fünf Syncs in Folge daneben, Raster neu ansetzen
+        _jumps = Math.Abs(time - expected) > .8 * _rate / 1000 ? _jumps + 1 : 0;
+        _syncs.Add((_group, time, shares[best] * shares[best]));
+        if (_jumps >= 5 && _syncs.Count > 10)
+        {
+            _syncs.RemoveRange(0, _syncs.Count - 5);
+            _priorStart = time - _group * _period;
+            _jumps = 0;
+        }
+        FitLines();
+    }
+
+    /// <summary>
+    /// Ausgleichsgerade durch alle Zeilen-Syncs. Damit wirkt sich ein verrauschter Sync nicht auf seine
+    /// Zeile aus, und ein Taktfehler der Soundkarte wird ohne Schräglauf ausgeglichen.
+    /// </summary>
+    private void FitLines()
+    {
+        double start = _start, period = _period;
+        var millisecond = _rate / 1000;
+        for (var pass = 0; pass < 4; pass++)
+        {
+            // Vorwissen: Startlage auf 3 ms, Zeilendauer auf 300 ppm genau (Messfehler eines Syncs: 0,2 ms)
+            var wp = Math.Pow(.2 / 3, 2);
+            var wq = Math.Pow(.2 * millisecond / (3e-4 * _priorPeriod), 2);
+            double a = wp, b = 0, c = wq, d = wp * _priorStart, e = wq * _priorPeriod;
+            foreach (var (group, time, quality) in _syncs)
+            {
+                var error = Math.Abs(time - start - group * period) / (.4 * millisecond);
+                var w = quality * (error <= 1 ? 1 : 1 / (error * error));
+                a += w;
+                b += w * group;
+                c += w * group * (double)group;
+                d += w * time;
+                e += w * group * time;
+            }
+            var determinant = a * c - b * b;
+            start = (d * c - b * e) / determinant;
+            period = (a * e - b * d) / determinant;
+        }
+        (_start, _period) = (start, period);
+    }
+
+    /// <summary>Nominale Dauer von Sync zu Sync in Millisekunden.</summary>
+    private static double PeriodMs(SstvModeSpec mode) => mode.Family switch
+    {
+        SstvFamily.Robot36 => mode.SyncMs + mode.PorchMs + mode.ScanMs + mode.SeparatorMs + 1.5 + 44,
+        SstvFamily.Robot72 => mode.SyncMs + mode.PorchMs + mode.ScanMs + 2 * (mode.SeparatorMs + 1.5 + 69),
+        SstvFamily.Martin => mode.SyncMs + mode.PorchMs + 3 * (mode.ScanMs + mode.SeparatorMs),
+        SstvFamily.Scottie => mode.SyncMs + 3 * (mode.SeparatorMs + mode.ScanMs),
+        _ => mode.SyncMs + mode.PorchMs + 4 * mode.ScanMs
+    };
+
+    /// <summary>Leistung von Signal und Rauschen im Abschnitt, aus der Schwankung der (beim Senden konstanten) Hüllkurve.</summary>
+    private (double Signal, double Noise) MeasurePower(double start, double length)
+    {
+        double m2 = 0, m4 = 0;
+        var count = 0;
+        for (var n = Math.Max(0, (long)start); n < Math.Min(_count, start + length); n++, count++)
+        {
+            var power = _re[n & RingMask] * _re[n & RingMask] + _im[n & RingMask] * _im[n & RingMask];
+            m2 += power;
+            m4 += power * power;
+        }
+        if (count == 0 || m2 <= 0) return (0, 0);
+        m2 /= count;
+        m4 /= count;
+        var signal = Math.Sqrt(Math.Max(0, 2 * m2 * m2 - m4));
+        return (signal, Math.Max(0, m2 - signal));
+    }
+
+    private void DecodeLines(SstvModeSpec mode, double sync, double scale)
+    {
+        // Je mehr Rauschen, desto breiter die Mittelung über benachbarte Bildpunkte
+        var (signal, noise) = MeasurePower(sync, _period * .8);
+        _noise = Math.Min(noise, signal) * _noiseCorrelation;
+        var snr = 10 * Math.Log10((signal + 1e-12) / (noise + 1e-4 * signal + 1e-12));
+        var smoothing = Math.Clamp((24 - snr) / 14, 0, 1);
+        var cursor = mode.SyncMs;
+        byte[] Read(double duration, bool chroma = false)
+        {
+            var pixels = new byte[mode.Width];
+            var pixel = duration / pixels.Length;
+            var minimum = chroma ? .3 + .9 * smoothing : .22 + .6 * smoothing;
+            var width = Math.Max(pixel, minimum);
+            for (var x = 0; x < pixels.Length; x++)
+            {
+                // Am Zeilenrand schmaler mitteln, sonst läuft der Nachbarabschnitt ins Bild
+                var center = (x + .5) * pixel;
+                var window = Math.Max(pixel, Math.Min(width, 2 * Math.Min(center, duration - center)));
+                pixels[x] = ToByte(Frequency(sync + (cursor + center) * scale, window * scale));
+            }
+            cursor += duration;
+            return pixels;
+        }
+
+        switch (mode.Family)
+        {
+            case SstvFamily.Robot36:
+                cursor += mode.PorchMs;
+                var y36 = Read(mode.ScanMs);
+                // Der Trennton sagt, welche Farbdifferenz folgt: 1500 Hz = R−Y, 2300 Hz = B−Y.
+                // Ohne VIS begonnene Bilder können mit jeder der beiden anfangen.
+                var separator = Frequency(sync + (cursor + mode.SeparatorMs / 2) * scale, mode.SeparatorMs * .7 * scale);
+                _robotParity += Math.Clamp((1900 - separator) / 400, -1, 1) * ((_group & 1) == 0 ? 1 : -1);
+                cursor += mode.SeparatorMs + 1.5;
+                var chroma36 = Read(44, true);
+                if ((_group & 1) == 0) { _robotY = y36; _robotChroma = chroma36; _lineNumber++; break; }
+                if (_robotY is null || _robotChroma is null) { _lineNumber++; break; }
+                var (u36, v36) = _robotParity > -1.5 ? (chroma36, _robotChroma) : (_robotChroma, chroma36);
+                LineReady?.Invoke(_lineNumber - 1, Yuv(_robotY, u36, v36));
+                LineReady?.Invoke(_lineNumber, Yuv(y36, u36, v36));
+                _lineNumber++;
+                break;
+            case SstvFamily.Robot72:
+                cursor += mode.PorchMs;
+                var y72 = Read(mode.ScanMs);
+                cursor += mode.SeparatorMs + 1.5;
+                var v72 = Read(69, true);
+                cursor += mode.SeparatorMs + 1.5;
+                var u72 = Read(69, true);
+                EmitLine(Yuv(y72, u72, v72));
+                break;
+            case SstvFamily.Martin:
+                cursor += mode.PorchMs;
+                var green = Read(mode.ScanMs); cursor += mode.SeparatorMs;
+                var blue = Read(mode.ScanMs); cursor += mode.SeparatorMs;
+                var red = Read(mode.ScanMs);
+                EmitLine(Rgb(red, green, blue));
+                break;
+            case SstvFamily.Scottie:
+                // Scottie-Zeile: Sep G Sep B Sync Sep R – Grün und Blau liegen vor dem Sync
+                cursor = -2 * mode.ScanMs - mode.SeparatorMs;
+                var sg = Read(mode.ScanMs); cursor += mode.SeparatorMs;
+                var sb = Read(mode.ScanMs);
+                cursor = mode.SyncMs + mode.SeparatorMs;
+                var sr = Read(mode.ScanMs);
+                EmitLine(Rgb(sr, sg, sb));
+                break;
+            case SstvFamily.Pd:
+                cursor += mode.PorchMs;
+                var yEven = Read(mode.ScanMs);
+                var pv = Read(mode.ScanMs, true);
+                var pu = Read(mode.ScanMs, true);
+                var yOdd = Read(mode.ScanMs);
+                EmitLine(Yuv(yEven, pu, pv));
+                if (_lineNumber < mode.Height) EmitLine(Yuv(yOdd, pu, pv));
+                break;
+        }
+    }
+
+    /// <summary>Gibt eine Zeile aus und zählt weiter – auch ohne Abonnenten.</summary>
     private void EmitLine(byte[] pixels)
     {
         LineReady?.Invoke(_lineNumber, pixels);
         _lineNumber++;
-    }
-
-    private bool RearmIfComplete()
-    {
-        if (_mode is null || _lineNumber < _mode.Height ||
-            !_settings.Mode.StartsWith("Auto", StringComparison.OrdinalIgnoreCase)) return false;
-        StatusChanged?.Invoke(L.F("{0}: Bild vollständig – warte auf nächstes VIS", _mode.Name));
-        _mode = null;
-        _havePreviousSync = false;
-        _sync = false;
-        _linePeriod = 0;
-        _line.Clear();
-        return true;
-    }
-
-    private double Demodulate(short sample)
-    {
-        var x = sample / 32768.0;
-        _oscillator += 2 * Math.PI * 1900 / _sampleRate;
-        if (_oscillator >= 2 * Math.PI) _oscillator -= 2 * Math.PI;
-        // A narrow complex low-pass suppresses the sum-frequency component of the
-        // real input before the phase-difference FM discriminator is evaluated.
-        const double alpha = .03;
-        _i += alpha * (x * Math.Cos(_oscillator) - _i);
-        _q += alpha * (-x * Math.Sin(_oscillator) - _q);
-        var phase = Math.Atan2(_q, _i);
-        if (!_hasPhase) { _hasPhase = true; _lastPhase = phase; return 1900; }
-        var delta = phase - _lastPhase;
-        if (delta > Math.PI) delta -= 2 * Math.PI;
-        if (delta < -Math.PI) delta += 2 * Math.PI;
-        _lastPhase = phase;
-        var instantaneous = 1900 + delta * _sampleRate / (2 * Math.PI);
-        _frequency += .03 * (instantaneous - _frequency);
-        return _frequency;
-    }
-
-    /// <summary>
-    /// Sucht den VIS-Kopf (Vorspann 1900 Hz, Startbit 1200 Hz, 7 Datenbits 1100/1300 Hz, Parität, Stopbit)
-    /// im letzten Audioabschnitt. Die Lage wird über die Kante Vorspann → Startbit bestimmt und nicht über das
-    /// Ende des 1200-Hz-Laufs, denn an das Stopbit schließt sich je nach Modus ein 5–20 ms langer Zeilen-Sync an,
-    /// und bei großer Sync-Toleranz zählen auch die Datenbits als „Sync“.
-    /// </summary>
-    private void TryDetectVis()
-    {
-        var values = _history.ToArray();
-        var n = values.Length;
-        if (n < Ms(450)) return;
-        var prefix = new double[n + 1];
-        for (var i = 0; i < n; i++) prefix[i + 1] = prefix[i] + values[i];
-        double Mean(int from, int count)
-        {
-            from = Math.Clamp(from, 0, n - 1);
-            var to = Math.Clamp(from + count, from + 1, n);
-            return (prefix[to] - prefix[from]) / (to - from);
-        }
-
-        // Startbit-Beginn liegt ca. 300 ms (Start+7 Bits+Parität+Stop) plus Zeilen-Sync (bis ca. 30 ms) zurück.
-        var best = -1; var bestError = double.MaxValue;
-        for (var s = n - Ms(370); s <= n - Ms(290); s++)
-        {
-            if (s - Ms(60) < 0) continue;
-            var leader = Mean(s - Ms(60), Ms(55));
-            var startBit = Mean(s + Ms(4), Ms(22));
-            var error = Math.Abs(leader - 1900) + Math.Abs(startBit - 1200);
-            if (error < bestError) { bestError = error; best = s; }
-        }
-        if (best < 0 || bestError > 250) return;
-
-        var code = 0; var ones = 0;
-        for (var bit = 0; bit < 7; bit++)
-        {
-            var average = Mean(best + Ms(30 + bit * 30 + 6), Ms(18));
-            if (Math.Abs(average - 1200) > 170) return;           // kein Datenbit
-            if (average < 1200) { code |= 1 << bit; ones++; }
-        }
-        var parity = Mean(best + Ms(240 + 6), Ms(18));
-        var stop = Mean(best + Ms(270 + 6), Ms(18));
-        if (Math.Abs(stop - 1200) > 120) return;
-        if (((ones + (parity < 1200 ? 1 : 0)) & 1) != 0) return;  // gerade Parität
-        // Optional: zweiter Vorspann und 10-ms-Unterbrechung davor bestätigen (nur wenn noch im Puffer).
-        if (best - Ms(320) >= 0 && Math.Abs(Mean(best - Ms(290), Ms(200)) - 1900) > 200) return;
-
-        _mode = Modes.FirstOrDefault(mode => mode.VisCode == code);
-        if (_mode is not null)
-        {
-            StatusChanged?.Invoke($"VIS {code}: {_mode.Name}");
-            ModeIdentified?.Invoke(_mode.Name);
-        }
-    }
-
-    private bool Tone(double[] values, int start, int count, double expected) =>
-        Math.Abs(Average(values, start, count) - expected) <= Math.Max(180, _settings.SyncToleranceHz);
-
-    private static double Average(double[] values, int start, int count)
-    {
-        start = Math.Clamp(start, 0, values.Length - 1);
-        count = Math.Clamp(count, 1, values.Length - start);
-        double sum = 0;
-        for (var i = start; i < start + count; i++) sum += values[i];
-        return sum / count;
-    }
-
-    /// <summary>Nominale Dauer von Sync zu Sync in Samples (Robot 36/PD: ein Sync je Segment).</summary>
-    private int ExpectedLinePeriod(SstvModeSpec mode)
-    {
-        var ms = mode.Family switch
-        {
-            SstvFamily.Robot36 => mode.SyncMs + mode.PorchMs + mode.ScanMs + mode.SeparatorMs + 1.5 + 44,
-            SstvFamily.Robot72 => mode.SyncMs + mode.PorchMs + mode.ScanMs + 2 * (mode.SeparatorMs + 1.5 + 69),
-            SstvFamily.Martin => mode.SyncMs + mode.PorchMs + 3 * mode.ScanMs + 2 * mode.SeparatorMs,
-            SstvFamily.Scottie => mode.SyncMs + 3 * (mode.SeparatorMs + mode.ScanMs),
-            _ => mode.SyncMs + mode.PorchMs + 4 * mode.ScanMs
-        };
-        return Ms(ms);
-    }
-
-    private int Ms(double value) => Math.Max(1, (int)Math.Round(value * _sampleRate / 1000.0));
-
-    private void DecodeLine(double[] values)
-    {
-        if (_mode is null || _lineNumber >= _mode.Height) return;
-        var scale = 1 + _settings.SlantPpm / 1_000_000.0;
-        var cursor = 0.0;
-        byte[] Read(double duration)
-        {
-            var pixels = new byte[_mode.Width];
-            var length = duration * scale * _sampleRate / 1000.0;
-            for (var x = 0; x < pixels.Length; x++)
-            {
-                var index = Math.Clamp((int)Math.Round(cursor + (x + .5) * length / pixels.Length), 0, values.Length - 1);
-                pixels[x] = ToByte(values[index]);
-            }
-            cursor += length;
-            return pixels;
-        }
-        void Skip(double duration) => cursor += duration * scale * _sampleRate / 1000.0;
-
-        try
-        {
-            switch (_mode.Family)
-            {
-                case SstvFamily.Robot36:
-                    Skip(_mode.PorchMs);
-                    var y36 = Read(_mode.ScanMs);
-                    Skip(_mode.SeparatorMs + 1.5);
-                    var chroma36 = Read(44);
-                    if ((_lineNumber & 1) == 0) { _robotY = y36; _robotChroma = chroma36; }
-                    else if (_robotY is not null && _robotChroma is not null)
-                    {
-                        LineReady?.Invoke(_lineNumber - 1, Yuv(_robotY, chroma36, _robotChroma));
-                        LineReady?.Invoke(_lineNumber, Yuv(y36, chroma36, _robotChroma));
-                    }
-                    _lineNumber++;
-                    break;
-                case SstvFamily.Robot72:
-                    Skip(_mode.PorchMs);
-                    var y72 = Read(_mode.ScanMs);
-                    Skip(_mode.SeparatorMs + 1.5);
-                    var v72 = Read(69);
-                    Skip(_mode.SeparatorMs + 1.5);
-                    var u72 = Read(69);
-                    EmitLine(Yuv(y72, u72, v72));
-                    break;
-                case SstvFamily.Martin:
-                    Skip(_mode.PorchMs);
-                    var green = Read(_mode.ScanMs); Skip(_mode.SeparatorMs);
-                    var blue = Read(_mode.ScanMs); Skip(_mode.SeparatorMs);
-                    var red = Read(_mode.ScanMs);
-                    EmitLine(Rgb(red, green, blue));
-                    break;
-                case SstvFamily.Scottie:
-                    // Scottie-Zeile: Sep G Sep B Sync Sep R. Ein Segment von Sync zu Sync enthält daher
-                    // Rot der Zeile n und Grün/Blau der Zeile n+1. Grün/Blau werden bis zum passenden Rot gepuffert.
-                    if (values.Length < ExpectedLinePeriod(_mode) * .8)
-                    {
-                        // Erstes Segment nach dem Start-Sync: nur Grün und Blau der ersten Zeile.
-                        Skip(_mode.SeparatorMs);
-                        _scottieGreen = Read(_mode.ScanMs); Skip(_mode.SeparatorMs);
-                        _scottieBlue = Read(_mode.ScanMs);
-                        break;
-                    }
-                    Skip(_mode.SeparatorMs);
-                    var sr = Read(_mode.ScanMs); Skip(_mode.SeparatorMs);
-                    var sg = Read(_mode.ScanMs); Skip(_mode.SeparatorMs);
-                    var sb = Read(_mode.ScanMs);
-                    if (_scottieGreen is not null && _scottieBlue is not null)
-                        EmitLine(Rgb(sr, _scottieGreen, _scottieBlue));
-                    _scottieGreen = sg;
-                    _scottieBlue = sb;
-                    break;
-                case SstvFamily.Pd:
-                    Skip(_mode.PorchMs);
-                    var yEven = Read(_mode.ScanMs);
-                    var pv = Read(_mode.ScanMs);
-                    var pu = Read(_mode.ScanMs);
-                    var yOdd = Read(_mode.ScanMs);
-                    EmitLine(Yuv(yEven, pu, pv));
-                    if (_lineNumber < _mode.Height) EmitLine(Yuv(yOdd, pu, pv));
-                    break;
-            }
-        }
-        catch (ArgumentOutOfRangeException) { }
     }
 
     private static byte ToByte(double frequency) => (byte)Math.Clamp((int)Math.Round((frequency - 1500) * 255 / 800), 0, 255);

@@ -35,17 +35,9 @@ internal sealed record DecoderSettings(
 internal sealed class DecoderEngine
 {
     private DecoderSettings _settings;
-    private bool _cwToneOn;
-    private double _cwStateMs;
-    private double _cwCandidateMs;
-    private double _cwDotMs;
-    private double _cwEnvelope;
-    private double _cwNoise;
-    private double _cwMarkLevel;
-    private bool _cwLetterSent;
-    private bool _cwSpaceSent;
-    private string _morse = "";
-    private readonly List<short> _cwSamples = [];
+    private CwReceiver? _cw;
+    private int _cwReportedWpm;
+    private double _cwReportedTone, _cwStatusSeconds;
     private RttyDecoder? _rttyDecoder;
     private bool _rttyLetters = true;
     private FaxReceiver? _faxReceiver;
@@ -86,11 +78,9 @@ internal sealed class DecoderEngine
 
     public void Reset()
     {
-        _cwToneOn = false;
-        _cwStateMs = _cwCandidateMs = _cwDotMs = _cwEnvelope = _cwNoise = _cwMarkLevel = 0;
-        _cwLetterSent = _cwSpaceSent = false;
-        _morse = "";
-        _cwSamples.Clear();
+        _cw = null;
+        _cwReportedWpm = 0;
+        _cwReportedTone = _cwStatusSeconds = 0;
         _rttyDecoder = null;
         _rttyLetters = true;
         _faxReceiver = null;
@@ -122,13 +112,12 @@ internal sealed class DecoderEngine
     {
         if (samples.Length == 0) return;
         var rms = AnalyzeRms(samples);
-        var spectrum = publishSpectrum || _settings.Mode == DecodeMode.Auto || _settings.CwAutoTune
+        var spectrum = publishSpectrum || _settings.Mode == DecodeMode.Auto
             ? AnalyzeSpectrum(samples, _settings.SampleRate)
             : [];
         if (publishSpectrum) SpectrumReady?.Invoke(spectrum, rms);
         switch (_settings.Mode)
         {
-            case DecodeMode.CW when _settings.CwAutoTune: ProcessAuto(samples, spectrum, rms); break;
             case DecodeMode.CW: ProcessCw(samples); break;
             case DecodeMode.RTTY: ProcessRtty(samples); break;
             case DecodeMode.FAX: ProcessFax(samples); break;
@@ -267,83 +256,32 @@ internal sealed class DecoderEngine
 
     private void ProcessCw(short[] samples)
     {
-        _cwSamples.AddRange(samples);
-        // Overlap windows to improve tone/noise separation without quantizing keying to full windows.
-        int stepSamples = Math.Max(1, _settings.SampleRate / 100);
-        int windowSamples = stepSamples * 4;
-        double stepMs = stepSamples * 1000.0 / _settings.SampleRate;
-        while (_cwSamples.Count >= windowSamples)
+        if (_cw is null)
         {
-            var window = _cwSamples.GetRange(0, windowSamples).ToArray();
-            _cwSamples.RemoveRange(0, stepSamples);
-            ProcessCwWindow(window, stepMs);
+            // Automatik: stärkstes getastetes Signal bzw. angeklickte Frequenz; sonst eng um den vorgegebenen Ton
+            _cw = _settings.CwAutoTune
+                ? new CwReceiver(_settings.SampleRate, _autoCwFrequency)
+                : new CwReceiver(_settings.SampleRate, _settings.CwTone, 40);
+            _cw.TextDecoded += text => TextDecoded?.Invoke(text);
+            if (_settings.CwAutoTune) _cw.Locked += ReportCw;
         }
+        _cw.Process(samples);
+        if (!_settings.CwAutoTune) return;
+        _cwStatusSeconds += samples.Length / (double)_settings.SampleRate;
+        if (_cwStatusSeconds < 1) return;
+        _cwStatusSeconds = 0;
+        AutoStatusChanged?.Invoke(_cw.IsLocked
+            ? L.F("CW aktiv · {0:0} Hz · {1} WPM · automatische Nachführung", _cw.ToneHz, _cw.Wpm)
+            : L.T("Analysiere Audiosignal · warte auf verwertbares Signal"));
     }
 
-    private void ProcessCwWindow(short[] samples, double elapsed)
+    private void ReportCw(double tone, int wpm, double quality)
     {
-        // Search across the highlighted 50 Hz band. This tolerates small tuning
-        // errors while comparison bins reject broadband noise and adjacent signals.
-        var peak = new[] { -12.5, 0.0, 12.5 }
-            .Max(offset => ToneLevel(samples, _settings.SampleRate, _settings.CwTone + offset));
-        var reference = new[] { -150.0, -100.0, 100.0, 150.0 }
-            .Where(offset => _settings.CwTone + offset > 20 && _settings.CwTone + offset < _settings.SampleRate / 2.0)
-            .Select(offset => ToneLevel(samples, _settings.SampleRate, _settings.CwTone + offset))
-            .DefaultIfEmpty(0)
-            .Average();
-        // The UI threshold now controls the required spectral contrast. The old
-        // absolute 12 % full-scale gate rejected ordinary microphone recordings.
-        var minimumLevel = 0.0005 + _settings.CwThreshold * 0.01;
-        _cwEnvelope += .65 * (peak - _cwEnvelope);
-        _cwNoise += .65 * (reference - _cwNoise);
-        double contrast = (_cwToneOn ? 1.78 : 2.18) + _settings.CwThreshold * 4.0;
-        double markFloor = _cwMarkLevel * (_cwToneOn ? .53 : .65);
-        bool tone = _cwEnvelope >= Math.Max(minimumLevel, markFloor) && _cwEnvelope >= _cwNoise * contrast;
-        if (_cwDotMs == 0) _cwDotMs = 1200.0 / Math.Max(5, _settings.CwWpm);
-        _cwStateMs += elapsed;
-        if (tone == _cwToneOn)
-        {
-            _cwCandidateMs = 0;
-            if (_cwToneOn) _cwMarkLevel += .12 * (_cwEnvelope - _cwMarkLevel);
-            else if (_cwStateMs > 7 * _cwDotMs) _cwMarkLevel *= .995;
-        }
-        else
-        {
-            _cwCandidateMs += elapsed;
-            // Short impulses and dropouts do not change state. Backdate a confirmed edge.
-            if (_cwCandidateMs < Math.Max(elapsed * 2, _cwDotMs * .30)) return;
-            if (_cwToneOn)
-            {
-                double duration = _cwStateMs - _cwCandidateMs;
-                if (duration >= _cwDotMs * .5 && duration <= _cwDotMs * 4.5)
-                {
-                    bool dot = duration < _cwDotMs * 2;
-                    _morse += dot ? "." : "-";
-                    _cwLetterSent = _cwSpaceSent = false;
-                    double measuredDot = duration / (dot ? 1 : 3);
-                    _cwDotMs += .18 * (Math.Clamp(measuredDot, _cwDotMs * .7, _cwDotMs * 1.4) - _cwDotMs);
-                }
-            }
-            else _cwMarkLevel = Math.Max(_cwMarkLevel, _cwEnvelope);
-            _cwToneOn = tone;
-            _cwStateMs = _cwCandidateMs;
-            _cwCandidateMs = 0;
-        }
-
-        if (!_cwToneOn)
-        {
-            if (_morse.Length > 0 && !_cwLetterSent && _cwStateMs >= _cwDotMs * 2.15)
-            {
-                TextDecoded?.Invoke(Morse.TryGetValue(_morse, out var c) ? c : "?");
-                _morse = "";
-                _cwLetterSent = true;
-            }
-            if (_cwLetterSent && !_cwSpaceSent && _cwStateMs >= _cwDotMs * 6)
-            {
-                TextDecoded?.Invoke(" ");
-                _cwSpaceSent = true;
-            }
-        }
+        if (Math.Abs(tone - _cwReportedTone) < 15 && Math.Abs(wpm - _cwReportedWpm) < 2) return;
+        _cwReportedTone = tone;
+        _cwReportedWpm = wpm;
+        AutoModeDetected?.Invoke(new AutoDetectionResult(DecodeMode.CW, (int)Math.Round(72 + quality * 24),
+            L.F("CW erkannt · Ton {0:0} Hz · Tempo {1} WPM", tone, wpm), tone, 0, "Auto (VIS)", wpm));
     }
 
     private void ProcessPsk(short[] samples)
@@ -401,7 +339,9 @@ internal sealed class DecoderEngine
         private int _pixel, _validSamples, _windowSamples, _crossings;
         private int _aptKind, _aptWindows, _phaseRows;
         private long _waitingSince;
-        private double _controlSum, _controlPower;
+        private double _controlSum, _controlPower, _controlLastI, _controlLastQ;
+        private readonly double[] _controlRe, _controlIm;
+        private int _controlPosition;
         private readonly double[] _controlQ1 = new double[3], _controlQ2 = new double[3];
         private readonly double[] _controlCoefficients;
         private double _windowMin = double.PositiveInfinity, _windowMax = double.NegativeInfinity;
@@ -417,6 +357,8 @@ internal sealed class DecoderEngine
             _lineSamples = settings.SampleRate * 60.0 / Math.Max(30, settings.FaxLpm);
             _pixelSamples = _lineSamples / _width;
             _row = new byte[_width];
+            _controlRe = new double[Math.Max(1, (int)(settings.SampleRate * .0006))];
+            _controlIm = new double[_controlRe.Length];
             _controlCoefficients = new[] { 300.0, 450.0, 675.0 }
                 .Select(frequency => 2 * Math.Cos(2 * Math.PI * frequency / settings.SampleRate)).ToArray();
             // Fourth-order Butterworth complex low-pass rejects the real-input
@@ -447,7 +389,7 @@ internal sealed class DecoderEngine
                 var frequency = _settings.FaxCarrier + delta * _settings.SampleRate / (2 * Math.PI);
                 var valid = i * i + q * q > 1e-12 &&
                     Math.Abs(frequency - _settings.FaxCarrier) < 650;
-                AnalyzeControl(frequency, valid);
+                AnalyzeControl(SmoothControl(i, q));
                 if (_awaitPhasing && !_phasing && _samples - _waitingSince > _settings.SampleRate * 45L)
                 {
                     _awaitPhasing = false;
@@ -473,9 +415,51 @@ internal sealed class DecoderEngine
             }
         }
 
-        private void AnalyzeControl(double frequency, bool valid)
+        /// <summary>
+        /// Frequenzablage über 0,6 ms gemittelt, nach Leistung gewichtet. Start- und Stoppsignal (300/450/675 Hz)
+        /// gehen durch, das Rauschen der FM-Demodulation wird weit unterdrückt.
+        /// </summary>
+        private double SmoothControl(double i, double q)
         {
-            var value = valid ? Math.Clamp(frequency - _settings.FaxCarrier, -600, 600) : 0;
+            var re = i * _controlLastI + q * _controlLastQ;
+            var im = q * _controlLastI - i * _controlLastQ;
+            (_controlLastI, _controlLastQ) = (i, q);
+            var n = _controlPosition;
+            _controlPosition = (n + 1) % _controlRe.Length;
+            (_controlRe[n], _controlIm[n]) = (re, im);
+            double sumRe = 1e-30, sumIm = 0;
+            for (var k = 0; k < _controlRe.Length; k++) { sumRe += _controlRe[k]; sumIm += _controlIm[k]; }
+            return Math.Atan2(sumIm, sumRe) * _settings.SampleRate / (2 * Math.PI);
+        }
+
+        /// <summary>
+        /// Bei verrauschtem Empfang über benachbarte Bildpunkte mitteln (1809 Punkte je Zeile sind feiner, als ein
+        /// 800-Hz-Hub übertragen kann); bei gutem Signal bleibt die Zeile unverändert.
+        /// </summary>
+        private byte[] Smooth(byte[] row)
+        {
+            // Rauschmaß: mittlere Krümmung benachbarter Punkte – Bildkanten sind selten, Rauschen ist überall
+            var bend = new int[511];
+            for (var n = 1; n < row.Length - 1; n++) bend[Math.Abs(2 * row[n] - row[n - 1] - row[n + 1]) / 2]++;
+            var median = 0;
+            for (var count = 0; median < bend.Length && (count += bend[median]) < row.Length / 2;) median++;
+            var radius = Math.Clamp((median - 4) / 6, 0, Math.Max(1, _width / 600));
+            if (radius == 0) return row;
+            var result = new byte[row.Length];
+            for (var n = 0; n < row.Length; n++)
+            {
+                int sum = 0, count = 0;
+                for (var k = Math.Max(0, n - radius); k <= Math.Min(row.Length - 1, n + radius); k++) { sum += row[k]; count++; }
+                result[n] = (byte)(sum / count);
+            }
+            return result;
+        }
+
+        private void AnalyzeControl(double deviation)
+        {
+            var valid = Math.Abs(deviation) < 650;
+            var frequency = _settings.FaxCarrier + deviation;
+            var value = valid ? Math.Clamp(deviation, -600, 600) : 0;
             _controlSum += value; _controlPower += value * value;
             for (var n = 0; n < 3; n++)
             {
@@ -529,7 +513,7 @@ internal sealed class DecoderEngine
 
         private void CompleteRow()
         {
-            var row = _row; _row = new byte[_width]; _pixel = 0;
+            var row = Smooth(_row); _row = new byte[_width]; _pixel = 0;
             var validFraction = _validSamples / _lineSamples; _validSamples = 0;
             var white = row.Count(value => value > 210);
             var black = row.Count(value => value < 45);
@@ -654,17 +638,6 @@ internal sealed class DecoderEngine
         var power = q1 * q1 + q2 * q2 - coeff * q1 * q2;
         return Math.Sqrt(Math.Max(0, power)) * 2 / samples.Length / short.MaxValue;
     }
-
-    private static readonly Dictionary<string, string> Morse = new()
-    {
-        [".-"]="A", ["-..."]="B", ["-.-."]="C", ["-.."]="D", ["."]="E", ["..-."]="F",
-        ["--."]="G", ["...."]="H", [".."]="I", [".---"]="J", ["-.-"]="K", [".-.."]="L",
-        ["--"]="M", ["-."]="N", ["---"]="O", [".--."]="P", ["--.-"]="Q", [".-."]="R",
-        ["..."]="S", ["-"]="T", ["..-"]="U", ["...-"]="V", [".--"]="W", ["-..-"]="X",
-        ["-.--"]="Y", ["--.."]="Z", [".----"]="1", ["..---"]="2", ["...--"]="3",
-        ["....-"]="4", ["....."]="5", ["-...."]="6", ["--..."]="7", ["---.."]="8",
-        ["----."]="9", ["-----"]="0", [".-.-.-"]=".", ["--..--"]=",", ["..--.."]="?"
-    };
 
     private static readonly char[] BaudotLetters = "\0E\nA SIU\rDRJNFCKTZLWHYPQOBG\0MXV\0".ToCharArray();
     private static readonly char[] BaudotFigures = "\03\n- '87\r$4\0,!:(5\")2#6019?&\0./;\0".ToCharArray();
