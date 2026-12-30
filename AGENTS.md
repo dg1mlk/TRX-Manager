@@ -75,6 +75,7 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
   - Speicherkanal löschen: nur bei der Rücknahme einer solchen Übertragung, nur vorher leere Plätze, die der Nutzer dafür auswählt
     (`TxGuard.WithMemoryClear`). Sonst wird nie gelöscht.
 - **Ablage und Split (`TxShift`):** Digital wird mit DUP oder Split nie gesendet, Bandgrenzen immer an der wirklichen Sendefrequenz prüfen.
+  Keine oder eine unverständliche Antwort heißt „unbekannt“, nie „aus“: dann nicht tasten und VOX nicht einschalten.
   Das Programm schaltet beides nie ein. Aus nur nach einem Klick: mit dem Knopf im Reiter Digital oder beim Einstellen einer Frequenz (`RigControl.Tune`, nur Icom,
   nie in FM wegen der Relais), weil die Ablage eines Speicherkanals sonst eingeschaltet bleibt.
 - **Menüänderung per Knopf = rücksetzbar** (Dauerregel DG1MLK 2026-12-29): neue Knöpfe dafür immer in `RigProfile.MenuSwitches` eintragen,

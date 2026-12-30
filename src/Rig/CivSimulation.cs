@@ -31,7 +31,7 @@ namespace Ft991aBackup
         public bool MemoryMode;
         /// <summary>Befehle, die das Gerät beim Senden mit NG ablehnt (Anfang der Payload als Hex).</summary>
         public string RefuseWhileSending;
-        /// <summary>Antwort auf 0F: 00 = aus, 01 = Split, 11 = DUP−, 12 = DUP+; -1 = kennt den Befehl nicht.</summary>
+        /// <summary>Antwort auf 0F: 00 = aus, 01 = Split, 11 = DUP−, 12 = DUP+; -1 = lehnt den Befehl ab, -2 = keine Antwort.</summary>
         public int Shift;
         /// <summary>Ablage, die ein aufgerufener Speicherkanal einschaltet; bleibt danach im VFO-Betrieb stehen (IC-7110, DG1MLK 2026-12-30). 0 = keine.</summary>
         public int RecallShift;
@@ -252,6 +252,7 @@ namespace Ft991aBackup
                     return Ng;
                 case 0x0C: return len == 1 ? Join(p, Bcd.FrequencyToBcd(OffsetHz / 100, 3)) : Ng;
                 case 0x0F:
+                    if (Shift == -2) return null;
                     if (Shift < 0 || len > 2) return Ng;
                     if (len == 1) return Join(p, (byte)Shift);
                     Shift = p[1] == 0x10 ? 0 : p[1];
