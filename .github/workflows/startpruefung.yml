@@ -106,6 +106,14 @@ jobs:
               [IO.File]::WriteAllText("$data\digital-senden.txt", $senden[$k])
               Try-Start "$ver Senden $k" $null $true
             }
+            # Pegel je Band (digital-pegel.txt) und digital-senden.txt mit Tonweg: richtig, beschädigt, leer
+            $t = "`t"; $gut = "IC-7110${t}20 m${t}8${t}Wi-Fi 50 / Icom WLAN Audio${t}0${t}22${t}M`r`n"
+            $pegel = [ordered]@{ 'gut' = $gut; 'gemischt' = "Unsinn`r`n${t}${t}${t}`r`nIC-7110${t}20 m${t}x${t}y${t}0${t}999${t}M`r`n$gut"; 'leer' = '' }
+            foreach ($k in $pegel.Keys) {
+              [IO.File]::WriteAllText("$data\digital-pegel.txt", $pegel[$k])
+              [IO.File]::WriteAllText("$data\digital-senden.txt", "22`r`n`r`n20`r`n20 m`r`n8`r`n18`r`n20 m`r`n8`r`n0`r`nWi-Fi 50 / Icom WLAN Audio`r`nWi-Fi 50 / Icom WLAN Audio`r`n")
+              Try-Start "$ver Pegel $k" $null $true
+            }
             Try-Start "$ver ohne Datei" $null $true
             Try-Start "$ver unbekannt" 'quatsch' $true
             Try-Start "$ver leer" '' $true
