@@ -41,6 +41,10 @@ namespace Ft991aBackup
         public DateTime KeyAtUtc = DateTime.MinValue;
         /// <summary>Angezeigte Frequenz, für die der Durchgang vorgemerkt wurde; steht das Gerät inzwischen woanders, wird nicht getastet. 0 = nicht prüfen.</summary>
         public long ExpectedHz;
+        /// <summary>FT8, FT4: spätester Zeitpunkt zum Tasten (PC-Uhr, UTC); danach fehlte zu viel vom Anfang, es wird nicht mehr getastet.</summary>
+        public DateTime LatestKeyUtc = DateTime.MaxValue;
+        /// <summary>Es war zu spät für den Takt.</summary>
+        internal static string TooLateText { get { return L.T("Nicht gesendet: Für diesen Takt war es zu spät. Bitte noch einmal „Senden“ drücken."); } }
         /// <summary>Vor dem Tasten: Signal für dieses Seitenband bereitstellen (true = unteres). Ergebnis: höchste Sendezeit in Sekunden.</summary>
         public Func<bool, double>? Prepare;
         /// <summary>Gerät ist auf Senden. Darf nicht warten (läuft auf dem Thread der Verbindung).</summary>
