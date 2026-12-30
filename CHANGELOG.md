@@ -14,6 +14,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - KW-Hörplan: dritte Ansicht „Normalfrequenz“ mit Zeitzeichen- und Normalfrequenzsendern (RWM, WWV, WWVH, BPM, HLA, LOL, MIKES). Ein Klick stellt den Sender ein und misst, um wie viel Hertz und ppm das Gerät neben seiner Anzeige empfängt, mit Angabe der Unsicherheit. Bei zu schwachem oder nicht eindeutigem Signal erscheint kein Wert. Am Gerät ändert das Programm nur Frequenz und Betriebsart. Mit erzeugten Signalen geprüft, noch nicht am Funkgerät.
 
 ### Geändert
+- Spektrum: Die Linie ist jetzt überall grün und ohne Füllung, im Kopf (NF-Spektrum und NF-Kurve), im Reiter Digital und im Band-Scope. Der Wasserfall im Reiter Digital ist farbig wie der im Kopf: dunkelblau, blau, hellblau, gelb, rot. Schwache Signale heben sich damit deutlicher ab. Der eigene Sendeton bleibt rot.
 - Neues Programmsymbol: Es zeigt ein Funkgerät mit Signal in der Anzeige statt der „991“, weil das Programm längst mehrere Geräte bedient. Im Fenstertitel ist es schärfer als bisher.
 - Baken: Das Mithören benutzt denselben Toneingang wie der Reiter Digital, auch wenn zwei Funkgeräte angeschlossen sind. Wechselt er dort, geht das Mithören mit.
 
