@@ -1029,9 +1029,9 @@ internal sealed class DigitalPage : Panel
     {
         next = next.ForRadioMode(lastTuning?.Mode);
         if (selection == next) return;
-        using var pause = new RedrawPause(this); // alle Zwischenstände der neuen Anordnung überspringen
         if (next.Mode != selection.Mode) { StopRunner(); flow.Reset(next.Mode); tiles.Clear(); }
         selection = next;
+        using var pause = new RedrawPause(this); // alle Zwischenstände der neuen Anordnung überspringen
         transmit.SetSelection(next);
         qso.ShowFlow();
         spectrum.EnableTuning(selection.CanSelectAudio);

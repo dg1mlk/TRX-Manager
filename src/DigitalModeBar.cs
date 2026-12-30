@@ -213,8 +213,8 @@ namespace Ft991aBackup
 
         private void Refresh(bool raise)
         {
-            using var pause = new RedrawPause(Page ?? this);
             foreach (var c in chips) { c.Checked = (string)c.Tag == mode; c.Invalidate(); }
+            using var pause = new RedrawPause(Page ?? this);
             bool dec = DigitalPresets.IsDecodable(mode);
             badge.Text = dec ? L.T("Decoder im Programm") : L.T("nur Abstimmen");
             ColorBadge();
