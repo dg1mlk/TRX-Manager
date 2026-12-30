@@ -23,6 +23,26 @@ jobs:
           name: neu
           path: dist/*
           retention-days: 1
+  selbsttest:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        lauf: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Selbsttest
+        shell: pwsh
+        run: |
+          dotnet build TRX-Manager.csproj -c Release -p:OutputType=Exe -o bin/test --nologo -v q
+          $t = & .\bin\test\TRX-Manager.exe --selftest
+          $t | Where-Object { $_ -match 'FEHLER' } | ForEach-Object { Write-Host $_ }
+          if (-not ($t -contains 'SELFTEST OK')) { throw 'Selbsttest fehlgeschlagen' }
+          Write-Host 'SELFTEST OK'
   start:
     needs: bauen
     runs-on: windows-latest
