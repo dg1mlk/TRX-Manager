@@ -55,6 +55,7 @@ internal static class DigitalSelfTest
         psk &= TestCwEncoder(log);
         psk &= DigitalWeakSignalTest.Run(log);
         psk &= SstvEncoderSelfTest.Run(log);
+        psk &= MfskOliviaSelfTest.Run(log);
         var t1 = new DateTime(2026, 12, 13, 12, 0, 0, DateTimeKind.Utc);
         var ntp = TimeSync.OffsetFromReply(TimeSync.TestReply(t1.AddSeconds(2.5)), t1, t1.AddMilliseconds(40));
         var invalid = TimeSync.OffsetFromReply(new byte[48], t1, t1);

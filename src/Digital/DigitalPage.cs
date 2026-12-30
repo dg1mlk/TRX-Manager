@@ -405,6 +405,7 @@ internal sealed class DigitalPage : Panel
         WsprBelow.ControlAdded += (_, _) => FitLayout();
         viewport.SizeChanged += (_, _) => FitLayout();
         transmit.Transmitted += OnTransmitted;
+        transmit.VariantChosen += name => SelectDecoder(selection with { Variant = name }, clearSpectrum: false);
         transmit.Keyed += () => { txSpectrum = null; txTimer.Start(); ShowSentAudio(); };
         txTimer.Tick += (_, _) => ShowSentAudio();
         Controls.Add(viewport);
@@ -740,7 +741,7 @@ internal sealed class DigitalPage : Panel
         }
         long hz = rig.CurrentFrequencyHz;
         if (signal.Mode is "FT8" or "FT4") Contacts.Ftx(signal.Mode, signal.Text, true, now.UtcDateTime, hz > 0 ? hz + (long)signal.LowHz : 0, TxGuard.Callsign);
-        else if (signal.Mode != "WSPR") Contacts.Text(signal.Mode, signal.Text, flow.Partner, now.UtcDateTime, hz);
+        else if (signal.Mode != "WSPR") Contacts.Text(signal.LogMode, signal.Text, flow.Partner, now.UtcDateTime, hz);
         if (flow.AdoptReport(signal.Text, TxGuard.Callsign)) PrepareStep(false);
         // Der Ablauf kann inzwischen einen Schritt weiter sein als die eben begonnene Sendung
         runner.Sent(signal.Text, flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), transmit.SendStart ?? now);
@@ -844,7 +845,7 @@ internal sealed class DigitalPage : Panel
         int from = content.LastIndexOf('\n', index) + 1, to = content.IndexOf('\n', index);
         string line = content[from..(to < 0 ? content.Length : to)];
         if (line.Contains(" WSPR ", StringComparison.Ordinal) && line.Contains(" dBm", StringComparison.Ordinal)) { transmit.Say(BeaconHint); return; }
-        if (selection.Mode is not ("CW" or "RTTY" or "PSK31")) { transmit.Say(L.T("Zum Antworten oben die Betriebsart der Station wählen (CW, RTTY oder PSK31).")); return; }
+        if (!TxSignal.IsText(selection.Mode)) { transmit.Say(L.T("Zum Antworten oben die Betriebsart der Station wählen (CW, RTTY, PSK31, MFSK oder Olivia).")); return; }
         if (!transmit.CheckReady() || !flow.ClickText(content, index, TxGuard.Callsign)) return;
         PrepareStep(true);
         WarnWorkedBefore();
@@ -1032,7 +1033,7 @@ internal sealed class DigitalPage : Panel
 
     private void SelectDecoder(DecoderSelection next, bool clearSpectrum = true)
     {
-        next = next.ForRadioMode(lastTuning?.Mode);
+        next = transmit.WithVariant(next.ForRadioMode(lastTuning?.Mode));
         if (selection == next) return;
         if (next.Mode != selection.Mode) { StopRunner(); flow.Reset(next.Mode); tiles.Clear(); }
         selection = next;
@@ -1204,7 +1205,7 @@ internal sealed class DigitalPage : Panel
         string m = selection.Mode;
         ShowTools();
         bool auto = m == "AUTO";
-        bool txt = auto || m is "CW" or "RTTY" or "PSK31";
+        bool txt = auto || TxSignal.IsText(m);
         bool ftx = auto || m is "FT8" or "FT4";
         bool img = auto || m is "FAX" or "SSTV";
         bool wspr = auto || m == "WSPR";

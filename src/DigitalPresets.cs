@@ -7,7 +7,7 @@ namespace Ft991aBackup
     /// <summary>Vorgeschlagene Frequenz für eine digitale Betriebsart (Reiter Digital).</summary>
     public sealed class DigitalPreset
     {
-        /// <summary>"AUTO", "CW", "RTTY", "FAX", "SSTV", "WSPR", "FT8", "FT4", "PSK31".</summary>
+        /// <summary>"AUTO", "CW", "RTTY", "FAX", "SSTV", "WSPR", "FT8", "FT4", "PSK31", "MFSK", "OLIVIA".</summary>
         public string Mode = "";
         public string Band = "";
         /// <summary>Dial-Frequenz, wie sie am Gerät eingestellt wird.</summary>
@@ -24,6 +24,8 @@ namespace Ft991aBackup
         public int RttyBaudX100;
         /// <summary>RTTY: Shift in Hz (170 oder 450), sonst 0.</summary>
         public int RttyShiftHz;
+        /// <summary>MFSK: „16“, „32“ oder „64“, Olivia: Töne/Bandbreite, z. B. „8/250“; sonst leer.</summary>
+        public string Variant = "";
         /// <summary>Wo das Signal im NF-Spektrum liegt (Hz).</summary>
         public int AudioCenterHz;
 
@@ -37,7 +39,8 @@ namespace Ft991aBackup
         public static readonly string[][] Modes =
         {
             new[] { "AUTO", "Automatik" }, new[] { "CW", "CW" }, new[] { "RTTY", "RTTY" }, new[] { "FAX", "Wetterfax" },
-            new[] { "SSTV", "SSTV" }, new[] { "WSPR", "WSPR" }, new[] { "FT8", "FT8" }, new[] { "FT4", "FT4" }, new[] { "PSK31", "PSK31" }
+            new[] { "SSTV", "SSTV" }, new[] { "WSPR", "WSPR" }, new[] { "FT8", "FT8" }, new[] { "FT4", "FT4" }, new[] { "PSK31", "PSK31" },
+            new[] { "MFSK", "MFSK" }, new[] { "OLIVIA", "Olivia" }
         };
 
         public static bool IsDecodable(string mode) { return true; }
@@ -56,6 +59,8 @@ namespace Ft991aBackup
                 case "FT8": return "FT8-Decoder im 15-Sekunden-Takt.\nGanzer Bereich 200–3000 Hz.";
                 case "FT4": return "FT4-Decoder im 7,5-Sekunden-Takt.\nGanzer Bereich 200–3000 Hz.";
                 case "PSK31": return "PSK31-Decoder mit Frequenznachführung.\nSignal im Spektrum anklicken, meist bei 0–2 kHz.";
+                case "MFSK": return "Textfunk mit 16 Tönen und Fehlerschutz, der Text kommt einige Sekunden später.\nIm Spektrum die Mitte des Signals anklicken.";
+                case "OLIVIA": return "Textfunk für sehr schwache Signale, langsam. Beide Stationen brauchen dieselbe Variante.\nIm Spektrum die Mitte des Signals anklicken.";
                 default: return "";
             }
         }
@@ -136,6 +141,11 @@ namespace Ft991aBackup
             foreach (var k in new[] { 1840, 3573, 5357, 7074, 10136, 14074, 18100, 21074, 24915, 28074, 50313 }) add("FT8", k, "DATA-USB", "FT8 (WSJT-X)", 1500);
             foreach (var k in new[] { 3575, 7047.5, 10140, 14080, 18104, 21140, 24919, 28180 }) add("FT4", k, "DATA-USB", "FT4 (WSJT-X)", 1500);
             foreach (var k in new[] { 3580, 7040, 10142, 14070, 18100, 21070, 28120 }) add("PSK31", k, "DATA-USB", "PSK31 (z. B. fldigi)", 1000);
+            // MFSK16 hat keine festgelegten Frequenzen; übliche Bereiche, neben den Plätzen von FT8, FT4 und WSPR
+            foreach (var k in new[] { 3580, 7037, 10147, 14072, 21080, 28080 }) { add("MFSK", k, "DATA-USB", "MFSK16, üblicher Bereich", 1500); l[l.Count - 1].Variant = "16"; }
+            // Olivia: empfohlene Anruffrequenzen (Wikipedia „Olivia MFSK“), Mitte des Signals 1500 Hz über der Dial-Frequenz
+            foreach (var k in new[] { 1837.5, 3581.5, 7038.5, 10141.5, 14071.5, 18097.5, 21071.5, 24921.5, 28121.5 }) { add("OLIVIA", k, "DATA-USB", "Olivia 8/250, Anruf", 1500); l[l.Count - 1].Variant = "8/250"; }
+            add("OLIVIA", 14106, "DATA-USB", "Olivia 32/1000", 1500); l[l.Count - 1].Variant = "32/1000";
             return l;
         }
 
