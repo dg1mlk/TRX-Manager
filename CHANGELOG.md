@@ -18,6 +18,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Update: Ging die PC-Uhr einmal vor, suchte das Programm danach nicht mehr von selbst nach neuen Versionen.
 - KW-Hörplan: Während des Aktualisierens konnte die Liste kurz falsche oder fehlende Standorte zeigen. Eine unvollständig geladene oder veränderte Beschreibung von EiBi ersetzt die vorhandene nicht mehr.
 - KW-Hörplan: Ohne Internet gilt nach einem Programmupdate der mitgelieferte Plan, wenn er neuer ist als der gespeicherte.
+DX-Cluster: Spots gleich nach Mitternacht (UTC) galten als 24 Stunden alt, wenn die PC-Uhr etwas nachging. „fm“ im Kommentar („tnx fm JA“) gilt auf Kurzwelle nicht mehr als Betriebsart FM, und FT4 auf 40 m wird auf 7047,5 kHz eingestellt.
+KW-Hörplan und Baken: Der K-Index blieb immer auf dem Vorgabewert, weil die NOAA den Aufbau ihrer Daten geändert hat. Die Schätzung der Ausbreitung rechnet jetzt wieder mit dem aktuellen Wert. Nach einem Netzfehler versucht es das Programm nach 10 Minuten statt nach einer Stunde wieder.
+KW-Hörplan: Sendungen über Mitternacht fehlten nach 0 Uhr UTC am letzten Tag ihres Zeitraums. Die Suche nach einer Frequenz versteht auch das Komma („5815,5“). Ein im Reiter Baken geänderter Locator erscheint auch hier.
+Baken: Der Zeitplan richtet sich wie das Mitlesen nach der genauen Zeit, auch wenn die PC-Uhr falsch geht.
+Protokoll: Im Dauerbetrieb wuchs der Text ohne Grenze. Jetzt entfällt ab 500.000 Zeichen das älteste Drittel.
 
 ## [0.23] – 2026-12-30
 
