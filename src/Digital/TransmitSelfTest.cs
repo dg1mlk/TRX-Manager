@@ -60,14 +60,15 @@ internal static class TransmitSelfTest
             Cycle();
             Power();
             // Signale und Geräteabläufe sind unabhängig voneinander: gleichzeitig prüfen
-            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio)];
+            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio), Task.Run(Shifted), Task.Run(LevelWhileSending), Task.Run(PowerWhileSending)];
             Task.WaitAll(tests);
             Timed(); // misst Echtzeit: nicht neben den rechenintensiven Prüfungen (auf GitHub nur wenige Kerne)
+            ChannelShift(); // wechselt das gemeinsame Gerät: allein
             SilenceWhileSending(); // rechnet lange auf allen Kernen und würde die Zeitprüfungen stören
             SpectrumTempo();
             Pairs();
             SliderSteps();
-            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
+            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); LevelSlider(); WsprSeries(); ShiftWarning(); ShiftDisplay(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
@@ -88,11 +89,15 @@ internal static class TransmitSelfTest
         public DateTimeOffset PlayedAt;
         public int SampleRate => 48000;
         public double LatencySeconds => 0;
-        public void Play(short[] pcm, CancellationToken cancel)
+        public TxStream? Audio;
+        /// <summary>Nicht alles auf einmal holen: Der Test liest in OnPlay selbst.</summary>
+        public bool Blockwise;
+        public void Play(TxStream audio, CancellationToken cancel)
         {
             PlayedAt = TimeSync.UtcNow;
             KeyedWhilePlaying = Keyed?.Invoke() ?? false;
-            Played = pcm;
+            Audio = audio;
+            if (!Blockwise) audio.Read(Played = new short[audio.Length]);
             OnPlay?.Invoke(cancel);
         }
         public void Dispose() { }
@@ -207,8 +212,8 @@ internal static class TransmitSelfTest
         double late = 1 - Signal("FT8", "CQ W9XYZ", 1500).MaxLateSeconds;
         string L8(double at, int parity) => TxSignal.NextStart(t.AddSeconds(at), 15, 0.5, parity, late).ToString("mm:ss.f", System.Globalization.CultureInfo.InvariantCulture);
         Check(L8(14.5, 1) == "00:15.5" && L8(16.9, 1) == "00:15.5" && L8(17.1, 1) == "00:45.5" && L8(16, 0) == "00:30.5" && Signal("WSPR", "W9XYZ JO31 37", 1500).MaxLateSeconds == 0, "verspäteter Sendebeginn");
-        var cut = TxSignal.CutStart(Enumerable.Repeat((short)1000, 1000).ToArray(), 1000, 0.25);
-        Check(cut.Length == 750 && cut[0] == 0 && cut[10] == 1000 && TxSignal.CutStart(new short[10], 1000, 5).Length == 0, "Anfang weglassen");
+        var cut = TxSignal.CutStart(Enumerable.Repeat(1000f, 1000).ToArray(), 1000, 0.25);
+        Check(cut.Length == 750 && cut[0] == 0 && cut[10] == 1000 && TxSignal.CutStart(new float[10], 1000, 5).Length == 0, "Anfang weglassen");
         Check(TxSignal.SlotIndex(t, 15) % 2 == 0 && TxSignal.SlotIndex(t.AddSeconds(15), 15) % 2 == 1, "gerader und ungerader Takt");
     }
 
@@ -1012,6 +1017,207 @@ internal static class TransmitSelfTest
         live.Stop();
     }
 
+    /// <summary>
+    /// Ablage und Split: digital nie tasten (Fall DG1MLK 2026-12-30: Einmessen auf 7,074 MHz mit DUP− ging auf 6,574 MHz), Knopf TX und VOX
+    /// nach der wirklichen Sendefrequenz, ausschalten nur mit eigenem Befehl, nie einschalten.
+    /// </summary>
+    private static void Shifted()
+    {
+        bool Sent(LiveController live, TxSignal signal, out TxResult r) { r = new DigitalTransmitter(live.TransmitAsync, _ => new FakeSink()).SendAsync(signal, Device, 1).GetAwaiter().GetResult(); return r.WasKeyed; }
+        bool Voiced(LiveController live) { var job = TxJob.Voice(); job.Prepare = _ => 0.3; return live.TransmitAsync(job).GetAwaiter().GetResult().WasKeyed; }
+
+        var sim = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 7074000, Shift = 0x11, OffsetHz = 500000 };
+        sim.Menus[128] = [5];
+        var said = new List<string>();
+        RadioStatus? shown = null;
+        var live = Live(new CivCatBridge(sim, RigProfiles.Ic7110), RigProfiles.Ic7110, x => { lock (said) said.Add(x); });
+        live.StatusChanged += st => shown = st;
+        Check(SpinWait.SpinUntil(() => shown?.Shift is { State: TxShift.Kind.Minus, TxHz: 6574000, Name: "DUP−" }, 5000), "DUP− nicht gelesen");
+        foreach (var signal in new[] { TxSignal.LevelSweep(1500), TxSignal.LevelTone(1500), Signal("PSK31", "TEST", 1500) })
+            Check(!Sent(live, signal, out var r) && r.Error?.Contains("DUP−") == true && r.Error.Contains("6,574"), "trotz DUP− getastet: " + r.Error);
+        Check(!Voiced(live), "TX: DUP− führt aus dem Band");
+        sim.Shift = 0x12; sim.OffsetHz = 100000;
+        Check(!Sent(live, TxSignal.LevelTone(1500), out _) && Voiced(live), "DUP+ im Band: digital gesperrt, TX erlaubt");
+        sim.Shift = 0x01; sim.SplitHz = 7060000;
+        Check(!Sent(live, TxSignal.LevelTone(1500), out var split) && split.Error?.Contains("Split") == true && Voiced(live), "Split: digital gesperrt, TX im Band erlaubt");
+        sim.SplitHz = 7250000;
+        Check(!Voiced(live), "TX: Split außerhalb des Bands");
+        sim.SplitHz = -1;
+        Check(!Sent(live, TxSignal.LevelTone(1500), out _) && !Voiced(live), "Split mit unbekannter Sendefrequenz");
+
+        // VOX und Relaisbetrieb
+        var vox = RigProfiles.Ic7110.LiveFuncs.First(f => f.Key == "VOX");
+        bool VoxOn() { live.Set(vox, "1"); SpinWait.SpinUntil(() => sim.Written.ToArray().Contains("16 46 01"), 700); return sim.Written.ToArray().Contains("16 46 01"); }
+        Check(!VoxOn(), "VOX trotz Sendefrequenz außerhalb des Bands");
+        sim.FrequencyHz = 145600000; sim.Mode = CivMode.Fm; sim.Data = false; sim.Shift = 0x11; sim.OffsetHz = 600000;
+        Check(Voiced(live) && VoxOn(), "Relaisbetrieb mit DUP− gesperrt");
+        sim.OffsetHz = 2000000;
+        Check(!Voiced(live), "Relais: Eingabe außerhalb des Bands");
+        Check(!sim.Written.ToArray().Any(w => w.StartsWith("0F", StringComparison.Ordinal)), "Ablage von selbst verstellt");
+
+        // Ausschalten auf Knopfdruck, danach geht digital wieder
+        live.Enqueue(TxShift.Command + "0;", "Test");
+        Check(SpinWait.SpinUntil(() => sim.Shift == 0 && shown?.Shift is { Active: false }, 5000) && sim.Written.ToArray().Contains("0F 10"), "DUP nicht ausgeschaltet");
+        sim.Shift = 0x01;
+        live.Enqueue(TxShift.Command + "0;", "Test");
+        Check(SpinWait.SpinUntil(() => sim.Shift == 0, 5000) && sim.Written.ToArray().Count(w => w == "0F 00") == 1, "Split nicht ausgeschaltet");
+        sim.FrequencyHz = 7074000; sim.Mode = CivMode.Usb; sim.Data = true;
+        Check(Sent(live, Signal("PSK31", "E", 1500), out var free) && free.Error == null, "ohne Ablage nicht gesendet: " + free.Error);
+        // erst nach der Prüfung eingeschaltet: vor dem ersten Ton wieder auf Empfang
+        bool toned = false;
+        var late = new TxJob { Name = "Test", LowHz = 1500, HighHz = 1510, Prepare = _ => { sim.OffsetHz = 500000; sim.Shift = 0x11; return 2.0; }, Keyed = () => toned = true };
+        var cut = live.TransmitAsync(late).GetAwaiter().GetResult();
+        Check(cut.Error?.Contains("6,574") == true && !toned && !sim.Transmitting, "DUP− nach der Prüfung eingeschaltet: " + cut.Error);
+        // Gerät kennt den Befehl nicht: kein Grund zum Sperren
+        sim.Shift = -1;
+        Check(Sent(live, Signal("PSK31", "E", 1500), out var unknown), "ohne Auskunft über die Ablage gesperrt: " + unknown.Error);
+        live.Stop();
+
+        foreach (var (rig, transport, on, off) in new (RigProfile, ICatTransport, Action, Action)[] { Yaesu(), Kenwood() })
+        {
+            var other = Live(transport, rig);
+            on();
+            Check(!Sent(other, TxSignal.LevelTone(1500), out var blocked) && blocked.Error?.Contains("Split") == true && !Voiced(other), rig.Name + ": Split: " + blocked.Error);
+            off();
+            Check(Sent(other, Signal("PSK31", "E", 1500), out var fine), rig.Name + ": ohne Split gesperrt: " + fine.Error);
+            other.Stop();
+        }
+        static (RigProfile, ICatTransport, Action, Action) Yaesu()
+        {
+            var radio = new SimulatedRadio { SimVfo = true, SimFrequencyHz = 14070000 };
+            return (RigProfiles.Ft991a, radio, () => radio.SimSplitHz = 14500000, () => radio.SimSplitHz = 0);
+        }
+        static (RigProfile, ICatTransport, Action, Action) Kenwood()
+        {
+            var radio = new SimulatedKenwoodRadio { FrequencyHz = 14070000, Mode = '2', Data = true };
+            return (RigProfiles.Ts590s, new KenwoodCatBridge(radio, RigProfiles.Ts590s), () => radio.SplitHz = 14500000, () => radio.SplitHz = 0);
+        }
+        // FT-991A in FM: Ablage aus Menü 082, außerhalb von FM ohne Wirkung
+        var fm = new SimulatedRadio { SimVfo = true, SimMode = '4', SimFrequencyHz = 145600000, SimShift = '2' };
+        fm.Menus["082"] = "0600";
+        TxShift? Read() { using var radio = new Ft991a(fm, _ => { }); return TxShift.Read(RigProfiles.Ft991a, radio); }
+        Check(Read() is { State: TxShift.Kind.Minus, TxHz: 145000000 }, "FT-991A: Ablage in FM: " + TxShift.Key(Read()));
+        fm.SimMode = 'C';
+        Check(Read() is { Active: false }, "FT-991A: Ablage außerhalb von FM");
+
+        Check(RigProfiles.All.SelectMany(r => r.LiveFuncs).All(f => f.Prefix != TxShift.Command && f.ReadCmd != TxShift.Command), "Kürzel für die Ablage ist schon vergeben");
+        bool Allowed(params byte[] p) => TxGuard.CivBlockReason(p) == null;
+        Check(Allowed(0x0F) && Allowed(0x0C) && Allowed(0x1C, 0x03) && Allowed(0x0F, 0x00) && Allowed(0x0F, 0x10), "Ablage lesen und ausschalten");
+        Check(!Allowed(0x0F, 0x01) && !Allowed(0x0F, 0x11) && !Allowed(0x0F, 0x12) && !Allowed(0x0D, 0, 0, 0) && !Allowed(0x0C, 0) && !Allowed(0x1C, 0x03, 0), "Ablage einschalten muss gesperrt sein");
+    }
+
+    /// <summary>
+    /// Fall DG1MLK 2026-12-30: Speicherkanal mit Ablage aufgerufen, dann digital. Die Ablage bleibt am Gerät stehen und muss beim Einstellen
+    /// ausgehen. FM (Relais) bleibt unverändert, von Hand eingeschalteter Split auch, der Speicher wird nie geschrieben.
+    /// </summary>
+    private static void ChannelShift()
+    {
+        var keep = RigProfiles.Current;
+        RigProfiles.Current = RigProfiles.Ic7110;
+        var sim = new SimulatedCivRadio(0xBA, 4, true) { OffsetHz = 500000, SplitHz = 7090000 };
+        sim.Menus[128] = [5];
+        var stored = sim.Memories.ToDictionary(m => m.Key, m => (byte[])m.Value.Clone());
+        var live = Live(new CivCatBridge(sim, RigProfiles.Ic7110), RigProfiles.Ic7110);
+        try
+        {
+            var rig = new RigControl(() => live);
+            live.StatusChanged += rig.OnStatus;
+            bool Until(Func<bool> done) => SpinWait.SpinUntil(done, 5000);
+            void Recall(int shift)
+            {
+                sim.Shift = 0; sim.RecallShift = shift;
+                live.Enqueue("MC000001;", "Test");
+                Check(Until(() => rig.LastStatus is { State: '1', Shift.Active: true }) && sim.Shift == shift, $"Kanal mit Ablage {shift:X2} nicht aufgerufen");
+            }
+            void Jump(string what, int shift, bool stays, Action go, long hz)
+            {
+                go();
+                Check(Until(() => rig.LastStatus is { State: '0' } st && st.FrequencyHz == hz && st.Shift?.Active == stays) && sim.Shift == (stays ? shift : 0), $"{what}, Ablage {shift:X2}: am Gerät {sim.Shift:X2}, {rig.LastStatus?.FrequencyHz}");
+            }
+            foreach (int shift in new[] { 0x11, 0x12, 0x01 })
+            {
+                Recall(shift);
+                Jump("Kanal, dann digital", shift, false, () => rig.Tune(7074000, "DATA-USB", "FT8", digital: true), 7074000);
+                Recall(shift);
+                Jump("Kanal, dann Betriebsart", shift, false, () => rig.SetMode("DATA-USB"), sim.FrequencyHz);
+                Recall(shift);
+                Jump("Kanal, dann Rundfunk", shift, false, () => rig.Tune(6070000, "AM", "Test"), 6070000);
+                Recall(shift);
+                Jump("Kanal, dann FM", shift, true, () => rig.Tune(145600000, "FM", "Test"), 145600000);
+            }
+            sim.FrequencyHz = 7074000; sim.Mode = CivMode.Usb; sim.Data = true;
+            sim.Shift = 0x01;
+            Check(Until(() => rig.LastStatus is { State: '0', Shift.State: TxShift.Kind.Split }), "Split im VFO-Betrieb nicht gemeldet");
+            Jump("Split von Hand, neue Station", 0x01, true, () => rig.Tune(7080000, "LSB", "Test"), 7080000);
+            Jump("Split von Hand, dann digital", 0x01, false, () => rig.Tune(7074000, "DATA-USB", "FT8", digital: true), 7074000);
+            // am Gerät aufgerufener Kanal: das Programm erfährt nichts davon
+            sim.MemoryMode = true; sim.Shift = 0x11;
+            Jump("Kanal am Gerät, dann digital", 0x11, false, () => rig.Tune(7075000, "DATA-USB", "FT8", digital: true), 7075000);
+            Check(!sim.MemoryMode && Send(live, new FakeSink(), Signal("PSK31", "E", 1500)) is { WasKeyed: true, Error: null }, "nach dem Kanal nicht gesendet");
+            Check(sim.Memories.All(m => stored[m.Key].SequenceEqual(m.Value)) && !sim.Written.ToArray().Any(w => w.StartsWith("09", StringComparison.Ordinal) || w.StartsWith("0B", StringComparison.Ordinal) || w.StartsWith("1A 00", StringComparison.Ordinal)), "Speicherkanal verändert");
+            Check(sim.Written.ToArray().Where(w => w.StartsWith("0F", StringComparison.Ordinal)).All(w => w is "0F 00" or "0F 10"), "Ablage eingeschaltet");
+        }
+        finally { live.Stop(); RigProfiles.Current = keep; }
+    }
+
+    /// <summary>Frequenzanzeige: DUP−, DUP+ oder SPLIT mit Sendefrequenz über der Frequenz, innerhalb des Felds.</summary>
+    private static void ShiftDisplay()
+    {
+        using var display = new RadioDisplay();
+        string Shown(long hz, TxShift? shift, long preview = 0)
+        {
+            display.SetStatus(new RadioStatus { Valid = true, Channel = "000", FrequencyHz = hz, Mode = '2', Shift = shift }, "USB");
+            display.PreviewHz = preview;
+            using var image = new System.Drawing.Bitmap(display.Width, display.Height);
+            display.DrawToBitmap(image, display.ClientRectangle);
+            return display.ShiftText;
+        }
+        Check(Shown(7074000, new TxShift(TxShift.Kind.Minus, 6574000, true)) == "DUP− TX 6.574.00", "Anzeige DUP−: " + display.ShiftText);
+        Check(Shown(438000000, new TxShift(TxShift.Kind.Plus, 445600000, true)) == "DUP+ TX 445.600.00", "Anzeige DUP+: " + display.ShiftText);
+        Check(Shown(7074000, new TxShift(TxShift.Kind.Split, -1, true)) == "SPLIT", "Anzeige SPLIT ohne Sendefrequenz: " + display.ShiftText);
+        Check(Shown(7074000, new TxShift(TxShift.Kind.Minus, 6574000, true), 7075000) == "DUP−", "Anzeige beim Abstimmen: " + display.ShiftText);
+        Check(Shown(7074000, new TxShift(TxShift.Kind.None, 7074000, true)) == "" && Shown(7074000, null) == "", "Anzeige ohne Ablage: " + display.ShiftText);
+    }
+
+    /// <summary>Reiter Digital: Warnung und Knopf zum Ausschalten, „Senden“ tastet nicht, der Knopf schaltet DUP aus.</summary>
+    private static void ShiftWarning()
+    {
+        using var context = new UiContext();
+        var keep = RigProfiles.Current;
+        RigProfiles.Current = RigProfiles.Ic7110;
+        var sim = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 7074000, Shift = 0x11, OffsetHz = 500000 };
+        LiveController? live = null;
+        try
+        {
+            var rig = new RigControl(() => live);
+            using var form = new System.Windows.Forms.Form { ClientSize = new System.Drawing.Size(1400, 700), ShowInTaskbar = false };
+            using var page = new DigitalPage(rig) { Visible = true };
+            form.Controls.Add(page);
+            form.Show();
+            live = Live(new CivCatBridge(sim, RigProfiles.Ic7110), RigProfiles.Ic7110);
+            live.StatusChanged += st => { try { form.BeginInvoke(() => rig.OnStatus(st)); } catch (InvalidOperationException) { } };
+            bool Until(Func<bool> done) { var clock = Stopwatch.StartNew(); while (!done() && clock.ElapsedMilliseconds < 8000) { System.Windows.Forms.Application.DoEvents(); Thread.Sleep(10); } return done(); }
+            var bar = page.TransmitBar;
+            bar.SetSelection(new DecoderSelection("FT8"));
+            bar.TestType("CQ W9XYZ JO31");
+            Check(Until(() => bar.StatusText.Contains("DUP−")) && bar.StatusText.Contains("6,574"), "Warnung bei DUP− fehlt: " + bar.StatusText);
+            bool pressed = false;
+            bar.SendPressed += () => pressed = true;
+            bar.TestSend(Device);
+            System.Windows.Forms.Application.DoEvents();
+            Check(!bar.Active && !pressed && bar.StatusText.StartsWith(L.F("Nicht gesendet: {0}", "DUP−"), StringComparison.Ordinal), "Senden trotz DUP−: " + bar.StatusText);
+            Check(bar.SendNext("CQ W9XYZ JO31", 0) != true && !bar.Active, "Ablauf sendet trotz DUP−");
+            IEnumerable<System.Windows.Forms.Control> All(System.Windows.Forms.Control c) => c.Controls.Cast<System.Windows.Forms.Control>().SelectMany(x => new[] { x }.Concat(All(x)));
+            var off = All(bar).OfType<ModernButton>().FirstOrDefault(b => b.Visible && b.Text == L.F("{0} ausschalten", "DUP−"));
+            Check(off != null && sim.Shift == 0x11, "Knopf zum Ausschalten fehlt");
+            off?.PerformClick();
+            Check(Until(() => sim.Shift == 0 && bar.StatusText == L.F("{0} ist jetzt aus, gesendet wird auf der angezeigten Frequenz.", "DUP−")) && off is { Visible: false }, "DUP− nach dem Knopf: " + bar.StatusText);
+            Check(!sim.Written.ToArray().Contains("1C 00 01"), "mit DUP− getastet");
+            form.Close();
+        }
+        finally { live?.Stop(); RigProfiles.Current = keep; }
+    }
+
     /// <summary>DATA MOD (IC-7110, IC-705): lesen, bei falschem Eingang nicht tasten, umstellen nur auf Netzwerk oder USB und nur über die Brücke.</summary>
     private static void ModInput()
     {
@@ -1353,6 +1559,252 @@ internal static class TransmitSelfTest
         Check(Try("Gerät bleibt auf Senden", f => f.NeverRelease = true, out on, out warned) is { MayStillTransmit: true } && on && warned, "hängendes Senden: keine Warnung");
     }
 
+    /// <summary>Pegel mitten in der Sendung: wirkt mit dem nächsten Block, gleitet ohne Sprung; beim Einmessen bleibt der Prüfton.</summary>
+    private static void LevelWhileSending()
+    {
+        const int rate = 48000;
+        var tone = Enumerable.Range(0, rate).Select(i => (float)Math.Sin(2 * Math.PI * 1500 * i / rate)).ToArray();
+        var audio = new TxStream(TxSignal.SoftEdges(tone, rate), rate, 0.2);
+        var all = new List<short>();
+        var block = new short[960];
+        for (int n; (n = audio.Read(block)) > 0;)
+        {
+            all.AddRange(block.Take(n));
+            if (all.Count == 960 * 20) audio.Level = 0.6;
+            if (all.Count == 960 * 35) audio.Level = 0.1;
+        }
+        double Peak(int from, int count) => all.Skip(from).Take(count).Max(v => Math.Abs((int)v)) / 32767.0;
+        Check(all.Count == rate && Math.Abs(Peak(5000, 9000) - 0.2) < 0.002 && Math.Abs(Peak(960 * 26, 5000) - 0.6) < 0.005 && Math.Abs(Peak(960 * 41, 5000) - 0.1) < 0.002, "Pegel mitten im Ton");
+        // Steilster Schritt eines 1500-Hz-Tons mit 60 %: 0,6 · 2π · 1500 / 48000 = 0,118; ein Knackser läge darüber
+        double steepest = all.Zip(all.Skip(1), (a, b) => Math.Abs(b - a)).Max() / 32767.0;
+        Check(steepest < 0.125, $"Pegeländerung knackt: {steepest:0.000}");
+        Check(audio.Sent(960 * 21, 960).SequenceEqual(all.Skip(960 * 20).Take(960).ToArray()) && audio.Sent(-5, 10).All(v => v == 0), "Spektrum zeigt nicht den gesendeten Pegel");
+
+        foreach (bool sweep in new[] { false, true })
+        {
+            var sim = new SimulatedRadio { SimVfo = true };
+            var live = Live(sim, RigProfiles.Ft991a);
+            var sink = new FakeSink { Blockwise = true };
+            var tx = new DigitalTransmitter(live.TransmitAsync, _ => sink);
+            double first = 0, second = 0;
+            sink.OnPlay = _ =>
+            {
+                var part = new short[9600];
+                sink.Audio!.Read(part); first = part.Max(v => (int)v) / 32767.0;
+                tx.SetLevel(0.5);
+                sink.Audio.Read(part); sink.Audio.Read(part); second = part.Max(v => (int)v) / 32767.0;
+            };
+            var sent = tx.SendAsync(sweep ? TxSignal.LevelSweep(1500) : TxSignal.LevelTone(1500), Device, sweep ? 1 : 0.1, sweep: sweep).GetAwaiter().GetResult();
+            Check(sent.Error == null && (sweep ? second < 0.1 : Math.Abs(first - 0.1) < 0.002 && Math.Abs(second - 0.5) < 0.005), $"Pegel beim Senden (Einmessen {sweep}): {first:0.000}, {second:0.000}, {sent.Error}");
+            tx.SetLevel(0.9); // ohne Sendung wirkungslos
+            live.Stop();
+        }
+    }
+
+    /// <summary>RF PWR und MIC GAIN beim digitalen Senden: kommen an, werden zurückgelesen; Ablehnung steht im Protokoll; beim Einmessen gesperrt.</summary>
+    private static void PowerWhileSending()
+    {
+        void Rig(string name, ICatTransport transport, RigProfile rig, Func<bool> keyed, Action<bool>? refuse)
+        {
+            var said = new List<string>();
+            var values = new List<(string Key, string Value)>();
+            var live = Live(transport, rig, x => { lock (said) said.Add(x); });
+            live.ValueChanged += (key, value) => { lock (values) values.Add((key, value)); };
+            string? Last(string key) { lock (values) return values.LastOrDefault(v => v.Key == key).Value; }
+            bool Said(string part) { lock (said) return said.Any(x => x.Contains(part)); }
+            var pwr = rig.LiveFuncs.First(f => f.Key == "PWR");
+            var micg = rig.LiveFuncs.First(f => f.Key == "MICG");
+            Check(SpinWait.SpinUntil(() => Last("PWR") != null && Last("MICG") != null, 15000), name + ": Leistung nicht gelesen");
+            RadioStatus? shown = null;
+            live.StatusChanged += st => { if (st.Transmitting) shown = st; };
+            (TxJob Job, Task<TxResult> Task) Key(bool fixedPower)
+            {
+                using var on = new ManualResetEventSlim();
+                var job = new TxJob { Name = "Test", LowHz = 1500, HighHz = 1510, FixedPower = fixedPower, Prepare = _ => 20.0 };
+                job.Keyed = on.Set;
+                var task = live.TransmitAsync(job);
+                Check(on.Wait(5000), name + ": tastet nicht");
+                return (job, task);
+            }
+            string wanted = pwr.Max >= 100 ? "20" : (pwr.Max / 2).ToString();
+            var (job, task) = Key(false);
+            live.SetLive(pwr, "10");
+            live.Set(pwr, wanted);
+            live.Set(micg, "40");
+            Check(SpinWait.SpinUntil(() => shown?.PowerW is { } w && Math.Abs(w - int.Parse(wanted)) <= 1, 4000) && keyed(), $"{name}: RF PWR beim Senden: {shown?.PowerW} W statt {wanted}");
+            Check(SpinWait.SpinUntil(() => int.TryParse(Last("MICG"), out int m) && Math.Abs(m - 40) <= 1, 4000) && !task.IsCompleted && !Said("nicht übernommen"), name + ": MIC GAIN beim Senden: " + Last("MICG"));
+            var width = rig.LiveFuncs.First(f => f.Key == "WIDTH");
+            live.Set(width, width.Min.ToString());
+            Check(Said(L.F("{0} lässt sich beim Senden nicht verstellen.", width.Label)), name + ": Sperre beim Senden ohne Meldung");
+            if (refuse != null)
+            {
+                refuse(true);
+                live.Set(pwr, "10");
+                string expected = L.F("{0}: Das Gerät hat den Wert beim Senden nicht übernommen, eingestellt ist {1}.", pwr.Label, "|").Split('|')[0];
+                Check(SpinWait.SpinUntil(() => Said(expected), 4000) && Math.Abs(int.Parse(Last("PWR") ?? "0") - int.Parse(wanted)) <= 1, name + ": abgelehnte Leistung nicht gemeldet: " + Last("PWR"));
+                refuse(false);
+            }
+            job.Release();
+            Check(task.Wait(5000) && task.Result is { Error: null, MayStillTransmit: false } && !keyed(), name + ": Ende nach dem Verstellen: " + task.Result.Error);
+
+            (job, task) = Key(true);
+            live.SetLive(pwr, "5");
+            live.Set(pwr, "5");
+            Thread.Sleep(700);
+            Check(Said(L.F("{0} bleibt während des Einmessens gleich.", pwr.Label)) && shown?.PowerW is { } still && Math.Abs(still - int.Parse(wanted)) <= 1 && Math.Abs(int.Parse(Last("PWR") ?? "0") - int.Parse(wanted)) <= 1, $"{name}: Leistung beim Einmessen verstellt: {Last("PWR")}, {shown?.PowerW}");
+            job.Release();
+            Check(task.Wait(5000), name + ": Einmessen endet nicht");
+            live.Stop();
+        }
+        var yaesu = new SimulatedRadio { SimVfo = true };
+        var icom = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 14074000 };
+        var kenwood = new SimulatedKenwoodRadio { FrequencyHz = 14074000, Mode = '2', Data = true };
+        Task.WaitAll(
+            Task.Run(() => Rig("FT-991A", yaesu, RigProfiles.Ft991a, () => yaesu.Transmitting, null)),
+            Task.Run(() => Rig("IC-7110", new CivCatBridge(icom, RigProfiles.Ic7110), RigProfiles.Ic7110, () => icom.Transmitting, on => icom.RefuseWhileSending = on ? "14 0A" : null)),
+            Task.Run(() => Rig("TS-590S", new KenwoodCatBridge(kenwood, RigProfiles.Ts590s), RigProfiles.Ts590s, () => kenwood.Transmitting, null)));
+    }
+
+    /// <summary>Regler „Pegel“ im Reiter Digital: beim Senden bedienbar, beim Einmessen nicht.</summary>
+    private static void LevelSlider()
+    {
+        using var context = new UiContext();
+        var sim = new SimulatedRadio { SimVfo = true };
+        LiveController? live = null;
+        var rig = new RigControl(() => live);
+        using var form = new System.Windows.Forms.Form { ClientSize = new System.Drawing.Size(1400, 700), ShowInTaskbar = false };
+        using var page = new DigitalPage(rig) { Visible = true };
+        form.Controls.Add(page);
+        form.Show();
+        live = Live(sim, RigProfiles.Ft991a);
+        bool Until(Func<bool> done) { var clock = Stopwatch.StartNew(); while (!done() && clock.ElapsedMilliseconds < 8000) { System.Windows.Forms.Application.DoEvents(); Thread.Sleep(10); } return done(); }
+        var bar = page.TransmitBar;
+        bar.SetSelection(new DecoderSelection("PSK31"));
+        IEnumerable<System.Windows.Forms.Control> All(System.Windows.Forms.Control c) => c.Controls.Cast<System.Windows.Forms.Control>().SelectMany(x => new[] { x }.Concat(All(x)));
+        var slider = All(bar).OfType<MiniSlider>().First();
+        var sink = new FakeSink { Blockwise = true, OnPlay = cancel => cancel.WaitHandle.WaitOne(15000) };
+        bar.OpenSink = _ => sink;
+        bar.TestDevices = [Device];
+        bar.TestOutput(Device);
+        int before = slider.Value;
+        bar.Transmit(TxSignal.LevelTone(1500));
+        Check(Until(() => sink.Audio != null) && slider.Enabled && Math.Abs(sink.Audio!.Level - before / 100.0) < 0.001, "Pegel beim Senden gesperrt");
+        slider.StepKey(1);
+        Check(slider.Value == before + 1 && Math.Abs(sink.Audio!.Level - slider.Value / 100.0) < 0.001, $"Pegel wirkt nicht beim Senden: {sink.Audio?.Level}");
+        slider.StepKey(-1);
+        bar.StopTransmission();
+        Check(Until(() => !bar.Active), "Senden endet nicht");
+        sink.Audio = null;
+        // Active endet im Hintergrund etwas früher, als das Fenster die Knöpfe freigibt; ein Klick davor bliebe ohne Wirkung
+        var measure = All(bar).OfType<ModernButton>().First(b => b.Text == L.T("Einmessen"));
+        Check(Until(() => measure.Enabled), "Einmessen nach dem Senden gesperrt");
+        measure.PerformClick();
+        Check(Until(() => sink.Audio != null), "Einmessen sendet nicht: " + bar.StatusText);
+        Check(!slider.Enabled, "Pegel beim Einmessen bedienbar");
+        bar.StopTransmission();
+        Check(Until(() => !bar.Active) && Until(() => slider.Enabled) && slider.Value == before, "Pegel nach dem Einmessen");
+        live.Stop();
+        form.Close();
+    }
+
+    /// <summary>
+    /// WSPR: Ein Klick sendet fünfmal, dazwischen Empfang, dann ist Schluss. Der Zyklus ist wählbar. Frequenz- oder Moduswechsel, DUP, Stopp und hohes SWR
+    /// beenden die Serie. Hier mit einem kurzen Signal und Zyklen von 2 s statt 120 s.
+    /// </summary>
+    private static void WsprSeries()
+    {
+        using var context = new UiContext();
+        var keep = RigProfiles.Current;
+        string locator = ShortwaveInfo.MyLocator;
+        RigProfiles.Current = RigProfiles.Ic7110;
+        ShortwaveInfo.MyLocator = "JO31";
+        var sim = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 14095600 };
+        LiveController? live = null;
+        try
+        {
+            var rig = new RigControl(() => live);
+            using var form = new System.Windows.Forms.Form { ClientSize = new System.Drawing.Size(1400, 700), ShowInTaskbar = false };
+            using var page = new DigitalPage(rig) { Visible = true };
+            form.Controls.Add(page);
+            form.Show();
+            live = Live(new CivCatBridge(sim, RigProfiles.Ic7110), RigProfiles.Ic7110);
+            live.StatusChanged += st => { try { form.BeginInvoke(() => rig.OnStatus(st)); } catch (InvalidOperationException) { } };
+            bool Until(Func<bool> done, int ms = 8000) { var clock = Stopwatch.StartNew(); while (!done() && clock.ElapsedMilliseconds < ms) { System.Windows.Forms.Application.DoEvents(); Thread.Sleep(5); } return done(); }
+            int Keyed() => sim.Written.ToArray().Count(w => w == "1C 00 01");
+            var bar = page.TransmitBar;
+            bar.SetSelection(new DecoderSelection("WSPR"));
+            bar.SeriesCycleSeconds = 2;
+            bar.TestDevices = [Device];
+            bar.TestOutput(Device);
+            bar.TestPace(0); // unabhängig von der gespeicherten Wahl
+            string sent = "";
+            bar.SeriesSignal = s => { sent = s.Text; return new TxSignal("Test", s.Text, s.LowHz, s.HighHz, (rate, _) => new float[rate / 4]); };
+            bar.OpenSink = _ => new FakeSink();
+            Check(Until(() => rig.LastStatus?.FrequencyHz == 14095600), "WSPR-Serie: kein Gerätestand");
+
+            void Start(string text = "W9XYZ JO31 37") { bar.TestType(text); bar.TestSend(Device); }
+            Start();
+            Check(bar.SeriesOn && bar.SendButton.Stops, "WSPR-Serie beginnt nicht: " + bar.StatusText);
+            Check(Until(() => bar.SeriesSentCount == 1) && !bar.Active && !sim.Transmitting && bar.SendButton.Stops && bar.SendButton.Enabled && bar.StatusText.Contains(L.F("Sendung {0} von {1}", 2, 5)), "WSPR-Serie: Empfang nach der ersten Sendung: " + bar.StatusText);
+            var pause = Stopwatch.StartNew();
+            Check(Until(() => Keyed() == 2) && pause.Elapsed.TotalSeconds > 2, $"WSPR-Serie: Empfangszyklus nur {pause.Elapsed.TotalSeconds:0.0} s");
+            bar.TestType("W9XYZ JO31 30"); // neue Leistung für die nächste Sendung
+            Check(Until(() => !bar.SeriesOn, 30000) && Keyed() == 5 && sent == "W9XYZ JO31 30" && bar.StatusText == L.F("WSPR: Alle {0} Sendungen sind fertig, das Programm sendet nicht weiter.", 5), $"WSPR-Serie: {Keyed()} Sendungen, „{sent}“, {bar.StatusText}");
+            Until(() => false, 1200);
+            Check(Keyed() == 5 && !bar.SendButton.Stops, "WSPR-Serie sendet weiter");
+
+            // Auswahl des Zyklus: nie zwei Sendungen direkt hintereinander, Minuten passen, zufällig im Mittel jeder 4.
+            var random = new Random(1);
+            var begin = new DateTimeOffset(2026, 12, 30, 23, 50, 1, TimeSpan.Zero);
+            int Gap(int choice, int minute) => DigitalTransmitPanel.SeriesGap(choice, begin.AddMinutes(minute).ToUnixTimeSeconds() / 120, random);
+            for (int m = 0; m < 40; m += 2)
+                Check(Gap(0, m) == 2 && Gap(1, m) >= 2 && Gap(2, m) >= 2 && begin.AddMinutes(m + 2 * Gap(1, m)).Minute % 4 == 0 && begin.AddMinutes(m + 2 * Gap(2, m)).Minute % 4 == 2, "WSPR-Serie: Zyklus nach Minute " + m);
+            var gaps = Enumerable.Range(0, 4000).Select(_ => Gap(3, 0)).ToArray();
+            Check(gaps.Min() == 2 && gaps.Max() == 6 && Math.Abs(gaps.Average() - 4) < 0.1, "WSPR-Serie: zufällige Abstände");
+            Check(TxSignal.NextStart(begin.AddSeconds(5), 120, 1, 0, 2).Minute % 4 == 0 && TxSignal.NextStart(begin.AddSeconds(5), 120, 1, 1, 2).Minute % 4 == 2, "WSPR-Serie: erster Zyklus");
+
+            void Ends(string what, Action change, string? message)
+            {
+                Until(() => false, 1100); // Sperre gegen Doppelklick nach dem Ende
+                int before = Keyed();
+                Start();
+                Check(Until(() => bar.SeriesSentCount == 1), what + ": Serie beginnt nicht: " + bar.StatusText);
+                change();
+                Check(Until(() => !bar.SeriesOn, 3000) && (message is null || bar.StatusText.Contains(message)), $"WSPR-Serie, {what}: {bar.StatusText}");
+                Until(() => false, 1500);
+                Check(Keyed() == before + 1 && !sim.Transmitting, "WSPR-Serie sendet weiter, " + what);
+            }
+            Ends("Stopp im Empfangszyklus", () => bar.StopTransmission(), L.T("WSPR-Serie beendet."));
+            Ends("DUP", () => sim.Shift = 0x11, "DUP−");
+            sim.Shift = 0;
+            Check(Until(() => rig.LastStatus?.Shift is { Active: false }), "WSPR-Serie: DUP bleibt");
+            // Zyklus während der Serie wechseln: gilt für die nächste, die Serie läuft weiter
+            Until(() => false, 1100);
+            int keyedBefore = Keyed();
+            Start();
+            Check(Until(() => bar.SeriesSentCount == 1), "WSPR-Serie vor dem Wechsel des Zyklus");
+            int other = bar.TestPace(null) == 1 ? 2 : 1;
+            foreach (int choice in new[] { other, 3 - other }) bar.TestPace(choice);
+            Check(bar.SeriesOn && Until(() => bar.SeriesSentCount == 2) && Keyed() == keyedBefore + 2 && ((long)Math.Floor(bar.LastSeriesStart.ToUnixTimeMilliseconds() / 2000.0) & 1) == 2 - other, "WSPR-Serie: Wechsel des Zyklus: " + bar.StatusText);
+            bar.StopTransmission();
+            // schon vorgemerkt: neu einplanen statt abbrechen
+            bar.SeriesSignal = s => s;
+            Until(() => false, 1100);
+            Start();
+            Check(bar.Active && bar.SeriesOn, "WSPR-Serie nicht vorgemerkt");
+            bar.TestPace(other); bar.TestPace(3 - other);
+            Check(Until(() => bar.Active && bar.SendStart is { } at && at.Minute % 4 == (other == 1 ? 2 : 0)) && bar.SeriesOn, "WSPR-Serie: vorgemerkte Sendung nicht umgeplant: " + bar.SendStart);
+            bar.StopTransmission();
+            Check(Until(() => !bar.Active) && !bar.SeriesOn && Keyed() == keyedBefore + 2, "WSPR-Serie: Stopp beim Warten");
+            bar.SeriesSignal = s => new TxSignal("Test", s.Text, s.LowHz, s.HighHz, (rate, _) => new float[rate / 4]);
+            bar.TestPace(0);
+            Ends("andere Frequenz", () => sim.FrequencyHz = 10138700, L.T("WSPR-Serie beendet: Die Frequenz wurde geändert."));
+            Ends("andere Betriebsart", () => bar.SetSelection(new DecoderSelection("FT8")), L.T("WSPR-Serie beendet: Die Betriebsart wurde gewechselt."));
+            form.Close();
+        }
+        finally { live?.Stop(); RigProfiles.Current = keep; ShortwaveInfo.MyLocator = locator; }
+    }
+
     /// <summary>WLAN: Sendeton kommt vollständig und in der richtigen Reihenfolge beim simulierten Gerät an.</summary>
     private static void Network()
     {
@@ -1364,7 +1816,7 @@ internal static class TransmitSelfTest
         using var sink = new WlanTxSink();
         var pcm = Enumerable.Range(0, 48000 / 2 + 100).Select(i => (short)(i % 20011)).ToArray();
         var clock = Stopwatch.StartNew();
-        sink.Play(pcm, CancellationToken.None);
+        sink.Play(new TxStream(pcm.Select(v => v / 32767f).ToArray(), 48000, 1), CancellationToken.None);
         double seconds = clock.Elapsed.TotalSeconds;
         Thread.Sleep(200);
         short[] got;

@@ -51,6 +51,15 @@ namespace Ft991aBackup
             return true;
         }
 
+        /// <summary>Icom: Ablage (DUP) bzw. Split ausschalten – nur auf Knopfdruck, nie von selbst. Das Ergebnis kommt mit dem nächsten Status (Shift).</summary>
+        public bool ClearShift()
+        {
+            var l = live();
+            if (l == null || !l.Running || l.Transmitting || !TxShift.CanClear(RigProfiles.Current)) return false;
+            l.Enqueue(TxShift.Command + "0;", L.T("DUP und Split ausschalten"));
+            return true;
+        }
+
         /// <summary>Vom Programm geänderte Menüeinstellungen des laufenden Geräts, ohne Verbindung die gespeicherten.</summary>
         public MenuChanges MenuChanges { get { var l = live(); return l != null && l.Running ? l.MenuChanges : SavedMenuChanges(); } }
         /// <summary>Quelle ohne laufende Verbindung (setzt MainForm); ohne sie leer.</summary>
@@ -107,8 +116,10 @@ namespace Ft991aBackup
         /// (Speicher → VFO-A) auf VFO umgeschaltet – dabei wird nichts gespeichert.
         /// mode: "LSB", "USB", "CW", "CW-U", "CW-L", "FM", "FM-N", "AM", "RTTY", "RTTY-LSB", "RTTY-USB",
         /// "DATA", "DATA-USB", "DATA-LSB", "DATA-FM", "C4FM" oder null/"" (Betriebsart unverändert).
+        /// Icom: Die Ablage eines vorher aufgerufenen Speicherkanals bleibt sonst eingeschaltet (DG1MLK 2026-12-30), daher außerhalb von FM DUP
+        /// ausschalten, Split nur aus einem Speicherkanal heraus oder für den Digitalbetrieb (digital). In FM bleibt alles (Relais).
         /// </summary>
-        public bool Tune(long hz, string mode, string reason = null)
+        public bool Tune(long hz, string mode, string reason = null, bool digital = false)
         {
             var l = live();
             if (l == null || !l.Running)
@@ -128,7 +139,10 @@ namespace Ft991aBackup
             // Reihenfolge wichtig: erst Betriebsart, dann Frequenz. Der FT-991A verschiebt beim Moduswechsel
             // (z. B. CW-U -> USB) die VFO-Frequenz um die CW-Ablage (~700 Hz) – mit FA zuletzt bleibt die Frequenz exakt.
             bool fromMemory = last != null && last.Valid && last.State != '0';
-            string cmd = (fromMemory ? "MA;" : "") + (code != '\0' ? "MD0" + code + ";" : "") + "FA" + hz.ToString("D9") + ";";
+            char target = code != '\0' ? code : last != null && last.Valid ? last.Mode : '\0';
+            bool icom = TxShift.CanClear(RigProfiles.Current), fm = target == '\0' || "4ABE".IndexOf(target) >= 0;
+            // Icom immer in den VFO-Betrieb (07): Einen am Gerät aufgerufenen Speicherkanal meldet es nicht
+            string cmd = (fromMemory || icom ? "MA;" : "") + (code != '\0' ? "MD0" + code + ";" : "") + "FA" + hz.ToString("D9") + ";" + (icom && !fm ? TxShift.Command + (fromMemory || digital ? "0;" : "1;") : "");
             l.Enqueue(cmd, (fromMemory ? L.F("Speicher → VFO-A (für {0})", what) : "QSY " + what));
             return true;
         }
