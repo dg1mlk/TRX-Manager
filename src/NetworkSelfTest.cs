@@ -88,6 +88,14 @@ internal static class NetworkSelfTest
         Check(First(Plan("2026-12-20", "gespeichert"), Plan("2026-12-13", "neu")) == "gespeichert" && First(Plan("2026-12-13", "gespeichert"), Plan("2026-12-13", "neu")) == "gespeichert", "gespeicherter Plan gilt");
         Check(First(Plan("2026-12-01", "gespeichert"), Plan("2026-12-13", "neu")) == "neu", "mitgelieferter Plan ist neuer");
         Check(First([], Plan("2026-12-13", "neu")) == "neu" && First(["# EiBi b26, geladen 2026-12-20", "6070;0000-2400;;D;alt;D;Eu;;1;;"], Plan("2026-12-13", "neu")) == "neu", "ohne oder mit altem Stand");
+        // Sonnendaten der NOAA: heutiger und früherer Aufbau
+        Check(Propagation.ParseFlux("[{\"flux\":111,\"time_tag\":\"2026-12-29T20:00:00\"}]") == 111 && Propagation.ParseFlux("{\"Flux\":\"142\",\"TimeStamp\":\"2026-12-13\"}") == 142 && Propagation.ParseFlux("<html>") == null, "Sonnenfluss");
+        Check(Propagation.ParseKp("[{\"time_tag\":\"2026-12-23T00:00:00\",\"Kp\":0.67,\"a_running\":3},{\"time_tag\":\"2026-12-30T00:00:00\",\"Kp\":4.33,\"a_running\":32}]") == 4.33
+            && Propagation.ParseKp("[[\"time_tag\",\"Kp\"],[\"2026-12-13 12:00:00.000\",\"1.67\"],[\"2026-12-13 15:00:00.000\",\"2.33\"]]") == 2.33 && Propagation.ParseKp("[]") == null, "K-Index");
+        // Sendung über Mitternacht am letzten Tag ihres Zeitraums; Suche mit Komma
+        var late = new Broadcast { Khz = 5815.5, StartMin = 23 * 60, EndMin = 60, StartDate = "0112", StopDate = "3012", IsNumbers = true };
+        Check(late.OnAir(new DateTime(2026, 12, 30, 23, 30, 0)) && late.OnAir(new DateTime(2026, 12, 31, 0, 30, 0)) && !late.OnAir(new DateTime(2026, 12, 31, 23, 30, 0)) && !late.OnAir(new DateTime(2026, 12, 1, 0, 30, 0)), "Sendung über Mitternacht am Rand des Zeitraums");
+        Check(late.KhzStartsWith("5815,5") && late.KhzStartsWith("5815.5") && late.KhzStartsWith("58") && !late.KhzStartsWith("5816"), "Suche nach Frequenz mit Komma");
         // abgeschnittene Beschreibung: Standorte und Länder bleiben, nichts wird gespeichert
         var before = File.Exists(ShortwaveInfo.CacheFile) ? File.GetLastWriteTimeUtc(ShortwaveInfo.CacheFile) : DateTime.MinValue;
         using var http = new HttpClient(new Answer("   II) Country codes\r\n   AFG  Afghanistan\r\n   IV) Transmitter site codes\r\n   AFG: Kabul 34N32-69E20\r\n"));

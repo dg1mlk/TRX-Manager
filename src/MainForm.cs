@@ -2416,7 +2416,7 @@ namespace Ft991aBackup
             string time = DateTime.Now.ToString("HH:mm:ss"), line = time + "   " + text;
             Action a = () =>
             {
-                txtLog.AppendText(line + Environment.NewLine);
+                TextLog.Append(txtLog, line, 500000);
                 logHeader.Report(time, text, false);
                 if (busy) lblStatus.Text = text.Trim();
             };

@@ -55,9 +55,9 @@ namespace Ft991aBackup
             (21070, 21150), (24915, 24929), (28070, 28190), (50100, 50400), (70100, 70250), (144150, 144400), (432100, 432400)
         };
 
-        /// <summary>Übliche Dial-Frequenzen (kHz) für FT8 und FT4.</summary>
-        private static readonly long[] Ft8Dial = { 1840, 3573, 5357, 7074, 10136, 14074, 18100, 21074, 24915, 28074, 50313, 70154, 144174, 432174 };
-        private static readonly long[] Ft4Dial = { 3575, 7047, 10140, 14080, 18104, 21140, 24919, 28180, 50318, 144170 };
+        /// <summary>Übliche Dial-Frequenzen (Hz) für FT8 und FT4.</summary>
+        private static readonly long[] Ft8Dial = { 1840000, 3573000, 5357000, 7074000, 10136000, 14074000, 18100000, 21074000, 24915000, 28074000, 50313000, 70154000, 144174000, 432174000 };
+        private static readonly long[] Ft4Dial = { 3575000, 7047500, 10140000, 14080000, 18104000, 21140000, 24919000, 28180000, 50318000, 144170000 };
 
         public static readonly string[] BandNames = Bands.Select(b => b.Band).ToArray();
 
@@ -68,7 +68,8 @@ namespace Ft991aBackup
         }
 
         /// <summary>Betriebsart aus dem Kommentar; leer, wenn dort nichts steht.</summary>
-        public static string ModeFromComment(string comment)
+        /// <remarks>„fm“ heißt in Kommentaren auf Kurzwelle meist „from“ („tnx fm JA“), die Betriebsart gibt es erst ab 29 MHz.</remarks>
+        public static string ModeFromComment(string comment, long hz)
         {
             string c = " " + (comment ?? "").ToUpperInvariant() + " ";
             if (Regex.IsMatch(c, @"\bFT8\b")) return "FT8";
@@ -79,7 +80,7 @@ namespace Ft991aBackup
             if (Regex.IsMatch(c, @"\bSSTV\b")) return "SSTV";
             if (Regex.IsMatch(c, @"\bCW\b|\bWPM\b")) return "CW";
             if (Regex.IsMatch(c, @"\bSSB\b|\bUSB\b|\bLSB\b")) return "SSB";
-            if (Regex.IsMatch(c, @"\bFM\b")) return "FM";
+            if (hz >= 29000000 && Regex.IsMatch(c, @"\bFM\b")) return "FM";
             if (Regex.IsMatch(c, @"\bAM\b")) return "AM";
             return "";
         }
@@ -92,7 +93,7 @@ namespace Ft991aBackup
             {
                 if (hz < Bands[i].Lo || hz > Bands[i].Hi) continue;
                 if (khz < Segments[i].CwTo) return "CW";
-                if (khz < Segments[i].DigiTo) return NearAny(khz, Ft8Dial, 3) ? "FT8" : NearAny(khz, Ft4Dial, 3) ? "FT4" : "DIGI";
+                if (khz < Segments[i].DigiTo) return NearAny(hz, Ft8Dial, 3999) ? "FT8" : NearAny(hz, Ft4Dial, 3999) ? "FT4" : "DIGI";
                 if (hz >= 144500000 || (hz >= 29500000 && hz < 29700000) || hz >= 433000000) return "FM";
                 return "SSB";
             }
@@ -101,7 +102,7 @@ namespace Ft991aBackup
 
         public static string ModeOf(DxSpot s)
         {
-            string m = ModeFromComment(s.Comment);
+            string m = ModeFromComment(s.Comment, s.FrequencyHz);
             return m != "" ? m : ModeFromBandPlan(s.FrequencyHz);
         }
 
@@ -111,15 +112,15 @@ namespace Ft991aBackup
         /// </summary>
         public static TunePlan Plan(DxSpot s)
         {
-            long hz = s.FrequencyHz, khz = hz / 1000;
+            long hz = s.FrequencyHz;
             switch (s.Mode)
             {
                 case "FT8":
                 case "FT4":
                     long[] table = s.Mode == "FT8" ? Ft8Dial : Ft4Dial;
-                    long best = table.OrderBy(d => Math.Abs(d - khz)).First();
-                    if (Math.Abs(best - khz) <= 5)
-                        return new TunePlan { DialHz = best * 1000, RigMode = "DATA-USB", Note = L.F("{0}-Frequenz {1} kHz", s.Mode, best) };
+                    long best = table.OrderBy(d => Math.Abs(d - hz)).First();
+                    if (Math.Abs(best - hz) < 6000)
+                        return new TunePlan { DialHz = best, RigMode = "DATA-USB", Note = L.F("{0}-Frequenz {1} kHz", s.Mode, (best / 1000m).ToString("0.#", CultureInfo.CurrentCulture)) };
                     return new TunePlan { DialHz = hz - 1500, RigMode = "DATA-USB", Note = L.T("Signal bei 1500 Hz") };
                 case "PSK":
                 case "JS8":
@@ -137,9 +138,9 @@ namespace Ft991aBackup
             }
         }
 
-        private static bool NearAny(long khz, long[] list, long tol)
+        private static bool NearAny(long hz, long[] list, long tol)
         {
-            foreach (long d in list) if (Math.Abs(d - khz) <= tol) return true;
+            foreach (long d in list) if (Math.Abs(d - hz) <= tol) return true;
             return false;
         }
     }
@@ -163,7 +164,8 @@ namespace Ft991aBackup
             if (string.IsNullOrWhiteSpace(line)) return null;
             var m = Live.Match(line);
             DateTime date = nowUtc.Date;
-            if (!m.Success)
+            bool live = m.Success; // nur mit Uhrzeit, der Tag ergibt sich aus der jetzigen Zeit
+            if (!live)
             {
                 m = History.Match(line);
                 if (!m.Success) return null;
@@ -183,6 +185,7 @@ namespace Ft991aBackup
             {
                 time = date.AddHours(hh).AddMinutes(mm);
                 if (time > nowUtc.AddMinutes(10)) time = time.AddDays(-1); // Spot von gestern kurz vor Mitternacht
+                else if (live && time < nowUtc.AddDays(-1).AddMinutes(10)) time = time.AddDays(1); // Spot von gleich nach Mitternacht, die PC-Uhr geht etwas nach
             }
 
             var s = new DxSpot
