@@ -83,11 +83,11 @@ namespace Ft991aBackup
             Memories[a2] = MakeMemory(145500000, CivMode.Fm, "S20");
             Memories[a3] = MakeMemory(14060000, CivMode.Cw, "QRP CW");
             for (int i = 1; i <= 140; i++) if (i % 7 != 0) Menus[i] = i % 5 == 0 ? Bcd.ToBcd(i * 3 % 256, 2) : new[] { (byte)(i % 3) };
-            Menus[MemoryAddressBytes == 4 ? 22 : 196] = new byte[] { (byte)(Ic7110 ? 0x14 : 0x12) }; // SSB-D TX bandwidth ab Werk 300 – 2700 Hz
             if (MemoryAddressBytes == 4)
             {
                 // MOD Input wie ab Werk: DATA MOD = USB, Pegel 50 %
                 Menus[Ic7110 ? 128 : 119] = new byte[] { 0x01 };
+                Menus[22] = new byte[] { (byte)(Ic7110 ? 0x14 : 0x12) }; // SSB-D TX bandwidth: 300 – 2700 Hz
                 Menus[Ic7110 ? 196 : 178] = new byte[] { 0x00 }; // Averaging
                 foreach (int n in Ic7110 ? new[] { 124, 126 } : new[] { 116, 117 }) Menus[n] = Bcd.ToBcd(128, 2);
             }
