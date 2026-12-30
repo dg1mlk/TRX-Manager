@@ -330,14 +330,14 @@ namespace Ft991aBackup
 
         /// <summary>
         /// Werkswerte: DATA MOD IC-7110 = USB (Basic Manual, MOD Input); Averaging IC-7110 = OFF (Advanced Manual, 2-3), IC-705 = OFF (Advanced Manual, 3-2), IC-7300 = OFF (Full Manual, 5-6).
-        /// Für DATA MOD des IC-705 nennt keines der vorliegenden Handbücher einen Wert. // ungeprüft am Gerät
+        /// DATA MOD IC-705 = USB (Basic Manual Ausgabe 7, Seite 68). // ungeprüft am Gerät
         /// </summary>
         public override IReadOnlyList<MenuSwitch> MenuSwitches
         {
             get
             {
                 if (IsIc7110) return new[] { new MenuSwitch("0128", "01"), new MenuSwitch(AveragingMenu, "00") };
-                if (IsIc705) return new[] { new MenuSwitch("0119", null), new MenuSwitch(AveragingMenu, "00") };
+                if (IsIc705) return new[] { new MenuSwitch("0119", "01"), new MenuSwitch(AveragingMenu, "00") };
                 return AveragingMenu != null ? new[] { new MenuSwitch(AveragingMenu, "00") } : base.MenuSwitches;
             }
         }

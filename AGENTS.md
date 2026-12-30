@@ -59,7 +59,8 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
 - Testbuild: `dotnet build TRX-Manager.csproj -c Release -p:OutputType=Exe -o bin\test`
 - Selbsttest: `bin\test\TRX-Manager.exe --selftest` muss mit `SELFTEST OK` enden. Vor jeder Freigabe ausführen.
 - **Neues Gerät = auch Menü-Einstellungen** (Dauerregel DG1MLK 2026-12-29): Menüliste `src\Data\menues\<Geräte-Id>.txt` nur aus dem Handbuch
-  anlegen, nichts raten; gibt das Gerät keine Menüs heraus, `RigProfile.MenusUnavailableText` setzen. Der Selbsttest prüft das.
+  anlegen, nichts raten; gibt das Gerät keine Menüs heraus, `RigProfile.MenusUnavailableText` setzen. Dazu `<Geräte-Id>.hilfe.txt` mit kurzer
+  Beschreibung (de/en, eigene Worte) und Werkseinstellung je Punkt; ein nicht belegter Werkswert bleibt leer. Der Selbsttest prüft das.
 - **Der COM-Port gehört allein dem `LiveController`.** Gerätebefehle immer über `RigControl` bzw.
   `LiveController.Enqueue(befehl, text)`, nie selbst einen Port öffnen.
 - **Mehrere Fenster** (Programmaufruf `--geraet <Id>`): Vor jedem Verbinden belegt das Fenster sein Funkgerät (`RadioLock.Own`), vor jedem Neustart

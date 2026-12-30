@@ -396,24 +396,28 @@ Gut zu wissen:
 ## Menü-Einstellungen
 Der Reiter zeigt alle 153 Menüpunkte des FT-991A.
 
-- Spalten: Nummer, Bezeichnung, Wert, **Bedeutung** (Klartext, z. B. `3 → ELEKEY-B`) und der ursprüngliche Wert.
+- Spalten: Nummer, Bezeichnung, kurze **Beschreibung**, Wert, **Bedeutung** (Klartext, z. B. `3 → ELEKEY-B`), **Werkseinstellung** und der ursprüngliche Wert.
+- Ein Klick auf eine Zeile zeigt unter der Tabelle die ganze Beschreibung und die möglichen Werte.
 - Werte stehen im CAT-Format (Befehl `EX` im CAT-Handbuch). Die Länge des Werts muss gleich bleiben.
 - Gelb = geändert, Rot = ungültig, wie bei den Speicherkanälen.
 
 **Eigene Bezeichnungen:** Weichen einzelne Bezeichnungen von deinem Gerät ab (Firmware), kannst du sie mit einer Datei `menu_names.txt` neben der Programmdatei korrigieren, eine Zeile je Punkt: `154=PRT/WIRES FREQ`.
 
 **IC-7110, IC-705, IC-7300, TS-590S:** Nach „Aus Gerät lesen“ (Menüs) zeigt der Reiter alle Menüpunkte, die das Gerät meldet.
-- Spalten: Nummer, Menüpfad, Bezeichnung wie im Handbuch (englisch), Wert im Klartext und Rohwert. IC-7300 und TS-590S haben keinen Menüpfad, weil ihre Befehlstabelle keinen nennt.
+- Spalten: Nummer, Bezeichnung wie im Handbuch (englisch) mit dem Menüpfad darunter, kurze Beschreibung, Wert im Klartext und Werkseinstellung. IC-7300 und TS-590S haben keinen Menüpfad, weil ihre Befehlstabelle keinen nennt.
+- Ein Klick auf eine Zeile zeigt unter der Tabelle die ganze Beschreibung, die möglichen Werte und den Rohwert.
+- Werte, die von der Werkseinstellung abweichen, sind farbig. **„Nur vom Werk abweichende“** blendet alle anderen aus.
+- Die Werkseinstellungen stammen aus den Handbüchern und können je nach Länderausführung abweichen (beim IC-7110 und IC-705 zum Beispiel Einheiten und Datumsformat). „nicht belegt“ heißt, dass das Handbuch keinen eindeutigen Wert nennt.
 - Das Suchfeld findet auch mehrere Wörter, z. B. `mod usb`.
 - Graue Zeilen sind Menüpunkte aus dem Handbuch ohne Wert vom Gerät. „im Gerät nicht vorhanden“ heißt, dass das Gerät die Abfrage ablehnt; bei „keine Antwort vom Gerät“ hilft erneutes Lesen. Der Zähler im Reiter zählt nur Punkte mit Wert.
-- Nur Anzeige: Geändert wird am Gerät. Leerer Klartext heißt, dass das Handbuch den Wert nicht eindeutig erklärt; der Rohwert steht daneben.
+- Nur Anzeige: Geändert wird am Gerät. „Rohwert …“ statt eines Klartexts heißt, dass das Handbuch den Wert nicht eindeutig erklärt.
 - Die Liste des TS-590S gilt nicht für den TS-590SG, der andere Nummern hat.
 
 **Geänderte Geräteeinstellungen zurücksetzen (Icom):** Einige Knöpfe ändern eine Menüeinstellung am Gerät, zurzeit „AVG“ im Band-Scope und „DATA MOD auf …“ in der Sendezeile. Das Programm merkt sich dabei den Wert vor der ersten Änderung, auch über einen Neustart hinweg.
 - Öffnen mit **„Änderungen zurücksetzen …“** in diesem Reiter, mit **„↺“** im Band-Scope oder mit einem Klick auf „DATA MOD …“ in der Sendezeile.
 - Je Einstellung stehen dort der jetzige Wert und die Knöpfe **„Zurück auf vorher“** und **„Werkseinstellung“**. Sind mehrere geändert, gibt es beides auch für alle zusammen.
 - Zurückgestellt werden nur diese Punkte. Ein Werksreset des Geräts ist das nicht.
-- „Werkseinstellung nicht bekannt“ heißt, dass die vorliegenden Handbücher den Wert nicht nennen (DATA MOD beim IC-705). „Zurück auf vorher“ geht trotzdem.
+- „Werkseinstellung nicht bekannt“ heißt, dass die vorliegenden Handbücher den Wert nicht nennen. „Zurück auf vorher“ geht trotzdem.
 
 **IC-R8500:** Das Gerät gibt seine Menü-Einstellungen nicht heraus. Lesen lassen sich nur die Speicherkanäle.
 
