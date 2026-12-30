@@ -18,6 +18,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Baken: Das Mithören benutzt denselben Toneingang wie der Reiter Digital, auch wenn zwei Funkgeräte angeschlossen sind. Wechselt er dort, geht das Mithören mit.
 
 ### Behoben
+- FT8 und FT4: Stationen mit langem Sonderrufzeichen (EG26XMAS) oder zusammengesetztem Rufzeichen (PJ4/K1ABC, K1ABC/3) ließen sich nicht anrufen, das Programm meldete „Dieser Text passt nicht in eine FT8-Meldung“. Jetzt läuft der Kontakt vom Anruf bis 73 durch. Rufzeichen in spitzen Klammern gehen dabei als Kurzcode hinaus, wie bei WSJT-X. Im Logbuch steht das volle Rufzeichen.
+- FT8 und FT4: Meldungen mit Kurzcode zeigten nach einem Wechsel der Einstellungen <…> statt des Rufzeichens, nach langem Empfang auch einmal ein falsches. Gehörte Rufzeichen bleiben jetzt bekannt, das eigene und das der Gegenstation haben Vorrang.
 - FT8 und FT4: Braucht das Gerät lange zum Umschalten auf Senden, merkt sich das Programm die gemessene Zeit und tastet beim nächsten Mal nicht mehr, wenn sie ab dem geplanten Beginn nicht reicht. War das Gerät schon kurz ohne Ton auf Senden, steht das jetzt im Hinweis statt „Nicht gesendet“.
 - Icom, digital senden: Hat das Programm einen Speicherkanal aufgerufen, wird das auch während der Sendung wieder geprüft. Einen Aufruf am Gerät erkennt es weiterhin an Frequenz oder Betriebsart.
 - Automatische Sicherung vor dem Schreiben: Zwei Sicherungen in derselben Sekunde bekamen denselben Namen, die erste ging verloren. Jetzt bleibt jede erhalten, die zweite heißt am Ende „_2“.

@@ -289,6 +289,12 @@ internal static class QsoSelfTest
         bar.TestType("TNX BOB 73");
         page.TestReceive(new FtxSpot("FT8", even.AddSeconds(60), -10, 0, 2100, "W9XYZ K1ABC RR73"));
         Check(bar.Prepared.Text == "TNX BOB 73", "selbst Geschriebenes bleibt");
+        page.TestClick(cq with { Message = "CQ EG26XMAS" });
+        Check(bar.Prepared.Text.StartsWith("<EG26XMAS> W9XYZ", StringComparison.Ordinal), "Klick auf Sonderrufzeichen");
+        page.TestReceive(new FtxSpot("FT8", even.AddSeconds(90), -8, 0, 2100, "W9XYZ <EG26XMAS> -03"));
+        Check(bar.Prepared.Text == "<EG26XMAS> W9XYZ R-08", "Sonderrufzeichen: R-Rapport");
+        page.TestReceive(new FtxSpot("FT8", even.AddSeconds(120), -8, 0, 2100, "<W9XYZ> EG26XMAS RR73"));
+        Check(bar.Prepared.Text == "EG26XMAS <W9XYZ> 73", "Sonderrufzeichen: 73");
         page.TestClick(new FtxSpot("FT8", even.AddSeconds(15), 2, 0, 900, "W9XYZ G4ABC IO91"));
         Check(bar.Prepared is ("G4ABC W9XYZ +02", 2100, 1), "Klick auf Ruf an mich: eigene Sendefrequenz bleibt");
         page.TestClick(cq with { Mode = "FT4" });
