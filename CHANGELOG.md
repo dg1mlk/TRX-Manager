@@ -4,6 +4,12 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+## [0.22] – 2026-12-30
+
+### Hinweis
+- Die Neuerungen dieser Version sind bisher nur mit simulierten Geräten und erzeugten Signalen geprüft, nicht am Funkgerät. Das gilt besonders für PTT mit dem PC-Mikrofon und für das Senden in SSTV, JS8, MFSK und Olivia: Bitte zuerst mit kleiner Leistung oder an einer Kunstantenne senden und auf die ALC achten.
+- REF „Auto“ ist im Band-Scope ab Werk an und verstellt den Referenzpegel am Gerät gleich nach dem Verbinden. Wer das nicht möchte, schaltet „Auto“ aus, dann kommt der vorherige Wert zurück.
+
 ### Neu
 - Band-Scope: Taste „Auto“ neben REF, ab Werk an. Das Programm stellt den Referenzpegel am Gerät so nach, dass das Rauschen gerade sichtbar ist. Beim Ausschalten kommt der vorher eingestellte Wert zurück, − und + schalten auf Handbetrieb. Beim Senden und bei HOLD bleibt REF stehen. Mit simuliertem Gerät geprüft, noch nicht am Funkgerät.
 - Live-Betrieb (IC-7110 und IC-705 über WLAN): Karte „Ton am PC: Empfang“ mit Ausgabegerät, Lautstärke und Pegel. Bisher kam der Ton immer aus dem Standardgerät von Windows, mit fester Lautstärke.
