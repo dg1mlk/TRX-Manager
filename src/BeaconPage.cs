@@ -94,7 +94,7 @@ namespace Ft991aBackup
         private int band;
         /// <summary>Für Bildschirmfotos: feste Uhrzeit statt der aktuellen.</summary>
         private DateTime? fixedTime;
-        private DateTime Now { get { return fixedTime ?? DateTime.UtcNow; } }
+        private DateTime Now { get { return fixedTime ?? Digital.TimeSync.UtcNow.UtcDateTime; } }
 
         private readonly Panel nowPanel = new Panel { Dock = DockStyle.Top, Height = 88 };
         private DateTime nextListenerTry = DateTime.MinValue, nextListenerCheck;
@@ -461,6 +461,8 @@ namespace Ft991aBackup
                         TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }
 
+        private static readonly Font CallFont = new Font("Bahnschrift", 10.5f, FontStyle.Bold);
+
         private void DrawRow(object sender, DrawItemEventArgs e)
         {
             if (e.Index < 0) return;
@@ -479,7 +481,7 @@ namespace Ft991aBackup
             Action<int, string, Color, Font> cell = (i, text, color, font) =>
                 TextRenderer.DrawText(e.Graphics, text, font ?? list.Font, new Rectangle(r.X + x[i], r.Y, (i + 1 < x.Length ? x[i + 1] : r.Width) - x[i] - 8, r.Height), color, flags);
             cell(0, b.Slot.ToString(CultureInfo.InvariantCulture), t.Muted, null);
-            using (var bold = new Font("Bahnschrift", 10.5f, FontStyle.Bold)) cell(1, b.Call, onAir ? t.Success : t.Text, bold);
+            cell(1, b.Call, onAir ? t.Success : t.Text, CallFont);
             cell(2, L.T(b.Country), t.Text, null);
             cell(3, L.T(b.Place), t.Muted, null);
             cell(4, b.Locator.Substring(0, 4) + b.Locator.Substring(4).ToLowerInvariant(), t.Muted, null);
@@ -525,7 +527,7 @@ namespace Ft991aBackup
             Action<int, string, Color, Font> cell = (i, text, color, font) =>
                 TextRenderer.DrawText(e.Graphics, text, font ?? list.Font, new Rectangle(r.X + x[i], r.Y, (i + 1 < x.Length ? x[i + 1] : r.Width) - x[i] - 8, r.Height), color, flags);
             cell(0, b.Khz.ToString("#,##0.0", CultureInfo.CurrentCulture), t.Text, null);
-            using (var bold = new Font("Bahnschrift", 10.5f, FontStyle.Bold)) cell(1, b.Call, tuned ? t.Success : t.Text, bold);
+            cell(1, b.Call, tuned ? t.Success : t.Text, CallFont);
             cell(2, L.T(b.Country), t.Text, null);
             cell(3, b.Place, t.Muted, null);
             cell(4, b.Locator.Length > 4 ? b.Locator.Substring(0, 4) + b.Locator.Substring(4).ToLowerInvariant() : b.Locator, t.Muted, null);

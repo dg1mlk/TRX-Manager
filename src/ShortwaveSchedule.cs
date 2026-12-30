@@ -51,6 +51,9 @@ namespace Ft991aBackup
             return !m.Success || (utc.Year - int.Parse(m.Groups[2].Value)) * 12 + utc.Month - int.Parse(m.Groups[1].Value) <= 24;
         }
 
+        /// <summary>Beginnt die Frequenz in kHz so? Mit Punkt oder Komma, wie es in der Liste steht.</summary>
+        public bool KhzStartsWith(string text) { return Khz.ToString(CultureInfo.InvariantCulture).StartsWith(text.Replace(',', '.'), StringComparison.Ordinal); }
+
         public long Hz { get { return (long)Math.Round(Khz * 1000); } }
         /// <summary>Anzeige am Gerät: bei Normalfrequenzsendern unter dem Träger, damit er als Ton zu hören ist.</summary>
         public long DialHz { get { return IsStandard ? Hz - StandardStations.ToneHz : Hz; } }
@@ -80,7 +83,7 @@ namespace Ft991aBackup
                 inTime = now >= StartMin || now < EndMin;
                 if (now < EndMin) day = day.AddDays(-1);
             }
-            return inTime && ActiveInSeason(utc) && DayMatches(day) && DateMatches(utc.Date);
+            return inTime && ActiveInSeason(utc) && DayMatches(day) && DateMatches(day);
         }
 
         /// <summary>Sendung läuft rund um die Uhr (0000–2400)?</summary>
