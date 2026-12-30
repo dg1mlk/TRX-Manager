@@ -264,10 +264,10 @@ namespace Ft991aBackup
         public void SetConnected(bool on)
         {
             refSent = int.MinValue; refRefused = 0; transmitting = false;
-            if (!on) { refHalfDb = int.MinValue; averaging = null; view.Clear(); info.Text = ""; ScopeLine x; while (lines.TryDequeue(out x)) { } if (WlanAudioPlayer.Running) WlanAudioPlayer.Stop(); }
+            if (!on) { refHalfDb = int.MinValue; averaging = null; view.Clear(); info.Text = ""; ScopeLine x; while (lines.TryDequeue(out x)) { } }
             UpdateButtons();
             view.Message = on ? (UserOn ? L.T("warte auf Scope-Daten …") : L.T("Band-Scope aus"))
-                              : L.T("„Live starten“ – dann zeigt das Gerät hier sein Band-Scope.");
+                              : L.T("Oben rechts „Live“ drücken – dann zeigt das Gerät hier sein Band-Scope.");
             view.Invalidate();
         }
 

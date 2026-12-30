@@ -13,7 +13,7 @@ Was das Programm kann:
 
 Das Programm sendet nur auf ausdrückliche Anforderung (Reiter **Digital** oder Knopf **TX** oben rechts) und nur mit eingetragenem Rufzeichen. Mehr dazu im Kapitel „Sicherheit“.
 
-Die Reiter oben wählen den Bereich. Rechts in der Reiterzeile stehen „Verbindung“, Sprache (🌐), „Hilfe“ und „Info“. Unten läuft das **Protokoll** mit allen Meldungen. Beim ersten Start ist es zugeklappt; ein Klick auf „PROTOKOLL“ klappt es auf und wieder zu, das Programm merkt sich die Wahl. Ist es zu, erscheint die letzte Störung oder Ablehnung farbig neben der Überschrift.
+Die Reiter oben wählen den Bereich. Rechts in der Reiterzeile stehen „Verbindung“, Sprache (🌐), „Hilfe“ und „Info“. Unten läuft das **Protokoll** mit allen Meldungen. Beim ersten Start ist es zugeklappt; ein Klick auf „PROTOKOLL“ klappt es auf und wieder zu, das Programm merkt sich die Wahl. Ist es zu, erscheint die letzte Störung oder Ablehnung farbig neben der Überschrift. Größe, Lage und Reiter des Fensters merkt sich das Programm bis zum nächsten Start.
 
 ## Installation und Updates
 **Installieren:** `TRX-Manager-Setup-….exe` von dg1mlk.de ausführen. Administratorrechte sind nicht nötig. Das Programm braucht die kostenlose **.NET 10 Desktop Runtime** (x64); fehlt sie, öffnet das Setup die Download-Seite.
@@ -41,11 +41,11 @@ Normalerweise ist nichts einzustellen:
 - **COM-Port:** im Windows-Geräte-Manager unter „Anschlüsse“ der „Enhanced COM Port“.
 - **Baudrate:** muss zu Menü **031 CAT RATE** am Gerät passen (ab Werk 4800; 38400 empfohlen).
 - **Stoppbits:** 1; wenn keine Antwort kommt, 2 ausprobieren.
-- **Simulation:** alles ohne Funkgerät ausprobieren.
+- **Simulation:** alles ohne Funkgerät ausprobieren. Beim ersten Start geht das auch mit der Schaltfläche **„Simulation ausprobieren“** im Reiter Live-Betrieb.
 
 **Eigene Station:** Links unten im Fenster hinter dem Zahnrad stehen das eigene Rufzeichen und der Locator. Das Rufzeichen ist nötig zum Senden und für den DX-Cluster, der Locator für Entfernungen und für WSPR. Beides lässt sich weiterhin auch in den Reitern DX-Cluster, KW-Hörplan und Baken eintragen, es sind dieselben Angaben.
 
-**Andere CAT-Programme** (WSJT-X, Logbuch, ADMS) können den COM-Port nicht gleichzeitig benutzen. Entweder diese vorher schließen oder im Reiter Live-Betrieb **„Live pausieren“** drücken; dann ist der Port frei.
+**Andere CAT-Programme** (WSJT-X, Logbuch, ADMS) können den COM-Port nicht gleichzeitig benutzen. Entweder diese vorher schließen oder oben rechts **„Live“** drücken; dann ist der Port frei.
 
 ## IC-R8500 und Netzwerk (seriell über TCP)
 Der IC-R8500 hat eine RS-232C-Buchse. Es gibt zwei Wege:
@@ -513,7 +513,9 @@ Für ein vollständiges Abbild gibt es die SD-Karten-Sicherung am Gerät.
 
 ## Tastenkürzel und Maus
 - **F1** – diese Hilfe, passend zum gerade offenen Reiter.
-- **Klick auf die Frequenz** (Kopfanzeige) – Frequenz eingeben, **Enter** stellt ein.
+- **Strg+1** bis **Strg+8** – Reiter wechseln, in der Reihenfolge der Leiste.
+- **Strg+F** – ins Suchfeld des Reiters springen.
+- **Strg+L** oder **Klick auf die Frequenz** (Kopfanzeige) – Frequenz eingeben, **Enter** stellt ein.
 - **Mausrad über einer Ziffer** (Kopfanzeige) – abstimmen.
 - **Pfeiltasten ↑ ↓** im Frequenzfeld des Live-Reiters – um die Schrittweite abstimmen.
 - **Strg+S** – Sicherung speichern.

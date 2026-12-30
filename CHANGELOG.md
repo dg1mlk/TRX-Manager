@@ -5,10 +5,14 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ## [Unveröffentlicht]
 
 ### Neu
+- Das Programm öffnet sich so, wie es zuletzt geschlossen wurde: Größe, Lage, Vollbild und Reiter, je Programmfenster eigen. Fehlt der Bildschirm von damals, kommt das Fenster auf den vorhandenen. Beim allerersten Start ist es größer als bisher, damit im Reiter Digital alles Platz hat.
+- Tastenkürzel: Strg+1 bis Strg+8 wechseln den Reiter, Strg+F springt ins Suchfeld des Reiters, Strg+L öffnet die Eingabe der Frequenz im Kopf.
 - Eigenes Rufzeichen und Locator stehen jetzt an einer Stelle: Zahnrad oben rechts, „Eigene Station“. Fehlt das Rufzeichen beim Druck auf TX, VOX, PTT oder „Senden“, fragt das Programm gleich dort danach, statt in den Reiter DX-Cluster zu verweisen. Auch ein Klick auf den Hinweis in der Sendezeile öffnet die Eingabe. Gesendet wird danach nicht von selbst, erst mit dem nächsten Druck.
 - Bei Verbindung über WLAN verbindet sich das Programm nach der ersten Eingabe des Rufzeichens einmal neu, weil das Gerät den Sendeweg nur beim Verbinden freigibt.
+- Leere Listen (Speicher, Menü-Einstellungen, DX-Cluster, Logbuch) sagen jetzt, was dort erscheint, und bieten den nächsten Schritt als Schaltfläche an. Ohne verbundenes Gerät stehen im Live-Betrieb „Gerät einrichten“ und „Simulation ausprobieren“.
 
 ### Geändert
+- Hinweise wie „Gerät nicht verbunden“ nennen die richtige Taste („Live“ oben rechts). Wird kein COM-Port gefunden, steht das jetzt im Live-Betrieb und nicht nur im zugeklappten Protokoll.
 - FT8/FT4: Nach einem Bandwechsel verschwinden die CQ-Kacheln und die vorbereitete Antwort des alten Bandes, nach dem Drehen um mehr als 1 kHz die Kacheln. Bisher ließ sich damit eine Station anrufen, die auf der neuen Frequenz gar nicht zu erreichen ist. Ältere Meldungen in der Liste bleiben zum Nachlesen, ein Klick darauf bereitet nichts mehr vor.
 
 ### Behoben
@@ -30,16 +34,21 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Update: Blieb das Herunterladen hängen, war das Programm bis zum Neustart gesperrt. Jetzt bricht es nach 30 Sekunden ohne Daten mit einer Meldung ab, und „Abbrechen“ wirkt.
 - Update: Ging die PC-Uhr einmal vor, suchte das Programm danach nicht mehr von selbst nach neuen Versionen.
 - KW-Hörplan: Während des Aktualisierens konnte die Liste kurz falsche oder fehlende Standorte zeigen. Eine unvollständig geladene oder veränderte Beschreibung von EiBi ersetzt die vorhandene nicht mehr.
+- Unerwartete Fehler: Statt des englischen Fensters von Windows erscheint eine Meldung in der eingestellten Sprache, mit der Wahl zwischen Weiterarbeiten und Beenden. Einzelheiten stehen in der Datei fehler.txt im Datenordner, verschickt wird nichts. Scheitert schon der Start, sagt das Programm das, statt kommentarlos zu verschwinden.
+- Programmstart: Die Suche nach COM-Ports läuft schon, während das Fenster entsteht, und der KW-Hörplan wird erst beim Öffnen seines Reiters gelesen.
+- KW-Hörplan: Im schmalen Fenster fehlte der Name des Senders, Überschriften lagen übereinander und „Aktualisieren“ war abgeschnitten. Jetzt behält der Sender seinen Platz, und andere Spalten entfallen; sie stehen weiterhin unter der Liste.
+- Baken: Im schmalen Fenster fehlten die Spalte „Sendung auf …“, die Tasten für 2 m und 70 cm und das Feld „Mein Locator“. DX-Cluster: Dort bekommt die Liste jetzt mehr Platz als die Konsole.
 - KW-Hörplan: Ohne Internet gilt nach einem Programmupdate der mitgelieferte Plan, wenn er neuer ist als der gespeicherte.
 - DX-Cluster: Spots gleich nach Mitternacht (UTC) galten als 24 Stunden alt, wenn die PC-Uhr etwas nachging. „fm“ im Kommentar („tnx fm JA“) gilt auf Kurzwelle nicht mehr als Betriebsart FM, und FT4 auf 40 m wird auf 7047,5 kHz eingestellt.
 - KW-Hörplan und Baken: Der K-Index blieb immer auf dem Vorgabewert, weil die NOAA den Aufbau ihrer Daten geändert hat. Die Schätzung der Ausbreitung rechnet jetzt wieder mit dem aktuellen Wert. Nach einem Netzfehler versucht es das Programm nach 10 Minuten statt nach einer Stunde wieder.
 - KW-Hörplan: Sendungen über Mitternacht fehlten nach 0 Uhr UTC am letzten Tag ihres Zeitraums. Die Suche nach einer Frequenz versteht auch das Komma („5815,5“). Ein im Reiter Baken geänderter Locator erscheint auch hier.
 - Baken: Der Zeitplan richtet sich wie das Mitlesen nach der genauen Zeit, auch wenn die PC-Uhr falsch geht.
 - Protokoll: Im Dauerbetrieb wuchs der Text ohne Grenze. Jetzt entfällt ab 500.000 Zeichen das älteste Drittel.
-- Unerwartete Fehler: Statt des englischen Fensters von Windows erscheint eine Meldung in der eingestellten Sprache, mit der Wahl zwischen Weiterarbeiten und Beenden. Einzelheiten stehen in der Datei fehler.txt im Datenordner, verschickt wird nichts. Scheitert schon der Start, sagt das Programm das, statt kommentarlos zu verschwinden.
-- Programmstart: Die Suche nach COM-Ports läuft schon, während das Fenster entsteht, und der KW-Hörplan wird erst beim Öffnen seines Reiters gelesen.
-- KW-Hörplan: Im schmalen Fenster fehlte der Name des Senders, Überschriften lagen übereinander und „Aktualisieren“ war abgeschnitten. Jetzt behält der Sender seinen Platz, und andere Spalten entfallen; sie stehen weiterhin unter der Liste.
-- Baken: Im schmalen Fenster fehlten die Spalte „Sendung auf …“, die Tasten für 2 m und 70 cm und das Feld „Mein Locator“. DX-Cluster: Dort bekommt die Liste jetzt mehr Platz als die Konsole.
+- WLAN (IC-7110, IC-705): Geht eine Antwort des Geräts unterwegs verloren, fordert das Programm sie sofort nach. Das war die Ursache hinter „Gerät antwortet nicht“ und „Betriebsart ?0“; bisher wurde nur noch einmal gefragt.
+- WLAN: Ein kurzer Netzausfall beendet die Verbindung nicht mehr und kann das Programm nicht mehr abstürzen lassen.
+- Live-Betrieb: Reißt die Verbindung ab (Kabel gezogen, WLAN weg, Rechner war im Ruhezustand), verbindet sich das Programm von selbst wieder, bis der Live-Betrieb angehalten wird. Bisher musste man ihn neu starten.
+- Live-Betrieb: Ein einzelner Aussetzer schaltet „Ton am PC“ nicht mehr ab und leert den Wasserfall nicht mehr.
+- WLAN: Das Fenster schließt sofort, auch wenn das Programm gerade noch eine Verbindung aufbaut.
 - Senden: Reißt die Verbindung ab, während das Gerät sendet, blieb es womöglich auf Sendung, denn nach sechs vergeblichen Versuchen kam kein Befehl mehr. Jetzt merkt sich das Programm das und schickt das Gerät beim nächsten Kontakt als Erstes zurück auf Empfang, auch nach einem neuen Verbinden. Bis zur Bestätigung bleibt der Knopf TX rot, und es wird nichts Neues gesendet.
 - Senden: Ein Klick auf „Senden“ oder TX, während das Gerät ausgeschaltet ist oder gerade gelesen wird, wird sofort abgelehnt. Bisher konnte der Durchgang erst viel später losgehen, sobald das Gerät wieder da oder das Lesen fertig war.
 - Senden: Zeitgrenzen hängen nicht mehr an der Uhr des PCs. Wurde sie gestellt, etwa für den FT8-Takt oder bei der Zeitumstellung, konnte eine Abfrage hängen bleiben oder die WLAN-Verbindung als unterbrochen gelten.

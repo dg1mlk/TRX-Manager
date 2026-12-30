@@ -146,6 +146,7 @@ namespace Ft991aBackup
 
         private void OnCtl(byte[] r, IPEndPoint ep)
         {
+            if (Mute) return;
             ctlClient = ep;
             if (Handshake(ctl, r, ep, ctlId, ref ctlPeer)) return;
             if (r.Length == 0x80)
@@ -192,6 +193,15 @@ namespace Ft991aBackup
         private void OnSer(byte[] r, IPEndPoint ep)
         {
             serClient = ep;
+            if (Mute) return;
+            if (r.Length == 16 && IcomNet.Type(r) == IcomNet.TRetransmit)
+            {
+                CivRequests++;
+                byte[] again;
+                if (civSent.TryGetValue(IcomNet.Seq(r), out again)) Send(ser, ep, again);
+                return;
+            }
+            if (r.Length == 16 && IcomNet.Type(r) == IcomNet.TData) { Send(ser, ep, IcomNet.Header(16, IcomNet.TData, serSeq++, serId, serPeer)); return; } // Leerlauf mit eigener Folgenummer
             if (Handshake(ser, r, ep, serId, ref serPeer)) return;
             if (r.Length == 0x16 && r[16] == 0xC0) { if (r[21] == 0x00) SerialClosed = true; return; }
             if (r.Length >= 22 && r[16] == 0xC1 && r[0] - 0x15 == r[17])
@@ -207,12 +217,22 @@ namespace Ft991aBackup
             }
         }
 
+        private readonly Dictionary<ushort, byte[]> civSent = new Dictionary<ushort, byte[]>();
+        private int civAnswers;
+        /// <summary>Jede wievielte CI-V-Antwort unterwegs verloren geht (0 = keine), und wie oft das Programm eine nachgefordert hat.</summary>
+        public volatile int LoseEvery;
+        public int CivRequests;
+        /// <summary>Funkloch: Auf dem Steuer- und dem CI-V-Kanal kommt nichts mehr an und nichts mehr zurück.</summary>
+        public volatile bool Mute;
+
         private void SendCiv(byte[] data)
         {
             var p = IcomNet.Header(0x15 + data.Length, IcomNet.TData, serSeq++, serId, serPeer);
             p[16] = 0xC1; p[17] = (byte)data.Length;
             p[19] = (byte)(civSeq >> 8); p[20] = (byte)civSeq; civSeq++;
             Array.Copy(data, 0, p, 21, data.Length);
+            lock (civSent) civSent[IcomNet.Seq(p)] = p;
+            if (LoseEvery > 0 && ++civAnswers % LoseEvery == 0) return;
             Send(ser, serClient, p); Send(ser, serClient, p); // doppelt wie manche Geräte – der Empfänger muss das aussortieren
         }
 

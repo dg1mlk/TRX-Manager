@@ -67,8 +67,10 @@ namespace Ft991aBackup
             RigProfiles.Current = RigProfiles.Ic7110;
             using (var page = new LivePage())
             {
+                Check(page.ShowsEmptyHint, "leere Liste: Hinweis mit Schaltfläche");
                 page.SetMemories(new[] { Entry("100-00", "144.300000"), Entry("99-99", "7.074000"), Entry("00-01", "433.500000"), Entry("00-02", "118.100000") }.Select(MemItem.From));
                 Check(page.ListedKeys.SequenceEqual(new[] { "00-01", "00-02", "99-99", "100-00" }), "Reihenfolge " + string.Join(" ", page.ListedKeys));
+                Check(!page.ShowsEmptyHint, "Kanäle da: kein Hinweis");
                 page.SelectBand("KW");
                 Check(page.ListedKeys.SequenceEqual(new[] { "99-99" }), "Bandauswahl KW");
                 page.SetMemories(new MemItem[0]);

@@ -469,7 +469,7 @@ namespace Ft991aBackup
         public Task<TxResult> TransmitAsync(TxJob job)
         {
             var s = Active;
-            string error = s == null ? L.T("Gerät nicht verbunden – bitte im Reiter Live-Betrieb „Live starten“.")
+            string error = s == null ? L.T("Gerät nicht verbunden – bitte oben rechts „Live“ drücken.")
                 : !rig.CanTransmit ? L.T("Dieses Gerät ist ein reiner Empfänger.")
                 : !TxGuard.TxEnabled ? L.T("Senden gesperrt – kein gültiges Rufzeichen eingegeben.")
                 : Interlocked.CompareExchange(ref s.Tx, job, null) != null ? L.T("Es wird bereits gesendet.") : null;
@@ -1299,17 +1299,16 @@ namespace Ft991aBackup
         }
 
         /// <summary>
-        /// Gerät aus und COM-Port verschwunden (manche Icom-/Kenwood-Geräte nehmen ihn beim Aus-/Einschalten mit): Port freigeben und
-        /// neu öffnen, sobald er wieder da ist. null = noch nicht da.
+        /// Port verschwunden (Kabel, WLAN; manche Icom-/Kenwood-Geräte nehmen ihn beim Aus-/Einschalten mit): neu öffnen, sobald er wieder
+        /// da ist. null = noch nicht da.
         /// </summary>
-        private Ft991a Reopen(Session s, Ft991a old)
+        private Ft991a Reopen(Session s, int waitMs)
         {
-            if (old != null) try { old.Dispose(); } catch { }
-            s.Wake.WaitOne(1500);
+            s.Wake.WaitOne(waitMs);
             if (s.Stop) return null;
             try { var r = new Ft991a(open(s.Cancel.Token), x => { }, MessageProfile); if (s.Stop) { r.Dispose(); return null; } return r; }
             catch (OperationCanceledException) when (s.Stop) { return null; }
-            catch (Exception ex) { if (!IsPortGone(ex)) throw; return null; }
+            catch (Exception ex) { if (!IsPortGone(ex) || ex is IcomNetException { Refused: true }) throw; return null; }
         }
 
         private void Loop(Session s)
@@ -1321,7 +1320,9 @@ namespace Ft991aBackup
                 if (s.Stop) return; // während des Verbindens beendet (finally räumt auf)
                 RadioOn = null;
                 bool connected = TryConnect(radio), offSent = false;
-                int misses = 0, modeMisses = 0;
+                int misses = 0, modeMisses = 0, reopens = 0;
+                // je Durchlauf reihum abgefragte Funktionen (das Profil der Sitzung ändert sich nicht)
+                var readable = rig.LiveFuncs.Where(f => f.Kind != LiveKind.Fixed).ToList();
                 char lastMode = '0';
                 if (connected) { SetPower(s, true); Raise(s, true, "Live"); log(L.T("Live-Betrieb gestartet – Werte werden laufend vom Gerät gelesen.")); }
                 else
@@ -1338,8 +1339,13 @@ namespace Ft991aBackup
                     {
                     if (radio == null && !s.Exclusives.IsEmpty)
                         FailPending(s, () => new RadioSilentException(L.T("Das Gerät antwortet nicht – vermutlich ausgeschaltet. Mit ⏻ oben rechts lässt es sich einschalten.")));
-                    if (radio == null) DropTransmit(s);
-                    if (radio == null && (radio = Reopen(s, null)) == null) continue;
+                    if (radio == null)
+                    {
+                        DropTransmit(s); ClearQueue(s);
+                        // anfangs alle 1,5 s, nach einer halben Minute seltener
+                        if ((radio = Reopen(s, ++reopens <= 20 ? 1500 : 5000)) == null) continue;
+                        reopens = 0;
+                    }
                     Exclusive ex1;
                     if (s.Exclusives.TryDequeue(out ex1)) { RunExclusive(s, radio, ref connected, ex1); if (connected) { misses = 0; SetPower(s, true); } continue; }
                     var txJob = Volatile.Read(ref s.Tx);
@@ -1379,8 +1385,9 @@ namespace Ft991aBackup
                     {
                         // nach drei Fehlversuchen gilt das Gerät als aus (auch am Gerät selbst ausgeschaltet)
                         if (++misses >= 3) { connected = false; SetPower(s, false); }
-                        Raise(s, false, offSent || misses >= 3 ? "Gerät aus" : "keine Antwort");
-                        Thread.Sleep(500); continue;
+                        // Ein einzelner Aussetzer ändert die Anzeige nicht: Sonst wäre der Wasserfall jedes Mal leer
+                        if (offSent || misses >= 2) Raise(s, false, offSent || misses >= 3 ? "Gerät aus" : "keine Antwort");
+                        s.Wake.WaitOne(misses == 1 ? 50 : 500); continue;
                     }
                     misses = 0;
                     // Betriebsart fehlt: erst beim dritten Mal in Folge als unbekannt anzeigen, eine Antwort kann verloren gehen
@@ -1421,7 +1428,6 @@ namespace Ft991aBackup
                     if (s == session) { var sh = StatusChanged; if (sh != null) sh(st); }
 
                     // pro Durchlauf drei Funktionen lesen (rundum)
-                    var readable = rig.LiveFuncs.Where(f => f.Kind != LiveKind.Fixed).ToList();
                     for (int i = 0; i < 3 && !s.Stop && s.Commands.IsEmpty && Volatile.Read(ref s.Tx) == null; i++)
                     {
                         Drain(s, radio);
@@ -1441,11 +1447,14 @@ namespace Ft991aBackup
                     }
                     catch (Exception ex)
                     {
-                        // nur wenn das Gerät gerade aus ist oder startet; sonst endet der Live-Betrieb wie bisher (Kabel gezogen)
-                        if (connected || !rig.PortMayVanish || !IsPortGone(ex)) throw;
+                        if (s.Stop || !IsPortGone(ex) || ex is IcomNetException { Refused: true }) throw;
                         if (radio != null) try { radio.Dispose(); } catch { }
                         radio = null;
-                        SetPower(s, false); Raise(s, false, "Gerät aus");
+                        SetPower(s, false);
+                        // Kabel gezogen oder WLAN weg: von selbst wieder verbinden, bis der Live-Betrieb angehalten wird
+                        if (!offSent) log(L.F("Verbindung unterbrochen: {0} Das Programm verbindet sich von selbst wieder, sobald es geht.", ex.Message));
+                        Raise(s, false, offSent ? "Gerät aus" : "getrennt");
+                        connected = false; misses = 0;
                     }
                 }
                 // Beenden mit eingeschaltetem DXpedition-Modus: Sendebandbreite zurück. Gelingt es nicht, holt es die nächste Verbindung nach

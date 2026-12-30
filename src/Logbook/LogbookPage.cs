@@ -17,9 +17,11 @@ internal sealed class LogbookPage : Panel
     private readonly LogStore store;
     private readonly Func<bool> simulation;
     private readonly DataGridView grid = MainForm.NewGrid();
+    internal TextBox Search => search;
     private readonly TextBox search = new() { Width = 170, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 9.5f), Margin = new Padding(0, 6, 12, 0) };
     private readonly ModernButton add = new(L.T("Neuer Eintrag …")), edit = new(L.T("Bearbeiten …")), remove = new(L.T("Löschen")),
         exportNew = new(L.T("Neue als ADIF ausgeben …"), ButtonKind.Primary), exportAll = new(L.T("Alle ausgeben …")), import = new(L.T("ADIF einlesen …"));
+    private readonly EmptyHint noContacts;
     private readonly Label count = new() { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly CardPanel card = new();
     private readonly Timer poll = new() { Interval = 2000 };
@@ -65,6 +67,10 @@ internal sealed class LogbookPage : Panel
             else if (e.KeyCode == Keys.Delete) { e.Handled = true; Remove(); }
         };
         card.Controls.Add(grid);
+        noContacts = new EmptyHint(L.T("Noch keine Kontakte. Fertige Verbindungen aus dem Reiter Digital erscheinen hier von selbst."),
+            (L.T("Neuer Eintrag …"), New), (L.T("ADIF einlesen …"), Import));
+        card.Controls.Add(noContacts);
+        noContacts.BringToFront();
         Controls.AddRange([card, count, top]);
 
         search.TextChanged += (_, _) => ShowList();
@@ -156,7 +162,8 @@ internal sealed class LogbookPage : Panel
         if (selected.Count > 0) for (int i = 0; i < shown.Count; i++) if (selected.Contains(shown[i].Id)) grid.Rows[i].Selected = true;
         grid.Invalidate();
         int fresh = all.Count(r => !r.Exported);
-        count.Text = all.Count == 0 ? L.T("Noch keine Kontakte. Fertige Verbindungen aus dem Reiter Digital erscheinen hier von selbst.")
+        noContacts.Present = all.Count == 0;
+        count.Text = all.Count == 0 ? ""
             : L.F("{0} Kontakte, davon {1} noch nicht ausgegeben", all.Count, fresh) + (words.Length > 0 ? "   ·   " + L.F("{0} gefunden", shown.Count) : "");
         if (damageText.Length > 0) count.Text = "⚠  " + damageText;
         UpdateButtons();
@@ -183,6 +190,7 @@ internal sealed class LogbookPage : Panel
         count.ForeColor = t.Muted;
         search.BackColor = t.Surface2; search.ForeColor = t.Text;
         MainForm.StyleGrid(grid, t);
+        noContacts.ApplyTheme(t);
         Theme.ApplyScrollbars(grid, t.IsDark);
         grid.Invalidate();
     }
