@@ -4,6 +4,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Behoben
+- FT8 und FT4: Braucht das Gerät lange zum Umschalten auf Senden, merkt sich das Programm die gemessene Zeit und tastet beim nächsten Mal nicht mehr, wenn sie nicht reicht. War das Gerät schon kurz ohne Ton auf Senden, steht das jetzt im Hinweis statt „Nicht gesendet“.
+- Icom, digital senden: Hat das Programm einen Speicherkanal aufgerufen, wird das auch während der Sendung wieder geprüft. Einen Aufruf am Gerät erkennt es weiterhin an Frequenz oder Betriebsart.
+
 ## [0.20.1] – 2026-12-30
 
 ### Hinweis

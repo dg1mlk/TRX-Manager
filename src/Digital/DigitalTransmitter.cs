@@ -148,7 +148,7 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
                     // Das Gerät hat zum Umschalten zu lange gebraucht: ohne Ton zurück auf Empfang
                     job.Release();
                     var ended = await completion.ConfigureAwait(false);
-                    ended.Error ??= TxJob.TooLateText;
+                    ended.Error ??= TxJob.SlowKeyingText;
                     return ended;
                 }
                 tone = TxSignal.CutStart(tone, sink.SampleRate, late);
