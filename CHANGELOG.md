@@ -32,6 +32,10 @@ KW-Hörplan und Baken: Der K-Index blieb immer auf dem Vorgabewert, weil die NOA
 KW-Hörplan: Sendungen über Mitternacht fehlten nach 0 Uhr UTC am letzten Tag ihres Zeitraums. Die Suche nach einer Frequenz versteht auch das Komma („5815,5“). Ein im Reiter Baken geänderter Locator erscheint auch hier.
 Baken: Der Zeitplan richtet sich wie das Mitlesen nach der genauen Zeit, auch wenn die PC-Uhr falsch geht.
 Protokoll: Im Dauerbetrieb wuchs der Text ohne Grenze. Jetzt entfällt ab 500.000 Zeichen das älteste Drittel.
+Unerwartete Fehler: Statt des englischen Fensters von Windows erscheint eine Meldung in der eingestellten Sprache, mit der Wahl zwischen Weiterarbeiten und Beenden. Einzelheiten stehen in der Datei fehler.txt im Datenordner, verschickt wird nichts. Scheitert schon der Start, sagt das Programm das, statt kommentarlos zu verschwinden.
+Programmstart: Die Suche nach COM-Ports läuft schon, während das Fenster entsteht, und der KW-Hörplan wird erst beim Öffnen seines Reiters gelesen.
+KW-Hörplan: Im schmalen Fenster fehlte der Name des Senders, Überschriften lagen übereinander und „Aktualisieren“ war abgeschnitten. Jetzt behält der Sender seinen Platz, und andere Spalten entfallen; sie stehen weiterhin unter der Liste.
+Baken: Im schmalen Fenster fehlten die Spalte „Sendung auf …“, die Tasten für 2 m und 70 cm und das Feld „Mein Locator“. DX-Cluster: Dort bekommt die Liste jetzt mehr Platz als die Konsole.
 
 ## [0.23] – 2026-12-30
 

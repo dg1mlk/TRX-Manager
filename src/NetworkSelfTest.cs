@@ -96,6 +96,15 @@ internal static class NetworkSelfTest
         var late = new Broadcast { Khz = 5815.5, StartMin = 23 * 60, EndMin = 60, StartDate = "0112", StopDate = "3012", IsNumbers = true };
         Check(late.OnAir(new DateTime(2026, 12, 30, 23, 30, 0)) && late.OnAir(new DateTime(2026, 12, 31, 0, 30, 0)) && !late.OnAir(new DateTime(2026, 12, 31, 23, 30, 0)) && !late.OnAir(new DateTime(2026, 12, 1, 0, 30, 0)), "Sendung über Mitternacht am Rand des Zeitraums");
         Check(late.KhzStartsWith("5815,5") && late.KhzStartsWith("5815.5") && late.KhzStartsWith("58") && !late.KhzStartsWith("5816"), "Suche nach Frequenz mit Komma");
+        // Spalten: Der Sender bleibt in jedem Fenster lesbar, nichts überlappt oder ragt hinaus
+        foreach (bool broadcast in new[] { true, false })
+            for (int width = 820; width <= 2000; width += 20)
+            {
+                var x = KwSchedulePage.Columns(width, broadcast);
+                Check(x.Zip(x.Skip(1), (a, b) => b >= a).All(good => good) && x[6] - x[5] >= (broadcast ? 200 : 140) && x[^1] + 90 <= width, "KW-Hörplan: Spalten bei Breite " + width);
+                x = BeaconPage.Columns(width, broadcast);
+                Check(x.Zip(x.Skip(1), (a, b) => b >= a).All(good => good) && x[^1] + (broadcast ? 80 : 190) <= width, "Baken: Spalten bei Breite " + width);
+            }
         // abgeschnittene Beschreibung: Standorte und Länder bleiben, nichts wird gespeichert
         var before = File.Exists(ShortwaveInfo.CacheFile) ? File.GetLastWriteTimeUtc(ShortwaveInfo.CacheFile) : DateTime.MinValue;
         using var http = new HttpClient(new Answer("   II) Country codes\r\n   AFG  Afghanistan\r\n   IV) Transmitter site codes\r\n   AFG: Kabul 34N32-69E20\r\n"));

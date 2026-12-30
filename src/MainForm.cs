@@ -263,6 +263,7 @@ namespace Ft991aBackup
             ApplyTheme();
             ThemeControls.Apply(this); // Auswahlfelder, Bildlaufleisten, Unterreiter überall im Programmdesign
             UpdateUi();
+            if (ErrorReport.TakeCrash()) Log(L.F("Der TRX Manager wurde beim letzten Mal durch einen Fehler beendet. Einzelheiten stehen in {0}", ErrorReport.FilePath));
             Log(L.T("Willkommen! Daten mit „Aus Gerät lesen“ holen oder eine Sicherung öffnen."));
 
             Load += (s, e) =>

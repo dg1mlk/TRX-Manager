@@ -58,8 +58,6 @@ namespace Ft991aBackup
         private string tunedKey = "";
         private long shownFrequency = -1;
 
-        // Spalten: Status, UTC, Ortszeit, Frequenz, Band, Sender, Standort, Restzeit, Tage, Land, Ziel, Empfang (geschätzt), WebSDR
-        private static readonly int[] ColX = { 10, 30, 132, 258, 336, 396, 0, 0, 0, 0, 0, 0, 0 };
         private const int ColWebSdr = 12;
 
         /// <summary>Toneingang für die Frequenzkontrolle, siehe FrequencyCheckPanel.AudioInput.</summary>
@@ -94,11 +92,20 @@ namespace Ft991aBackup
             search.Margin = new Padding(0, 6, 8, 0); top.Controls.Add(search);
             rowTip.SetToolTip(onlyNow, L.T("nur jetzt auf Sendung"));
             top.Controls.Add(onlyNow);
-            refresh.Margin = new Padding(16, 1, 0, 0); top.Controls.Add(refresh);
-            state.Margin = new Padding(16, 8, 0, 0);
+            // Schmales Fenster: Auswahlfelder kürzen, damit „auf Sendung“ nicht abgeschnitten wird
+            var filterWidths = new Dictionary<Control, int> { { langFilter, langFilter.Width }, { countryFilter, countryFilter.Width }, { bandFilter, bandFilter.Width } };
+            Action fitFilters = () =>
+            {
+                int missing = top.Controls.Cast<Control>().Where(c => c.Visible).Sum(c => c.Margin.Horizontal + (filterWidths.ContainsKey(c) ? filterWidths[c] : c.Width)) - top.ClientSize.Width;
+                foreach (var f in filterWidths) f.Key.Width = f.Value - Math.Max(0, Math.Min(f.Value - 90, (missing + 2) / 3));
+            };
+            top.SizeChanged += (s, e) => fitFilters();
+            refresh.Margin = new Padding(16, 0, 0, 0);
+            state.Margin = new Padding(12, 8, 0, 0);
             stateRow.Controls.Add(viewBroadcast);
             stateRow.Controls.Add(viewNumbers);
             stateRow.Controls.Add(viewStandard);
+            stateRow.Controls.Add(refresh);
             stateRow.Controls.Add(state); // eigene Zeile: oben wäre der Text abgeschnitten
 
             var inner = new Panel { Dock = DockStyle.Fill };
@@ -175,19 +182,26 @@ namespace Ft991aBackup
             VisibleChanged += (s, e) =>
             {
                 if (!Visible) check.Stop(); // nur messen, solange man es sieht
-                else if (!locator.Focused && locator.Text != ShortwaveInfo.MyLocator) locator.Text = ShortwaveInfo.MyLocator; // im Reiter Baken oder in einem anderen Fenster geändert
+                else
+                {
+                    if (!locator.Focused && locator.Text != ShortwaveInfo.MyLocator) locator.Text = ShortwaveInfo.MyLocator; // im Reiter Baken oder in einem anderen Fenster geändert
+                    if (!loaded) Reload();
+                }
                 if (!Visible || autoChecked) return;
                 autoChecked = true;
                 if (AutoUpdate && ShortwaveSchedule.CacheOutdated()) Download();
             };
 
-            Reload();
             ShowDetail(null);
         }
+
+        /// <summary>Der Plan wird erst beim ersten Öffnen des Reiters gelesen, damit das Programm schneller startet.</summary>
+        private bool loaded;
 
         /// <summary>Gespeicherten bzw. mitgelieferten Plan anzeigen.</summary>
         private void Reload()
         {
+            loaded = true;
             all = ShortwaveSchedule.Load(out source, out numbers);
             txCountry.Clear();
             siteNames.Clear();
@@ -451,25 +465,16 @@ namespace Ft991aBackup
             return mouseX >= Columns(list.ClientSize.Width)[ColWebSdr];
         }
 
-        private int[] Columns(int width)
+        private int[] Columns(int width) { return Columns(width, view == View.Broadcast); }
+
+        // Breiten: Status, UTC, Ortszeit, kHz, Band, Sender (bekommt den Rest), Standort, Restzeit, Tage, Land, Ziel, Empfang, WebSDR
+        private static readonly int[] ColWidth = { 20, 102, 126, 78, 60, 0, 130, 100, 80, 130, 150, 66, 90 };
+        /// <summary>Was im schmalen Fenster zuerst entfällt; alles davon steht auch in der Zeile unter der Liste. Bei Zahlensendern und Normalfrequenzen steht unter 10 etwas Eigenes, das bleibt.</summary>
+        private static readonly ListColumns.Optional[] DropBroadcast = { new(6, 70), new(9), new(10), new(2), new(8) }, DropOther = { new(6, 70), new(9), new(2), new(8) };
+
+        internal static int[] Columns(int width, bool broadcast)
         {
-            var x = (int[])ColX.Clone();
-            // Sender bekommt den Rest; Restzeit, Tage, Land, Ziel rechts
-            x[12] = Math.Max(x[5] + 450, width - 90);
-            x[11] = x[12] - 66;
-            x[10] = x[11] - 150;
-            x[9] = x[10] - 130;
-            x[8] = x[9] - 80;
-            x[7] = x[8] - 100;
-            if (view != View.Broadcast && x[7] - x[5] < 220)
-            {
-                // schmales Fenster: Der Sendername geht vor, das Land steht auch in der Zeile unter der Liste
-                x[10] = x[11] - 110; x[9] = x[10]; x[8] = x[9] - 80; x[7] = x[8] - 90;
-            }
-            // Standort nur, solange dem Sender mindestens 220 px bleiben (schmales Fenster: schmaler bzw. ausgeblendet)
-            int free = x[7] - x[5] - 220;
-            x[6] = x[7] - (free >= 130 ? 130 : free >= 70 ? free : 0);
-            return x;
+            return ListColumns.Fit(width, 10, ColWidth, 5, 220, broadcast ? DropBroadcast : DropOther);
         }
 
         private void PaintHeader(object sender, PaintEventArgs e)
@@ -639,6 +644,7 @@ namespace Ft991aBackup
         public void Demo()
         {
             AutoUpdate = false;
+            loaded = true;
             all = ShortwaveSchedule.Parse(ShortwaveSchedule.BuiltIn());
             numbers = ShortwaveSchedule.ParseNumbers(ShortwaveSchedule.BuiltIn());
             txCountry.Clear();

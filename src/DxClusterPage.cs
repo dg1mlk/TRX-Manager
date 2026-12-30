@@ -112,6 +112,7 @@ namespace Ft991aBackup
             body.Controls.Add(listCard);
             body.Controls.Add(gap);
             body.Controls.Add(consoleCard);
+            body.SizeChanged += (s, e) => consoleCard.Width = Math.Clamp(body.ClientSize.Width - 660, 200, 380); // schmales Fenster: Die Meldungen gehen vor
 
             Controls.Add(body);
             Controls.Add(filters);
@@ -291,7 +292,7 @@ namespace Ft991aBackup
             var t = Theme.Current;
             e.Graphics.Clear(t.Header);
             string[] titles = { "UTC", "Frequenz", "DX", "Mode", "Band", "Kommentar", "Spotter" };
-            int w = header.Width;
+            int w = list.ClientSize.Width;
             var x = Columns(w);
             using (var f = new Font("Segoe UI Semibold", 8.5f))
                 for (int i = 0; i < titles.Length; i++)
