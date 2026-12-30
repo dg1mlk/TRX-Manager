@@ -1161,13 +1161,24 @@ internal static class TransmitSelfTest
                 if (change is null) Check(r.WasKeyed && keyed is { } k && (k - at).TotalSeconds is > -0.05 and < 0.4, $"{rig.Name}: Takt durch die zweite Prüfung verschoben: {(keyed - at)?.TotalSeconds:0.00} s, {r.Error}");
                 else Check(!r.WasKeyed && keyed == null && r.Error != null && hz() == (change == frequency ? 20000000 : 14070000), $"{rig.Name}: {what} beim Warten verstellt, trotzdem getastet: {r.Error}, {hz()}");
             }
+            // ohne Takt (CW, RTTY, PSK31, Pegelton, Einmessen), mit kurzem Vorlauf oder nach langer Berechnung: verstellt, während der Ton berechnet wird
             foreach (var (what, change) in new (string, Action)[] { ("Frequenz", frequency), ("Betriebsart", mode), ("Split", split) })
+            foreach (var (sweep, lead, render) in new[] { (false, -1, 50), (true, -1, 50), (false, 0, 50), (false, 80, 10), (false, 300, 400) })
+            {
+                reset();
+                bool keyed = false;
+                var job = new TxJob { Name = "Test", LowHz = 1500, HighHz = 1510, FixedPower = sweep, KeyAtUtc = lead < 0 ? DateTime.MinValue : DateTime.UtcNow.AddMilliseconds(lead), Prepare = _ => { Thread.Sleep(render); change(); return 0.3; }, Keyed = () => keyed = true };
+                var r = live.TransmitAsync(job).GetAwaiter().GetResult();
+                Check(!r.WasKeyed && !keyed && r.Error != null && hz() == (change == frequency ? 20000000 : 14070000), $"{rig.Name}: {what} beim Berechnen verstellt (Vorlauf {lead} ms), trotzdem getastet: {r.Error}, {hz()}");
+            }
+            foreach (var (what, change) in new (string, Action)[] { ("Frequenz", frequency), ("Betriebsart", mode), ("Split", split) })
+            foreach (bool sweep in new[] { false, true })
             {
                 reset();
                 var clock = Stopwatch.StartNew();
-                var job = new TxJob { Name = "Test", LowHz = 1500, HighHz = 1510, Prepare = _ => 12, Keyed = () => Task.Delay(300).ContinueWith(_ => change()) };
+                var job = new TxJob { Name = "Test", LowHz = 1500, HighHz = 1510, FixedPower = sweep, Prepare = _ => 12, Keyed = () => Task.Delay(300).ContinueWith(_ => change()) };
                 var r = live.TransmitAsync(job).GetAwaiter().GetResult();
-                Check(r.WasKeyed && !r.TimedOut && r.Error != null && !r.MayStillTransmit && clock.Elapsed.TotalSeconds < 8, $"{rig.Name}: {what} beim Senden verstellt, Durchgang läuft weiter: {r.Error}");
+                Check(r.WasKeyed && !r.TimedOut && r.Error != null && !r.MayStillTransmit && clock.Elapsed.TotalSeconds < 6, $"{rig.Name}: {what} beim {(sweep ? "Einmessen" : "Senden")} verstellt, Durchgang läuft weiter: {r.Error}");
             }
             live.Stop();
         }
