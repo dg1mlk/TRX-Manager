@@ -1608,7 +1608,14 @@ namespace Ft991aBackup
                 }
                 else if (data.RadioId != null && RigProfiles.ById(data.RadioId) != null && RigProfiles.ById(data.RadioId) != RigProfiles.Ft991a)
                     throw new InvalidDataException(L.F("Das ist eine Sicherung von „{0}“. Sie wird mit „Ins Gerät schreiben“ zurückgespielt (Gerät {0} wählen); die Tabellen zeigen nur FT-991A-Daten.", data.RadioId));
-                LoadDocument(data, "Datei", file);
+                int lost = rigView == null ? data.Memories.Count(m => !Ft991a.IsKnown(m)) : 0;
+                LoadDocument(data, "Datei", lost > 0 ? null : file); // ohne Dateinamen: „Speichern“ fragt und ersetzt die Datei nicht durch die gekürzte Fassung
+                if (lost > 0)
+                {
+                    string text = L.F("{0} Kanäle der Datei lassen sich nicht lesen und fehlen in der Tabelle. Damit nichts verloren geht, bleibt die Datei unverändert; „Speichern“ fragt nach einem neuen Namen.", lost);
+                    Log("⚠ " + text);
+                    MessageBox.Show(this, text, Path.GetFileName(file), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
                 Log(L.F("Geöffnet: {0} ({1} Menüpunkte, {2} Kanäle)", file, data.Menus.Count, data.Memories.Count));
             }
             catch (Exception ex)
@@ -1663,8 +1670,10 @@ namespace Ft991aBackup
 
         private void ExportCsv()
         {
+            gridMem.EndEdit(); gridMenu.EndEdit();
             var errors = new List<string>();
             var data = BuildDocument(errors);
+            if (errors.Count > 0) { ShowErrors(errors, L.T("Speichern nicht möglich")); return; } // sonst fehlten diese Kanäle in der Liste
             using (var dlg = new SaveFileDialog
             {
                 Filter = L.T("CSV für Excel (*.csv)|*.csv"), InitialDirectory = DefaultFolder,
@@ -1672,7 +1681,12 @@ namespace Ft991aBackup
             })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
-                backupFiles.SaveCsv(data, dlg.FileName);
+                try { backupFiles.SaveCsv(data, dlg.FileName); }
+                catch (Exception ex) when (SafeFile.IsFileError(ex)) // meist ist die Datei noch in Excel offen
+                {
+                    MessageBox.Show(this, ex.Message, L.T("Fehler beim Speichern"), MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
                 Log(L.T("Kanalliste exportiert: ") + dlg.FileName);
             }
         }
@@ -1693,7 +1707,8 @@ namespace Ft991aBackup
             get
             {
                 string d = AppPaths.Documents;
-                Directory.CreateDirectory(d);
+                try { Directory.CreateDirectory(d); }
+                catch (Exception ex) when (SafeFile.IsFileError(ex)) { } // Dokumente nicht erreichbar: Der Dialog öffnet woanders, das Speichern selbst meldet den Fehler
                 return d;
             }
         }
@@ -1800,7 +1815,7 @@ namespace Ft991aBackup
                 return;
             }
             if (MessageBox.Show(this, L.F("{0} Kanäle sind gesichert. Jetzt zum {1} wechseln und dort weitermachen? Das Programm startet dafür neu.", n, targets[0].Title), btnTransfer.Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-            try { SafeFile.WriteAllText(TransferNote, file, new System.Text.UTF8Encoding(false)); } catch (IOException) { } // dann geht es dort mit dem Knopf weiter
+            try { SafeFile.WriteAllText(TransferNote, file, new System.Text.UTF8Encoding(false)); } catch (Exception ex) when (SafeFile.IsFileError(ex)) { } // dann geht es dort mit dem Knopf weiter
             SwitchStation(targets[0]);
         }
 
@@ -1816,7 +1831,7 @@ namespace Ft991aBackup
                 File.Delete(TransferNote);
                 if (!fresh || !File.Exists(file)) return;
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { return; }
+            catch (Exception ex) when (SafeFile.IsFileError(ex)) { return; }
             if (!MemoryTransfer.IsTarget(RigProfiles.Current)) return;
             ShowPage(3);
             TransferFromFile(file);
@@ -2452,12 +2467,12 @@ namespace Ft991aBackup
             return (hz / 1e6).ToString(hz % 100 == 0 ? "0.0000" : "0.0000##", CultureInfo.GetCultureInfo("de-DE"));
         }
 
-        private static bool TryParseMHz(string text, out long hz)
+        internal static bool TryParseMHz(string text, out long hz)
         {
             hz = 0;
             decimal mhz;
             string t = text.Replace(" ", "").Replace("MHz", "").Replace("mhz", "").Replace(',', '.');
-            if (!decimal.TryParse(t, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out mhz)) return false;
+            if (!decimal.TryParse(t, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out mhz) || mhz > 1000000m) return false; // weit außerhalb jedes Geräts, sonst läuft hz über
             hz = (long)Math.Round(mhz * 1000000m);
             return true;
         }

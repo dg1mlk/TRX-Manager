@@ -558,6 +558,10 @@ namespace Ft991aBackup
                 store.SaveCsv(new BackupData { Memories = { new MemoryEntry { Channel = "001", Label = "001", Frequency = "7,1000", Mode = "LSB", Name = "N", Shift = "" } } }, csv);
                 var bytes = File.ReadAllBytes(csv);
                 Check(bytes.Length > 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF, "CSV ohne BOM");
+                // Kanäle einer Datei, die die Tabelle des FT-991A nicht zeigen kann
+                Check(Ft991a.IsKnown(new MemoryEntry { Raw = new MemoryFields { Channel = 117, FrequencyHz = 7100000 }.ToRaw() })
+                    && !Ft991a.IsKnown(new MemoryEntry { Raw = new MemoryFields { Channel = 118, FrequencyHz = 7100000 }.ToRaw() }) && !Ft991a.IsKnown(new MemoryEntry { Raw = "MT001?;" }), "nicht darstellbare Kanäle erkennen");
+                Check(MainForm.TryParseMHz("145,60625", out long hz) && hz == 145606250 && !MainForm.TryParseMHz(new string('9', 20), out _), "überlange Frequenz");
             }
             finally { try { Directory.Delete(dir, true); } catch { } }
 

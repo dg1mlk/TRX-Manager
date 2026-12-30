@@ -153,6 +153,7 @@ internal static class Adif
             if (tag.Equals("eoh", StringComparison.OrdinalIgnoreCase)) record = new QsoRecord();
             else if (tag.Equals("eor", StringComparison.OrdinalIgnoreCase))
             {
+                if (record.Band.Length == 0 && record.FrequencyHz > 0) record.Band = BandOf(record.FrequencyHz); // das Band darf fehlen, wenn die Frequenz dasteht
                 if (record.Fields.Count > 0) result.Add(record);
                 record = new QsoRecord();
             }
