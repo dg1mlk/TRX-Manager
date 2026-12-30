@@ -515,6 +515,7 @@ namespace Ft991aBackup
             int done = 0;
             var feed = Feed ?? new BackupFeed();
             feed.Start(data.RadioId, data.Created);
+            var silence = new SilenceGuard(() => Query("ID;", "ID") != null);
 
             if (menus)
             {
@@ -534,6 +535,7 @@ namespace Ft991aBackup
                         log(L.T("  Lese Menü ") + MenuText(key) + " = " + data.Menus[key]);
                     }
                     else { data.MenuGaps[key] = MenuGap.Refused; feed.Gap(key, MenuGap.Refused); }
+                    silence.Count(a != null);
                     feed.StepMenus(i - MenuFirst + 1, MenuLast - MenuFirst + 1);
                     progress(++done, total);
                 }
@@ -559,6 +561,7 @@ namespace Ft991aBackup
                     else if (a == null) { data.NoAnswer++; log(L.T("  Lese Kanal ") + ChannelLabel(i) + L.T(" … keine Antwort")); }
                     else if (a == "?;" || IsEmptyAnswer(a)) log(L.T("  Lese Kanal ") + ChannelLabel(i) + L.T(" … leer"));
                     else log(L.T("  Lese Kanal ") + ChannelLabel(i) + L.T(" … Antwort nicht erkannt: ") + a);
+                    silence.Count(a != null);
                     feed.StepMemories(i - MemFirst + 1, MemLast - MemFirst + 1);
                     progress(++done, total);
                 }

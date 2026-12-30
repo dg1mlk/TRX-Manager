@@ -32,7 +32,7 @@ namespace Ft991aBackup
             {
                 TxGuard.SetCallsign("DL1ABC");
                 // je eigene Geräte: gleichzeitig
-                Action[] tests = [ReleaseAfterLostConnection, ReconnectAlone, ReleaseAfterSilence, NothingSentLater, NothingSentAfterReading, VoxNotLater, FilterStays, KenwoodDataMode, Network];
+                Action[] tests = [ReleaseAfterLostConnection, ReconnectAlone, ReleaseAfterSilence, NothingSentLater, NothingSentAfterReading, VoxNotLater, FilterStays, KenwoodDataMode, Network, BackupWithGaps, PcAudio];
                 Task.WaitAll(tests.Select(test => Task.Factory.StartNew(test, TaskCreationOptions.LongRunning)).ToArray());
             }
             catch (Exception ex) { Check(false, ex.ToString()); }
@@ -308,11 +308,82 @@ namespace Ft991aBackup
         private sealed class KenwoodDrop(SimulatedKenwoodRadio radio) : IKenwoodPort
         {
             public string Lost = "";
-            public bool Write(string command) { return command == Lost || radio.Write(command); }
-            public string? Read(int timeoutMs) { return radio.Read(timeoutMs); }
+            /// <summary>So viele der Befehle Lost gehen verloren.</summary>
+            public int Times = int.MaxValue;
+            public bool Dead;
+            public string? Late;
+            public int Asked;
+            public bool Write(string command) { Asked++; return Dead || (command == Lost && Times-- > 0) || radio.Write(command); }
+            public string? Read(int timeoutMs) { if (Late is { } late) { Late = null; return late; } return radio.Read(timeoutMs); }
             public void DiscardInput() { radio.DiscardInput(); }
             public bool IsSimulation { get { return true; } }
             public void Dispose() { }
+        }
+
+        /// <summary>Sicherung TS-590S: Eine verlorene Antwort wird nachgefragt; fehlt sie ganz, gilt die Sicherung als unvollständig und nichts Falsches steht darin.</summary>
+        private static void BackupWithGaps()
+        {
+            var radio = new SimulatedKenwoodRadio();
+            string rx = SimulatedKenwoodRadio.MakeMemory(145600000, '4', false, "SPLIT"), tx = SimulatedKenwoodRadio.MakeMemory(145000000, '4', false, "SPLIT");
+            radio.Memories[20] = [rx, tx];
+            var port = new KenwoodDrop(radio);
+            BackupData Read() => new KenwoodBackup(new KenwoodCatBridge(port, RigProfiles.Ts590s) { TimeoutMs = 5 }, RigProfiles.Ts590s, s => { }).Backup(false, true, (a, b) => { });
+            string? Raw(BackupData d, string channel) => d.Memories.FirstOrDefault(m => m.Channel == channel)?.Raw;
+
+            var whole = Read();
+            Check(whole.NoAnswer == 0 && Raw(whole, "020") == rx + "|" + tx, "Sicherung: Split-Kanal nicht vollständig gelesen");
+            (port.Lost, port.Times) = ("MR1020;", 1);
+            var once = Read();
+            Check(once.NoAnswer == 0 && Raw(once, "020") == rx + "|" + tx, "Sicherung: verlorene Antwort nicht nachgefragt");
+            port.Times = int.MaxValue;
+            var gap = Read();
+            Check(gap.NoAnswer == 1 && Raw(gap, "020") == null, "Sicherung: Split-Kanal ohne zweite Hälfte als Simplex gesichert");
+            (port.Lost, port.Late) = ("", "MR0 20" + rx + ";"); // verspätet, kommt bei Kanal 00 an
+            var late = Read();
+            Check(late.NoAnswer == 0 && Raw(late, "000") == Raw(whole, "000"), "Sicherung: verspätete Antwort unter falscher Kanalnummer gesichert");
+
+            port.Dead = true; port.Asked = 0;
+            bool stopped = false;
+            try { Read(); } catch (IOException) { stopped = true; }
+            Check(stopped && port.Asked < 30, $"Sicherung: läuft bei verstummtem Gerät weiter ({port.Asked} Abfragen)");
+        }
+
+        /// <summary>Ton am PC: abgezogenes Wiedergabegerät, später wieder da.</summary>
+        private static void PcAudio()
+        {
+            var keep = WlanAudioPlayer.Open;
+            int retry = WlanAudioPlayer.RetryMs;
+            FakeOutput? device = null;
+            int opened = 0, closed = 0;
+            bool present = false;
+            FakeOutput Opened() { Interlocked.Increment(ref opened); return new FakeOutput(() => Interlocked.Increment(ref closed)); }
+            WlanAudioPlayer.RetryMs = 20;
+            WlanAudioPlayer.Open = _ => !Volatile.Read(ref present) ? null : device = Opened();
+            bool Plays() => Until(() => { IcomNetAudio.Publish(new short[960]); return device is { Written: > 2 }; }, 3000);
+            try
+            {
+                WlanAudioPlayer.Start();
+                Check(Until(() => WlanAudioPlayer.Silent, 2000) && WlanAudioPlayer.Running, "Ton am PC: fehlendes Wiedergabegerät nicht gemeldet");
+                Volatile.Write(ref present, true);
+                Check(Plays() && !WlanAudioPlayer.Silent, "Ton am PC: läuft nicht an, wenn das Wiedergabegerät da ist");
+                device!.Failed = true;
+                Check(Until(() => { IcomNetAudio.Publish(new short[960]); return opened == 2; }, 3000) && Plays(), "Ton am PC: nach abgezogenem Wiedergabegerät stumm");
+            }
+            finally
+            {
+                WlanAudioPlayer.Stop();
+                WlanAudioPlayer.Open = keep; WlanAudioPlayer.RetryMs = retry;
+            }
+            Check(!WlanAudioPlayer.Running && opened == closed, $"Ton am PC: {opened} mal geöffnet, {closed} mal geschlossen");
+        }
+
+        private sealed class FakeOutput(Action onClose) : IPcmOutput
+        {
+            public volatile int Written;
+            public bool Ready => true;
+            public bool Failed { get; set; }
+            public void Write(short[] chunk) { Written++; }
+            public void Dispose() { onClose(); }
         }
     }
 }

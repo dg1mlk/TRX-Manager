@@ -32,6 +32,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - KW-Hörplan: Sendungen über Mitternacht fehlten nach 0 Uhr UTC am letzten Tag ihres Zeitraums. Die Suche nach einer Frequenz versteht auch das Komma („5815,5“). Ein im Reiter Baken geänderter Locator erscheint auch hier.
 - Baken: Der Zeitplan richtet sich wie das Mitlesen nach der genauen Zeit, auch wenn die PC-Uhr falsch geht.
 - Protokoll: Im Dauerbetrieb wuchs der Text ohne Grenze. Jetzt entfällt ab 500.000 Zeichen das älteste Drittel.
+- Sicherung: Geht beim Lesen eine Antwort verloren, fragt das Programm noch einmal nach. Bisher war die ganze Sicherung dann unvollständig und das Schreiben gesperrt.
+- Sicherung TS-590S: Fehlte bei einem Split-Kanal die Antwort zur Sendefrequenz, stand er als Simplex-Kanal in der Sicherung. Jetzt gilt er als nicht gelesen. Eine verspätete Antwort landet nicht mehr unter der falschen Kanalnummer.
+- Sicherung IC-R8500: Blieb hinter Kanal 39 einer Bank eine Antwort aus, fehlte der Rest der Bank ohne Hinweis.
+- Sicherung: Verstummt das Gerät beim Lesen, hört das Programm nach zehn Abfragen auf. Beim IC-7110 lief es bisher über eine Stunde weiter.
+- Ton am PC: Wird das Wiedergabegerät abgezogen (Kopfhörer, Bluetooth), geht der Ton auf dem Standardgerät weiter. Bisher blieb es still, obwohl der Knopf leuchtete.
 - WLAN (IC-7110, IC-705): Geht eine Antwort des Geräts unterwegs verloren, fordert das Programm sie sofort nach. Das war die Ursache hinter „Gerät antwortet nicht“ und „Betriebsart ?0“; bisher wurde nur noch einmal gefragt.
 - WLAN: Ein kurzer Netzausfall beendet die Verbindung nicht mehr und kann das Programm nicht mehr abstürzen lassen.
 - Live-Betrieb: Reißt die Verbindung ab (Kabel gezogen, WLAN weg, Rechner war im Ruhezustand), verbindet sich das Programm von selbst wieder, bis der Live-Betrieb angehalten wird. Bisher musste man ihn neu starten.

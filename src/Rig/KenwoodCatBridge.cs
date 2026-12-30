@@ -389,8 +389,19 @@ namespace Ft991aBackup
 
         // ------------------------------------------------------------ Rohzugriff für Sicherung/Wiederherstellung (KenwoodBackup)
 
-        /// <summary>Abfrage mit beliebigem Kenwood-Befehl (ohne ';'): Antwort mit diesem Präfix oder null.</summary>
-        public string RawQuery(string cmd, string prefix) { return Query(cmd, prefix); }
+        private bool rawAnswered = true;
+
+        /// <summary>
+        /// Abfrage mit beliebigem Kenwood-Befehl (ohne ';'): Antwort mit diesem Präfix oder null. Bleibt sie aus, wird einmal nachgefragt; war das Gerät
+        /// schon bei der vorigen Abfrage stumm, nicht (das verdoppelt nur die Wartezeit).
+        /// </summary>
+        public string RawQuery(string cmd, string prefix)
+        {
+            string a = Query(cmd, prefix);
+            if (a == null && !LastRefused && rawAnswered) a = Query(cmd, prefix);
+            rawAnswered = a != null || LastRefused;
+            return a;
+        }
 
         /// <summary>Set-Befehl (ohne ';'); true, wenn das Gerät ihn ohne Fehler angenommen hat. Läuft wie alles durch TxGuard.</summary>
         public bool RawSet(string cmd) { return Set(cmd); }

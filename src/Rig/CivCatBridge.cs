@@ -453,11 +453,17 @@ namespace Ft991aBackup
 
         // ------------------------------------------------------------ Rohzugriff für Sicherung/Wiederherstellung (IcomBackup)
 
-        /// <summary>Abfrage mit beliebiger Payload: Daten nach der Payload, oder null (NG/keine Antwort). ng = Gerät meldet NG.</summary>
+        private bool rawAnswered = true;
+
+        /// <summary>
+        /// Abfrage mit beliebiger Payload: Daten nach der Payload, oder null (NG/keine Antwort). ng = Gerät meldet NG. Bleibt eine Antwort aus, wird
+        /// einmal nachgefragt; war das Gerät schon bei der vorigen Abfrage stumm, nicht (das verdoppelt nur die Wartezeit).
+        /// </summary>
         public byte[] RawQuery(byte[] payload, out bool ng)
         {
             byte[] data;
-            var r = Exchange(payload, true, out data);
+            var r = rawAnswered ? QueryTwice(payload, out data) : Exchange(payload, true, out data);
+            rawAnswered = r != Result.NoAnswer;
             ng = r == Result.Ng;
             return r == Result.Data ? data : null;
         }
