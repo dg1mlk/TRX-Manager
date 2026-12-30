@@ -129,12 +129,13 @@ internal sealed class DigitalPage : Panel
     {
         this.rig = rig;
         rig.StatusChanged += OnRadioStatus;
-        modeBar = new DigitalModeBar(rig);
+        modeBar = new DigitalModeBar(rig) { Page = this };
         modeBar.ModeChanged += selected => { SelectDecoder(new DecoderSelection(selected)); AdaptFilter(); };
         modeBar.PresetTuned += preset =>
         {
             if (modeBar.SwitchDecoder)
             {
+                using var pause = new RedrawPause(this);
                 if (modeBar.Mode != preset.Mode) modeBar.Mode = preset.Mode;
                 SelectDecoder(DecoderSelection.FromPreset(preset));
             }
@@ -1030,6 +1031,7 @@ internal sealed class DigitalPage : Panel
         if (selection == next) return;
         if (next.Mode != selection.Mode) { StopRunner(); flow.Reset(next.Mode); tiles.Clear(); }
         selection = next;
+        using var pause = new RedrawPause(this); // alle Zwischenstände der neuen Anordnung überspringen
         transmit.SetSelection(next);
         qso.ShowFlow();
         spectrum.EnableTuning(selection.CanSelectAudio);

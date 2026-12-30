@@ -595,6 +595,7 @@ namespace Ft991aBackup
             ok &= LiveMemorySelfTest.Run(Console.Out);
             ok &= FrequencyCheckSelfTest.Run(Console.Out);
             ok &= RobustSelfTest.Run(Console.Out);
+            ok &= RedrawSelfTest.Run(Console.Out);
             // Senden in digitalen Betriebsarten: nur simulierte Geräte, nichts geht auf Sendung
             ok &= Digital.TransmitSelfTest.Run(Console.Out);
             ok &= Digital.QsoSelfTest.Run(Console.Out);

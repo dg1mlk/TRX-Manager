@@ -759,12 +759,19 @@ namespace Ft991aBackup
             }
             for (int k = 0; k < pages.Length; k++)
             {
-                pages[k].Visible = k == i;
                 tabs[k].Checked = k == i;
                 tabs[k].Invalidate();
             }
-            // Digital reicht bis an den Fensterrand wie Kopf und Reiterzeile und hält seine Abstände selbst (Wunsch DG1MLK 2026-12-29)
-            content.Padding = i == 2 ? Padding.Empty : PagePadding;
+            // Eine neue Seite richtet sich in mehreren Schritten ein (Größe, Rollbalken, Bedienzeilen); jeder davon war als Flackern zu sehen.
+            // Deshalb alles auf einmal anordnen und erst den fertigen Stand zeigen.
+            using (new RedrawPause(content))
+            {
+                content.SuspendLayout();
+                // Digital reicht bis an den Fensterrand wie Kopf und Reiterzeile und hält seine Abstände selbst (Wunsch DG1MLK 2026-12-29)
+                content.Padding = i == 2 ? Padding.Empty : PagePadding;
+                for (int k = 0; k < pages.Length; k++) pages[k].Visible = k == i;
+                content.ResumeLayout(true);
+            }
         }
 
         // ================================================================ Theme
