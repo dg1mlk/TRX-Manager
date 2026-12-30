@@ -70,7 +70,7 @@ Der IC-R8500 hat eine RS-232C-Buchse. Es gibt zwei Wege:
 Das S-Meter ist nur ein Anhaltswert: Das Handbuch nennt keine Zuordnung zu S-Stufen, angenommen ist die Skala des IC-7300. Auch die Hz-Angabe beim IF-Shift ist angenommen.
 
 ## Mehrere Geräte gleichzeitig
-Der Knopf mit dem kleinen Fenster und dem Plus, oben rechts neben dem Gerätenamen, zeigt die anderen gespeicherten Geräte. Ein Klick öffnet das gewählte Gerät in einem eigenen Fenster und verbindet es. Der Fenstertitel beginnt mit dem Gerätenamen.
+Der Knopf mit dem kleinen Fenster und dem Plus, oben rechts über dem Zahnrad, zeigt die anderen gespeicherten Geräte. Ein Klick öffnet das gewählte Gerät in einem eigenen Fenster und verbindet es. Der Fenstertitel beginnt mit dem Gerätenamen.
 - **Ein Gerät, ein Fenster:** Dasselbe Funkgerät lässt sich nicht in zwei Fenstern öffnen. Ist es schon offen, kommt das vorhandene Fenster nach vorn. Startet man das Programm ein zweites Mal, fragt es, welches freie Gerät es öffnen soll.
 - **Getrennt je Fenster:** Verbindung, Bandspeicher, Ansichten und Sendepegel. Das weitere Fenster merkt sich diese Werte je Gerät. Den Sendepegel dort beim ersten Mal neu einmessen.
 - **Gemeinsam:** Geräteliste, Rufzeichen, Cluster-Adresse, Sprache und KW-Hörplan. Eine Änderung an Rufzeichen oder Sprache übernimmt ein schon offenes anderes Fenster erst beim nächsten Start.

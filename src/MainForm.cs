@@ -25,7 +25,7 @@ namespace Ft991aBackup
         private readonly ModernButton btnGear = new ModernButton("⚙", ButtonKind.Ghost);
         /// <summary>Gespeichertes Gerät wählen (auch im laufenden Betrieb), oben rechts neben der Verbindungsanzeige.</summary>
         private readonly ModernButton btnStation = new ModernButton("", ButtonKind.Ghost);
-        /// <summary>Rechts neben dem Gerätenamen: weiteres Gerät in einem neuen Fenster öffnen.</summary>
+        /// <summary>Rechts vom Gerätenamen, über dem ⚙: weiteres Gerät in einem neuen Fenster öffnen.</summary>
         private readonly WindowButton btnNewWindow = new WindowButton();
         /// <summary>Live-Betrieb starten/pausieren, oben rechts neben ⏻ (früher im Live-Reiter).</summary>
         private readonly ModernButton btnLive = new ModernButton("");
@@ -947,6 +947,18 @@ namespace Ft991aBackup
             tabBar.ResumeLayout(true);
         }
 
+        private int gearCut;
+
+        /// <summary>Das leere obere Stück des ⚙-Knopfs dem Fensterknopf darüber überlassen, sonst überdecken sie sich.</summary>
+        private void CutGear(int rows)
+        {
+            if (rows == gearCut) return;
+            gearCut = rows;
+            var old = btnGear.Region;
+            btnGear.Region = new Region(new Rectangle(0, rows, btnGear.Width, btnGear.Height - rows));
+            old?.Dispose();
+        }
+
         private void PlaceHeader()
         {
             // Raster im Kopf: Mitte der oberen und der unteren Tastenreihe, beide zusammen so hoch wie das Frequenzfeld
@@ -968,14 +980,24 @@ namespace Ft991aBackup
             int connLeft;
             if (btnStation.Visible)
             {
-                // Geräteauswahl genau zwischen den beiden Reihen, darunter einzeilig die Verbindung, mittig zur unteren Tastenreihe
+                // Drei Zeilen als Block: links beginnen Sprache, Gerät und Verbindung an derselben Kante, rechts enden Hilfe, Fensterknopf und ⚙ gemeinsam.
+                // Es zählt der sichtbare Rand der Zeichen, nicht der des Knopfs. Die breiteste Zeile bestimmt die linke Kante.
                 btnStation.Height = 20;
-                int colWidth = Math.Max(btnStation.Width - 12 + btnNewWindow.Width, lblConn.Width);
-                connLeft = connRight - colWidth;
-                btnStation.Location = new Point(connLeft - 12, (upperMid + lowerMid - btnStation.Height) / 2); // Schrift bündig mit der Zeile darunter
-                btnNewWindow.Height = btnStation.Height;
-                btnNewWindow.Location = new Point(btnStation.Right, btnStation.Top);
-                lblConn.Location = new Point(connLeft, lowerMid - lblConn.Height / 2);
+                btnNewWindow.Height = WindowButton.IconHeight + 3; // niedrig, damit er das ⚙ darunter nicht verdeckt
+                int right = btnGear.Left + btnGear.Ink.Right;
+                btnHelp.Left = right - btnHelp.Ink.Right;
+                btnNewWindow.Left = right - btnNewWindow.Ink.Right;
+                int langInk = btnLang.Ink.Left, stationInk = btnStation.Ink.Left, connInk = TextInk.Measure(lblConn.Text, lblConn.Font, lblConn.Size, TextFormatFlags.Default).Left;
+                connLeft = Math.Min(btnHelp.Left - 2 - btnInfo.Width - 2 - btnLang.Width + langInk,
+                    Math.Min(btnNewWindow.Left - btnStation.Width + stationInk, connRight - lblConn.Width + connInk));
+                btnLang.Left = topX = connLeft - langInk;
+                btnInfo.Left = (btnLang.Right + btnHelp.Left - btnInfo.Width) / 2;
+                // Geräteauswahl genau zwischen den beiden Reihen, darunter einzeilig die Verbindung, mittig zur unteren Tastenreihe
+                int stationMid = (upperMid + lowerMid) / 2;
+                btnStation.Location = new Point(connLeft - stationInk, stationMid - btnStation.Height / 2);
+                btnNewWindow.Top = stationMid - btnNewWindow.Height / 2;
+                lblConn.Location = new Point(connLeft - connInk, lowerMid - lblConn.Height / 2);
+                CutGear(btnNewWindow.Bottom - btnGear.Top);
             }
             else
             {
