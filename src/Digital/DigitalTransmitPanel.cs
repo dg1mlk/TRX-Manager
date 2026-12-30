@@ -534,6 +534,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         Send();
     }
     internal string StatusText => status.Text;
+    /// <summary>Für den Selbsttest: wie ein Klick auf die Meldungszeile.</summary>
+    internal void PressStatus() => status.OnPress?.Invoke();
     internal string LevelText => levelText.Text;
     internal void TestStatus(RadioStatus state) => OnRadio(state);
     internal void TestCalibrated(CalibrationResult result) { sweepKey = CurrentKey; ApplyCalibration(result); }
@@ -561,10 +563,11 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
 
     private void Send()
     {
+        if (!TxGuard.TxEnabled || LocatorMissing && text.Text.Trim().Length == 0) { AskStation(); return; }
         string error;
         var signal = Sstv ? Picture.CreateSignal(out error) : TxSignal.Create(new TxRequest(selection.Mode, text.Text, (double)tone.Value, (int)speed.Value,
             selection.RttyBaudX100 > 0 ? selection.RttyBaudX100 : 4545, selection.RttyShiftHz > 0 ? selection.RttyShiftHz : 170, selection.Variant, js8Speed), TxGuard.Callsign, out error);
-        if (signal is null) { ShowStatus(LocatorMissing && text.Text.Trim().Length == 0 ? MissingLocatorText : error, true); return; }
+        if (signal is null) { ShowStatus(error, true); return; }
         if (shift?.Problem is not null) { Run(signal, -1); return; } // sendet nicht, sagt nur warum
         if (dxpedition && signal.Text.StartsWith("CQ ", StringComparison.Ordinal)) { ShowStatus(L.T("Im DXpedition-Modus ruft nur die DXpedition CQ. Klick eine ihrer Meldungen an."), true); return; }
         // Falsche Frequenz: erst nachfragen. Der zweite Klick gilt für diese Frequenz und Betriebsart; ein Doppelklick zählt nicht
@@ -768,7 +771,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private async void Run(TxSignal signal, int parity, LevelCalibration? measure = null, bool series = false)
     {
         if (transmitter.Active || SeriesOn && !series) return;
-        if (!TxGuard.TxEnabled) { ShowIdle(); return; }
+        if (!TxGuard.TxEnabled) { AskStation(); return; }
         if (output.SelectedItem is not AudioOutputDevice device) { ShowStatus(L.T("Bitte die Tonausgabe zum Funkgerät wählen (meist „USB Audio CODEC“)."), true); return; }
         if (shift?.Problem is { } moved) { ShowStatus(L.F("Nicht gesendet: {0}", moved), true); idleShown = true; return; }
         // Nicht erst den Takt abwarten, wenn der Ton gar nicht auf Sendung ginge (geprüft wird vor dem Tasten noch einmal)
@@ -1063,19 +1066,31 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
 
     private void InsertTemplate()
     {
-        if (!TxGuard.TxEnabled) { ShowIdle(); return; }
-        if (!TxSignal.CanSend(selection.Mode) || LocatorMissing) { ShowIdle(); return; }
+        if (!TxSignal.CanSend(selection.Mode)) { ShowIdle(); return; }
+        if (StationMissing && !AskStation()) return;
         text.Text = lastTemplate = TxSignal.Template(selection.Mode, TxGuard.Callsign, ShortwaveInfo.MyLocator, SetWatts);
         text.Focus();
         text.SelectionStart = text.TextLength;
         if (selection.Mode is "FT8" or "FT4" or "JS8" && TxSignal.Grid4(ShortwaveInfo.MyLocator).Length == 0)
-            ShowStatus(L.T("Vorlage ohne Locator eingesetzt. Eintragen lässt er sich im Reiter KW-Hörplan oder Baken unter „Mein Locator“."));
+            ShowStatus(L.T("Vorlage ohne Locator eingesetzt. Eintragen lässt er sich über das Zahnrad oben rechts unter „Eigene Station“."));
         else ShowIdle();
     }
 
     /// <summary>WSPR geht nicht ohne Locator.</summary>
     private bool LocatorMissing => selection.Mode == "WSPR" && TxSignal.Grid4(ShortwaveInfo.MyLocator).Length == 0;
-    private static string MissingLocatorText => L.T("Für WSPR fehlt der Locator: Bitte im Reiter KW-Hörplan oder Baken unter „Mein Locator“ eintragen.");
+
+    /// <summary>Rufzeichen oder (WSPR) Locator fehlt.</summary>
+    private bool StationMissing => !TxGuard.TxEnabled || LocatorMissing;
+
+    /// <summary>Fehlende Angabe gleich abfragen; true = jetzt vollständig. Gesendet wird danach nicht von selbst.</summary>
+    private bool AskStation()
+    {
+        ShowIdle();
+        if (!OwnStation.Edit()) return false;
+        RefreshText();
+        ShowIdle();
+        return !StationMissing;
+    }
 
     /// <summary>SSTV: das leere Textfeld mit dem Rufzeichen füllen. Selbst Geschriebenes bleibt.</summary>
     private void FillPictureText()
@@ -1137,10 +1152,10 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private void ShowIdle()
     {
         if (SeriesOn && seriesSent > 0 && !transmitter.Active) { ShowSeries(); return; }
-        if (!TxGuard.TxEnabled) ShowStatus(L.T("Senden gesperrt: Bitte zuerst im Reiter DX-Cluster das eigene Rufzeichen eingeben."), true);
+        if (!TxGuard.TxEnabled) ShowStatus(L.T("Senden gesperrt – hier klicken und das eigene Rufzeichen eintragen."), true, onClick: () => AskStation());
         else if (!TxSignal.CanSend(selection.Mode)) ShowStatus(L.T("Senden geht in CW, RTTY, SSTV, PSK31, MFSK, Olivia, FT8, FT4, JS8 und WSPR – bitte oben eine dieser Betriebsarten wählen."));
         else if (shift?.Problem is { } moved) ShowStatus(moved, true);
-        else if (LocatorMissing) ShowStatus(MissingLocatorText, true);
+        else if (LocatorMissing) ShowStatus(L.T("Für WSPR fehlt der Locator – hier klicken und eintragen."), true, onClick: () => AskStation());
         else if (InputProblem is { } wrong) ShowStatus(wrong, true);
         else if (FrequencyHint is { } hint) ShowStatus(hint, true);
         else if (NeedsCalibration) ShowStatus(MeasuredFor!.Value.PowerW >= 0
@@ -1153,9 +1168,10 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         idleShown = true;
     }
 
-    private void ShowStatus(string value, bool warn = false, bool sending = false)
+    private void ShowStatus(string value, bool warn = false, bool sending = false, Action? onClick = null)
     {
         idleShown = false;
+        status.OnPress = onClick;
         if (warn) status.ShowWarning(value);
         else if (sending) status.ShowActive(value);
         else status.ShowNote(value);
@@ -1179,6 +1195,13 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private static FlowLayoutPanel Group() => new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
     private static Label Caption(string value) => new() { Text = value, AutoSize = true, Font = CaptionFont, Margin = new Padding(3, 9, 6, 0) };
     private static readonly Font CaptionFont = new("Segoe UI", 9f);
+
+    /// <summary>Was vor dem ersten Öffnen des Reiters geschah (Rufzeichen eingetragen), kam über <see cref="OnUi"/> nicht an.</summary>
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        if (idleShown && !transmitter.Active) { FillPictureText(); RefreshText(); ShowIdle(); }
+    }
 
     private void OnUi(Action action)
     {

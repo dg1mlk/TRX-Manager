@@ -4,6 +4,12 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Neu
+- Das Programm öffnet sich so, wie es zuletzt geschlossen wurde: Größe, Lage, Vollbild und Reiter, je Programmfenster eigen. Fehlt der Bildschirm von damals, kommt das Fenster auf den vorhandenen. Beim allerersten Start ist es größer als bisher, damit im Reiter Digital alles Platz hat.
+- Tastenkürzel: Strg+1 bis Strg+8 wechseln den Reiter, Strg+F springt ins Suchfeld des Reiters, Strg+L öffnet die Eingabe der Frequenz im Kopf.
+- Eigenes Rufzeichen und Locator stehen jetzt an einer Stelle: Zahnrad oben rechts, „Eigene Station“. Fehlt das Rufzeichen beim Druck auf TX, VOX, PTT oder „Senden“, fragt das Programm gleich dort danach, statt in den Reiter DX-Cluster zu verweisen. Auch ein Klick auf den Hinweis in der Sendezeile öffnet die Eingabe. Gesendet wird danach nicht von selbst, erst mit dem nächsten Druck.
+- Bei Verbindung über WLAN verbindet sich das Programm nach der ersten Eingabe des Rufzeichens einmal neu, weil das Gerät den Sendeweg nur beim Verbinden freigibt.
+
 ### Geändert
 - FT8/FT4: Nach einem Bandwechsel verschwinden die CQ-Kacheln und die vorbereitete Antwort des alten Bandes, nach dem Drehen um mehr als 1 kHz die Kacheln. Bisher ließ sich damit eine Station anrufen, die auf der neuen Frequenz gar nicht zu erreichen ist. Ältere Meldungen in der Liste bleiben zum Nachlesen, ein Klick darauf bereitet nichts mehr vor.
 
