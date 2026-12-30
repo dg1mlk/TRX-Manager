@@ -562,10 +562,11 @@ namespace Ft991aBackup
                     double limit = Math.Max(0, job.Prepare == null ? 0 : job.Prepare(plan.Lsb));
                     if (limit > job.MaxSeconds)
                         throw new InvalidOperationException(L.F("Nicht gesendet: Der Durchgang würde {0:0} s dauern, erlaubt sind {1:0} s.", limit, job.MaxSeconds));
-                    // Beim Warten auf den Takt kann am Gerät jemand gedreht haben: kurz vor dem Tasten alles noch einmal lesen. Beginn so, dass die
-                    // Abfragen (Dauer wie eben gemessen) vor dem Tasten fertig sind und den Takt nicht verschieben
+                    // Beim Berechnen des Tons und beim Warten auf den Takt kann am Gerät jemand gedreht haben: vor jedem digitalen Tasten alles noch
+                    // einmal lesen, auch wenn sofort gesendet wird. Im Takt beginnt das so, dass die Abfragen (Dauer wie eben gemessen) vorher fertig
+                    // sind. Knopf TX rechnet und wartet nicht, die Prüfung oben liegt dort direkt vor dem Tasten
                     double early = Math.Min(readMs, 1500) + 100;
-                    bool again = (job.KeyAtUtc - DateTime.UtcNow).TotalMilliseconds > early;
+                    bool again = !job.Manual;
                     while (!Ending(s, job))
                     {
                         double ms = (job.KeyAtUtc - DateTime.UtcNow).TotalMilliseconds;
@@ -599,7 +600,7 @@ namespace Ft991aBackup
                         if (job.Keyed != null) job.Keyed();
                         report(true, false);
                         int released = 0;
-                        var watchAt = DateTime.UtcNow.AddSeconds(2);
+                        int watch = 0;
                         while (!Ending(s, job))
                         {
                             double left = limit * 1000 - clock.ElapsedMilliseconds;
@@ -614,15 +615,16 @@ namespace Ft991aBackup
                                 released = keyed == "TX0;" ? released + 1 : 0;
                                 if (released >= 2) { log(L.T("Das Gerät hat das Senden selbst beendet.")); break; }
                             }
-                            else if (!job.FixedPower && DateTime.UtcNow >= watchAt)
+                            else
                             {
-                                // Während des Durchgangs am Gerät verstellt. Nicht beim Einmessen: kurz, und es braucht die Messwerte in dichter Folge
-                                if (Moved(radio, plan) && !Ending(s, job) && Moved(radio, plan))
+                                // Während des Durchgangs am Gerät verstellt? Je Runde nur eine der drei Abfragen, damit die Messwerte (Einmessen) dicht genug folgen
+                                if (Moved(radio, plan, watch) && !Ending(s, job) && Moved(radio, plan, watch))
                                 {
                                     changed = false;
                                     throw new InvalidOperationException(L.T("Abgebrochen: Frequenz, Betriebsart oder Split wurden während des Sendens geändert."));
                                 }
-                                watchAt = DateTime.UtcNow.AddSeconds(2);
+                                watch = (watch + 1) % 3;
+                                if (Ending(s, job)) break;
                             }
                             var tx = new RadioStatus { Valid = true, Channel = st.Channel, MemoryKey = st.MemoryKey, FrequencyHz = st.FrequencyHz, Mode = st.Mode, State = st.State, SMeter = 0, PowerW = powerW, Transmitting = OnAir(keyed) ?? true, DataMod = mod, Shift = txShift };
                             tx.PoRaw = ReadMeter(radio, "RM5");
@@ -694,12 +696,15 @@ namespace Ft991aBackup
             if (s == session) { var h = ValueChanged; if (h != null) h("VOX", "0"); }
         }
 
-        /// <summary>Beim digitalen Senden: Steht das Gerät sicher nicht mehr auf Frequenz (ab 1 kHz), Betriebsart und VFO des Durchgangs? Ohne Antwort false.</summary>
-        private bool Moved(Ft991a radio, TxPlan plan)
+        /// <summary>Beim digitalen Senden: Weichen Frequenz (0, ab 1 kHz), Betriebsart (1) oder Ablage und Split (2) sicher vom Durchgang ab? Ohne Antwort false.</summary>
+        private bool Moved(Ft991a radio, TxPlan plan, int what)
         {
-            var now = radio.ReadIf();
-            if (now.Valid && (Math.Abs(now.FrequencyHz - plan.DialHz) >= 1000 || now.Mode != plan.Mode || now.State != '0')) return true;
-            return TxShift.Read(rig, radio) is { Active: true };
+            if (what == 2) return TxShift.Read(rig, radio) is { Active: true };
+            string a = what == 0 ? radio.QueryFast("FA;", "FA") : radio.QueryFast("MD0;", "MD0");
+            if (a == null || a == "?;") return false;
+            long hz;
+            return what == 0 ? long.TryParse(a.Substring(2).TrimEnd(';'), NumberStyles.None, CultureInfo.InvariantCulture, out hz) && Math.Abs(hz - plan.DialHz) >= 1000
+                : a.Length >= 4 && a[3] != plan.Mode;
         }
 
         /// <summary>
