@@ -599,6 +599,7 @@ namespace Ft991aBackup
             ok &= FrequencyCheckSelfTest.Run(Console.Out);
             ok &= RobustSelfTest.Run(Console.Out);
             ok &= RedrawSelfTest.Run(Console.Out);
+            ok &= LiveAudioSelfTest.Run(Console.Out);
             // Senden in digitalen Betriebsarten: nur simulierte Geräte, nichts geht auf Sendung
             ok &= Digital.TransmitSelfTest.Run(Console.Out);
             ok &= Digital.QsoSelfTest.Run(Console.Out);

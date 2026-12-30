@@ -1,0 +1,223 @@
+// Sprechen mit dem Mikrofon am PC über WLAN (Wunsch DG1MLK 2026-12-30).
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Ft991aBackup.Digital;
+
+/// <summary>
+/// Ein Durchgang mit der Taste PTT: Der Ton kommt laufend vom Mikrofon und geht erst nach dem Tasten zum Gerät. Rufzeichen, Bandgrenzen und Zeitgrenze
+/// prüft wie beim Knopf „TX“ der LiveController. Kommt vom Mikrofon nichts mehr oder scheitert der Tonweg, endet das Senden.
+/// </summary>
+/// <param name="openLink">Tonweg zum Gerät öffnen; Fehler hier: Es wird nicht getastet. Ergebnis: einen Block von 20 ms senden.</param>
+internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Func<Action<short[]>> openLink)
+{
+    /// <summary>Nach dem Loslassen noch auf Senden bleiben, bis das Ende des letzten Worts aus dem Puffer des Geräts (300 ms) heraus ist.</summary>
+    internal const double TailSeconds = 0.35;
+    /// <summary>So lange darf das Mikrofon schweigen, ohne dass ein Block kommt (abgezogen).</summary>
+    internal const double StallSeconds = 1.0;
+
+    private readonly object gate = new();
+    private readonly List<short> pending = new();
+    private TxJob? job;
+    private Action<short[]>? link;
+    private bool keyed, ending;
+    private string? error;
+    private long lastBlock;
+    private RateConverter? converter;
+
+    /// <summary>Durchgang angefordert, sendend oder im Nachlauf.</summary>
+    internal bool Active { get { lock (gate) return job is not null; } }
+    /// <summary>Das Gerät sendet.</summary>
+    internal bool Keyed { get { lock (gate) return job is not null && keyed; } }
+
+    /// <summary>Senden bis Stop. Der Task endet immer mit einem Ergebnis, nie mit einer Ausnahme.</summary>
+    internal async Task<TxResult> SendAsync()
+    {
+        TxJob mine;
+        lock (gate)
+        {
+            if (job is not null) return new TxResult { Error = L.T("Es wird bereits gesendet.") };
+            if (!TxGuard.TxEnabled) return new TxResult { Error = L.T("Senden gesperrt – kein gültiges Rufzeichen eingegeben.") };
+            try { link = openLink(); }
+            catch (Exception ex) { return new TxResult { Error = ex.Message }; }
+            job = mine = TxJob.PcVoice();
+            (keyed, ending, error, converter) = (false, false, null, null);
+            pending.Clear();
+            mine.Keyed = () => { lock (gate) { if (job != mine) return; keyed = true; lastBlock = Environment.TickCount64; } };
+        }
+        try
+        {
+            var completion = transmit(mine);
+            while (await Task.WhenAny(completion, Task.Delay(100)).ConfigureAwait(false) != completion)
+                lock (gate)
+                    if (keyed && !ending && Environment.TickCount64 - lastBlock > StallSeconds * 1000) Fail(L.T("Vom Mikrofon kommt kein Ton mehr (Gerät abgezogen?)."));
+            var result = await completion.ConfigureAwait(false);
+            lock (gate) result.Error ??= error;
+            return result;
+        }
+        catch (Exception ex) { mine.Release(); return new TxResult { Error = ex.Message, WasKeyed = Keyed }; }
+        finally { lock (gate) { job = null; link = null; keyed = false; pending.Clear(); } }
+    }
+
+    /// <summary>Taste losgelassen: das letzte Wort noch hinausgehen lassen. Wurde noch nicht getastet, wird gar nicht gesendet.</summary>
+    internal void Finish()
+    {
+        TxJob mine;
+        lock (gate)
+        {
+            if (job is null || ending) return;
+            mine = job;
+            if (!keyed) { mine.Release(); return; }
+            ending = true;
+            if (pending.Count > 0) { pending.AddRange(new short[IcomNetCivPort.TxBlock - pending.Count]); Flush(); }
+        }
+        _ = Task.Delay(TimeSpan.FromSeconds(TailSeconds)).ContinueWith(_ => mine.Release(), TaskScheduler.Default);
+    }
+
+    /// <summary>Sofort zurück auf Empfang (Esc, anderes Fenster, Trennung). true = es gab etwas zu beenden.</summary>
+    internal bool Abort()
+    {
+        lock (gate)
+        {
+            if (job is null) return false;
+            ending = true;
+            job.Release();
+            return true;
+        }
+    }
+
+    /// <summary>Ton vom Mikrofon, schon verstärkt. Außerhalb eines Durchgangs wird er verworfen.</summary>
+    internal void Feed(short[] samples, int rate)
+    {
+        lock (gate)
+        {
+            if (job is null || !keyed || ending) return;
+            lastBlock = Environment.TickCount64;
+            if (converter is null || converter.From != rate) converter = new RateConverter(rate, IcomNetAudio.SampleRate);
+            converter.Convert(samples, pending);
+            Flush();
+        }
+    }
+
+    private void Flush()
+    {
+        int at = 0;
+        try
+        {
+            for (; pending.Count - at >= IcomNetCivPort.TxBlock; at += IcomNetCivPort.TxBlock) link!(pending.GetRange(at, IcomNetCivPort.TxBlock).ToArray());
+        }
+        catch (Exception ex) { Fail(ex.Message); }
+        pending.RemoveRange(0, Math.Min(at, pending.Count));
+    }
+
+    private void Fail(string message)
+    {
+        error ??= message;
+        ending = true;
+        pending.Clear();
+        job?.Release();
+    }
+}
+
+/// <summary>Abtastrate laufend umrechnen (linear; für Sprache bis 3 kHz genügt das).</summary>
+internal sealed class RateConverter(int from, int to)
+{
+    private double position;
+    private short last;
+    internal int From => from;
+
+    internal void Convert(short[] input, List<short> output)
+    {
+        if (input.Length == 0) return;
+        if (from == to) { output.AddRange(input); return; }
+        double step = from / (double)to;
+        // position zählt ab dem letzten Wert des vorigen Blocks (Stelle 0), input[0] ist Stelle 1
+        for (; position < input.Length; position += step)
+        {
+            int i = (int)position;
+            double a = i == 0 ? last : input[i - 1], b = input[i];
+            output.Add((short)Math.Round(a + (b - a) * (position - i)));
+        }
+        position -= input.Length;
+        last = input[^1];
+    }
+}
+
+/// <summary>Mikrofon am PC: läuft, solange es gebraucht wird (Pegelanzeige und PTT), und liefert den verstärkten Ton.</summary>
+internal sealed class PcMicrophone(Action<AudioInputDevice, CancellationToken, Action<int>, Action<short[]>> capture) : IDisposable
+{
+    internal PcMicrophone() : this(SharedAudioInput.Read) { }
+
+    private CancellationTokenSource? running;
+    private volatile int gain = 50;
+    private readonly PeakMeter meter = new();
+
+    /// <summary>Verstärkung 0–100 %: 50 % lässt den Pegel, wie er ist, 100 % = +30 dB, 0 = stumm.</summary>
+    internal int Gain { get => gain; set => gain = Math.Clamp(value, 0, 100); }
+    internal AudioInputDevice? Device { get; private set; }
+    /// <summary>Verstärkter Ton und Abtastrate, aus dem Aufnahme-Thread.</summary>
+    internal event Action<short[], int>? Samples;
+    /// <summary>Aufnahme ist abgebrochen (Text), aus dem Aufnahme-Thread.</summary>
+    internal event Action<string>? Failed;
+
+    internal static double Factor(int percent) => percent <= 0 ? 0 : Math.Pow(10, (percent - 50) * 0.6 / 20);
+    /// <summary>Spitzenpegel in dBFS, klingt langsam ab; −∞ = Stille.</summary>
+    internal double LevelDb => meter.Read();
+
+    internal void Use(AudioInputDevice? device)
+    {
+        if (device == Device) return;
+        running?.Cancel();
+        (running, Device) = (null, device);
+        meter.Clear();
+        if (device is null) return;
+        var stop = running = new CancellationTokenSource();
+        _ = Task.Factory.StartNew(() =>
+        {
+            int rate = 0;
+            try
+            {
+                capture(device, stop.Token, r => rate = r, block =>
+                {
+                    if (stop.IsCancellationRequested) return;
+                    var louder = Amplify(block, Factor(gain));
+                    meter.Add(louder, rate);
+                    Samples?.Invoke(louder, rate);
+                });
+            }
+            catch (Exception ex) { if (!stop.IsCancellationRequested) Failed?.Invoke(ex.Message); }
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+    }
+
+    internal static short[] Amplify(short[] block, double factor)
+    {
+        var louder = new short[block.Length]; // der Block gehört allen Lesern des Eingangs: nicht ändern
+        for (int i = 0; i < block.Length; i++) louder[i] = (short)Math.Clamp(Math.Round(block[i] * factor), short.MinValue, short.MaxValue);
+        return louder;
+    }
+
+    public void Dispose() => Use(null);
+}
+
+/// <summary>Spitzenpegel für die Balken: steigt sofort, fällt mit 20 dB je Sekunde. Aus beliebigen Threads.</summary>
+internal sealed class PeakMeter
+{
+    private const double FallDbPerSecond = 20, SilentAfterMs = 500;
+    private readonly object gate = new();
+    private double level = double.NegativeInfinity;
+    private long at;
+
+    internal void Add(short[] block, int rate)
+    {
+        int peak = 0;
+        foreach (var v in block) peak = Math.Max(peak, Math.Abs((int)v));
+        double db = peak == 0 ? double.NegativeInfinity : 20 * Math.Log10(peak / 32768.0);
+        lock (gate) { level = Math.Max(db, level - FallDbPerSecond * block.Length / Math.Max(1, rate)); at = Environment.TickCount64; }
+    }
+
+    internal double Read() { lock (gate) return Environment.TickCount64 - at > SilentAfterMs ? double.NegativeInfinity : level; }
+    internal void Clear() { lock (gate) level = double.NegativeInfinity; }
+}
