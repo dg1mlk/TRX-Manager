@@ -187,7 +187,12 @@ internal sealed class DigitalPage : Panel
             SetFtxView(view);
             FtxLook.SaveView(view, cqOnly.Checked);
         }
-        qso.ResumeClicked += () => { runner.Continue(TimeSync.UtcNow); ShowRunner(L.T("Geht nach dem nächsten Takt der Gegenstation weiter.")); };
+        qso.ResumeClicked += () =>
+        {
+            runner.Continue(TimeSync.UtcNow);
+            waitSession = rig.Session;
+            ShowRunner(runner.Waiting ? WaitHint : L.T("Geht nach dem nächsten Takt der Gegenstation weiter."));
+        };
         qso.CancelClicked += () => StopRunner(L.T("Kontakt abgebrochen."));
         transmit.SendPressed += () => { runner.Arm(); ShowRunner(); };
         transmit.StopPressed += () => StopRunner();
@@ -204,7 +209,7 @@ internal sealed class DigitalPage : Panel
         heard = new WsprReportsPanel(() => Automatic) { Dock = DockStyle.Fill };
         WsprBelow.Controls.Add(heard);
         transmit.Finished += ok => { if (ok && wsprOnAir) heard.Sent(TimeSync.UtcNow); wsprOnAir = false; };
-        runnerTimer.Tick += (_, _) => { if (!transmit.Active && runner.Tick(TimeSync.UtcNow) == QsoAction.Ask) ShowRunner(); };
+        runnerTimer.Tick += (_, _) => TickRunner();
         qso.SpotClicked += spot => AnswerSpot(spot);
         qso.StepChosen += step =>
         {
@@ -793,12 +798,39 @@ internal sealed class DigitalPage : Panel
 
     // ---------------------------------------------------------------- FT8/FT4: Kontakt läuft nach dem ersten „Senden“ selbst weiter
 
+    /// <summary>Verbindung, mit der das Warten auf die Gegenstation begonnen hat.</summary>
+    private object? waitSession;
+    /// <summary>Eigener Ton, solange er vom Programm auf die Frequenz der Gegenstation gesetzt ist; -1 = von ihr unabhängig.</summary>
+    private int followedTone = -1;
+    private string WaitHint => L.F("Es wird nichts gesendet, bis {0} frei ist. Esc beendet das Warten.", flow.Partner);
+
+    private void TickRunner()
+    {
+        if (runner.Waiting && !ReferenceEquals(rig.Session, waitSession) && !transmit.Active) { StopRunner(L.T("Warten beendet: Die Verbindung zum Gerät wurde unterbrochen.")); return; }
+        if (!transmit.Active && runner.Tick(TimeSync.UtcNow) == QsoAction.Ask) ShowRunner(AskHint);
+        else qso.ShowWait();
+    }
+
+    private static string AskHint => L.T("Es wird nichts mehr gesendet, bis du rechts die Rückfrage beantwortest.");
+
     private void OnSlotDecoded(DateTimeOffset time)
     {
         if (selection.Mode == "JS8") { js8.Log.Expire(time); return; }
         if (transmit.Active) return;
-        switch (runner.SlotDecoded(time))
+        if (runner.Waiting)
         {
+            TickRunner(); // Frist abgelaufen oder Verbindung weg: jetzt nicht mehr rufen
+            if (!runner.Waiting || (TimeSync.UtcNow - time).TotalSeconds > 3 * TxSignal.PeriodOf(selection.Mode)) return; // z. B. nach dem Ruhezustand: veraltet
+        }
+        bool waited = runner.Waiting;
+        var action = runner.SlotDecoded(time);
+        if (waited && !runner.Waiting) ShowRunner();
+        switch (action)
+        {
+            case QsoAction.Wait:
+                waitSession = rig.Session;
+                ShowRunner(WaitHint);
+                break;
             case QsoAction.Send:
                 if (flow.Dxpedition && flow.Step == QsoStep.RogerReport) transmit.SetFtxTone(FoxTone.Answer(foxHz, runner.Step == flow.Step ? runner.Attempts : 0));
                 if (transmit.SendNext(flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), runner.Parity) == false)
@@ -809,7 +841,7 @@ internal sealed class DigitalPage : Panel
                 ShowRunner(L.F("Kontakt mit {0} beendet.", flow.Partner));
                 break;
             case QsoAction.Ask:
-                ShowRunner(L.T("Es wird nichts mehr gesendet, bis du rechts die Rückfrage beantwortest."));
+                ShowRunner(AskHint);
                 break;
         }
     }
@@ -910,7 +942,7 @@ internal sealed class DigitalPage : Panel
 
     private void ShowRunner(string? message = null)
     {
-        transmit.Following = runnerTimer.Enabled = runner.Active;
+        transmit.Following = runnerTimer.Enabled = runner.Active || runner.Waiting;
         qso.ShowFlow();
         if (message is not null) transmit.Say(message);
     }
@@ -953,6 +985,7 @@ internal sealed class DigitalPage : Panel
         // Wer mich ruft, hört auf meiner Sendefrequenz; eine andere Station rufe ich auf ihrer eigenen an
         if (flow.Dxpedition) foxHz = flow.Step == QsoStep.RogerReport ? spot.AudioHz : 0;
         else if (!QsoFlow.IsFor(spot.Message, TxGuard.Callsign)) transmit.SetFtxTone(spot.AudioHz);
+        followedTone = flow.Dxpedition || QsoFlow.IsFor(spot.Message, TxGuard.Callsign) ? -1 : transmit.Prepared.Tone;
         transmit.SetOppositeSlot(spot);
         PrepareStep(true);
         return !WarnWorkedBefore();
@@ -1010,10 +1043,11 @@ internal sealed class DigitalPage : Panel
     internal QsoPanel Contact => qso;
     internal QsoRunner Runner => runner;
     internal void TestClick(FtxSpot spot) => AnswerSpot(spot);
+    internal void TestTick() => TickRunner();
     /// <summary>Für den Selbsttest: eigene FT8-Sendung vermerken, ohne zu senden.</summary>
     internal void TestSent(string message) => OnTransmitted(TxSignal.Create(new TxRequest("FT8", message, 1500), TxGuard.Callsign, out _)!);
     /// <summary>Für Bildschirmfotos: Kontakt in FT8 bzw. Text in PSK31; Rufzeichen nur für das Bild. FT991A_SNAPSHOT_ANSICHT=kacheln|kontakt wählt die Ansicht, FT991A_SNAPSHOT_CQ=1 den Filter „CQ only“.</summary>
-    internal void DemoContact(string demoMode, bool question = false, bool running = false)
+    internal void DemoContact(string demoMode, bool question = false, bool running = false, bool busy = false, bool waiting = false)
     {
         if (Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_ANSICHT") is { } wanted) SetFtxView(wanted == "kacheln" ? FtxView.Tiles : FtxView.Contact);
         cqOnly.Checked = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_CQ") == "1";
@@ -1065,10 +1099,21 @@ internal sealed class DigitalPage : Panel
         if (question)
         {
             t0 = DateTimeOffset.FromUnixTimeSeconds(TimeSync.UtcNow.ToUnixTimeSeconds() / 30 * 30).AddSeconds(-8 * period);
-            for (; n < 7; n += 2) { AddFtxSpot(S("CQ K1ABC FN42", -7, 1240)); AddFtxSpot(S("CQ OH8XYZ KP34", -14, 640)); }
-            AnswerSpot(S("CQ K1ABC FN42", -7, 1240));
+            string station = busy ? "CQ EG26XMAS" : "CQ K1ABC FN42";
+            for (; n < (busy ? 1 : 7); n += 2) { AddFtxSpot(S(station, -7, 1240)); AddFtxSpot(S("CQ OH8XYZ KP34", -14, 640)); }
+            if (busy) n = 0;
+            AnswerSpot(S(station, -7, 1240));
             runner.Arm();
             string call = transmit.Prepared.Text;
+            if (busy)
+            {
+                n = 1; runner.Sent(call, call, t0.AddSeconds(period)); AddFtxSpot(S(SentMark + call, 0, 1240));
+                n = 2; AddFtxSpot(S("YO3AF <EG26XMAS> -12", -7, 1240));
+                runner.SlotDecoded(t0.AddSeconds(2 * period));
+                ShowRunner(AskHint);
+                if (waiting) qso.TestAnswer(true);
+                return;
+            }
             for (n = 1; n < 6; n += 2) { runner.Sent(call, call, t0.AddSeconds(period * n)); AddFtxSpot(S(SentMark + call, 0, 1240)); }
             for (n = 2; runner.Active; n += 2) OnSlotDecoded(t0.AddSeconds(period * n));
             return;
@@ -1184,7 +1229,8 @@ internal sealed class DigitalPage : Panel
         bool changed = lastTuning is { } previous && previous != current;
         if (!state.Transmitting) // bei Split meldet das Gerät beim Senden die andere Frequenz
         {
-            if (receiveHz != 0 && receiveHz != state.FrequencyHz && (runner.Active || runner.Pause is not null)) StopRunner(L.T("Ablauf angehalten: Die Frequenz wurde geändert."));
+            if (receiveHz != 0 && receiveHz != state.FrequencyHz && (runner.Active || runner.Waiting || runner.Pause is not null)) StopRunner(L.T("Ablauf angehalten: Die Frequenz wurde geändert."));
+            if (runner.Waiting && lastTuning is { } tuned && tuned.Mode != state.Mode) StopRunner(L.T("Warten beendet: Die Betriebsart am Gerät wurde geändert."));
             receiveHz = state.FrequencyHz;
         }
         if (lastTuning?.Mode != state.Mode && filterWanted is null)
@@ -1492,6 +1538,12 @@ internal sealed class DigitalPage : Panel
             if (flow.Dxpedition && QsoFlow.IsFor(spot.Message, TxGuard.Callsign) && QsoFlow.IsFrom(spot.Message, flow.Partner)) foxHz = spot.AudioHz;
             if (flow.Receive(spot, TxGuard.Callsign)) { transmit.SetOppositeSlot(spot); PrepareStep(false); }
             runner.Heard(spot, TxGuard.Callsign);
+            if (runner.Waiting && QsoFlow.IsFrom(spot.Message, flow.Partner))
+            {
+                // Beim Warten kann sie Takt und Frequenz wechseln
+                transmit.SetOppositeSlot(spot);
+                if (transmit.Prepared.Tone == followedTone) { transmit.SetFtxTone(spot.AudioHz); followedTone = transmit.Prepared.Tone; }
+            }
             if (flow.Dxpedition && flow.Done && !done) transmit.ClearPrepared(); // RR73 der DXpedition: nichts mehr zu senden
             qso.ShowFlow();
         }

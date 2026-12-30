@@ -4,10 +4,10 @@ using System;
 
 namespace Ft991aBackup.Digital;
 
-internal enum QsoAction { None, Send, Ask, Finish }
+internal enum QsoAction { None, Send, Ask, Finish, Wait }
 
 /// <summary>Warum der Ablauf steht und fragt.</summary>
-internal enum QsoPause { NoAnswer, Busy, NoReception }
+internal enum QsoPause { NoAnswer, Busy, NoReception, NotFree, Lost }
 
 /// <summary>
 /// Entscheidet nur, was als Nächstes geschieht; sendet nicht selbst. Entschieden wird nach jedem ausgewerteten Takt der Gegenstation:
@@ -21,17 +21,30 @@ internal sealed class QsoRunner(QsoFlow flow)
     /// <summary>Notbremse, falls sich die Schritte im Kreis drehen: so viele Sendungen höchstens bis zur Rückfrage.</summary>
     internal const int MaxTotal = 12;
 
-    private bool armed, insist, answered;
+    /// <summary>So lange wird höchstens gewartet, bis die Gegenstation frei ist.</summary>
+    internal const int MaxWaitMinutes = 10;
+    /// <summary>Ist die Gegenstation beim Warten so viele Takte lang nicht zu lesen (FT8 drei Minuten), wird gefragt statt weiter gewartet.</summary>
+    internal const int MaxSilentSlots = 12;
+
+    private bool armed, answered;
+    /// <summary>Seit „Warten, bis Station wieder frei ist“: Ist sie nach einem Anruf wieder beschäftigt, wird weiter gewartet statt gefragt.</summary>
+    private bool patient;
     private QsoStep step;
     private int total, misses;
     /// <summary>So viele Sendungen dürfen hintereinander ausfallen, weil das Gerät nicht antwortet.</summary>
     internal const int MaxMisses = 3;
-    private long lastSlot, busySlot, heardSlot, mineSlot;
-    private DateTimeOffset lastActivity;
+    private long lastSlot, busySlot, heardSlot, mineSlot, freeSlot;
+    private DateTimeOffset lastActivity, waitUntil, heardAt;
     private double period = 15;
 
     internal bool Active { get; private set; }
     internal QsoPause? Pause { get; private set; }
+    /// <summary>Sendet nichts und beobachtet die Gegenstation, bis sie frei ist.</summary>
+    internal bool Waiting { get; private set; }
+    /// <summary>„Weiter“ heißt bei dieser Rückfrage: warten, bis die Gegenstation frei ist.</summary>
+    internal bool AsksToWait => Pause is QsoPause.Busy or QsoPause.NotFree or QsoPause.Lost && !AnsweredLate;
+    /// <summary>Angefangene Minuten, die noch gewartet wird.</summary>
+    internal int WaitMinutes(DateTimeOffset now) => Math.Clamp((int)Math.Ceiling((waitUntil - now).TotalMinutes), 0, MaxWaitMinutes);
     /// <summary>Die Gegenstation hat während der Rückfrage doch noch geantwortet.</summary>
     internal bool AnsweredLate { get; private set; }
     /// <summary>Schritt, zu dem <see cref="Attempts"/> gehört.</summary>
@@ -54,7 +67,7 @@ internal sealed class QsoRunner(QsoFlow flow)
 
     internal void Stop()
     {
-        Active = armed = false;
+        Active = Waiting = armed = patient = false;
         Pause = null;
     }
 
@@ -89,8 +102,8 @@ internal sealed class QsoRunner(QsoFlow flow)
             Active = true;
             step = flow.Step;
             Attempts = total = misses = 0;
-            answered = insist = false;
-            lastSlot = busySlot = heardSlot = mineSlot = long.MinValue;
+            answered = patient = false;
+            lastSlot = busySlot = heardSlot = mineSlot = freeSlot = long.MinValue;
             Parity = (int)(TxSignal.SlotIndex(start, period) % 2);
         }
         return true;
@@ -106,28 +119,45 @@ internal sealed class QsoRunner(QsoFlow flow)
     /// <summary>Empfangene Meldung, vor <see cref="SlotDecoded"/> desselben Takts und nach QsoFlow.Receive.</summary>
     internal void Heard(FtxSpot spot, string myCall)
     {
-        if (!Active && Pause is null) return;
+        if (!Active && !Waiting && Pause is null) return;
         foreach (string part in QsoFlow.Split(spot.Message)) HeardPart(spot, part, myCall);
     }
 
     private void HeardPart(FtxSpot spot, string message, string myCall)
     {
-        if (QsoFlow.Parse(message) is not { } m || m.From != flow.Partner) return;
+        if ((QsoFlow.Parse(message) ?? Unknown(message)) is not { } m || m.From != flow.Partner) return;
         heardSlot = TxSignal.SlotIndex(spot.Time, period);
+        if (spot.Time > heardAt) heardAt = spot.Time;
         if (m.To == myCall) { answered = true; AnsweredLate = Pause is not null; busySlot = long.MinValue; mineSlot = heardSlot; return; }
         // CQ: hat mich nicht gehört. RR73/73 an andere: ist gleich wieder frei. Sonst läuft dort ein Kontakt
         // Eine DXpedition arbeitet immer mit mehreren zugleich, dort ist das kein Grund anzuhalten
         // Steht im selben Takt auch etwas für mich (Doppelmeldung, Mehrfachsendung), gilt das
-        if (flow.Dxpedition || m.To == "CQ" || m.Last is "RR73" or "RRR" or "73" || mineSlot == heardSlot) return;
+        if (flow.Dxpedition || mineSlot == heardSlot) return;
+        if (m.To == "CQ" || m.Last is "RR73" or "RRR" or "73") { freeSlot = heardSlot; return; }
         busySlot = heardSlot;
         BusyWith = m.To;
     }
 
+    /// <summary>„&lt;...&gt; EG26XMAS RR73“: Der Empfänger ist nur als unbekannter Kurzcode zu lesen, das Ende des Kontakts gilt trotzdem.</summary>
+    private static (string From, string To, string Last)? Unknown(string message)
+        => message.Split(' ') is ["<...>", var from, var last] && (last is "RR73" or "RRR" or "73") ? (from.Trim('<', '>'), "", last) : null;
+
+    /// <summary>Frei in diesem Takt: Kontakt beendet oder CQ, und nicht im selben Takt eine Meldung an den Nächsten (Mehrfachsendung).</summary>
+    private bool FreeIn(long slot) => freeSlot == slot && busySlot != slot;
+
     /// <summary>Ein Takt ist ausgewertet (die Vorab-Auswertung zählt, die am Taktende danach nicht mehr).</summary>
     internal QsoAction SlotDecoded(DateTimeOffset time)
     {
-        if (!Active) return QsoAction.None;
         long slot = TxSignal.SlotIndex(time, period);
+        if (Waiting && (FreeIn(slot) || answered && mineSlot == slot))
+        {
+            // Kann inzwischen im anderen Takt arbeiten: immer im Takt danach rufen
+            Parity = (int)((slot + 1) % 2);
+            Waiting = false;
+            Active = true;
+            lastActivity = time;
+        }
+        if (!Active) return QsoAction.None;
         if (slot % 2 == Parity || slot <= lastSlot) return QsoAction.None;
         // DXpedition nur anrufen, solange sie zu lesen ist. Der Takt bleibt offen, vielleicht findet sie erst die Auswertung am Taktende;
         // ist sie eine Minute lang nicht zu lesen, hält Tick an
@@ -135,13 +165,20 @@ internal sealed class QsoRunner(QsoFlow flow)
         lastSlot = slot;
         bool heard = answered;
         answered = false;
+        if (heard) patient = false; // der Kontakt läuft: ab jetzt wieder die üblichen Rückfragen
         if (flow.Step != step) { step = flow.Step; Attempts = 0; }
         // 73 der Gegenstation ist da: nichts mehr zu senden
         if (flow.Done && step != QsoStep.Bye) return Finish();
         // Nach RR73 und 73 ist Stille der Normalfall: nur wiederholen, wenn die Gegenstation ihre Meldung wiederholt
         if (Attempts > 0 && (step is QsoStep.Rr73 or QsoStep.Bye) && !heard) return Finish();
         if (step == QsoStep.Bye && Attempts >= MaxAttempts) return Finish();
-        if (busySlot == slot && !insist) return Ask(QsoPause.Busy);
+        if (busySlot == slot)
+        {
+            if (!patient || Attempts >= LimitFor(step) || total >= MaxTotal) return Ask(QsoPause.Busy);
+            Active = false;
+            Waiting = true;
+            return QsoAction.Wait;
+        }
         return Attempts >= LimitFor(step) || total >= MaxTotal ? Ask(QsoPause.NoAnswer) : QsoAction.Send;
     }
 
@@ -153,7 +190,7 @@ internal sealed class QsoRunner(QsoFlow flow)
 
     private QsoAction Ask(QsoPause reason)
     {
-        Active = false;
+        Active = Waiting = patient = false;
         Pause = reason;
         AnsweredLate = false;
         return QsoAction.Ask;
@@ -161,15 +198,24 @@ internal sealed class QsoRunner(QsoFlow flow)
 
     /// <summary>Regelmäßig aufrufen: Bleibt die Auswertung aus, anhalten statt blind zu senden.</summary>
     internal QsoAction Tick(DateTimeOffset now) =>
-        Active && (now - lastActivity).TotalSeconds > 4 * period ? Ask(QsoPause.NoReception) : QsoAction.None;
+        Waiting ? now >= waitUntil ? Ask(QsoPause.NotFree) : (now - heardAt).TotalSeconds > MaxSilentSlots * period ? Ask(QsoPause.Lost) : QsoAction.None
+        : Active && (now - lastActivity).TotalSeconds > 4 * period ? Ask(QsoPause.NoReception) : QsoAction.None;
 
-    /// <summary>„Weiter versuchen“: wieder drei Versuche. War die Gegenstation beschäftigt, gilt das jetzt trotzdem.</summary>
+    /// <summary>
+    /// „Weiter versuchen“: wieder drei Versuche. War die Gegenstation beschäftigt, wird erst gerufen, wenn sie frei ist (Wunsch DG1MLK 2026-12-30);
+    /// ist sie es während der Rückfrage geworden, geht es gleich weiter.
+    /// </summary>
     internal void Continue(DateTimeOffset now)
     {
         if (Pause is null) return;
-        insist = Pause == QsoPause.Busy;
+        patient = AsksToWait;
+        bool free = freeSlot > busySlot && TxSignal.SlotIndex(now, period) - freeSlot <= 3;
+        Waiting = patient && !free;
+        Active = !Waiting;
+        if (patient && free) Parity = (int)((freeSlot + 1) % 2);
         Pause = null;
-        Active = true;
+        waitUntil = now.AddMinutes(MaxWaitMinutes);
+        heardAt = now;
         answered = false;
         Attempts = total = 0;
         lastActivity = now;
