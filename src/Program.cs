@@ -579,6 +579,7 @@ namespace Ft991aBackup
             ok &= Digital.WsprReportsSelfTest.Run(Console.Out);
             ok &= Logbook.LogbookSelfTest.Run(Console.Out);
             ok &= Digital.ImageViewSelfTest.Run(Console.Out);
+            ok &= Digital.BeaconCwSelfTest.Run(Console.Out);
 
             Console.WriteLine(ok ? "SELFTEST OK" : "SELFTEST FEHLGESCHLAGEN");
             return ok ? 0 : 1;
