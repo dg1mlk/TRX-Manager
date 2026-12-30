@@ -97,7 +97,7 @@ namespace Ft991aBackup
             unreadable = false;
             try
             {
-                All.AddRange(SafeFile.Exclusive(FilePath, () => Parse(SafeFile.ReadLinesOrEmpty(FilePath), out ActiveId)));
+                All.AddRange(SafeFile.Exclusive(FilePath, () => Parse(SafeFile.ReadLinesOrEmpty(FilePath), out ActiveId, out _)));
                 Remember(All);
             }
             catch { All.Clear(); unreadable = true; }
@@ -121,8 +121,11 @@ namespace Ft991aBackup
             return s;
         }
 
-        private static List<Station> Parse(string[] lines, out string active)
+        /// <summary>foreign = Zeilen der Geräte, die nur eine neuere Programmfassung kennt; sie bleiben beim Speichern stehen.</summary>
+        private static List<Station> Parse(string[] lines, out string active, out List<string> foreign)
         {
+            foreign = new List<string>();
+            var source = new Dictionary<Station, List<string>>();
             var list = new List<Station>();
             active = "";
             Station cur = null;
@@ -130,10 +133,11 @@ namespace Ft991aBackup
             {
                 string line = raw.TrimEnd();
                 if (line.Length == 0 || line.StartsWith("#")) continue;
-                if (line == "[Gerät]") { cur = new Station(); list.Add(cur); continue; }
+                if (line == "[Gerät]") { cur = new Station(); list.Add(cur); source[cur] = new List<string> { line }; continue; }
                 int eq = line.IndexOf('=');
                 if (eq <= 0) continue;
                 string k = line.Substring(0, eq).Trim(), v = line.Substring(eq + 1);
+                if (cur != null) source[cur].Add(line);
                 if (cur == null) { if (k == "Aktiv") active = v.Trim(); continue; }
                 int n;
                 switch (k)
@@ -153,6 +157,7 @@ namespace Ft991aBackup
                     case "UDP-Audio": if (int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out n) && n > 0 && n < 65536) cur.Net.AudioPort = n; break;
                 }
             }
+            foreach (var s in list.Where(s => RigProfiles.ById(s.RigId) == null)) foreign.AddRange(source[s]);
             list.RemoveAll(s => RigProfiles.ById(s.RigId) == null);
             return list;
         }
@@ -194,7 +199,7 @@ namespace Ft991aBackup
             try
             {
                 if (!File.Exists(FilePath)) return;
-                var disk = SafeFile.Exclusive(FilePath, () => Parse(SafeFile.ReadLinesOrEmpty(FilePath), out _));
+                var disk = SafeFile.Exclusive(FilePath, () => Parse(SafeFile.ReadLinesOrEmpty(FilePath), out _, out _));
                 if (disk.Count > 0) Adopt(Merge(disk), disk);
             }
             catch (Exception ex) when (SafeFile.IsFileError(ex)) { }
@@ -214,18 +219,21 @@ namespace Ft991aBackup
             SafeFile.Exclusive(FilePath, () =>
             {
                 string diskActive;
-                var disk = Parse(SafeFile.ReadLinesOrEmpty(FilePath), out diskActive);
+                List<string> foreign;
+                var lines = SafeFile.ReadLinesOrEmpty(FilePath);
+                var disk = Parse(lines, out diskActive, out foreign);
+                if (disk.Count == 0 && foreign.Count == 0 && lines.Any(l => l.Trim().Length > 0)) SafeFile.KeepDamaged(FilePath); // Inhalt nicht lesbar
                 var merged = disk.Count > 0 ? Merge(disk) : All.ToList();
                 if (merged.Count == 0) merged = All.ToList();
                 // „Aktiv“ ist das Gerät des ersten Fensters: damit startet das Programm beim nächsten Mal
                 string active = AppPaths.WindowId == null || diskActive.Length == 0 ? ActiveId : diskActive;
-                if (active != diskActive || !merged.Select(s => s.Id + Content(s)).SequenceEqual(disk.Select(s => s.Id + Content(s)))) Write(merged, active);
+                if (active != diskActive || !merged.Select(s => s.Id + Content(s)).SequenceEqual(disk.Select(s => s.Id + Content(s)))) Write(merged, active, foreign);
                 Adopt(merged, merged);
                 return true;
             });
         }
 
-        private static void Write(List<Station> list, string active)
+        private static void Write(List<Station> list, string active, List<string> foreign)
         {
             var o = new List<string> { "# TRX-Manager – gespeicherte Geräte (Kennwörter verschlüsselt für dieses Windows-Konto)", "Aktiv=" + active };
             foreach (var s in list)
@@ -245,6 +253,11 @@ namespace Ft991aBackup
                 o.Add("UDP-Steuerung=" + s.Net.ControlPort.ToString(CultureInfo.InvariantCulture));
                 o.Add("UDP-CI-V=" + s.Net.SerialPort.ToString(CultureInfo.InvariantCulture));
                 o.Add("UDP-Audio=" + s.Net.AudioPort.ToString(CultureInfo.InvariantCulture));
+            }
+            foreach (var line in foreign)
+            {
+                if (line == "[Gerät]") o.Add("");
+                o.Add(line);
             }
             SafeFile.WriteAllLines(FilePath, o);
         }

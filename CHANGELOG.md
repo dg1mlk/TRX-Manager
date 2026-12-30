@@ -4,7 +4,34 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Geändert
+- FT8/FT4: Nach einem Bandwechsel verschwinden die CQ-Kacheln und die vorbereitete Antwort des alten Bandes, nach dem Drehen um mehr als 1 kHz die Kacheln. Bisher ließ sich damit eine Station anrufen, die auf der neuen Frequenz gar nicht zu erreichen ist. Ältere Meldungen in der Liste bleiben zum Nachlesen, ein Klick darauf bereitet nichts mehr vor.
+
 ### Behoben
+- FT8/FT4: Wechselt die Gegenstation ihren Takt, sendet das Programm jetzt immer in dem Takt, in dem sie zuhört. Bisher konnte es nach einer Rückfrage gleichzeitig mit ihr senden.
+- FT8/FT4: Rückfrage und Ende des Kontakts kommen erst, wenn der Takt der Gegenstation ganz ausgewertet ist. Bisher konnte eine Antwort mit etwas Zeitversatz zu spät kommen, obwohl sie noch gelesen wurde.
+- FT8/FT4: Dauert das Auswerten auf einem langsamen Rechner einmal zu lange, geht dieselbe Meldung im nächsten Takt hinaus. Bisher konnte der Ablauf mit „kein Empfang“ anhalten oder ein wiederholtes RR73 unbeantwortet bleiben.
+- WSPR: Fiel schon die erste Sendung einer Serie aus, weil das Gerät gerade nicht antwortete, sendete die Serie nie, obwohl sie als laufend angezeigt wurde.
+- Digital: Beim Drehen am Abstimmknopf schob sich der empfangene Text mit vielen Leerzeilen aus dem Bild.
+- SSTV senden: Bei Robot 72 hat die kurze Pause vor dem Blauanteil jetzt den vorgeschriebenen Ton (1500 statt 1900 Hz).
+- Logbuch: War die Datei nach einem Absturz oder Stromausfall leer oder beschädigt, überschrieb der nächste Eintrag auch noch die gute Tagessicherung. Jetzt holt das Programm fehlende Kontakte aus der Sicherung zurück, legt die beschädigte Datei beiseite und sagt es im Reiter Logbuch und im Protokoll.
+- Logbuch: Kontakte ohne Angabe des Bandes, etwa aus einer von Hand bearbeiteten Datei, bekommen das Band aus der Frequenz und werden nicht mehr doppelt eingetragen.
+- Geräteliste: Eine unlesbare Datei wird vor dem Überschreiben als Kopie aufgehoben. Geräte, die erst eine neuere Programmfassung kennt, gehen beim Speichern nicht mehr verloren.
+- Speicherkanäle (FT-991A): Enthält eine Sicherung Kanäle, die sich nicht lesen lassen, sagt das Programm das und ersetzt die Datei beim Speichern nicht durch die gekürzte Fassung.
+- Speicherkanäle: „CSV“ stürzte ab, wenn die Datei noch in Excel geöffnet war, und ließ Kanäle mit fehlerhaften Angaben ohne Hinweis weg. Jetzt erscheint in beiden Fällen eine Meldung.
+- Speicherkanäle: Eine sehr lange Zahl als Frequenz oder ein nicht erreichbarer Ordner Dokumente löst keinen Absturz mehr aus.
+- Sprache, Bandspeicher und Spaltenbreite werden wie alle anderen Einstellungen geschützt gespeichert.
+- DX-Cluster: Legt ein Cluster gleich nach dem Verbinden wieder auf, rief ihn das Programm endlos alle 5 Sekunden an. Jetzt wächst die Pause bis auf 2 Minuten.
+- DX-Cluster: Nach Standby oder einem Netzausfall blieb „Verbunden“ stehen, obwohl nichts mehr kam. Das Programm merkt das jetzt nach etwa anderthalb Minuten und verbindet neu.
+- Update: Blieb das Herunterladen hängen, war das Programm bis zum Neustart gesperrt. Jetzt bricht es nach 30 Sekunden ohne Daten mit einer Meldung ab, und „Abbrechen“ wirkt.
+- Update: Ging die PC-Uhr einmal vor, suchte das Programm danach nicht mehr von selbst nach neuen Versionen.
+- KW-Hörplan: Während des Aktualisierens konnte die Liste kurz falsche oder fehlende Standorte zeigen. Eine unvollständig geladene oder veränderte Beschreibung von EiBi ersetzt die vorhandene nicht mehr.
+- KW-Hörplan: Ohne Internet gilt nach einem Programmupdate der mitgelieferte Plan, wenn er neuer ist als der gespeicherte.
+- DX-Cluster: Spots gleich nach Mitternacht (UTC) galten als 24 Stunden alt, wenn die PC-Uhr etwas nachging. „fm“ im Kommentar („tnx fm JA“) gilt auf Kurzwelle nicht mehr als Betriebsart FM, und FT4 auf 40 m wird auf 7047,5 kHz eingestellt.
+- KW-Hörplan und Baken: Der K-Index blieb immer auf dem Vorgabewert, weil die NOAA den Aufbau ihrer Daten geändert hat. Die Schätzung der Ausbreitung rechnet jetzt wieder mit dem aktuellen Wert. Nach einem Netzfehler versucht es das Programm nach 10 Minuten statt nach einer Stunde wieder.
+- KW-Hörplan: Sendungen über Mitternacht fehlten nach 0 Uhr UTC am letzten Tag ihres Zeitraums. Die Suche nach einer Frequenz versteht auch das Komma („5815,5“). Ein im Reiter Baken geänderter Locator erscheint auch hier.
+- Baken: Der Zeitplan richtet sich wie das Mitlesen nach der genauen Zeit, auch wenn die PC-Uhr falsch geht.
+- Protokoll: Im Dauerbetrieb wuchs der Text ohne Grenze. Jetzt entfällt ab 500.000 Zeichen das älteste Drittel.
 - WLAN (IC-7110, IC-705): Geht eine Antwort des Geräts unterwegs verloren, fordert das Programm sie sofort nach. Das war die Ursache hinter „Gerät antwortet nicht“ und „Betriebsart ?0“; bisher wurde nur noch einmal gefragt.
 - WLAN: Ein kurzer Netzausfall beendet die Verbindung nicht mehr und kann das Programm nicht mehr abstürzen lassen.
 - Live-Betrieb: Reißt die Verbindung ab (Kabel gezogen, WLAN weg, Rechner war im Ruhezustand), verbindet sich das Programm von selbst wieder, bis der Live-Betrieb angehalten wird. Bisher musste man ihn neu starten.

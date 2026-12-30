@@ -15,7 +15,8 @@ internal enum UpdateResult { Saved, Deleted, Conflict }
 
 /// <summary>
 /// Kontakte dauerhaft speichern. Jede Änderung liest die Datei neu, ändert und schreibt sie, während kein anderes Fenster dasselbe tut.
-/// Vor der ersten Änderung eines Tages entsteht eine Sicherung daneben; ließ sich die Datei nicht ganz lesen, bleibt sie als Kopie liegen.
+/// Vor der ersten Änderung eines Tages entsteht eine Sicherung daneben. Ließ sich die Datei nicht ganz lesen, kommen fehlende Kontakte aus dieser
+/// Sicherung zurück, und die beschädigte Fassung bleibt als Kopie liegen.
 /// Dateifehler gehen an den Aufrufer.
 /// </summary>
 internal sealed class LogStore(string path)
@@ -28,13 +29,33 @@ internal sealed class LogStore(string path)
     /// <summary>Zeitpunkt der letzten Änderung, um Änderungen anderer Fenster zu bemerken.</summary>
     internal DateTime Stamp => File.GetLastWriteTimeUtc(path);
 
-    internal List<QsoRecord> Load() => SafeFile.Exclusive(path, () => Read(out _));
+    /// <summary>Ergebnis des letzten <see cref="Load"/>: unlesbare Stellen und aus der Sicherung ergänzte Kontakte.</summary>
+    internal (int Unreadable, int Recovered) Damage { get; private set; }
 
-    private List<QsoRecord> Read(out int damaged)
+    internal List<QsoRecord> Load() => SafeFile.Exclusive(path, () =>
     {
-        damaged = 0;
+        var list = Read(out var damage);
+        Damage = damage;
+        return list;
+    });
+
+    private List<QsoRecord> Read(out (int Unreadable, int Recovered) damage)
+    {
+        damage = default;
         if (!File.Exists(path)) return [];
-        var list = Adif.Parse(Adif.Decode(File.ReadAllBytes(path)), out damaged);
+        var list = ReadFile(path, out damage.Unreadable);
+        if (damage.Unreadable == 0 || !File.Exists(BackupPath)) return list;
+        var known = list.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+        var missing = ReadFile(BackupPath, out _).Where(r => r.Id.Length > 0 ? !known.Contains(r.Id) : !list.Any(r.SameContact)).ToList();
+        damage.Recovered = missing.Count;
+        return [.. missing, .. list];
+    }
+
+    private static List<QsoRecord> ReadFile(string file, out int damaged)
+    {
+        string text = Adif.Decode(File.ReadAllBytes(file));
+        var list = Adif.Parse(text, out damaged);
+        if (string.IsNullOrWhiteSpace(text)) damaged = 1; // das Programm schreibt immer einen Kopf: Der Inhalt ist verloren gegangen
         // Kontakte ohne Kennung (von Hand bearbeitete Datei): immer dieselbe Kennung aus dem Inhalt
         var used = new HashSet<string>(StringComparer.Ordinal);
         foreach (var r in list)
@@ -49,12 +70,12 @@ internal sealed class LogStore(string path)
 
     private T Change<T>(Func<List<QsoRecord>, (bool Changed, T Result)> work) => SafeFile.Exclusive(path, () =>
     {
-        var list = Read(out int damaged);
+        var list = Read(out var damage);
         var (changed, result) = work(list);
         if (!changed) return result;
         if (File.Exists(path))
         {
-            if (damaged > 0) File.Copy(path, Path.ChangeExtension(path, null) + "-beschaedigt-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + ".adi");
+            if (damage.Unreadable > 0) SafeFile.KeepDamaged(path);
             else if (!File.Exists(BackupPath) || File.GetLastWriteTime(BackupPath).Date != DateTime.Today)
             {
                 File.Copy(path, BackupPath, true);

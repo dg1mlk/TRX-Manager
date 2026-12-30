@@ -636,7 +636,7 @@ internal sealed class DigitalPage : Panel
         var running = new ReceptionSession(selection, device);
         capture = running;
         textFormatter.Reset();
-        if (text.TextLength > 0) text.AppendText(Environment.NewLine);
+        StartLine();
         ShowSelectedAudio();
         detection = null;
         noSound = false;
@@ -713,7 +713,7 @@ internal sealed class DigitalPage : Panel
         engine.FtxClockSuspect += _ => Report(() => CheckClock(true));
         engine.WsprSpotDecoded += spot => Report(() => AddWsprSpot(spot));
         engine.FtxSpotDecoded += spot => Report(() => AddFtxSpot(spot));
-        engine.FtxSlotDecoded += time => Report(() => OnSlotDecoded(time));
+        engine.FtxSlotDecoded += (time, final) => Report(() => OnSlotDecoded(time, final));
         engine.FaxStatusChanged += Status;
         engine.SstvStatusChanged += Status;
         engine.TextDecoded += value => Report(() => textFormatter.Append(value, pendingText));
@@ -772,7 +772,7 @@ internal sealed class DigitalPage : Panel
         else if (signal.Mode != "WSPR")
         {
             qso.Add(spot);
-            if (text.TextLength > 0) text.AppendText(Environment.NewLine);
+            StartLine();
             text.AppendText($"[{SentMark}{now:HH:mm}] {signal.Text}{Environment.NewLine}");
             textFormatter.Reset();
         }
@@ -813,7 +813,7 @@ internal sealed class DigitalPage : Panel
 
     private static string AskHint => L.T("Es wird nichts mehr gesendet, bis du rechts die Rückfrage beantwortest.");
 
-    private void OnSlotDecoded(DateTimeOffset time)
+    private void OnSlotDecoded(DateTimeOffset time, bool final = true)
     {
         if (selection.Mode == "JS8") { js8.Log.Expire(time); return; }
         if (transmit.Active) return;
@@ -823,7 +823,7 @@ internal sealed class DigitalPage : Panel
             if (!runner.Waiting || (TimeSync.UtcNow - time).TotalSeconds > 3 * TxSignal.PeriodOf(selection.Mode)) return; // z. B. nach dem Ruhezustand: veraltet
         }
         bool waited = runner.Waiting;
-        var action = runner.SlotDecoded(time);
+        var action = runner.SlotDecoded(time, final);
         if (waited && !runner.Waiting) ShowRunner();
         switch (action)
         {
@@ -833,8 +833,11 @@ internal sealed class DigitalPage : Panel
                 break;
             case QsoAction.Send:
                 if (flow.Dxpedition && flow.Step == QsoStep.RogerReport) transmit.SetFtxTone(FoxTone.Answer(foxHz, runner.Step == flow.Step ? runner.Attempts : 0));
-                if (transmit.SendNext(flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), runner.Parity) == false)
-                    StopRunner(); // Grund steht in der Statuszeile
+                switch (transmit.SendNext(flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), runner.Parity))
+                {
+                    case false: StopRunner(); break; // Grund steht in der Statuszeile
+                    case null: runner.TooLate(TimeSync.UtcNow); break;
+                }
                 break;
             case QsoAction.Finish:
                 flow.Finish();
@@ -972,6 +975,7 @@ internal sealed class DigitalPage : Panel
     {
         if (spot.Message.StartsWith(SentMark, StringComparison.Ordinal)) return false;
         if (spot.Mode != selection.Mode) { transmit.Say(L.F("Das ist eine {0}-Meldung: Zum Antworten oben {0} wählen.", spot.Mode)); return false; }
+        if (spot.Time < bandSince) { transmit.Say(L.T("Diese Meldung ist älter als der letzte Bandwechsel. Bitte eine neuere anklicken.")); return false; }
         if (!transmit.CheckReady()) return false;
         // Anrufer der DXpedition sind keine Gegenstation
         if (flow.Dxpedition && !spot.Message.StartsWith("CQ ", StringComparison.Ordinal) && !QsoFlow.IsFor(spot.Message, TxGuard.Callsign) && FtxLocator(spot.Message).Length > 0)
@@ -1039,9 +1043,13 @@ internal sealed class DigitalPage : Panel
 
     /// <summary>Für den Selbsttest: Meldung empfangen bzw. anklicken.</summary>
     internal void TestReceive(FtxSpot spot) => AddFtxSpot(spot);
+    /// <summary>Für den Selbsttest: empfangener Text.</summary>
+    internal string ReceivedText => text.Text;
+    internal void TestText(string value) => text.AppendText(value);
     internal void TestSlot(DateTimeOffset time) => OnSlotDecoded(time);
     internal QsoPanel Contact => qso;
     internal QsoRunner Runner => runner;
+    internal QsoFlow Flow => flow;
     internal void TestClick(FtxSpot spot) => AnswerSpot(spot);
     internal void TestTick() => TickRunner();
     /// <summary>Für den Selbsttest: eigene FT8-Sendung vermerken, ohne zu senden.</summary>
@@ -1231,6 +1239,7 @@ internal sealed class DigitalPage : Panel
         {
             if (receiveHz != 0 && receiveHz != state.FrequencyHz && (runner.Active || runner.Waiting || runner.Pause is not null)) StopRunner(L.T("Ablauf angehalten: Die Frequenz wurde geändert."));
             if (runner.Waiting && lastTuning is { } tuned && tuned.Mode != state.Mode) StopRunner(L.T("Warten beendet: Die Betriebsart am Gerät wurde geändert."));
+            if (receiveHz != 0) OnRetuned(receiveHz, state.FrequencyHz);
             receiveHz = state.FrequencyHz;
         }
         if (lastTuning?.Mode != state.Mode && filterWanted is null)
@@ -1247,6 +1256,30 @@ internal sealed class DigitalPage : Panel
         if (changed) ResetRecognition();
     }
 
+    /// <summary>Empfangener Text beginnt in einer neuen Zeile. Ohne Leerzeilen: Beim Drehen am Abstimmknopf kommt das vielmals hintereinander.</summary>
+    private void StartLine()
+    {
+        if (text.Text is { Length: > 0 } now && now[^1] != '\n') text.AppendText(Environment.NewLine);
+    }
+
+    /// <summary>
+    /// Andere Frequenz (FT8, FT4): Die Rufer dort sind hier nicht zu erreichen, ihre Kacheln verschwinden. Auf einem anderen Band gilt auch die
+    /// vorbereitete Antwort nicht mehr; der Verlauf bleibt.
+    /// </summary>
+    private void OnRetuned(long from, long to)
+    {
+        if (!QsoFlow.IsFtx(selection.Mode) || Math.Abs(to - from) < 1000) return;
+        tiles.Clear();
+        tileCall = "";
+        if (DigitalPresets.HamBand(from) == DigitalPresets.HamBand(to)) return;
+        bandSince = TimeSync.UtcNow;
+        flow.Reset(selection.Mode);
+        transmit.ClearPrepared();
+        qso.ShowFlow();
+    }
+    /// <summary>Letzter Bandwechsel in FT8/FT4: Ältere Meldungen in der Liste lassen sich nicht mehr beantworten.</summary>
+    private DateTimeOffset bandSince = DateTimeOffset.MinValue;
+
     private void ResetRecognition(bool clearSpectrum = true)
     {
         js8.Log.Interrupt();
@@ -1256,7 +1289,7 @@ internal sealed class DigitalPage : Panel
         running.Reset(selection);
         if (clearSpectrum) spectrum.Reset();
         ShowSelectedAudio();
-        if (text.TextLength > 0) text.AppendText(Environment.NewLine);
+        StartLine();
         textFormatter.Reset();
     }
 
@@ -1413,7 +1446,6 @@ internal sealed class DigitalPage : Panel
         ShowResult(true);
     }
 
-    /// <summary>Nur die Ergebnis-Reiter zeigen, die zur Betriebsart passen: Text (CW, RTTY, PSK31, FT8, FT4), Bild (Fax, SSTV), WSPR-Liste (WSPR); Automatik zeigt alle.</summary>
     /// <summary>
     /// Nur Knöpfe zeigen, die in der Betriebsart etwas nützen. WSPR, FT8 und FT4 werten im festen Takt aus und beginnen bei einem
     /// Frequenzwechsel selbst neu; ein Neustart von Hand würde nur den laufenden Durchgang verwerfen.
@@ -1437,6 +1469,7 @@ internal sealed class DigitalPage : Panel
         ShowTools();
     }
 
+    /// <summary>Nur die Ergebnis-Reiter zeigen, die zur Betriebsart passen: Text (CW, RTTY, PSK31, FT8, FT4), Bild (Fax, SSTV), WSPR-Liste (WSPR); Automatik zeigt alle.</summary>
     private void UpdateResultTabs()
     {
         string m = selection.Mode;
@@ -1665,14 +1698,6 @@ internal sealed class DigitalPage : Panel
             for (int i = 0; i < parts && signal is not null; i++, signal = signal.Next, slot++) js8.Log.Sending(signal, start, new TxPowerNote());
             if (signal is null) js8.Log.Sent(true);
         }
-    }
-
-    private void ClearFtx()
-    {
-        ftxSpots.Clear();
-        ftxList.Items.Clear();
-        resultFtx.Text = L.T("Meldungen");
-        resultFtx.Width = TextRenderer.MeasureText(resultFtx.Text, resultFtx.Font).Width + 24;
     }
 
     /// <summary>Locator (4-stellig) am Ende einer FT8/FT4-Nachricht, z. B. „CQ DX SP2WMU JO92“; "" wenn keiner (RR73 zählt nicht).</summary>

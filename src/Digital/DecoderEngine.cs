@@ -71,7 +71,7 @@ internal sealed class DecoderEngine
     public event Action<WsprSpot>? WsprSpotDecoded;
     public event Action<string>? FtxStatusChanged;
     public event Action<FtxSpot>? FtxSpotDecoded;
-    public event Action<DateTimeOffset>? FtxSlotDecoded;
+    public event Action<DateTimeOffset, bool>? FtxSlotDecoded;
     public event Action<double>? FtxClockSuspect;
     public event Action<string>? AutoStatusChanged;
     public event Action<AutoDetectionResult>? AutoModeDetected;
@@ -255,7 +255,7 @@ internal sealed class DecoderEngine
             _ftx.TextDecoded += text => TextDecoded?.Invoke(text);
             _ftx.StatusChanged += text => FtxStatusChanged?.Invoke(text);
             _ftx.SpotDecoded += spot => FtxSpotDecoded?.Invoke(spot);
-            _ftx.SlotDecoded += time => FtxSlotDecoded?.Invoke(time);
+            _ftx.SlotDecoded += (time, final) => FtxSlotDecoded?.Invoke(time, final);
             _ftx.ClockSuspect += dt => FtxClockSuspect?.Invoke(dt);
             FtxStatusChanged?.Invoke(L.F("{0}: warte auf den nächsten Takt …", protocol.Name));
         }
@@ -270,7 +270,7 @@ internal sealed class DecoderEngine
             foreach (var decoder in _js8)
             {
                 decoder.SpotDecoded += spot => FtxSpotDecoded?.Invoke(spot);
-                decoder.SlotDecoded += time => FtxSlotDecoded?.Invoke(time);
+                decoder.SlotDecoded += (time, final) => FtxSlotDecoded?.Invoke(time, final);
                 decoder.ClockSuspect += dt => FtxClockSuspect?.Invoke(dt);
             }
             FtxStatusChanged?.Invoke(L.F("{0}: warte auf den nächsten Takt …", "JS8"));

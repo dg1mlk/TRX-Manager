@@ -29,7 +29,7 @@ internal static class QsoSelfTest
             TxGuard.SetCallsign(Call);
             Flow();
             Runner();
-            if (OperatingSystem.IsWindows()) { Callers(); Clicks(); Waits(); Follow(); }
+            if (OperatingSystem.IsWindows()) { Callers(); Clicks(); Retune(); Waits(); Follow(); }
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
         finally { TxGuard.SetCallsign(keep); }
@@ -194,6 +194,31 @@ internal static class QsoSelfTest
                 Check(Hear("<...> G4ABC RR73") == QsoAction.None && Hear(end) == QsoAction.Send, "Warten: Sonderrufzeichen frei nach " + end);
             }
         }
+
+        // Die Gegenstation hat ihren Takt gewechselt und antwortet erst während der Rückfrage: Gesendet wird in dem Takt, in dem sie zuhört
+        Start(); Hear(); Hear(); Hear();
+        Check(r.Pause == QsoPause.NoAnswer && r.Parity == 0, "Taktwechsel: Rückfrage");
+        slot++; Hear("W9XYZ K1ABC -12"); r.Continue(At(slot));
+        Check(r.AnsweredLate && r.Parity == 1 && Hear() == QsoAction.Send && slot % 2 == 1 && f.Step == QsoStep.RogerReport, "Taktwechsel: sendet auf der Gegenstation");
+
+        // Vorab-Auswertung: Eine weitere Sendung wird gleich entschieden, Rückfrage und Ende erst am Taktende
+        QsoAction Early(params string[] messages)
+        {
+            foreach (var m in messages) { var s = new FtxSpot("FT8", At(slot + 1), -7, 0, 1500, m); f.Receive(s, Call); r.Heard(s, Call); }
+            return r.SlotDecoded(At(slot + 1), false);
+        }
+        Start();
+        Check(Early() == QsoAction.Send, "Vorab: Wiederholung wartet");
+        Start(); Hear(); Hear();
+        Check(Early() == QsoAction.None && r.Active && Hear("W9XYZ K1ABC -12") == QsoAction.Send, "Vorab: fragt, bevor der Takt zu Ende ist");
+        Start("W9XYZ G4ABC IO91"); Hear("W9XYZ G4ABC R-05");
+        Check(Early() == QsoAction.None && Hear("W9XYZ G4ABC R-05") == QsoAction.Send && r.Attempts == 2, "Vorab: beendet, bevor der Takt zu Ende ist");
+        Check(Early("W9XYZ G4ABC 73") == QsoAction.Finish, "Vorab: Ende mit 73");
+
+        // Zu spät ausgewertet: gleiche Meldung im nächsten Takt, keine Rückfrage „kein Empfang“
+        Start("W9XYZ G4ABC IO91"); Hear("W9XYZ G4ABC R-05");
+        Early("W9XYZ G4ABC R-05"); r.TooLate(At(slot + 2)); slot += 2;
+        Check(r.Tick(At(slot + 3)) == QsoAction.None && r.Active && Hear() == QsoAction.Send && r.Attempts == 2, "Zu spät: Wiederholung bleibt ohne Antwort");
 
         // Ruf an mich: Rapport, RR73, danach ist Stille das Ende
         Start("W9XYZ G4ABC IO91");
@@ -364,7 +389,7 @@ internal static class QsoSelfTest
     }
 
     /// <summary>Verbindung, deren Antworten sich abschalten lassen.</summary>
-    private sealed class MuteTransport(ICatTransport inner) : ICatTransport
+    internal sealed class MuteTransport(ICatTransport inner) : ICatTransport
     {
         public volatile bool Mute;
         public bool IsSimulation => inner.IsSimulation;
@@ -424,6 +449,37 @@ internal static class QsoSelfTest
         SavedLook();
     }
 
+    /// <summary>Drehen am Abstimmknopf: Rufer der alten Frequenz verschwinden, nach einem Bandwechsel auch die vorbereitete Antwort; keine Leerzeilen im Text.</summary>
+    private static void Retune()
+    {
+        var rig = new RigControl(() => null);
+        using var page = new DigitalPage(rig) { Automatic = false, Dock = System.Windows.Forms.DockStyle.None, Width = 1420, Height = 700, Visible = true };
+        void Tune(long hz) => rig.OnStatus(new RadioStatus { Valid = true, FrequencyHz = hz, Mode = 'C', State = '0' });
+        page.TestSelect("FT8");
+        page.SetFtxView(FtxView.Tiles);
+        var bar = page.TransmitBar;
+        var cq = new FtxSpot("FT8", TimeSync.UtcNow.AddSeconds(-15), -7, 0, 2100, "CQ K1ABC FN42");
+        Tune(14074000);
+        page.TestReceive(cq);
+        page.TestClick(cq);
+        Tune(14074010);
+        Check(page.Tiles.Callers.Count == 1, "Abstimmen: Kacheln verschwinden schon bei 10 Hz");
+        Tune(14090000);
+        Check(page.Tiles.Callers.Count == 0 && bar.Prepared.Text.StartsWith("K1ABC W9XYZ", StringComparison.Ordinal), "Abstimmen: andere Frequenz im Band");
+        Tune(7074000);
+        Check(bar.Prepared.Text == "" && page.Flow.Partner == "", "Abstimmen: vorbereitete Antwort bleibt nach dem Bandwechsel: " + bar.Prepared.Text);
+        page.TestClick(cq);
+        Check(bar.Prepared.Text == "", "Abstimmen: alte Meldung von einem anderen Band lässt sich beantworten");
+        page.TestClick(cq with { Time = TimeSync.UtcNow.AddSeconds(1) });
+        Check(bar.Prepared.Text.StartsWith("K1ABC W9XYZ", StringComparison.Ordinal), "Abstimmen: neue Meldung lässt sich nicht beantworten");
+
+        page.TestSelect("CW");
+        page.TestDecoder();
+        page.TestText("DE K1ABC");
+        for (int i = 1; i <= 20; i++) Tune(7030000 + 10 * i);
+        Check(page.ReceivedText == "DE K1ABC" + Environment.NewLine, "Abstimmen: Leerzeilen im Text");
+    }
+
     /// <summary>Rückfrage und Wartezustand: passen in jede Breite; was das Warten beendet. Es wird nie gesendet.</summary>
     private static void Waits()
     {
@@ -438,7 +494,7 @@ internal static class QsoSelfTest
         void Ask()
         {
             var t0 = DateTimeOffset.FromUnixTimeSeconds(TimeSync.UtcNow.ToUnixTimeSeconds() / 15 * 15);
-            page.TestClick(new FtxSpot("FT8", t0.AddSeconds(-15), -7, 0, 1240, "CQ EG26XMAS"));
+            page.TestClick(new FtxSpot("FT8", t0.AddSeconds(15), -7, 0, 1240, "CQ EG26XMAS")); // neuer als der Bandwechsel dazwischen
             page.Runner.Arm();
             page.TestSent(bar.Prepared.Text);
             // Takt der Station ist der andere als der eben gesendete

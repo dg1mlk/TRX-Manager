@@ -21,29 +21,43 @@ namespace Ft991aBackup
         public static DateTime LastFetchUtc = DateTime.MinValue;
         public static event Action Updated;
 
-        /// <summary>Sonnenfluss und K-Index holen (höchstens einmal pro Stunde). Fehler: Vorgabewerte bleiben.</summary>
+        private static readonly TimeSpan Again = TimeSpan.FromHours(1), AfterFailure = TimeSpan.FromMinutes(10);
+
+        /// <summary>Sonnenfluss und K-Index holen (höchstens einmal pro Stunde, nach einem Fehler nach 10 Minuten wieder). Fehler: Die bisherigen Werte bleiben.</summary>
         public static async Task RefreshAsync()
         {
-            if (DateTime.UtcNow - LastFetchUtc < TimeSpan.FromHours(1)) return;
+            if (DateTime.UtcNow - LastFetchUtc < Again) return;
             LastFetchUtc = DateTime.UtcNow;
             try
             {
                 using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) })
                 {
                     http.DefaultRequestHeaders.UserAgent.ParseAdd("TRX-Manager/" + AppInfo.Version);
-                    string flux = await http.GetStringAsync("https://services.swpc.noaa.gov/products/summary/10cm-flux.json");
-                    var m = Regex.Match(flux, "\"Flux\"\\s*:\\s*\"?([0-9.]+)", RegexOptions.IgnoreCase);
-                    double v;
-                    if (m.Success && double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out v) && v > 50 && v < 400) Sfi = v;
-                    string kp = await http.GetStringAsync("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json");
-                    // letzte Zeile: ["2026-12-13 15:00:00.000", "2.33", …]
-                    var rows = Regex.Matches(kp, "\\[\\s*\"[0-9-]+ [0-9:.]+\"\\s*,\\s*\"?([0-9.]+)");
-                    if (rows.Count > 0 && double.TryParse(rows[rows.Count - 1].Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out v) && v >= 0 && v <= 9) Kp = v;
-                    HasLiveData = true;
+                    double? flux = ParseFlux(await http.GetStringAsync("https://services.swpc.noaa.gov/products/summary/10cm-flux.json"));
+                    if (flux != null) Sfi = flux.Value;
+                    double? kp = ParseKp(await http.GetStringAsync("https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json"));
+                    if (kp != null) Kp = kp.Value;
+                    HasLiveData = flux != null || kp != null;
                 }
             }
-            catch (Exception ex) when (ex is HttpRequestException || ex is TaskCanceledException || ex is IOException) { }
+            catch (Exception ex) when (ex is HttpRequestException || ex is TaskCanceledException || ex is IOException) { LastFetchUtc = DateTime.UtcNow - Again + AfterFailure; }
             var h = Updated; if (h != null) h();
+        }
+
+        /// <summary>Sonnenfluss aus [{"flux":111,"time_tag":…}], früher {"Flux":"111",…}; null = nicht enthalten.</summary>
+        internal static double? ParseFlux(string json) { return Last(json, "\"flux\"\\s*:\\s*\"?([0-9.]+)", 50, 400); }
+
+        /// <summary>Jüngster K-Index aus [{"time_tag":"…","Kp":4.33,…}]; bis 2026 waren es Zeilen ["2026-12-13 15:00:00.000","2.33",…].</summary>
+        internal static double? ParseKp(string json)
+        {
+            return Last(json, "\"kp\"\\s*:\\s*\"?([0-9.]+)", 0, 9) ?? Last(json, "\\[\\s*\"[0-9-]+ [0-9:.]+\"\\s*,\\s*\"?([0-9.]+)", 0, 9);
+        }
+
+        private static double? Last(string json, string pattern, double min, double max)
+        {
+            var all = Regex.Matches(json, pattern, RegexOptions.IgnoreCase);
+            double v;
+            return all.Count > 0 && double.TryParse(all[all.Count - 1].Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out v) && v >= min && v <= max ? v : (double?)null;
         }
 
         /// <summary>Kosinus des Sonnenzenitwinkels an einem Ort (negativ = Nacht).</summary>
