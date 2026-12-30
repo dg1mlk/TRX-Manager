@@ -39,6 +39,8 @@ namespace Ft991aBackup
         public int CwToneHz;
         /// <summary>Frühester Zeitpunkt zum Tasten (PC-Uhr, UTC); DateTime.MinValue = sofort.</summary>
         public DateTime KeyAtUtc = DateTime.MinValue;
+        /// <summary>Angezeigte Frequenz, für die der Durchgang vorgemerkt wurde; steht das Gerät inzwischen woanders, wird nicht getastet. 0 = nicht prüfen.</summary>
+        public long ExpectedHz;
         /// <summary>Vor dem Tasten: Signal für dieses Seitenband bereitstellen (true = unteres). Ergebnis: höchste Sendezeit in Sekunden.</summary>
         public Func<bool, double>? Prepare;
         /// <summary>Gerät ist auf Senden. Darf nicht warten (läuft auf dem Thread der Verbindung).</summary>
@@ -114,7 +116,8 @@ namespace Ft991aBackup
             }
             bool shifted = shift is { Active: true };
             long hz = shifted ? shift!.TxHz : st.FrequencyHz;
-            if (hz <= 0) p.Error = L.F("Nicht gesendet: {0} ist am Gerät eingeschaltet, und die Sendefrequenz lässt sich nicht lesen.", shift!.Name);
+            if (shift is { Known: false }) p.Error = L.F("Nicht gesendet: {0}", shift.Problem!);
+            else if (hz <= 0) p.Error = L.F("Nicht gesendet: {0} ist am Gerät eingeschaltet, und die Sendefrequenz lässt sich nicht lesen.", shift!.Name);
             else if (!InHamBand(hz - below, hz + above))
                 p.Error = L.F("Nicht gesendet: {0} MHz liegt nicht vollständig in einem Amateurfunkband.", RigControl.FormatMHz(hz)) + (shifted ? " (" + shift!.Name + ")" : "");
             return p;

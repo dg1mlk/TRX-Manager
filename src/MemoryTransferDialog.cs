@@ -470,7 +470,7 @@ namespace Ft991aBackup
             foreach (var c in done.Changes.OrderBy(c => c.Key, StringComparer.Ordinal))
             {
                 c.Clear = false; // sicherheitshalber: ohne ausdrückliche Wahl wird nichts gelöscht
-                var row = undoList.Rows[undoList.Rows.Add(false, c.Key, transfer.Describe(c.After), AfterUndo(c))];
+                var row = undoList.Rows[undoList.Rows.Add(false, c.Key, transfer.Describe(c.After ?? c.Planned), AfterUndo(c))];
                 row.Tag = c;
                 if (c.Before != null) { row.Cells[0] = new DataGridViewTextBoxCell { Value = "" }; row.Cells[0].ReadOnly = true; }
             }
@@ -501,6 +501,7 @@ namespace Ft991aBackup
             host.TargetState = tr.CurrentState(host.TargetState!);
             var lines = new List<string> { L.F("{0} Kanäle haben ihren alten Inhalt zurück, {1} sind wieder leer, {2} bleiben stehen.", u.Restored, u.Cleared, u.Kept) };
             if (u.Changed.Count > 0) lines.Add(L.F("Am Gerät inzwischen geändert und deshalb nicht angefasst: {0}", Keys(u.Changed)));
+            if (u.Unknown.Count > 0) lines.Add(L.F("Beim Schreiben kam keine Rückmeldung und jetzt steht dort etwas anderes, deshalb nicht angefasst: {0}. Der alte Inhalt steht in der Vorab-Sicherung.", Keys(u.Unknown)));
             if (u.Failed > 0 || u.Canceled || !ok) lines.Add(L.T("Die Rücknahme ist nicht vollständig. Die Gründe stehen im Protokoll."));
             result.Text = string.Join("\n\n", lines);
             Show(Step.Result);

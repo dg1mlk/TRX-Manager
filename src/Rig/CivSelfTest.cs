@@ -491,8 +491,9 @@ namespace Ft991aBackup
                     int before = srv.CivFrames;
                     Check(!port.Write(CivFrame.Build(0xBA, 0xE0, 0x1C, 0x00, 0x01)) && srv.CivFrames == before && !sim.Transmitting, "WLAN: Senden ohne Rufzeichen gesperrt");
                 }
-                Thread.Sleep(200);
-                Check(srv.SerialClosed && srv.Deauth && IcomNetAudio.Active == null, "WLAN: sauber abgemeldet");
+                // Die Abmeldung kommt per UDP auf einem anderen Thread an: Unter Last reichen 200 ms nicht immer
+                SpinWait.SpinUntil(() => srv.SerialClosed && srv.Deauth && IcomNetAudio.Active == null, 5000);
+                Check(srv.SerialClosed && srv.Deauth && IcomNetAudio.Active == null, $"WLAN: sauber abgemeldet ({srv.SerialClosed}, {srv.Deauth}, {IcomNetAudio.Active == null})");
             }
         }
 

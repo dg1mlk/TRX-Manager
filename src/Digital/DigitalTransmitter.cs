@@ -75,7 +75,7 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
     }
 
     /// <summary>Einen Durchgang senden. parity: 0/1 = nur gerade/ungerade Takte (FT8, FT4), sonst der nächste. sweep: Einmessen, Pegel und Leistung bleiben.</summary>
-    internal async Task<TxResult> SendAsync(TxSignal signal, AudioOutputDevice device, double level, int parity = -1, bool sweep = false)
+    internal async Task<TxResult> SendAsync(TxSignal signal, AudioOutputDevice device, double level, int parity = -1, bool sweep = false, long expectedHz = 0)
     {
         var cancel = new CancellationTokenSource();
         lock (gate)
@@ -85,7 +85,7 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
             (this.level, fixedLevel, playing) = (level, sweep, null);
             timing = new TxTiming(TimeSync.UtcNow, null);
         }
-        try { return await Task.Run(() => RunAsync(signal, device, parity, cancel.Token)).ConfigureAwait(false); }
+        try { return await Task.Run(() => RunAsync(signal, device, parity, expectedHz, cancel.Token)).ConfigureAwait(false); }
         catch (OperationCanceledException) { return new TxResult(); }
         catch (Exception ex) { return new TxResult { Error = ex.Message }; }
         finally { lock (gate) { running = null; timing = null; playing = null; } cancel.Dispose(); }
@@ -95,7 +95,7 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
     internal static DateTimeOffset NextStart(TxSignal signal, DateTimeOffset now, int parity) => TxSignal.NextStart(now, signal.Period, signal.StartOffset, parity,
         signal.MaxLateSeconds > 0 ? LatePrepareSeconds - signal.MaxLateSeconds : PrepareSeconds);
 
-    private async Task<TxResult> RunAsync(TxSignal signal, AudioOutputDevice device, int parity, CancellationToken cancel)
+    private async Task<TxResult> RunAsync(TxSignal signal, AudioOutputDevice device, int parity, long expectedHz, CancellationToken cancel)
     {
         if (!TxGuard.TxEnabled) return new TxResult { Error = L.T("Senden gesperrt – kein gültiges Rufzeichen eingegeben.") };
         DateTimeOffset? start = null;
@@ -116,7 +116,7 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
         var job = new TxJob
         {
             Name = signal.Mode == "TUNE" ? L.T("Pegelton") : signal.Mode,
-            LowHz = signal.LowHz, HighHz = signal.HighHz, UsbOnly = signal.UsbOnly, NetworkAudio = device.Id == TxAudioOutput.NetworkDevice.Id, CwToneHz = signal.CwToneHz, FixedPower = fixedLevel,
+            LowHz = signal.LowHz, HighHz = signal.HighHz, UsbOnly = signal.UsbOnly, NetworkAudio = device.Id == TxAudioOutput.NetworkDevice.Id, CwToneHz = signal.CwToneHz, FixedPower = fixedLevel, ExpectedHz = expectedHz,
             Keyed = () => keyed.TrySetResult(),
             Prepare = lsb =>
             {

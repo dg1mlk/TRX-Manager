@@ -102,10 +102,14 @@ namespace Ft991aBackup
         /// <summary>Split: Sendefrequenz auf VFO B; 0 = aus.</summary>
         public long SplitHz;
 
+        /// <summary>Split nicht lesbar: FR und FT ohne Antwort, IF ohne Splitangabe.</summary>
+        public volatile bool SplitUnreadable;
+
         private string Handle(string c)
         {
             if (c.Length < 2) return "?;";
             string cmd = c.Substring(0, 2), arg = c.Substring(2);
+            if (SplitUnreadable && (cmd == "FR" || cmd == "FT")) return "?;";
             switch (cmd)
             {
                 case "ID": return arg.Length == 0 ? "ID" + KenwoodProfile.Ts590sId + ";" : "?;";
@@ -128,7 +132,7 @@ namespace Ft991aBackup
                 case "IF":
                     if (arg.Length != 0) return "?;";
                     return "IF" + FrequencyHz.ToString("D11") + "     " + "+0000" + "0" + "0" + (Function == 2 ? Channel.ToString("000") : "000").Substring(0, 3)
-                           + (Transmitting ? "1" : "0") + Mode + Function + "0" + (SplitHz > 0 ? "1" : "0") + "0" + "00" + "0;";
+                           + (Transmitting ? "1" : "0") + Mode + Function + "0" + (SplitUnreadable ? " " : SplitHz > 0 ? "1" : "0") + "0" + "00" + "0;";
                 case "SM": return arg == "0" ? "SM0" + (Transmitting ? 18 : rnd.Next(0, 31)).ToString("0000") + ";" : "?;";
                 case "RM":
                     if (arg.Length == 0) return "RM1" + (Transmitting ? 4 : 0).ToString("0000") + ";RM2" + "0000;RM3" + (Transmitting ? 9 : 0).ToString("0000") + ";";

@@ -213,6 +213,8 @@ namespace Ft991aBackup
             public readonly TaskCompletionSource<bool> Done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             public volatile bool PowerOnRequested, PowerOffRequested;
             public volatile bool LiveOk;
+            /// <summary>VOX wurde beim Senden eingeschaltet: geht erst nach dem Durchgang ans Gerät, nach der Prüfung der Sendefrequenz.</summary>
+            public volatile bool VoxAfterTx;
             /// <summary>Exklusive Geräteoperationen (Lesen, Schreiben, Verbindungsprüfung), ausgeführt vom Thread der Sitzung.</summary>
             public readonly ConcurrentQueue<Exclusive> Exclusives = new ConcurrentQueue<Exclusive>();
             /// <summary>Eine exklusive Operation läuft: keine Befehle aus den Reitern annehmen.</summary>
@@ -411,6 +413,14 @@ namespace Ft991aBackup
             lock (s.LiveLatest) { values = s.LiveLatest.ToArray(); s.LiveLatest.Clear(); }
             foreach (var v in values)
             {
+                if (v.Value == "VX1;")
+                {
+                    // Wirkt ohnehin erst nach dem Durchgang. Jetzt lässt sich die Sendefrequenz nicht sicher prüfen: Icom zeigt beim Senden schon die verschobene an
+                    if (!s.VoxAfterTx) log(L.T("VOX wird nach dem Senden eingeschaltet, wenn die Sendefrequenz dann passt."));
+                    s.VoxAfterTx = true;
+                    continue;
+                }
+                if (v.Value == "VX0;") s.VoxAfterTx = false;
                 radio.SendCommand(v.Value);
                 sent[v.Key] = v.Value;
                 checkAt = DateTime.UtcNow.AddMilliseconds(500);
@@ -526,9 +536,13 @@ namespace Ft991aBackup
                 {
                     if (!connected) throw new RadioSilentException(L.T("Das Gerät antwortet nicht – vermutlich ausgeschaltet. Mit ⏻ oben rechts lässt es sich einschalten."));
                     Drain(s, radio); // vorher angeforderte Befehle (z. B. Frequenz) noch ausführen
+                    var reading = System.Diagnostics.Stopwatch.StartNew();
                     var st = radio.ReadIf();
                     if (!st.Valid) throw new InvalidOperationException(L.T("Nicht gesendet: Das Gerät meldet Frequenz und Betriebsart nicht."));
-                    txShift = TxShift.Read(rig, radio);
+                    if (job.ExpectedHz > 0 && st.FrequencyHz != job.ExpectedHz) throw new InvalidOperationException(L.T("Nicht gesendet: Die Frequenz wurde inzwischen geändert."));
+                    txShift = ReadShift(radio, 3);
+                    if (txShift is { Known: false }) nextDataMod = DateTime.MinValue; // gleich danach neu lesen
+                    double readMs = reading.ElapsedMilliseconds;
                     var plan = TxPlan.For(st, job, txShift);
                     if (plan.Error != null) throw new InvalidOperationException(plan.Error);
                     before = st;
@@ -540,17 +554,39 @@ namespace Ft991aBackup
                         if (!now.Valid || now.Mode != plan.Mode || now.FrequencyHz != plan.DialHz)
                             throw new InvalidOperationException(L.F("Nicht gesendet: Das Gerät hat {0} nicht übernommen.", MemoryFields.ModeText(plan.Mode) + " " + RigControl.FormatMHz(plan.DialHz) + " MHz"));
                     }
+                    reading.Restart();
                     var mod = job.Manual ? null : ReadDataMod(radio);
+                    readMs += reading.ElapsedMilliseconds;
                     string wrongInput = mod != null && job.NetworkAudio ? mod.Problem(true) : null;
                     if (wrongInput != null) throw new InvalidOperationException(L.F("Nicht gesendet: {0}", wrongInput));
                     double limit = Math.Max(0, job.Prepare == null ? 0 : job.Prepare(plan.Lsb));
                     if (limit > job.MaxSeconds)
                         throw new InvalidOperationException(L.F("Nicht gesendet: Der Durchgang würde {0:0} s dauern, erlaubt sind {1:0} s.", limit, job.MaxSeconds));
+                    // Beim Warten auf den Takt kann am Gerät jemand gedreht haben: kurz vor dem Tasten alles noch einmal lesen. Beginn so, dass die
+                    // Abfragen (Dauer wie eben gemessen) vor dem Tasten fertig sind und den Takt nicht verschieben
+                    double early = Math.Min(readMs, 1500) + 100;
+                    bool again = (job.KeyAtUtc - DateTime.UtcNow).TotalMilliseconds > early;
                     while (!Ending(s, job))
                     {
                         double ms = (job.KeyAtUtc - DateTime.UtcNow).TotalMilliseconds;
+                        if (again && ms <= early)
+                        {
+                            again = false;
+                            var now = radio.ReadIf();
+                            if (!now.Valid) throw new InvalidOperationException(L.T("Nicht gesendet: Das Gerät meldet Frequenz und Betriebsart nicht."));
+                            if (now.FrequencyHz != plan.DialHz || now.Mode != plan.Mode || now.State != '0')
+                            {
+                                changed = false; // die neue Einstellung des Nutzers nicht wieder verstellen
+                                throw new InvalidOperationException(L.T("Nicht gesendet: Frequenz oder Betriebsart wurden inzwischen geändert."));
+                            }
+                            txShift = ReadShift(radio, 3);
+                            if (txShift is { Problem: { } moved }) throw new InvalidOperationException(L.F("Nicht gesendet: {0}", moved));
+                            mod = ReadDataMod(radio) ?? mod;
+                            if (mod != null && job.NetworkAudio && mod.Problem(true) is { } input) throw new InvalidOperationException(L.F("Nicht gesendet: {0}", input));
+                            continue;
+                        }
                         if (ms <= 0) break;
-                        WaitForEnd(s, job, (int)Math.Min(ms + 1, 1000));
+                        WaitForEnd(s, job, (int)Math.Max(1, Math.Min(again ? ms - early + 1 : ms + 1, 1000)));
                     }
                     if (!Ending(s, job) && limit > 0)
                     {
@@ -563,6 +599,7 @@ namespace Ft991aBackup
                         if (job.Keyed != null) job.Keyed();
                         report(true, false);
                         int released = 0;
+                        var watchAt = DateTime.UtcNow.AddSeconds(2);
                         while (!Ending(s, job))
                         {
                             double left = limit * 1000 - clock.ElapsedMilliseconds;
@@ -576,6 +613,16 @@ namespace Ft991aBackup
                                 // am Gerät beendet (Sendezeitbegrenzung, Taste): nicht weiter „Senden“ anzeigen
                                 released = keyed == "TX0;" ? released + 1 : 0;
                                 if (released >= 2) { log(L.T("Das Gerät hat das Senden selbst beendet.")); break; }
+                            }
+                            else if (!job.FixedPower && DateTime.UtcNow >= watchAt)
+                            {
+                                // Während des Durchgangs am Gerät verstellt. Nicht beim Einmessen: kurz, und es braucht die Messwerte in dichter Folge
+                                if (Moved(radio, plan) && !Ending(s, job) && Moved(radio, plan))
+                                {
+                                    changed = false;
+                                    throw new InvalidOperationException(L.T("Abgebrochen: Frequenz, Betriebsart oder Split wurden während des Sendens geändert."));
+                                }
+                                watchAt = DateTime.UtcNow.AddSeconds(2);
                             }
                             var tx = new RadioStatus { Valid = true, Channel = st.Channel, MemoryKey = st.MemoryKey, FrequencyHz = st.FrequencyHz, Mode = st.Mode, State = st.State, SMeter = 0, PowerW = powerW, Transmitting = OnAir(keyed) ?? true, DataMod = mod, Shift = txShift };
                             tx.PoRaw = ReadMeter(radio, "RM5");
@@ -594,6 +641,7 @@ namespace Ft991aBackup
                         if (result.MayStillTransmit) log("⚠ " + L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!"));
                         else log("▼ " + L.T("Senden beendet, Empfang."));
                         report(result.MayStillTransmit, result.MayStillTransmit);
+                        if (result.MayStillTransmit && s.VoxAfterTx) RefuseVox(s, L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!"));
                     }
                 }
                 if (changed && !result.MayStillTransmit)
@@ -632,31 +680,73 @@ namespace Ft991aBackup
         private bool VoxAllowed(Session s, Ft991a radio)
         {
             var st = radio.ReadIf();
-            string error = st.Valid ? TxPlan.For(st, TxJob.Voice(), TxShift.Read(rig, radio)).Error : L.T("Nicht gesendet: Das Gerät meldet Frequenz und Betriebsart nicht.");
+            string error = OnAir(radio.QueryFast("TX;", "TX")) == true ? L.T("Das Gerät sendet gerade, bitte danach einschalten.")
+                : st.Valid ? TxPlan.For(st, TxJob.Voice(), ReadShift(radio, 3)).Error : L.T("Nicht gesendet: Das Gerät meldet Frequenz und Betriebsart nicht.");
             if (error == null) return true;
-            log("⚠ " + L.F("VOX bleibt aus. {0}", error));
-            if (s == session) { var h = ValueChanged; if (h != null) h("VOX", "0"); }
+            RefuseVox(s, error);
             return false;
         }
+
+        private void RefuseVox(Session s, string error)
+        {
+            s.VoxAfterTx = false;
+            log("⚠ " + L.F("VOX bleibt aus. {0}", error));
+            if (s == session) { var h = ValueChanged; if (h != null) h("VOX", "0"); }
+        }
+
+        /// <summary>Beim digitalen Senden: Steht das Gerät sicher nicht mehr auf Frequenz (ab 1 kHz), Betriebsart und VFO des Durchgangs? Ohne Antwort false.</summary>
+        private bool Moved(Ft991a radio, TxPlan plan)
+        {
+            var now = radio.ReadIf();
+            if (now.Valid && (Math.Abs(now.FrequencyHz - plan.DialHz) >= 1000 || now.Mode != plan.Mode || now.State != '0')) return true;
+            return TxShift.Read(rig, radio) is { Active: true };
+        }
+
+        /// <summary>
+        /// Ablage und Split lesen, bei ausbleibender Antwort bis zu tries-mal. null nur, wenn das Gerät die Abfrage ablehnt und sie noch nie beantwortet
+        /// hat: Dann kennt es sie nicht und wird deswegen nicht gesperrt. Hat es sie schon einmal beantwortet, ist der Zustand unbekannt.
+        /// </summary>
+        private TxShift ReadShift(Ft991a radio, int tries)
+        {
+            if (!rig.CanTransmit) return null;
+            TxShift got = null;
+            for (int i = 0; i < tries; i++)
+            {
+                if (i > 0) Thread.Sleep(40);
+                got = TxShift.Read(rig, radio);
+                if (got is { Known: true }) { shiftAnswered = true; return got; }
+            }
+            return got ?? (shiftAnswered ? TxShift.NoAnswer : null);
+        }
+
+        /// <summary>Für die laufende Anzeige: Eine einzelne fehlende Antwort ändert nichts, erst die dritte in Folge. Vor jedem Tasten wird ohnehin neu gelesen.</summary>
+        private void PollShift(Ft991a radio)
+        {
+            var got = ReadShift(radio, 1);
+            shiftMisses = got is { Known: false } ? shiftMisses + 1 : 0;
+            if (shiftMisses == 0 || shiftMisses >= 3) txShift = got;
+        }
+        private bool shiftAnswered;
+        private int shiftMisses;
 
         /// <summary>Ablage bzw. Split ausschalten (Knopf im Reiter Digital) und zurücklesen.</summary>
         private void ClearShift(Ft991a radio, string text)
         {
             radio.SendCommand(TxShift.Command + "0;");
             log("→ " + text);
-            var now = TxShift.Read(rig, radio);
-            log(now is { Active: false } ? "✓ " + L.T("Gerät bestätigt") : "⚠ " + L.T("Das Gerät hat DUP bzw. Split nicht ausgeschaltet. Bitte am Gerät ausschalten."));
+            var now = ReadShift(radio, 3);
+            log(now is { State: TxShift.Kind.None } ? "✓ " + L.T("Gerät bestätigt") : "⚠ " + L.T("Das Gerät hat DUP bzw. Split nicht ausgeschaltet. Bitte am Gerät ausschalten."));
             nextDataMod = DateTime.MinValue; // Anzeige sofort auffrischen
         }
 
         /// <summary>Beim Einstellen einer Frequenz: noch eingeschaltete Ablage (z. B. vom Speicherkanal davor) ausschalten, mit split auch Split.</summary>
         private void ClearLeftover(Ft991a radio, bool split)
         {
-            var was = TxShift.Read(rig, radio);
+            var was = ReadShift(radio, 3);
             if (was == null || !was.Active || !split && was.State == TxShift.Kind.Split) return;
             radio.SendCommand(TxShift.Command + "0;");
-            var now = TxShift.Read(rig, radio);
-            log(now is { Active: false } ? "✓ " + TxShift.ClearedText(was) : "⚠ " + L.T("Das Gerät hat DUP bzw. Split nicht ausgeschaltet. Bitte am Gerät ausschalten."));
+            var now = ReadShift(radio, 3);
+            log(now is { State: TxShift.Kind.None } ? "✓ " + TxShift.ClearedText(was) : "⚠ " + L.T("Das Gerät hat DUP bzw. Split nicht ausgeschaltet. Bitte am Gerät ausschalten."));
             nextDataMod = DateTime.MinValue;
         }
 
@@ -902,6 +992,12 @@ namespace Ft991aBackup
             if (s.Stop) return;
             List<string> live = null;
             lock (s.LiveLatest) { if (s.LiveLatest.Count > 0) { live = s.LiveLatest.Values.ToList(); s.LiveLatest.Clear(); } }
+            if (live != null && live.Any(x => x.StartsWith("VX", StringComparison.Ordinal))) s.VoxAfterTx = false; // die neuere Wahl gilt
+            if (s.VoxAfterTx)
+            {
+                s.VoxAfterTx = false;
+                if (VoxAllowed(s, radio)) radio.SendCommand("VX1;");
+            }
             if (live != null)
                 foreach (var cmd in live)
                 {
@@ -916,7 +1012,8 @@ namespace Ft991aBackup
                 if (sent.Length == 1 && sent[0].StartsWith(MenuSwitch.Prefix, StringComparison.Ordinal)) { SwitchMenu(s, radio, sent[0], parts[1]); continue; }
                 if (sent.Length == 1 && sent[0].StartsWith(FilterCommand, StringComparison.Ordinal)) { ChangeFilter(s, radio, sent[0].Substring(FilterCommand.Length)); continue; }
                 if (sent.Length == 1 && sent[0] == TxShift.Command + "0") { ClearShift(radio, parts[1]); continue; }
-                if (sent.Length == 1 && sent[0] == "VX1" && !VoxAllowed(s, radio)) continue;
+                if (sent.Contains("VX1") && !VoxAllowed(s, radio)) continue;
+                if (sent.Any(x => x.StartsWith("VX", StringComparison.Ordinal))) s.VoxAfterTx = false;
                 foreach (var cmd in sent)
                     if (cmd.Length == 3 && cmd.StartsWith(TxShift.Command, StringComparison.Ordinal)) ClearLeftover(radio, cmd[2] == '0');
                     else radio.SendCommand(cmd + ";");
@@ -1084,9 +1181,9 @@ namespace Ft991aBackup
                     st.PoRaw = ReadMeter(radio, "RM5");
                     st.Transmitting = rig.CanTransmit && (OnAir(radio.QueryFast("TX;", "TX")) == true || st.PoRaw > 8);
                     if (st.Transmitting) { st.SwrRaw = ReadMeter(radio, "RM6"); st.AlcRaw = ReadMeter(radio, "RM4"); }
-                    if (DateTime.UtcNow >= nextDataMod) { dataMod = ReadDataMod(radio); if (!st.Transmitting) txShift = TxShift.Read(rig, radio); nextDataMod = DateTime.UtcNow.AddSeconds(2); }
+                    if (DateTime.UtcNow >= nextDataMod) { dataMod = ReadDataMod(radio); if (!st.Transmitting) PollShift(radio); nextDataMod = DateTime.UtcNow.AddSeconds(2); }
                     // Ablage: Beim Abstimmen wandert die Sendefrequenz mit
-                    if (txShift is { Active: true } && !st.Transmitting && st.FrequencyHz != shiftHz) txShift = TxShift.Read(rig, radio);
+                    if (txShift is { Active: true } && !st.Transmitting && st.FrequencyHz != shiftHz) PollShift(radio);
                     shiftHz = st.FrequencyHz;
                     st.DataMod = dataMod;
                     st.Shift = txShift;
