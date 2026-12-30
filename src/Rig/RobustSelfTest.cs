@@ -22,6 +22,26 @@ namespace Ft991aBackup
             if (!cond) { ok = false; o.WriteLine("  Robustheit FEHLER: " + what); }
         }
 
+        /// <summary>Fehlerdatei: gleicher Fehler nur einmal, begrenzte Größe, gesperrte Datei stört nicht.</summary>
+        private static void ErrorFile()
+        {
+            Exception Caught(string text) { try { throw new InvalidOperationException(text); } catch (InvalidOperationException ex) { return ex; } }
+            Exception first = Caught("eins"), again = Caught("zwei");
+            Check(ErrorReport.IsNew(first) && !ErrorReport.IsNew(again), "Fehlerdatei: gleicher Fehler an gleicher Stelle nur einmal melden");
+            string dir = Path.Combine(Path.GetTempPath(), "trx-fehler-" + Guid.NewGuid().ToString("N")), file = Path.Combine(dir, "fehler.txt");
+            try
+            {
+                ErrorReport.Write(file, first);
+                Check(File.ReadAllText(file).Contains("eins") && File.ReadAllText(file).Contains(AppInfo.Version), "Fehlerdatei: Inhalt");
+                File.WriteAllText(file, string.Concat(Enumerable.Repeat("alte Zeile\n", 30000)));
+                ErrorReport.Write(file, again);
+                string text = File.ReadAllText(file);
+                Check(text.Length < 120000 && text.StartsWith("alte Zeile\n") && text.Contains("zwei"), "Fehlerdatei: begrenzte Größe");
+                using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None)) ErrorReport.Write(file, first); // darf nicht werfen
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+        }
+
         public static bool Run(TextWriter output)
         {
             o = output; ok = true;
@@ -47,6 +67,7 @@ namespace Ft991aBackup
                 SliderCoalescing();
                 CloseWaitsAsync();
                 FilesAndStations();
+                ErrorFile();
                 SessionProfile();
             }
             catch (Exception ex) { ok = false; o.WriteLine("  Robustheit FEHLER: " + ex); }

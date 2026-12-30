@@ -34,6 +34,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Update: Blieb das Herunterladen hängen, war das Programm bis zum Neustart gesperrt. Jetzt bricht es nach 30 Sekunden ohne Daten mit einer Meldung ab, und „Abbrechen“ wirkt.
 - Update: Ging die PC-Uhr einmal vor, suchte das Programm danach nicht mehr von selbst nach neuen Versionen.
 - KW-Hörplan: Während des Aktualisierens konnte die Liste kurz falsche oder fehlende Standorte zeigen. Eine unvollständig geladene oder veränderte Beschreibung von EiBi ersetzt die vorhandene nicht mehr.
+- Unerwartete Fehler: Statt des englischen Fensters von Windows erscheint eine Meldung in der eingestellten Sprache, mit der Wahl zwischen Weiterarbeiten und Beenden. Einzelheiten stehen in der Datei fehler.txt im Datenordner, verschickt wird nichts. Scheitert schon der Start, sagt das Programm das, statt kommentarlos zu verschwinden.
+- Programmstart: Die Suche nach COM-Ports läuft schon, während das Fenster entsteht, und der KW-Hörplan wird erst beim Öffnen seines Reiters gelesen.
+- KW-Hörplan: Im schmalen Fenster fehlte der Name des Senders, Überschriften lagen übereinander und „Aktualisieren“ war abgeschnitten. Jetzt behält der Sender seinen Platz, und andere Spalten entfallen; sie stehen weiterhin unter der Liste.
+- Baken: Im schmalen Fenster fehlten die Spalte „Sendung auf …“, die Tasten für 2 m und 70 cm und das Feld „Mein Locator“. DX-Cluster: Dort bekommt die Liste jetzt mehr Platz als die Konsole.
 - KW-Hörplan: Ohne Internet gilt nach einem Programmupdate der mitgelieferte Plan, wenn er neuer ist als der gespeicherte.
 - DX-Cluster: Spots gleich nach Mitternacht (UTC) galten als 24 Stunden alt, wenn die PC-Uhr etwas nachging. „fm“ im Kommentar („tnx fm JA“) gilt auf Kurzwelle nicht mehr als Betriebsart FM, und FT4 auf 40 m wird auf 7047,5 kHz eingestellt.
 - KW-Hörplan und Baken: Der K-Index blieb immer auf dem Vorgabewert, weil die NOAA den Aufbau ihrer Daten geändert hat. Die Schätzung der Ausbreitung rechnet jetzt wieder mit dem aktuellen Wert. Nach einem Netzfehler versucht es das Programm nach 10 Minuten statt nach einer Stunde wieder.
