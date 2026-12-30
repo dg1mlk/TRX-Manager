@@ -348,6 +348,7 @@ internal static class QsoSelfTest
         page.TestClick(cq with { Mode = "FT4" });
         Check(bar.Prepared.Text == "G4ABC W9XYZ +02", "Meldung einer anderen Betriebsart");
         Views(page);
+        CqFilter(page);
         page.TestSelect("WSPR");
         Check(page.Results.Panel2Collapsed, "WSPR: volle Breite");
         WideView(page);
@@ -479,6 +480,38 @@ internal static class QsoSelfTest
         page.Size = new System.Drawing.Size(1200, 700);
         Of(typeof(DigitalPage)).GetMethod("ApplyTheme")!.Invoke(page, null);
         page.PerformLayout();
+    }
+
+    /// <summary>Filter „CQ only“: zeigt CQ-Rufe und Meldungen an mich, verliert nichts und gilt nur bei FT8/FT4.</summary>
+    private static void CqFilter(DigitalPage page)
+    {
+        var list = page.Messages;
+        string[] Shown() => [.. list.Items.OfType<FtxSpot>().Select(s => s.Message)];
+        void Hear(string message) => page.TestReceive(new FtxSpot("FT8", TimeSync.UtcNow, -5, 0, 1000, message));
+        page.TestSelect("FT8");
+        page.CqOnly.Checked = false;
+        var before = Shown();
+        page.CqOnly.Checked = true;
+        Check(Shown().All(m => m.StartsWith("CQ ", StringComparison.Ordinal) || QsoFlow.IsFor(m, TxGuard.Callsign)), "CQ only: vorhandene Meldungen gefiltert");
+        int kept = list.Items.Count;
+        string[] heard = ["CQ OH8XYZ KP34", "CQ POTA K1ABC FN42", "CQ DX SP2WMU JO92", "VK2XYZ F5ABC RR73", TxGuard.Callsign + " I2XYZ -12", "CQF5A DL1XYZ JO31", QsoPanel.SentMark + "I2XYZ " + TxGuard.Callsign + " R-05"];
+        foreach (var m in heard) Hear(m);
+        Check(Shown()[..^kept].SequenceEqual([heard[4], heard[2], heard[1], heard[0]]), "CQ only: " + string.Join(" | ", Shown()[..^kept]));
+        Check(page.MessagesTitle == L.F("Meldungen ({0} von {1})", kept + 4, before.Length + 7), "CQ only: " + page.MessagesTitle);
+        string[] all = [.. heard.Reverse(), .. before];
+        page.TestSelect("AUTO");
+        Check(Shown().SequenceEqual(all), "Automatik: ohne Filter");
+        page.TestSelect("FT4");
+        Check(list.Items.Count == kept + 4, "CQ only gilt auch bei FT4");
+        page.TestSelect("FT8");
+        page.CqOnly.Checked = false;
+        Check(Shown().SequenceEqual(all) && page.MessagesTitle == L.F("Meldungen ({0})", all.Length), "CQ only aus: alle Meldungen wieder da");
+        // Obergrenze: Die ältesten fallen auch bei eingeschaltetem Filter heraus
+        page.CqOnly.Checked = true;
+        for (int i = 0; i < 1100; i++) Hear(i % 2 == 0 ? "CQ K1ABC FN42" : "VK2XYZ F5ABC RR73");
+        Check(list.Items.Count == 500 && page.MessagesTitle == L.F("Meldungen ({0} von {1})", 500, 1000), "CQ only: Obergrenze, " + page.MessagesTitle);
+        page.CqOnly.Checked = false;
+        Check(list.Items.Count == 1000, "Obergrenze ohne Filter");
     }
 
     /// <summary>Ansichten „Kontakt“ und „CQ-Kacheln“: Umschalten, Klick auf einen Schritt, schmales Fenster, andere Betriebsarten.</summary>

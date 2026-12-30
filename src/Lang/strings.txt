@@ -930,6 +930,8 @@ Dauerbaken senden ohne Zeitplan auf eigener Frequenz¦These beacons transmit con
 Daten: RSGB-Bakenliste, Stand 25.10.2026¦Data: RSGB beacon list, 25 Oct 2026¦Données : liste des balises RSGB, 25/10/2026¦Datos: lista de balizas RSGB, 25/10/2026¦Dati: elenco radiofari RSGB, 25/10/2026
 Meldungen¦Decodes¦Messages¦Mensajes¦Messaggi
 Meldungen ({0})¦Decodes ({0})¦Messages ({0})¦Mensajes ({0})¦Messaggi ({0})
+Meldungen ({0} von {1})¦Decodes ({0} of {1})¦Messages ({0} sur {1})¦Mensajes ({0} de {1})¦Messaggi ({0} di {1})
+Nur CQ-Rufe in der Liste zeigen. Meldungen an dich bleiben sichtbar. Ohne Haken sind alle Meldungen wieder da.¦Show only CQ calls in the list. Messages to you stay visible. Untick to see all messages again.¦N'afficher que les appels CQ dans la liste. Les messages qui vous sont adressés restent visibles. Décochez pour revoir tous les messages.¦Mostrar solo las llamadas CQ en la lista. Los mensajes dirigidos a usted siguen visibles. Sin marcar vuelven a aparecer todos.¦Mostrare solo le chiamate CQ nell'elenco. I messaggi diretti a lei restano visibili. Senza spunta ricompaiono tutti.
 Nachricht¦Message¦Message¦Mensaje¦Messaggio
 Mausrad: Zeitbasis des Oszilloskops¦Mouse wheel: oscilloscope time base¦Molette : base de temps de l’oscilloscope¦Rueda del ratón: base de tiempo del osciloscopio¦Rotellina: base dei tempi dell’oscilloscopio
 Dauerbaken¦Beacons¦Balises¦Balizas¦Radiofari

@@ -76,6 +76,10 @@ internal sealed class DigitalPage : Panel
     private readonly Panel statusRow = new() { Dock = DockStyle.Top, Height = 28 };
     private readonly FlowLayoutPanel viewSwitch = new() { Dock = DockStyle.Right, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Visible = false };
     private readonly ModernButton viewContact = new(L.T("Kontakt"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty }, viewTiles = new(L.T("CQ-Kacheln"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
+    /// <summary>Nur in FT8/FT4: Die Liste zeigt bloß CQ-Rufe und Meldungen an mich. Alles andere (Kacheln, Kontakt, Logbuch) bekommt weiter jede Meldung.</summary>
+    private readonly ModernCheck cqOnly = new() { Text = "CQ only", AutoSize = false, Height = 28, Margin = new Padding(0, 0, 14, 0) };
+    /// <summary>Alle Meldungen, neueste zuerst; ftxList zeigt davon, was der Filter durchlässt.</summary>
+    private readonly List<FtxSpot> ftxSpots = [];
     private readonly QsoFlow flow = new();
     /// <summary>FT8/FT4: gehörte Rufzeichen; bleiben beim Wechsel von Betriebsart oder Toneingang erhalten.</summary>
     private readonly FtxCallHash ftxCalls;
@@ -166,17 +170,22 @@ internal sealed class DigitalPage : Panel
         tiles.CallDoubleClicked += CallAtOnce;
         tiles.ShowFox = () => flow.Dxpedition && flow.Partner.Length > 0 && !flow.Done;
         transmit.ToneChanged += ShowCallTone;
-        viewSwitch.Controls.AddRange([viewContact, viewTiles]);
+        viewSwitch.Controls.AddRange([cqOnly, viewContact, viewTiles]);
+        cqOnly.Width = cqOnly.PreferredSize.Width;
+        cqOnly.Checked = FtxLook.LoadCqOnly();
+        cqOnly.CheckedChanged += (_, _) => FillFtx();
+        cqOnly.Click += (_, _) => FtxLook.SaveView(qso.View, cqOnly.Checked);
         viewContact.Click += (_, _) => ChooseFtxView(FtxView.Contact);
         viewTiles.Click += (_, _) => ChooseFtxView(FtxView.Tiles);
         var viewTips = new ModernTip();
         viewTips.SetToolTip(viewContact, L.T("Liste der Meldungen, daneben der laufende Kontakt mit allen Schritten und dem Verlauf."));
         viewTips.SetToolTip(viewTiles, L.T("Stationen, die gerade CQ rufen, als Kacheln neben der Liste. In einem schmalen Fenster bleibt nur die Liste."));
+        viewTips.SetToolTip(cqOnly, L.T("Nur CQ-Rufe in der Liste zeigen. Meldungen an dich bleiben sichtbar. Ohne Haken sind alle Meldungen wieder da."));
         void ChooseFtxView(FtxView view)
         {
             if (view == qso.View) return;
             SetFtxView(view);
-            FtxLook.SaveView(view);
+            FtxLook.SaveView(view, cqOnly.Checked);
         }
         qso.ResumeClicked += () => { runner.Continue(TimeSync.UtcNow); ShowRunner(L.T("Geht nach dem nächsten Takt der Gegenstation weiter.")); };
         qso.CancelClicked += () => StopRunner(L.T("Kontakt abgebrochen."));
@@ -884,7 +893,7 @@ internal sealed class DigitalPage : Panel
         }
         // Der eigene Ton bleibt, solange er im Bereich liegt und dort zuletzt kein anderer gerufen hat
         var now = TimeSync.UtcNow;
-        var others = ftxList.Items.OfType<FtxSpot>().TakeWhile(s => (now - s.Time).TotalSeconds < 90).Where(s => !FtxLook.IsSent(s)).Select(s => s.AudioHz).ToArray();
+        var others = ftxSpots.TakeWhile(s => (now - s.Time).TotalSeconds < 90).Where(s => !FtxLook.IsSent(s)).Select(s => s.AudioHz).ToArray();
         if (!FoxTone.Usable(transmit.Prepared.Tone, others, spectrum.CallTop)) transmit.SetFtxTone(FoxTone.Free(others, spectrum.CallTop));
         transmit.SetToneFloor(FoxTone.CallFrom);
     }
@@ -999,10 +1008,11 @@ internal sealed class DigitalPage : Panel
     internal void TestClick(FtxSpot spot) => AnswerSpot(spot);
     /// <summary>Für den Selbsttest: eigene FT8-Sendung vermerken, ohne zu senden.</summary>
     internal void TestSent(string message) => OnTransmitted(TxSignal.Create(new TxRequest("FT8", message, 1500), TxGuard.Callsign, out _)!);
-    /// <summary>Für Bildschirmfotos: Kontakt in FT8 bzw. Text in PSK31; Rufzeichen nur für das Bild. FT991A_SNAPSHOT_ANSICHT=kacheln|kontakt wählt die Ansicht.</summary>
+    /// <summary>Für Bildschirmfotos: Kontakt in FT8 bzw. Text in PSK31; Rufzeichen nur für das Bild. FT991A_SNAPSHOT_ANSICHT=kacheln|kontakt wählt die Ansicht, FT991A_SNAPSHOT_CQ=1 den Filter „CQ only“.</summary>
     internal void DemoContact(string demoMode, bool question = false, bool running = false)
     {
         if (Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_ANSICHT") is { } wanted) SetFtxView(wanted == "kacheln" ? FtxView.Tiles : FtxView.Contact);
+        cqOnly.Checked = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_CQ") == "1";
         TxGuard.SetCallsign("W9XYZ");
         clockBar.Visible = false;
         modeBar.Mode = demoMode;
@@ -1037,7 +1047,14 @@ internal sealed class DigitalPage : Panel
                 runner.SlotDecoded(t0.AddSeconds(period * n));
                 n--;
             }
-            foreach (int i in Enumerable.Range(0, 24)) AddFtxSpot(S($"CQ {DemoPrefixes[i % DemoPrefixes.Length]}{i % 10}{(char)('A' + i / 10)}XYZ", i - 20, 500 + 80 * i));
+            string Demo(int i) => $"{DemoPrefixes[i % DemoPrefixes.Length]}{i % 10}{(char)('A' + i / 10)}XYZ";
+            foreach (int i in Enumerable.Range(0, 24))
+            {
+                AddFtxSpot(S("CQ " + Demo(i), i - 20, 500 + 80 * i));
+                if (i % 2 == 0) AddFtxSpot(S($"{Demo(i + 5)} {Demo(i + 30)} {(i % 4 == 0 ? "RR73" : "R-11")}", i - 18, 540 + 80 * i)); // zwischen anderen
+                if (i == 18) AddFtxSpot(S("W9XYZ G4ABC IO91", 2, 900));
+            }
+            status.Text = L.F("{0} {1:HH:mm:ss} UTC · {2} Meldung(en)", demoMode, t0.AddSeconds(period * (n - 1)).UtcDateTime, 44);
             ShowRunner();
             return;
         }
@@ -1201,6 +1218,7 @@ internal sealed class DigitalPage : Panel
         bool fromJs8 = selection.Mode == "JS8" && next.Mode != "JS8";
         selection = next;
         using var pause = new RedrawPause(this); // alle Zwischenstände der neuen Anordnung überspringen
+        if (cqOnly.Checked) FillFtx(); // gilt in der Automatik nicht
         transmit.SetSelection(next);
         qso.ShowFlow();
         spectrum.EnableTuning(selection.CanSelectAudio);
@@ -1470,13 +1488,35 @@ internal sealed class DigitalPage : Panel
             qso.ShowFlow();
         }
         tiles.Add(spot);
+        ftxSpots.Insert(0, spot);
+        var dropped = ftxSpots.Count > 1000 ? ftxSpots[^1] : null;
+        if (dropped is not null) ftxSpots.RemoveAt(ftxSpots.Count - 1);
+        bool gone = dropped is not null && ftxList.Items.Count > 0 && ReferenceEquals(ftxList.Items[^1], dropped);
+        if (gone || InFtxList(spot))
+        {
+            ftxList.BeginUpdate();
+            if (gone) ftxList.Items.RemoveAt(ftxList.Items.Count - 1);
+            if (InFtxList(spot)) ftxList.Items.Insert(0, spot);
+            ftxList.EndUpdate();
+        }
+        ftxHead.Invalidate();
+        resultFtx.Text = L.F("Meldungen ({0})", ftxSpots.Count);
+        resultFtx.Width = TextRenderer.MeasureText(resultFtx.Text, resultFtx.Font).Width + 24;
+    }
+
+    /// <summary>Der Filter gilt nur, wo sein Haken zu sehen ist, nicht in der Automatik.</summary>
+    private bool CqFilter => cqOnly.Checked && QsoFlow.IsFtx(selection.Mode);
+
+    private bool InFtxList(FtxSpot spot) => !CqFilter || FtxLook.IsCq(spot) || !FtxLook.IsSent(spot) && FtxLook.IsMine(spot);
+
+    /// <summary>Liste nach einem Wechsel des Filters neu füllen, in einem Zug gezeichnet.</summary>
+    private void FillFtx()
+    {
         ftxList.BeginUpdate();
-        ftxList.Items.Insert(0, spot);
-        while (ftxList.Items.Count > 1000) ftxList.Items.RemoveAt(ftxList.Items.Count - 1);
+        ftxList.Items.Clear();
+        ftxList.Items.AddRange([.. ftxSpots.Where(InFtxList)]);
         ftxList.EndUpdate();
         ftxHead.Invalidate();
-        resultFtx.Text = L.F("Meldungen ({0})", ftxList.Items.Count);
-        resultFtx.Width = TextRenderer.MeasureText(resultFtx.Text, resultFtx.Font).Width + 24;
     }
 
     // ---------------------------------------------------------------- JS8
@@ -1548,6 +1588,7 @@ internal sealed class DigitalPage : Panel
 
     private void ClearFtx()
     {
+        ftxSpots.Clear();
         ftxList.Items.Clear();
         resultFtx.Text = L.T("Meldungen");
         resultFtx.Width = TextRenderer.MeasureText(resultFtx.Text, resultFtx.Font).Width + 24;
@@ -1566,6 +1607,8 @@ internal sealed class DigitalPage : Panel
 
     private FtxColumns FtxColumnsNow => FtxColumns.For(ftxHead.Width - SystemInformation.VerticalScrollBarWidth);
 
+    private string FtxTitle => CqFilter ? L.F("Meldungen ({0} von {1})", ftxList.Items.Count, ftxSpots.Count) : L.F("Meldungen ({0})", ftxSpots.Count);
+
     private void DrawFtxHead(Graphics g)
     {
         var t = Theme.Current;
@@ -1577,7 +1620,7 @@ internal sealed class DigitalPage : Panel
         if (c.Dt >= 0) Head(2, c.Dt, 40);
         if (c.Hz >= 0) Head(3, c.Hz, 46);
         // Die Anzahl steht im Kopf, weil bei fest gewähltem FT8/FT4 der Unterreiter entfällt
-        FtxLook.Text(g, L.F("Meldungen ({0})", ftxList.Items.Count), FtxLook.ListBold, new Rectangle(c.Text, 0, Math.Max(0, c.TextRight - c.Text), h), t.Text);
+        FtxLook.Text(g, FtxTitle, FtxLook.ListBold, new Rectangle(c.Text, 0, Math.Max(0, c.TextRight - c.Text), h), t.Text);
         if (c.Land >= 0) Head(6, c.Land, c.LandRight - c.Land);
         if (c.Distance >= 0) { Head(4, c.Distance, 76, TextFormatFlags.Right); Head(5, c.Bearing - 8, 52, TextFormatFlags.Right); }
 
@@ -1642,6 +1685,8 @@ internal sealed class DigitalPage : Panel
     internal CqTiles Tiles => tiles;
     internal bool FtxWide => ftxWide;
     internal ListBox Messages => ftxList;
+    internal string MessagesTitle => FtxTitle;
+    internal CheckBox CqOnly => cqOnly;
 
     private void ClearWspr()
     {
