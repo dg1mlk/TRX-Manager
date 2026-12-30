@@ -136,7 +136,7 @@ internal sealed class FtxDecoder
     private readonly double[] _window;
     private readonly Transform _transform, _slotTransform, _basebandTransform;
     private readonly int _inputRate;
-    private readonly FtxCallHash _calls = new();
+    private readonly FtxCallHash _calls;
     private readonly Biquad _lp1, _lp2;
     private readonly float[] _slot;
     private long _slotNumber = long.MinValue;
@@ -165,8 +165,10 @@ internal sealed class FtxDecoder
     /// <summary>Meldungen zeigen übereinstimmend einen großen Zeitversatz (Median DT in Sekunden).</summary>
     public event Action<double>? ClockSuspect;
 
-    public FtxDecoder(int inputRate, FtxProtocol protocol)
+    /// <param name="calls">Gehörte Rufzeichen; gemeinsam benutzt bleiben sie über einen Neustart des Empfangs hinaus bekannt.</param>
+    public FtxDecoder(int inputRate, FtxProtocol protocol, FtxCallHash? calls = null)
     {
+        _calls = calls ?? new();
         _p = protocol;
         _inputRate = inputRate;
         _nfft = 2 * protocol.SymbolSamples;

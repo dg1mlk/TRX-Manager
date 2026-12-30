@@ -21,7 +21,9 @@ internal sealed class QsoRunner(QsoFlow flow)
 
     private bool armed, insist, answered;
     private QsoStep step;
-    private int total;
+    private int total, misses;
+    /// <summary>So viele Sendungen dürfen hintereinander ausfallen, weil das Gerät nicht antwortet.</summary>
+    internal const int MaxMisses = 3;
     private long lastSlot, busySlot;
     private DateTimeOffset lastActivity;
     private double period = 15;
@@ -55,21 +57,39 @@ internal sealed class QsoRunner(QsoFlow flow)
     /// <summary>Eine Meldung geht hinaus. expected: Text des aktuellen Schritts.</summary>
     internal void Sent(string text, string expected, DateTimeOffset start)
     {
+        if (!Begin(text, expected, start)) return;
+        Attempts++;
+        total++;
+        misses = 0;
+        lastActivity = start;
+    }
+
+    /// <summary>
+    /// Die Meldung ist ausgefallen, weil das Gerät nicht (rechtzeitig) geantwortet hat; gesendet wurde nichts. Der Kontakt geht im nächsten
+    /// passenden Takt weiter, auch wenn es die erste Meldung nach „Senden“ war. Nach drei Ausfällen hintereinander ist Schluss.
+    /// </summary>
+    internal void Missed(string text, string expected, DateTimeOffset start, DateTimeOffset now)
+    {
+        if (!Begin(text, expected, start)) return;
+        lastActivity = now;
+        if (++misses >= MaxMisses) Stop();
+    }
+
+    private bool Begin(string text, string expected, DateTimeOffset start)
+    {
         period = TxSignal.PeriodOf(flow.Mode);
         if (!Active)
         {
-            if (!armed || period <= 0 || flow.Partner.Length == 0 || flow.Step == QsoStep.Cq || !string.Equals(text, expected, StringComparison.OrdinalIgnoreCase)) { armed = false; return; }
+            if (!armed || period <= 0 || flow.Partner.Length == 0 || flow.Step == QsoStep.Cq || !string.Equals(text, expected, StringComparison.OrdinalIgnoreCase)) { armed = false; return false; }
             armed = false;
             Active = true;
             step = flow.Step;
-            Attempts = total = 0;
+            Attempts = total = misses = 0;
             answered = insist = false;
             lastSlot = busySlot = long.MinValue;
             Parity = (int)(TxSignal.SlotIndex(start, period) % 2);
         }
-        Attempts++;
-        total++;
-        lastActivity = start;
+        return true;
     }
 
     /// <summary>Sendung zu Ende. ok = vollständig und ohne Fehler.</summary>
