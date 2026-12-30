@@ -370,7 +370,7 @@ namespace Ft991aBackup
                 Check(Until(() => !sim.Transmitting && !panel.Sending && !WlanAudioPlayer.Muted && panel.Key.Shown == PttKey.State.Ready), "PTT losgelassen: sendet weiter");
                 panel.Key.Press();
                 Check(Until(() => sim.Transmitting), "PTT zum zweiten Mal");
-                Check(panel.StopTransmission() && Until(() => !sim.Transmitting && !live.Transmitting), "Esc beendet PTT nicht");
+                Check(panel.StopTransmission() && Until(() => !sim.Transmitting && !live.Transmitting && !WlanAudioPlayer.Muted && panel.Key.Shown == PttKey.State.Ready), "Esc beendet PTT nicht"); // erst dann nimmt die Taste den nächsten Druck an
                 panel.Key.Release();
                 panel.Key.Press();
                 Check(Until(() => sim.Transmitting), "PTT zum dritten Mal");
