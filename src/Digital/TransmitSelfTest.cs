@@ -70,7 +70,7 @@ internal static class TransmitSelfTest
             SpectrumTempo();
             Pairs();
             SliderSteps();
-            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); LevelSlider(); WsprSeries(); ShiftWarning(); ShiftDisplay(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
+            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); LevelSlider(); LevelPerBand(); WsprSeries(); ShiftWarning(); ShiftDisplay(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
@@ -997,12 +997,24 @@ internal static class TransmitSelfTest
             strongest = (top + 1) * DigitalSpectrum.MaxHz / 256.0;
             amplitude = bins[top];
         };
-        live.StatusChanged += st => { if (st.Transmitting && calibration.Feed(TimeSync.UtcNow, tx.Timing, st.PoRaw, st.AlcRaw, st.SwrRaw)) tx.Stop(); };
+        // Nach dem ersten hohen ALC-Messwert muss der nächste das Ende bringen. In Messwerten geprüft, nicht in Sekunden: Wie dicht sie kommen, hängt vom Rechner ab
         var spent = Stopwatch.StartNew();
+        double stoppedAt = -1, wantedAt = -1;
+        bool overdue = false;
+        live.StatusChanged += st =>
+        {
+            if (!st.Transmitting) return;
+            var (now, timing) = (TimeSync.UtcNow, tx.Timing);
+            bool done = calibration.Feed(now, timing, st.PoRaw, st.AlcRaw, st.SwrRaw);
+            if (done) { stoppedAt = spent.Elapsed.TotalSeconds; tx.Stop(); }
+            if (stoppedAt >= 0 || timing is not { Start: { } begin, End: not null }) return;
+            if (wantedAt >= 0) overdue = true;
+            else if (MeterCal.AlcPercent(st.AlcRaw) > 10 && (now - begin).TotalSeconds is > 0 and var at && at % LevelCalibration.StepSeconds > 0.5) wantedAt = spent.Elapsed.TotalSeconds;
+        };
         var sent = tx.SendAsync(TxSignal.LevelSweep(1500), Device, 1).GetAwaiter().GetResult();
         var found = calibration.Result();
         Check(Math.Abs(strongest - 1500) < 25 && amplitude is > 0.02 and < 0.2 && tx.AudioAt(TimeSync.UtcNow, 100) is null, $"TX-Spektrum: {strongest:0} Hz, {amplitude:0.000}");
-        Check(sent is { WasKeyed: true, Error: null, MayStillTransmit: false } && !sim.Transmitting && spent.Elapsed.TotalSeconds < 8, "Einmessen endet nicht, sobald die ALC eingreift: " + sent.Error);
+        Check(sent is { WasKeyed: true, Error: null, MayStillTransmit: false } && !sim.Transmitting && stoppedAt >= 0 && !overdue && spent.Elapsed.TotalSeconds - stoppedAt < 4, $"Einmessen endet nicht, sobald die ALC eingreift: Messwert {wantedAt:0.0} s, Stopp {stoppedAt:0.0} s, Ende {spent.Elapsed.TotalSeconds:0.0} s, {sent.Error}");
         // Auf einem ausgelasteten Rechner kann auf einer Stufe der Messwert fehlen, dann gilt die nächstkleinere: nie eine lautere
         Check(found is { Outcome: CalibrationOutcome.Found, Level: 10 or 7 }, "Einmessen am simulierten Gerät: " + found);
         Check(sim.Written.ToArray().All(w => !w.StartsWith("1A 05", StringComparison.Ordinal) && !w.StartsWith("14 ", StringComparison.Ordinal)), "Einmessen verstellt etwas am Gerät");
@@ -2064,6 +2076,91 @@ internal static class TransmitSelfTest
         Check(Until(() => !bar.Active) && Until(() => slider.Enabled) && slider.Value == before, "Pegel nach dem Einmessen");
         live.Stop();
         form.Close();
+    }
+
+    /// <summary>Pegel je Band: gilt nur für gleiches Gerät, Band, Leistung und gleichen Tonweg; von Hand Verstelltes bleibt.</summary>
+    private static void LevelPerBand()
+    {
+        var key = new LevelKey("IC-7110", "20 m", 8, "Wi-Fi 50 / Icom WLAN Audio");
+        var store = new LevelMemory();
+        store.Set(key, 0, new StoredLevel(30, true));
+        store.Set(key, 1, new StoredLevel(24, true));
+        store.Set(key with { Band = "40 m" }, 0, new StoredLevel(18, false));
+        store.Set(key, 0, new StoredLevel(31, true));
+        var lines = store.Lines().ToList();
+        var read = LevelMemory.Parse(lines.Concat(["", "Unsinn", "IC-7110\t20 m\tx\ty\t0\t30\tM", "IC-7110\t20 m\t8\ty\t2\t30\tM", "IC-7110\t20 m\t8\ty\t0\t0\tM", "IC-7110\t20 m\t8\ty\t0\t101\tM", "IC-7110\t20 m\t8\ty\t0\t30\t?", "\t20 m\t8\ty\t0\t30\tM"]));
+        Check(read.Count == 3 && read.Find(key, 0) == new StoredLevel(31, true) && read.Find(key, 1) == new StoredLevel(24, true) && read.Find(key with { Band = "40 m" }, 0) == new StoredLevel(18, false)
+            && read.Find(key with { PowerW = 5 }, 0) == null && read.Find(key with { Rig = "IC-705" }, 0) == null && read.Find(key with { Path = "Wi-Fi 60 / Icom WLAN Audio" }, 0) == null, "Pegel je Band: Datei " + string.Join(" | ", lines));
+        for (int i = 0; i < LevelMemory.Most + 5; i++) read.Set(key with { PowerW = 100 + i }, 0, new StoredLevel(10, true));
+        Check(read.Count == LevelMemory.Most && read.Find(key, 0) == null && LevelMemory.Clean(" a\tb\r\n") == "a b", "Pegel je Band: Höchstzahl");
+
+        var previous = RigProfiles.Current;
+        RigProfiles.Current = RigProfiles.Ic7110;
+        try
+        {
+            using var page = new DigitalPage(new RigControl(() => null)) { Visible = true };
+            var bar = page.TransmitBar;
+            bar.TestDevices = [Device];
+            bar.TestOutput(Device);
+            bar.SetSelection(new DecoderSelection("FT8"));
+            IEnumerable<System.Windows.Forms.Control> All(System.Windows.Forms.Control c) => c.Controls.Cast<System.Windows.Forms.Control>().SelectMany(x => new[] { x }.Concat(All(x)));
+            var slider = All(bar).OfType<MiniSlider>().First();
+            var usb = DataMod.Parse(RigProfiles.Ic7110, "ZQ1128;");
+            void Radio(long hz, int watts, DataMod? mod) => bar.TestStatus(new RadioStatus { Valid = true, FrequencyHz = hz, Mode = 'C', PowerW = watts, DataMod = mod });
+            void Shows(int percent, bool measured, string what) => Check(slider.Value == percent && bar.LevelText == percent + " %" + (measured ? " ✓" : ""), $"Pegel je Band, {what}: {slider.Value}, „{bar.LevelText}“ statt {percent}{(measured ? " ✓" : "")} ({bar.StatusText})");
+            string again = L.F("Der Pegel ist für {0} und {1} W eingemessen, jetzt ist etwas anderes eingestellt. Bitte neu einmessen.", "20 m", 8);
+
+            Radio(14074000, 8, usb);
+            int first = slider.Value;
+            Shows(first, false, "Anfang");
+            bar.TestCalibrated(new CalibrationResult(CalibrationOutcome.Found, 30, 60, 0, 24, 1.2));
+            Shows(30, true, "nach dem Einmessen");
+            Radio(7074000, 8, usb);
+            Shows(30, false, "neues Band");
+            Check(bar.StatusText == again || TxGuard.Callsign.Length == 0, "Pegel je Band: kein Hinweis im neuen Band: " + bar.StatusText);
+            bar.TestCalibrated(new CalibrationResult(CalibrationOutcome.Found, 18, 60, 0, 14, 1.2));
+            Shows(18, true, "zweites Band");
+            Radio(14076000, 8, usb);
+            Shows(30, true, "zurück im ersten Band");
+            bar.SetSelection(new DecoderSelection("PSK31"));
+            Shows(24, true, "PSK31");
+            Radio(7074000, 8, usb);
+            Shows(14, true, "PSK31 im zweiten Band");
+            bar.SetSelection(new DecoderSelection("FT8"));
+            Shows(18, true, "FT8 im zweiten Band");
+
+            Radio(7074000, 20, usb);
+            Shows(18, false, "andere Leistung");
+            Radio(7074000, 8, null); // Eingang gerade nicht gelesen
+            Radio(7074000, 8, usb);
+            Shows(18, true, "Leistung zurück");
+            Radio(7074000, 8, DataMod.Parse(RigProfiles.Ic7110, "ZQ1200;"));
+            Shows(18, false, "anderer MOD Level");
+            Radio(7074000, 8, usb);
+
+            slider.StepKey(1);
+            Shows(19, false, "von Hand");
+            Radio(14074000, 8, usb);
+            Shows(30, true, "nach dem Verstellen im anderen Band");
+            Radio(7074000, 8, usb);
+            Shows(19, false, "von Hand Verstelltes überschrieben");
+            var clock = Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < 700) { System.Windows.Forms.Application.DoEvents(); Thread.Sleep(10); } // der Regler meldet die Tasten verspätet
+            Radio(14074000, 8, usb);
+            Shows(30, true, "verspätete Meldung des Reglers im falschen Band");
+            slider.StepKey(1);
+            bar.SetSelection(new DecoderSelection("PSK31"));
+            Shows(24, true, "PSK31 nach dem Verstellen in FT8");
+            bar.SetSelection(new DecoderSelection("FT8"));
+            Shows(31, false, "FT8 verstellt");
+            Radio(7074000, 8, usb);
+            var other = new AudioOutputDevice(7, "Andere Soundkarte");
+            bar.TestDevices = [other];
+            bar.TestOutput(other);
+            Radio(14074000, 8, usb);
+            Shows(19, false, "andere Tonausgabe");
+        }
+        finally { RigProfiles.Current = previous; }
     }
 
     /// <summary>
