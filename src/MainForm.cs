@@ -586,7 +586,7 @@ namespace Ft991aBackup
             btnCsv.Click += (s, e) => ExportCsv();
             btnRead.Click += (s, e) => ReadFromRadio();
             btnWrite.Click += (s, e) => WriteToRadio();
-            btnCancel.Click += (s, e) => { var c = opController; if (c != null) { c.CancelExclusive(); Log(L.T("Abbruch angefordert …")); } };
+            btnCancel.Click += (s, e) => { updateCancel?.Cancel(); var c = opController; if (c != null) { c.CancelExclusive(); Log(L.T("Abbruch angefordert …")); } };
             btnRefresh.Click += (s, e) => RefreshPorts(true);
             btnNet.Click += (s, e) => EditNetwork();
             cbPort.SelectedIndexChanged += (s, e) => UpdatePortFields();
@@ -1961,7 +1961,10 @@ namespace Ft991aBackup
             ShowUpdate(r);
         }
 
-        private void ShowUpdate(ReleaseInfo r)
+        /// <summary>Bricht das laufende Herunterladen eines Updates ab; null = es läuft keines.</summary>
+        private System.Threading.CancellationTokenSource updateCancel;
+
+        private async void ShowUpdate(ReleaseInfo r)
         {
             updateTimer.Interval = 15 * 60 * 1000;
             pendingUpdate = r;
@@ -1978,22 +1981,20 @@ namespace Ft991aBackup
             if (!ConfirmDiscard()) return;
             Log(L.F("Lade Update {0} herunter …", r.Display));
             SetBusy(true);
-            Task.Factory.StartNew(() =>
+            bool quit = false;
+            string problem = null;
+            using (updateCancel = new System.Threading.CancellationTokenSource())
             {
-                try
-                {
-                    bool quit = Updater.DownloadAndRun(this, r, pct => SetProgress(pct, 100));
-                    Ui(() =>
-                    {
-                        SetBusy(false);
-                        if (quit) { Log(L.T("Setup gestartet – das Programm wird beendet und danach neu gestartet.")); dirty = false; Close(); } // Schließen wartet auf die Freigabe der Verbindung
-                    });
-                }
-                catch (Exception ex)
-                {
-                    Ui(() => { SetBusy(false); Log(L.T("Update fehlgeschlagen: ") + ex.Message); MessageBox.Show(this, ex.Message, "Update", MessageBoxButtons.OK, MessageBoxIcon.Warning); });
-                }
-            });
+                var cancel = updateCancel.Token;
+                try { quit = await Task.Run(() => Updater.DownloadAndRunAsync(r, pct => SetProgress(pct, 100), cancel)); }
+                catch (OperationCanceledException) when (cancel.IsCancellationRequested) { problem = ""; Log(L.T("Update abgebrochen.")); }
+                catch (Exception ex) { problem = ex.Message; }
+                updateCancel = null;
+            }
+            if (IsDisposed) return;
+            SetBusy(false);
+            if (quit) { Log(L.T("Setup gestartet – das Programm wird beendet und danach neu gestartet.")); dirty = false; Close(); } // Schließen wartet auf die Freigabe der Verbindung
+            else if (!string.IsNullOrEmpty(problem)) { Log(L.T("Update fehlgeschlagen: ") + problem); MessageBox.Show(this, problem, "Update", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
 
         // ================================================================ Live-Betrieb

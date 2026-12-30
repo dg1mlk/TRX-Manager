@@ -12,6 +12,12 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Speicherkanäle: „CSV“ stürzte ab, wenn die Datei noch in Excel geöffnet war, und ließ Kanäle mit fehlerhaften Angaben ohne Hinweis weg. Jetzt erscheint in beiden Fällen eine Meldung.
 - Speicherkanäle: Eine sehr lange Zahl als Frequenz oder ein nicht erreichbarer Ordner Dokumente löst keinen Absturz mehr aus.
 - Sprache, Bandspeicher und Spaltenbreite werden wie alle anderen Einstellungen geschützt gespeichert.
+- DX-Cluster: Legt ein Cluster gleich nach dem Verbinden wieder auf, rief ihn das Programm endlos alle 5 Sekunden an. Jetzt wächst die Pause bis auf 2 Minuten.
+- DX-Cluster: Nach Standby oder einem Netzausfall blieb „Verbunden“ stehen, obwohl nichts mehr kam. Das Programm merkt das jetzt nach etwa anderthalb Minuten und verbindet neu.
+- Update: Blieb das Herunterladen hängen, war das Programm bis zum Neustart gesperrt. Jetzt bricht es nach 30 Sekunden ohne Daten mit einer Meldung ab, und „Abbrechen“ wirkt.
+- Update: Ging die PC-Uhr einmal vor, suchte das Programm danach nicht mehr von selbst nach neuen Versionen.
+- KW-Hörplan: Während des Aktualisierens konnte die Liste kurz falsche oder fehlende Standorte zeigen. Eine unvollständig geladene oder veränderte Beschreibung von EiBi ersetzt die vorhandene nicht mehr.
+- KW-Hörplan: Ohne Internet gilt nach einem Programmupdate der mitgelieferte Plan, wenn er neuer ist als der gespeicherte.
 
 ## [0.23] – 2026-12-30
 

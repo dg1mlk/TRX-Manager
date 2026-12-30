@@ -1,0 +1,98 @@
+// Selbsttest „Netz“: DX-Cluster, der gleich auflegt, hängender Update-Download, geänderte oder veraltete EiBi-Daten. Nur örtliche Verbindungen.
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Ft991aBackup;
+
+internal static class NetworkSelfTest
+{
+    private static TextWriter log = TextWriter.Null;
+    private static bool ok;
+
+    private static void Check(bool condition, string what)
+    {
+        if (!condition) { ok = false; log.WriteLine("  Netz FEHLER: " + what); }
+    }
+
+    public static bool Run(TextWriter output)
+    {
+        log = output; ok = true;
+        try { ClusterHangsUp(); Download().GetAwaiter().GetResult(); Schedule(); }
+        catch (Exception ex) { Check(false, ex.ToString()); }
+        log.WriteLine("Netz: Cluster, Update-Download, KW-Hörplan " + (ok ? "OK" : "FEHLER"));
+        return ok;
+    }
+
+    /// <summary>Der Cluster nimmt an und legt sofort auf: Die Wartezeit muss trotzdem wachsen.</summary>
+    private static void ClusterHangsUp()
+    {
+        var server = new TcpListener(IPAddress.Loopback, 0);
+        server.Start();
+        _ = Task.Run(() => { try { while (true) server.AcceptTcpClient().Close(); } catch (SocketException) { } catch (InvalidOperationException) { } });
+        var states = new List<string>();
+        using var waiting = new ManualResetEventSlim();
+        using var client = new DxClusterClient { RetrySeconds = [0, 1, 77] };
+        client.State += (_, text) => { lock (states) states.Add(text); if (text.Contains("77")) waiting.Set(); };
+        client.Start("127.0.0.1", ((IPEndPoint)server.LocalEndpoint).Port, "W9XYZ");
+        Check(waiting.Wait(15000), "Cluster, der gleich auflegt, wird ohne wachsende Pause angerufen");
+        client.Stop();
+        server.Stop();
+        lock (states) Check(states.Count(s => s.StartsWith(L.T("Verbunden mit "), StringComparison.Ordinal)) == 3, "Zahl der Versuche: " + string.Join(" | ", states));
+    }
+
+    /// <summary>Liefert einmal Daten, dann nichts mehr.</summary>
+    private sealed class StalledStream(byte[] first) : MemoryStream(first)
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancel = default)
+        {
+            int n = Read(buffer.Span);
+            if (n == 0) await Task.Delay(Timeout.Infinite, cancel).ConfigureAwait(false);
+            return n;
+        }
+    }
+
+    private static async Task Download()
+    {
+        var data = Enumerable.Range(0, 300_000).Select(i => (byte)i).ToArray();
+        var percent = new List<int>();
+        using (var target = new MemoryStream())
+        {
+            await Updater.CopyAsync(new MemoryStream(data), target, data.Length, percent.Add, TimeSpan.FromSeconds(5), CancellationToken.None).ConfigureAwait(false);
+            Check(target.ToArray().AsSpan().SequenceEqual(data) && percent.Last() == 100 && percent.Distinct().Count() == percent.Count, "Download vollständig, jeder Prozentwert einmal");
+        }
+        try { await Updater.CopyAsync(new StalledStream(data), Stream.Null, data.Length * 2, _ => { }, TimeSpan.FromMilliseconds(200), CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false); Check(false, "hängender Download endet"); }
+        catch (IOException) { }
+        using var stop = new CancellationTokenSource(200);
+        try { await Updater.CopyAsync(new StalledStream(data), Stream.Null, 0, _ => { }, TimeSpan.FromMinutes(1), stop.Token).WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false); Check(false, "Abbrechen beendet den Download"); }
+        catch (OperationCanceledException) { }
+    }
+
+    private sealed class Answer(string text) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(text, Encoding.Latin1) });
+    }
+
+    private static void Schedule()
+    {
+        static string[] Plan(string day, string station) => ["# EiBi b26, geladen " + day + " – " + ShortwaveSchedule.AllLanguagesMark + ShortwaveSchedule.NumbersMark, "6070;0000-2400;;D;" + station + ";D;Eu;;1;;"];
+        string First(string[] saved, string[] builtIn) => ShortwaveSchedule.Choose(saved, builtIn, out _, out _)[0].Station;
+        Check(First(Plan("2026-12-20", "gespeichert"), Plan("2026-12-13", "neu")) == "gespeichert" && First(Plan("2026-12-13", "gespeichert"), Plan("2026-12-13", "neu")) == "gespeichert", "gespeicherter Plan gilt");
+        Check(First(Plan("2026-12-01", "gespeichert"), Plan("2026-12-13", "neu")) == "neu", "mitgelieferter Plan ist neuer");
+        Check(First([], Plan("2026-12-13", "neu")) == "neu" && First(["# EiBi b26, geladen 2026-12-20", "6070;0000-2400;;D;alt;D;Eu;;1;;"], Plan("2026-12-13", "neu")) == "neu", "ohne oder mit altem Stand");
+        // abgeschnittene Beschreibung: Standorte und Länder bleiben, nichts wird gespeichert
+        var before = File.Exists(ShortwaveInfo.CacheFile) ? File.GetLastWriteTimeUtc(ShortwaveInfo.CacheFile) : DateTime.MinValue;
+        using var http = new HttpClient(new Answer("   II) Country codes\r\n   AFG  Afghanistan\r\n   IV) Transmitter site codes\r\n   AFG: Kabul 34N32-69E20\r\n"));
+        ShortwaveInfo.DownloadAsync(http).GetAwaiter().GetResult();
+        var after = File.Exists(ShortwaveInfo.CacheFile) ? File.GetLastWriteTimeUtc(ShortwaveInfo.CacheFile) : DateTime.MinValue;
+        Check(before == after && ShortwaveInfo.SiteOf(new Broadcast { Itu = "LTU", Site = "" }) != null | ShortwaveInfo.CountryName("LTU") != "LTU", "unvollständige EiBi-Beschreibung übernommen");
+    }
+}

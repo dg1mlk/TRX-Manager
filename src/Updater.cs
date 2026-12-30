@@ -9,6 +9,7 @@ using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -72,16 +73,18 @@ namespace Ft991aBackup
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(StateFile));
-                File.WriteAllLines(StateFile, new[] { AutoCheck ? "1" : "0", lastCheck.ToString("o", CultureInfo.InvariantCulture), skipped ?? "", lastSeen ?? "" });
+                SafeFile.WriteAllLines(StateFile, new[] { AutoCheck ? "1" : "0", lastCheck.ToString("o", CultureInfo.InvariantCulture), skipped ?? "", lastSeen ?? "" });
             }
             catch { }
         }
 
-        public static bool DueForAutoCheck { get { return AutoCheck && (DateTime.UtcNow - lastCheck).TotalHours >= 20; } }
+        public static bool DueForAutoCheck { get { return AutoCheck && SinceLastCheck.TotalHours >= 20; } }
 
         /// <summary>Bei laufendem Programm: alle 3 Stunden erneut prüfen (Manifest ist nur wenige hundert Byte).</summary>
-        public static bool DueWhileRunning { get { return AutoCheck && (DateTime.UtcNow - lastCheck).TotalHours >= 3; } }
+        public static bool DueWhileRunning { get { return AutoCheck && SinceLastCheck.TotalHours >= 3; } }
+
+        /// <summary>Liegt die letzte Prüfung in der Zukunft (die PC-Uhr ging damals falsch), zählt sie nicht.</summary>
+        private static TimeSpan SinceLastCheck { get { return lastCheck > DateTime.UtcNow ? TimeSpan.MaxValue : DateTime.UtcNow - lastCheck; } }
 
         // ---------------------------------------------------------------- Abfrage
 
@@ -226,25 +229,17 @@ namespace Ft991aBackup
         // ---------------------------------------------------------------- Herunterladen und installieren
 
         /// <summary>Lädt das Setup, prüft die SHA-256-Prüfsumme und startet es. true = Programm soll sich beenden.</summary>
-        public static bool DownloadAndRun(IWin32Window owner, ReleaseInfo r, Action<int> progress)
+        public static async Task<bool> DownloadAndRunAsync(ReleaseInfo r, Action<int> progress, CancellationToken cancel)
         {
             if (r.SetupUrl == null) { Shell.Open(r.PageUrl); return false; }
             string dir = Path.Combine(Path.GetTempPath(), "TRX-Manager-Update");
             Directory.CreateDirectory(dir);
             string file = Path.Combine(dir, Path.GetFileName(r.SetupName));
 
-            using (var resp = Http.GetAsync(r.SetupUrl, System.Net.Http.HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult().EnsureSuccessStatusCode())
-            using (var src = resp.Content.ReadAsStream())
+            using (var resp = (await Http.GetAsync(r.SetupUrl, System.Net.Http.HttpCompletionOption.ResponseHeadersRead, cancel).ConfigureAwait(false)).EnsureSuccessStatusCode())
+            using (var src = await resp.Content.ReadAsStreamAsync(cancel).ConfigureAwait(false))
             using (var dst = File.Create(file))
-            {
-                var buf = new byte[65536];
-                long total = 0, size = resp.Content.Headers.ContentLength ?? r.SetupSize; int n;
-                while ((n = src.Read(buf, 0, buf.Length)) > 0)
-                {
-                    dst.Write(buf, 0, n); total += n;
-                    if (size > 0) progress((int)(total * 100 / size));
-                }
-            }
+                await CopyAsync(src, dst, resp.Content.Headers.ContentLength ?? r.SetupSize, progress, StallTimeout, cancel).ConfigureAwait(false);
 
             string expected = r.Sha256; // aus dem Manifest
             string actual;
@@ -256,9 +251,36 @@ namespace Ft991aBackup
                 throw new IOException(L.T("Die Prüfsumme des heruntergeladenen Setups stimmt nicht – Update abgebrochen."));
             }
 
+            cancel.ThrowIfCancellationRequested();
             // Setup startet mit Fortschrittsanzeige, schließt das Programm und startet es danach neu
             Process.Start(new ProcessStartInfo(file, "/SILENT /CLOSEAPPLICATIONS /NORESTART") { UseShellExecute = true });
             return true;
+        }
+
+        /// <summary>So lange darf beim Herunterladen nichts ankommen. Die Gesamtdauer ist nicht begrenzt, langsame Leitungen kommen auch durch.</summary>
+        private static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(30);
+
+        /// <summary>Daten kopieren und den Fortschritt in ganzen Prozent melden. IOException, wenn <paramref name="stall"/> lang nichts kommt.</summary>
+        internal static async Task CopyAsync(Stream src, Stream dst, long size, Action<int> progress, TimeSpan stall, CancellationToken cancel)
+        {
+            var buf = new byte[65536];
+            long total = 0;
+            int shown = -1;
+            while (true)
+            {
+                int n;
+                using (var idle = CancellationTokenSource.CreateLinkedTokenSource(cancel))
+                {
+                    idle.CancelAfter(stall);
+                    try { n = await src.ReadAsync(buf.AsMemory(), idle.Token).ConfigureAwait(false); }
+                    catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new IOException(L.T("Der Download kommt nicht voran. Bitte die Internetverbindung prüfen und später erneut versuchen.")); }
+                }
+                if (n == 0) return;
+                await dst.WriteAsync(buf.AsMemory(0, n), cancel).ConfigureAwait(false);
+                total += n;
+                int percent = size > 0 ? (int)Math.Min(100, total * 100 / size) : -1;
+                if (percent != shown) progress(shown = percent);
+            }
         }
     }
 
