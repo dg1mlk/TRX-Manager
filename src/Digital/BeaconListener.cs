@@ -182,7 +182,8 @@ internal sealed class BeaconListener
     public void Stop()
     {
         var c = cts; cts = null;
-        try { c?.Cancel(); } catch (ObjectDisposedException) { }
+        if (c == null) return;
+        lock (c) try { c.Cancel(); } catch (ObjectDisposedException) { } // schon von selbst zu Ende
     }
 
     /// <summary>Fällt der Eingang aus (USB-Kabel gezogen), endet nur die Auswertung, nicht das Programm.</summary>
@@ -190,7 +191,7 @@ internal sealed class BeaconListener
     {
         try { Run(dev, session.Token); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Problem = ex.Message; }
-        finally { Interlocked.CompareExchange(ref cts, null, session); }
+        finally { Interlocked.CompareExchange(ref cts, null, session); lock (session) session.Dispose(); }
     }
 
     private void Run(AudioInputDevice dev, CancellationToken token)

@@ -40,10 +40,25 @@ internal static class BeaconCwSelfTest
     {
         var now = DateTime.UtcNow;
         BeaconText Read(string call, string text) { var t = new BeaconText(call); foreach (char c in text) t.Append(c.ToString(), now); return t; }
-        Check(Read("DL0IGI", " DL0IGI DL0 IGI JN57MT ? L0IGI").Count == 2, "Rufzeichen: zählt falsch");
+        Check(Read("DL0IGI", " DL0IGI DL0 IGI JN57MT ? L0IGI ").Count == 2, "Rufzeichen: zählt falsch");
         Check(Read("DL0IGI", "E T DL0IG EE 0IGI TE").Count == 0, "Rufzeichen: Bruchstück gilt als gehört");
-        Check(Read("F5SN/B", "F5SN F5SN/B").Count == 2, "Rufzeichen: Zusatz /B");
-        var one = Read("OE3XAC", "OE3XAC ? OE3XAC");
+        // Nur ganze Rufzeichen: Teil eines längeren oder direkt neben einem unlesbaren Zeichen zählt nicht
+        foreach (string other in new[] { "CQ XF5SNX TEST", "XF5SN TEST", "F5SNX TEST", "F5S NX TEST", "F5SN? TEST", "?F5SN TEST" })
+            Check(Read("F5SN/B", other).Count == 0, "Rufzeichen: „" + other + "“ gilt als F5SN");
+        Check(Read("F5SN/B", "F5 SN/B F5SNF5SN DE F5SN ").Count == 4, "Rufzeichen: Pausen oder fehlende Wortpause");
+        // Bestätigt wird erst an der Wortgrenze: nächstes Zeichen oder Ende des Signals
+        var open = Read("HB9F", "DE HB9F");
+        Check(open.Count == 0, "Rufzeichen: vor der Wortgrenze gezählt");
+        open.Break();
+        Check(open.Count == 1 && open.LastUtc == now && open.Matches.SequenceEqual([(3, 4)]), "Rufzeichen: am Ende des Signals nicht gezählt");
+        // Beim Kürzen darf aus einem längeren Rufzeichen kein passendes werden
+        foreach (int lead in Enumerable.Range(0, 7))
+        {
+            var cut = Read("HB9F", new string('E', lead) + " " + string.Concat(Enumerable.Repeat("XHB9F ", 1000)));
+            Check(cut.Count == 0 && cut.Length <= BeaconText.MaxLength, "Rufzeichen: nach dem Kürzen falsch gezählt");
+        }
+        Check(Read("F5SN/B", "F5SN F5SN/B ").Count == 2, "Rufzeichen: Zusatz /B");
+        var one = Read("OE3XAC", "OE3XAC ? OE3XAC ");
         Check(one.Matches.SequenceEqual([(0, 6), (9, 6)]), "Rufzeichen: Fundstellen");
         var longText = new BeaconText("HB9F");
         for (int i = 0; i < 2000; i++) longText.Append("HB9F ", now);
@@ -133,6 +148,17 @@ internal static class BeaconCwSelfTest
             page.Visible = true;
             page.ApplyTheme();
             Check(!page.Reading, "liest ohne gewählte Bake");
+            // Jeder Leser gibt seine Abbruchquelle frei, aber erst am Ende; nochmaliges Beenden schadet nicht
+            var reader = new BeaconCwReader();
+            for (int i = 0; i < 20; i++)
+            {
+                reader.Start(DigitalAudioInput.NetworkDevice);
+                var held = reader.Source!;
+                if (i % 2 == 0) Pump(() => false, 20);
+                reader.Stop();
+                reader.Stop();
+                Check(Pump(() => { try { _ = held.Token; return false; } catch (ObjectDisposedException) { return true; } }, 3000), "Leser gibt seine Abbruchquelle nicht frei");
+            }
 
             // Nur Rauschen: zuhören, aber nichts behaupten
             Volatile.Write(ref signal, false);

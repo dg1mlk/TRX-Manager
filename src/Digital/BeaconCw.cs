@@ -19,6 +19,7 @@ internal sealed class BeaconText
     internal const int MaxLength = 4000;
     private readonly Regex? _call;
     private readonly StringBuilder _text = new();
+    private DateTime _appended;
     private int _searched;                            // bis hierhin ist das Rufzeichen gesucht
 
     /// <summary>Fundstellen in <see cref="Text"/>.</summary>
@@ -32,32 +33,44 @@ internal sealed class BeaconText
     {
         // „F5SN/B“ ruft auch als „F5SN“; der Decoder setzt manchmal eine Wortpause mitten ins Rufzeichen
         var main = call.Split('/').OrderByDescending(p => p.Length).First();
-        if (main.Length >= 3) _call = new Regex(string.Join(" ?", main.Select(c => Regex.Escape(c.ToString()))), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        // Nur ganze Rufzeichen: Daneben darf kein Zeichen stehen, auch kein unlesbares („?“); fehlt die Wortpause, darf es sich selbst folgen.
+        // Das Zeichen dahinter muss schon da sein, sonst könnte das Rufzeichen noch weitergehen.
+        const string part = @"\p{L}\p{Nd}?";
+        if (main.Length >= 3) _call = new Regex($"(?<![{part}])(?:(?<call>{string.Join(" ?", main.Select(c => Regex.Escape(c.ToString())))}))+(?=[^{part}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
     public void Append(string text, DateTime utc)
     {
         if (_text.Length == 0) text = text.TrimStart();
         _text.Append(text);
-        while (_call?.Match(Text, _searched) is { Success: true } m)
-        {
-            Matches.Add((m.Index, m.Length));
-            _searched = m.Index + m.Length;
-            Count++;
-            LastUtc = utc;
-        }
+        _appended = utc;
+        Search();
         if (_text.Length <= MaxLength) return;
         int cut = _text.Length - MaxLength / 2;
+        while (cut < _text.Length && !char.IsWhiteSpace(_text[cut])) cut++; // nicht mitten im Wort, sonst bliebe von „XHB9F“ „HB9F“ übrig
         _text.Remove(0, cut);
         _searched = Math.Max(0, _searched - cut);
         for (int i = 0; i < Matches.Count; i++) Matches[i] = (Matches[i].Start - cut, Matches[i].Length);
         Matches.RemoveAll(m => m.Start < 0);
     }
 
-    /// <summary>Nach einer Empfangspause in einer neuen Zeile weiter.</summary>
+    private void Search()
+    {
+        if (_call?.Matches(Text, _searched) is not { } found) return;
+        foreach (Match m in found)
+        {
+            foreach (Capture c in m.Groups["call"].Captures) { Matches.Add((c.Index, c.Length)); Count++; }
+            _searched = m.Index + m.Length;
+            LastUtc = _appended;
+        }
+    }
+
+    /// <summary>Nach einer Empfangspause in einer neuen Zeile weiter; ein Rufzeichen am Ende ist damit vollständig.</summary>
     public void Break()
     {
-        if (_text.Length > 0 && _text[^1] != '\n') _text.Append('\n');
+        if (_text.Length == 0 || _text[^1] == '\n') return;
+        _text.Append('\n');
+        Search();
     }
 }
 
@@ -90,6 +103,8 @@ internal sealed class BeaconCwReader
     public int ToneHz => _session?.ToneHz ?? 0;
     public bool Silent => _session is { } s && Environment.TickCount64 - Interlocked.Read(ref s.LastSamples) > SilenceMs;
     public string? Problem => _session?.Problem;
+    /// <summary>Für den Selbsttest.</summary>
+    internal CancellationTokenSource? Source => _session?.Stop;
 
     public void Start(AudioInputDevice device)
     {
@@ -101,7 +116,7 @@ internal sealed class BeaconCwReader
     /// <summary>Beenden; noch nicht abgeholter Text verfällt.</summary>
     public void Stop()
     {
-        _session?.Stop.Cancel();
+        if (_session is { } s) lock (s) if (!s.Ended) s.Stop.Cancel();
         _session = null;
     }
 
@@ -133,6 +148,6 @@ internal sealed class BeaconCwReader
             });
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { session.Problem = ex.Message; } // z. B. USB-Kabel gezogen
-        finally { session.Ended = true; }
+        finally { lock (session) { session.Ended = true; session.Stop.Dispose(); } }
     }
 }
