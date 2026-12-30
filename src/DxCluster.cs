@@ -214,6 +214,11 @@ namespace Ft991aBackup
 
         private CancellationTokenSource? cts;
 
+        /// <summary>Wartezeiten bis zum nächsten Versuch in Sekunden; die letzte gilt für alle weiteren.</summary>
+        internal int[] RetrySeconds = { 5, 10, 30, 60, 120 };
+        /// <summary>Erst eine Verbindung, die so lange hält, lässt das Warten wieder von vorn beginnen: Ein Cluster, der gleich auflegt, wird sonst alle paar Sekunden angerufen.</summary>
+        private static readonly TimeSpan Stable = TimeSpan.FromMinutes(1);
+
         public string Host { get; private set; } = "";
         public int Port { get; private set; }
         public string Callsign { get; private set; } = "";
@@ -303,11 +308,11 @@ namespace Ft991aBackup
         private async Task RunAsync(Session session)
         {
             var ct = session.Cts.Token;
-            int[] backoff = { 5, 10, 30, 60, 120 };
             int attempt = 0;
             while (!ct.IsCancellationRequested)
             {
                 bool hadSession = false;
+                var since = DateTime.UtcNow;
                 try
                 {
                     RaiseState(session, false, L.T("Verbinde mit ") + session.Host + ":" + session.Port + " …");
@@ -320,10 +325,11 @@ namespace Ft991aBackup
                             await client.ConnectAsync(session.Host, session.Port, timeout.Token).ConfigureAwait(false);
                         }
                         client.NoDelay = true;
+                        KeepAlive(client.Client);
                         var stream = client.GetStream();
                         session.Stream = stream;
                         hadSession = true;
-                        attempt = 0;
+                        since = DateTime.UtcNow;
                         RaiseState(session, true, L.T("Verbunden mit ") + session.Host + ":" + session.Port);
                         await ReadLoopAsync(session, stream, ct).ConfigureAwait(false);
                     }
@@ -335,12 +341,29 @@ namespace Ft991aBackup
                 }
                 finally { session.Stream = null; session.Tcp = null; }
                 if (ct.IsCancellationRequested) break;
-                int wait = backoff[Math.Min(attempt++, backoff.Length - 1)];
+                if (hadSession && DateTime.UtcNow - since >= Stable) attempt = 0;
+                int wait = RetrySeconds[Math.Min(attempt++, RetrySeconds.Length - 1)];
                 RaiseState(session, false, L.F("{0} – neuer Versuch in {1} s", hadSession ? L.T("Verbindung getrennt") : L.T("Keine Verbindung"), wait));
                 try { await Task.Delay(wait * 1000, ct).ConfigureAwait(false); } catch (OperationCanceledException) { break; }
             }
             // „Getrennt“ nur melden, wenn inzwischen keine neue Sitzung läuft
             if (current == null || ReferenceEquals(current, session)) { var h = State; if (h != null) h(false, L.T("Getrennt")); }
+        }
+
+        /// <summary>
+        /// Nach etwa anderthalb Minuten ohne Lebenszeichen die Verbindung als getrennt melden. Sonst bliebe nach Standby oder einem Netzausfall
+        /// „Verbunden“ stehen, ohne dass je wieder eine Meldung kommt.
+        /// </summary>
+        private static void KeepAlive(Socket socket)
+        {
+            socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
+            try
+            {
+                socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime, 60);
+                socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, 10);
+                socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount, 3);
+            }
+            catch (SocketException) { } // Windows 10 vor Version 1709 kennt diese Zeiten nicht: dann gilt die Vorgabe von Windows
         }
 
         private async Task ReadLoopAsync(Session session, NetworkStream s, CancellationToken ct)
