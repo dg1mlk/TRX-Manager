@@ -14,10 +14,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - KW-Hörplan: dritte Ansicht „Normalfrequenz“ mit Zeitzeichen- und Normalfrequenzsendern (RWM, WWV, WWVH, BPM, HLA, LOL, MIKES). Ein Klick stellt den Sender ein und misst, um wie viel Hertz und ppm das Gerät neben seiner Anzeige empfängt, mit Angabe der Unsicherheit. Bei zu schwachem oder nicht eindeutigem Signal erscheint kein Wert. Am Gerät ändert das Programm nur Frequenz und Betriebsart. Mit erzeugten Signalen geprüft, noch nicht am Funkgerät.
 
 ### Geändert
-- Baken: Das Mithören benutzt denselben Toneingang wie der Reiter Digital, auch wenn zwei Funkgeräte angeschlossen sind.
+- Baken: Das Mithören benutzt denselben Toneingang wie der Reiter Digital, auch wenn zwei Funkgeräte angeschlossen sind. Wechselt er dort, geht das Mithören mit.
 
 ### Behoben
-- FT8 und FT4: Braucht das Gerät lange zum Umschalten auf Senden, merkt sich das Programm die gemessene Zeit und tastet beim nächsten Mal nicht mehr, wenn sie nicht reicht. War das Gerät schon kurz ohne Ton auf Senden, steht das jetzt im Hinweis statt „Nicht gesendet“.
+- FT8 und FT4: Braucht das Gerät lange zum Umschalten auf Senden, merkt sich das Programm die gemessene Zeit und tastet beim nächsten Mal nicht mehr, wenn sie ab dem geplanten Beginn nicht reicht. War das Gerät schon kurz ohne Ton auf Senden, steht das jetzt im Hinweis statt „Nicht gesendet“.
 - Icom, digital senden: Hat das Programm einen Speicherkanal aufgerufen, wird das auch während der Sendung wieder geprüft. Einen Aufruf am Gerät erkennt es weiterhin an Frequenz oder Betriebsart.
 - Automatische Sicherung vor dem Schreiben: Zwei Sicherungen in derselben Sekunde bekamen denselben Namen, die erste ging verloren. Jetzt bleibt jede erhalten, die zweite heißt am Ende „_2“.
 - Logbuch: Wurde derselbe Kontakt in zwei Fenstern bearbeitet, überschrieb die zuletzt gespeicherte Fassung die andere ohne Hinweis. Jetzt zeigt das Programm beide Angaben und fragt, welche bleiben soll.

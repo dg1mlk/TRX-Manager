@@ -189,6 +189,15 @@ internal static class BeaconCwSelfTest
             page.ClickBeacon(0, "5B4CY");
             Check(!Pump(() => page.Reading, 1500) && page.CwPanel.ShownText.Length == 0 && page.CwPanel.StatusText.Contains("FSK", StringComparison.Ordinal), "FSK: " + page.CwPanel.StatusText);
 
+            // NCDXF-Bake: Die Auswertung geht mit, wenn im Reiter Digital der Toneingang wechselt
+            rig.Tune(BeaconSchedule.FrequenciesHz[0], "CW-U");
+            Check(Pump(() => page.ListeningTo == DigitalAudioInput.NetworkDevice, 8000), "NCDXF-Auswertung beginnt nicht");
+            var other = DigitalAudioInput.NetworkDevice with { Name = "anderer Eingang" };
+            page.AudioInput = () => other;
+            Check(Pump(() => page.ListeningTo == other, 12000), "NCDXF-Auswertung bleibt am alten Toneingang");
+            page.AudioInput = () => null;
+            Check(Pump(() => page.ListeningTo == null, 12000), "NCDXF-Auswertung läuft ohne Toneingang weiter");
+
             // Platz: gegen die tatsächliche Fenstergröße prüfen, Windows begrenzt sie auf den Bildschirm
             foreach (int width in new[] { 1500, 1200, 880 })
             {

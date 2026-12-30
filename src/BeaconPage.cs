@@ -97,7 +97,7 @@ namespace Ft991aBackup
         private DateTime Now { get { return fixedTime ?? DateTime.UtcNow; } }
 
         private readonly Panel nowPanel = new Panel { Dock = DockStyle.Top, Height = 88 };
-        private DateTime nextListenerTry = DateTime.MinValue;
+        private DateTime nextListenerTry = DateTime.MinValue, nextListenerCheck;
         private readonly FlowLayoutPanel bandBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, WrapContents = false };
         private readonly ModernButton[] bandButtons = new ModernButton[5];
         /// <summary>Dauerbaken je Band: 0 = 10 m, 1 = 2 m, 2 = 70 cm.</summary>
@@ -553,9 +553,15 @@ namespace Ft991aBackup
             if (fixedTime != null) return;
             bool want = Visible && TunedBand() >= 0;
             if (!want) { listener.Stop(); nextListenerTry = DateTime.MinValue; return; }
-            if (listener.Running || DateTime.UtcNow < nextListenerTry) return;
-            listener.Start(FindInput());
-            nextListenerTry = DateTime.UtcNow.AddSeconds(30); // kein Toneingang oder ausgefallen: nicht jede Sekunde neu suchen
+            var now = DateTime.UtcNow;
+            if (now < (listener.Running ? nextListenerCheck : nextListenerTry)) return;
+            // Eingang wie im Reiter Digital; wechselt er dort (USB, WLAN), hier mitgehen
+            var input = FindInput();
+            nextListenerCheck = now.AddSeconds(5);
+            if (listener.Running && listener.Device == input) return;
+            listener.Stop();
+            listener.Start(input);
+            nextListenerTry = now.AddSeconds(30); // kein Toneingang oder ausgefallen: nicht jede Sekunde neu suchen
         }
 
         private Digital.AudioInputDevice FindInput()
@@ -663,6 +669,8 @@ namespace Ft991aBackup
         }
         internal BeaconCwPanel CwPanel { get { return cwPanel; } }
         internal bool Reading { get { return reader.Running; } }
+        /// <summary>Für den Selbsttest: Toneingang der Auswertung (NCDXF-Baken), null = läuft nicht.</summary>
+        internal Digital.AudioInputDevice ListeningTo { get { return listener.Running ? listener.Device : null; } }
         internal int TableWidth { get { return list.Width; } }
 
         private int TunedBand()

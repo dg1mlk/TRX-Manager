@@ -567,6 +567,7 @@ namespace Ft991aBackup
                     // sind. Knopf TX rechnet und wartet nicht, die Prüfung oben liegt dort direkt vor dem Tasten
                     double early = Math.Min(readMs, 1500) + 100;
                     bool again = !job.Manual;
+                    double answerMs = 0;
                     while (!Ending(s, job))
                     {
                         double ms = (job.KeyAtUtc - DateTime.UtcNow).TotalMilliseconds;
@@ -585,12 +586,8 @@ namespace Ft991aBackup
                             if (txShift is { Problem: { } moved }) throw new InvalidOperationException(L.F("Nicht gesendet: {0}", moved));
                             mod = ReadDataMod(radio) ?? mod;
                             if (mod != null && job.NetworkAudio && mod.Problem(true) is { } input) throw new InvalidOperationException(L.F("Nicht gesendet: {0}", input));
-                            // Auch das Umschalten selbst dauert: so lange wie beim letzten Mal gemessen, mindestens rund halb so lange wie diese Abfragen
-                            if (DateTime.UtcNow.AddMilliseconds(Math.Max(keyingMs, reading.ElapsedMilliseconds / 2.0)) > job.LatestKeyUtc)
-                            {
-                                keyingMs = 0; // ein einzelner Ausreißer soll nicht jede weitere Sendung sperren: nächstes Mal neu messen
-                                throw new InvalidOperationException(TxJob.TooLateText);
-                            }
+                            answerMs = reading.ElapsedMilliseconds;
+                            RefuseIfTooLate(job, answerMs);
                             continue;
                         }
                         if (ms <= 0) break;
@@ -598,6 +595,7 @@ namespace Ft991aBackup
                     }
                     if (!Ending(s, job) && limit > 0)
                     {
+                        RefuseIfTooLate(job, answerMs); // das Warten kann länger gedauert haben als geplant
                         result.WasKeyed = true; // ab hier gilt das Gerät als sendend, auch wenn der Befehl scheitert
                         var clock = System.Diagnostics.Stopwatch.StartNew();
                         radio.SendCommand(job.Manual ? rig.ManualKeyCommand : "TX1;");
@@ -669,6 +667,19 @@ namespace Ft991aBackup
                 job.Complete(result);
             }
             return powerW;
+        }
+
+        /// <summary>
+        /// Reicht die Zeit im Takt noch zum Umschalten? Getastet wird frühestens zu KeyAtUtc. Das Umschalten dauert so lange wie beim letzten Mal
+        /// gemessen, mindestens rund halb so lange wie die Abfragen davor (answerMs).
+        /// </summary>
+        private void RefuseIfTooLate(TxJob job, double answerMs)
+        {
+            var now = DateTime.UtcNow;
+            var keyAt = job.KeyAtUtc > now ? job.KeyAtUtc : now;
+            if (keyAt.AddMilliseconds(Math.Max(keyingMs, answerMs / 2)) <= job.LatestKeyUtc) return;
+            keyingMs = 0; // ein einzelner Ausreißer soll nicht jede weitere Sendung sperren: nächstes Mal neu messen
+            throw new InvalidOperationException(TxJob.TooLateText);
         }
 
         /// <summary>
@@ -1215,7 +1226,8 @@ namespace Ft991aBackup
                     if (!WatchRit) nextRit = DateTime.MinValue;
                     else
                     {
-                        if (DateTime.UtcNow >= nextRit) { rit = Rit.Read(rig, radio); nextRit = DateTime.UtcNow.AddSeconds(2); }
+                        // steht eine Sendung an, keine zusätzliche Abfrage davor
+                        if (DateTime.UtcNow >= nextRit && Volatile.Read(ref s.Tx) == null) { rit = Rit.Read(rig, radio); nextRit = DateTime.UtcNow.AddSeconds(2); }
                         st.RitHz = rit;
                     }
                     st.Shift = txShift;

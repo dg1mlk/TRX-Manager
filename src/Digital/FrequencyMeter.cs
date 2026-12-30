@@ -254,6 +254,8 @@ internal sealed class CarrierListener
     public bool Running => cts != null && !failed;
     public string? Problem { get; private set; }
     private volatile bool failed;
+    /// <summary>Für den Selbsttest.</summary>
+    internal CancellationTokenSource? Source => cts;
 
     /// <summary>device = null: kein Eingang, das steht dann in Problem.</summary>
     public void Start(AudioInputDevice? device)
@@ -262,10 +264,9 @@ internal sealed class CarrierListener
         Problem = null;
         failed = false;
         if (device == null) { Problem = L.T("kein USB-Audio"); return; }
-        cts = new CancellationTokenSource();
-        var token = cts.Token;
+        var session = cts = new CancellationTokenSource();
         int run = ++Run;
-        new Thread(() => Read(device, run, token)) { IsBackground = true, Name = "Frequenzkontrolle" }.Start();
+        new Thread(() => Read(device, run, session)) { IsBackground = true, Name = "Frequenzkontrolle" }.Start();
     }
 
     public void Stop()
@@ -273,11 +274,13 @@ internal sealed class CarrierListener
         var c = cts;
         cts = null;
         Run++;
-        c?.Cancel();
+        if (c == null) return;
+        lock (c) try { c.Cancel(); } catch (ObjectDisposedException) { } // schon von selbst zu Ende
     }
 
-    private void Read(AudioInputDevice device, int run, CancellationToken token)
+    private void Read(AudioInputDevice device, int run, CancellationTokenSource session)
     {
+        var token = session.Token;
         try
         {
             CarrierMeter? meter = null;
@@ -290,9 +293,13 @@ internal sealed class CarrierListener
         catch (Exception ex)
         {
             // Eingang weg oder Leser zu langsam: melden statt das Programm zu beenden
-            if (token.IsCancellationRequested) return;
-            Problem = ex.Message;
-            failed = true;
+            lock (session)
+            {
+                if (token.IsCancellationRequested) return;
+                Problem = ex.Message;
+                failed = true;
+            }
         }
+        finally { lock (session) session.Dispose(); }
     }
 }
