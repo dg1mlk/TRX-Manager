@@ -2359,7 +2359,7 @@ namespace Ft991aBackup
             livePage.SetLive(true, null);
             bool live = scene == "live", wspr = scene == "wspr";
             bool bake = scene == "baken", normal = scene == "normal"; if (scene == "sstv") live = false;
-            long hz = live ? 14285000 : wspr ? 14095600 : bake ? 28205000 : normal ? 9995000 : scene == "js8" ? 14078000 : scene == "sstv" ? 14230000 : scene == "olivia" ? 14072500 : 14074000;
+            long hz = live ? 14285000 : wspr ? 14095600 : bake ? 28205000 : normal ? 9995000 : scene == "js8" ? 14078000 : scene == "sstv" ? 14230000 : scene == "olivia" ? 14071500 : 14074000;
             var mems = new (string Name, string Mode, long Hz)[] { ("DL-Runde 80m", "LSB", 3685000), ("40m Ortsrunde", "LSB", 7105000), ("20m QRP", "USB", 14285000), ("20m FT8", "USB-D", 14074000), ("17m FT8", "USB-D", 18100000), ("10m FM Anruf", "FM", 29600000),
                 ("6m SSB Anruf", "USB", 50150000), ("2m SSB Anruf", "USB", 144300000), ("2m FM Anruf", "FM", 145500000), ("Relais A", "FM", 145600000), ("Relais B", "FM", 145750000), ("70cm FM Anruf", "FM", 433500000), ("Relais C", "FM", 438800000), ("Relais D", "FM", 439100000), ("Wetterfax", "USB", 3853100), ("Zeitzeichen", "AM", 9996000) };
             if (L.Code != "de") mems = mems.Select(m => (m.Name.Replace("DL-Runde 80m", "80m SSB").Replace("40m Ortsrunde", "40m SSB").Replace("Anruf", "Call").Replace("Relais", "Repeater").Replace("Wetterfax", "Weather fax").Replace("Zeitzeichen", "Time signal"), m.Mode, m.Hz)).ToArray();

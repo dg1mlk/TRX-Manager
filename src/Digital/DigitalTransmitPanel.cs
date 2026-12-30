@@ -427,7 +427,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private void ShowVariant()
     {
         variantLabel.Visible = variant.Visible = variants.ContainsKey(selection.Mode);
-        if (!variant.Visible) return;
+        if (!variants.ContainsKey(selection.Mode)) return; // für Fotos auch bei verdecktem Reiter
         bool before = loading;
         loading = true;
         object[] names = selection.Mode == "MFSK" ? [.. MfskVariant.All.Select(v => v.Name)] : [.. OliviaVariant.All.Select(v => v.Name)];
