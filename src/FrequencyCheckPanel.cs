@@ -22,7 +22,12 @@ namespace Ft991aBackup
         private Broadcast? station;
         private FrequencyCheck? check;
         private bool measuring, waiting, autoNotch, kenwoodNotch, manualNotch;
-        private DateTime startedAt;
+        private DateTime startedAt, listeningSince, retryAt, nextInputCheck;
+        private bool demo;
+        private AudioInputDevice? input;
+
+        /// <summary>Toneingang des Geräts. Das Hauptfenster gibt den im Reiter Digital gewählten vor; sonst der erste passende.</summary>
+        internal Func<AudioInputDevice?> AudioInput = () => DigitalAudioInput.FindRigInput();
 
         public FrequencyCheckPanel(RigControl rig)
         {
@@ -45,6 +50,7 @@ namespace Ft991aBackup
             station = b;
             check = new FrequencyCheck(b.Hz);
             startedAt = DateTime.UtcNow;
+            demo = false;
             measuring = waiting = true;
             rig.WatchRit(true);
             tick.Start();
@@ -62,7 +68,7 @@ namespace Ft991aBackup
             rig.WatchRit(false);
             button.Text = L.T("Messen");
             state.Text = StationText() + L.T("Messung beendet.");
-            if (check?.Result == null) { value.Text = "–"; verdict.Text = ""; }
+            ShowResult(DateTime.UtcNow);
         }
 
         private void Idle()
@@ -99,9 +105,19 @@ namespace Ft991aBackup
             return null;
         }
 
-        private void Update(DateTime utc)
+        /// <summary>
+        /// Die bisherigen Abschnitte gelten nicht mehr, weil das Gerät verstellt oder nicht mehr zu sehen ist. Senden oder eine Sendepause der
+        /// Station ändert am Gerät nichts: Dann bleibt der letzte Messwert mit Uhrzeit stehen.
+        /// </summary>
+        internal static bool Outdated(Broadcast b, RadioStatus? st, bool connected) =>
+            !connected || st == null || !st.Valid || (st.RitHz ?? 0) != 0
+            || !st.Transmitting && (st.FrequencyHz != b.DialHz || st.Mode != RigControl.ModeCode(b.Mode, b.DialHz));
+
+        internal void Update(DateTime utc)
         {
             if (!measuring || station == null || check == null) return;
+            rig.WatchRit(true); // nach einer neuen Verbindung wieder nötig
+            if (Outdated(station, rig.LastStatus, rig.Connected)) check.Clear();
             string? why = Obstacle(station, rig.LastStatus, rig.Connected, autoNotch || kenwoodNotch, utc);
             if (why != null)
             {
@@ -109,21 +125,36 @@ namespace Ft991aBackup
                 bool settling = (utc - startedAt).TotalSeconds < 3 && rig.Connected;
                 if (!waiting) { listener.Stop(); waiting = true; }
                 state.Text = StationText() + (settling ? L.T("Gerät wird eingestellt …") : why);
-                ShowResult();
+                ShowResult(utc);
                 return;
             }
-            if (waiting || !listener.Running)
+            bool restart = waiting;
+            if (waiting || utc >= nextInputCheck)
             {
-                if (!waiting && listener.Problem != null && (utc - retryAt).TotalSeconds < 0) { state.Text = StationText() + listener.Problem; return; }
-                listener.Start();
-                retryAt = utc.AddSeconds(10); // Eingang fehlt: nicht dauernd neu suchen
+                nextInputCheck = utc.AddSeconds(2);
+                var now = FindInput();
+                if (now != input) { input = now; check.Clear(); restart = true; } // Ton kommt vielleicht von einem anderen Gerät
+            }
+            if (restart || !listener.Running && utc >= retryAt)
+            {
+                listener.Start(input);
+                listeningSince = utc;
+                retryAt = utc.AddSeconds(10); // Eingang fehlt oder fällt aus: nicht dauernd neu öffnen
                 waiting = false;
             }
-            state.Text = StationText() + (listener.Problem ?? Progress());
-            ShowResult();
+            state.Text = StationText() + RitNote(rig.LastStatus, utc) + (listener.Problem ?? Progress(utc));
+            ShowResult(utc);
         }
 
-        private DateTime retryAt;
+        private AudioInputDevice? FindInput()
+        {
+            try { return AudioInput(); }
+            catch { return null; }
+        }
+
+        /// <summary>Ohne Auskunft über RIT wird gemessen, aber nicht stillschweigend. Gefragt wird alle zwei Sekunden neu.</summary>
+        private string RitNote(RadioStatus? st, DateTime utc) =>
+            st?.RitHz == null && (utc - startedAt).TotalSeconds >= 5 ? L.T("RIT-Stand unbekannt, bitte am Gerät prüfen.") + "   ·   " : "";
 
         private void OnBlock(int run, CarrierBlock block)
         {
@@ -133,33 +164,54 @@ namespace Ft991aBackup
                 BeginInvoke(() =>
                 {
                     if (!measuring || run != listener.Run || check == null) return;
-                    check.Add(block);
-                    Update(DateTime.UtcNow);
+                    Receive(block, DateTime.UtcNow);
                 });
             }
             catch (InvalidOperationException) { }
         }
 
+        internal void Receive(CarrierBlock block, DateTime utc)
+        {
+            check!.Add(block, utc);
+            Update(utc);
+        }
+
+        internal string ValueText => value.Text;
+        internal string VerdictText => verdict.Text;
+        internal string StateText => state.Text;
+
         private string StationText() => station == null ? "" : station.Station + " " + station.Khz.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) + " kHz   ·   ";
 
-        private string Progress()
+        private string Progress(DateTime utc)
         {
             var last = check!.Last;
-            if (last == null) return L.T("Messung läuft …");
+            bool heard = last != null && check.LastUtc >= listeningSince;
+            if (utc - (heard ? check.LastUtc : listeningSince) > TimeSpan.FromSeconds(15)) return L.T("Kein Ton vom Gerät. Ist die Rauschsperre zu?");
+            if (last == null || !heard) return L.T("Messung läuft …");
             switch (last.Value.State)
             {
                 case CarrierState.Silent: return L.T("Kein Ton vom Gerät. Ist die Rauschsperre zu?");
                 case CarrierState.Weak: return L.T("Kein Träger zu hören oder zu schwach.") + (manualNotch ? " " + L.T("Der Notch-Filter ist an und könnte ihn löschen.") : " " + L.T("Andere Frequenz oder Tageszeit versuchen."));
                 case CarrierState.Unclear: return L.T("Kein eindeutiger Träger (Störung oder mehrere Signale).");
             }
+            var r = check.Result(utc);
             return check.Count < FrequencyCheck.MinBlocks ? L.F("Messung läuft, Abschnitt {0} von {1} …", check.Count, FrequencyCheck.MinBlocks)
-                : check.Result == null ? L.T("Das Signal schwankt zu stark für einen Wert.")
+                : r == null ? L.T("Das Signal schwankt zu stark für einen Wert.")
                 : L.F("Mittel über {0} s, Träger {1} dB über dem Rauschen", Math.Round(check.Count * 5.12), Math.Round(last.Value.SnrDb));
         }
 
-        private void ShowResult()
+        private void ShowResult(DateTime utc)
         {
-            var r = check!.Result;
+            if (check == null) return;
+            var r = measuring || demo ? check.Result(utc) : null;
+            if (r == null && check.Latest is { } old)
+            {
+                // nicht mehr aktuell: gedämpft und mit Uhrzeit, ohne Abgleichhinweis
+                value.Text = FrequencyCheck.ValueText(old.Value);
+                value.ForeColor = Theme.Current.Muted;
+                verdict.Text = L.F("Letzter Messwert von {0} UTC.", old.Utc.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)) + "  " + FrequencyCheck.Verdict(old.Value);
+                return;
+            }
             value.Text = r == null ? "–" : FrequencyCheck.ValueText(r.Value);
             var t = Theme.Current;
             bool off = r != null && Math.Abs(r.Value.Hz) > r.Value.PlusMinus;
@@ -187,7 +239,7 @@ namespace Ft991aBackup
             verdict.ForeColor = t.Text;
             state.ForeColor = t.Muted;
             value.ForeColor = t.Text;
-            if (check != null) ShowResult();
+            ShowResult(DateTime.UtcNow);
             button.Invalidate();
         }
 
@@ -196,11 +248,13 @@ namespace Ft991aBackup
         {
             station = b;
             check = new FrequencyCheck(b.Hz);
-            foreach (double d in new[] { 0.1, -0.2, 0.05, 0.15, -0.1, 0.0, 0.2, -0.05 }) check.Add(new CarrierBlock(CarrierState.Good, StandardStations.ToneHz - 12.3 + d, 31));
+            demo = true;
+            var utc = listeningSince = DateTime.UtcNow;
+            foreach (double d in new[] { 0.1, -0.2, 0.05, 0.15, -0.1, 0.0, 0.2, -0.05 }) check.Add(new CarrierBlock(CarrierState.Good, StandardStations.ToneHz - 12.3 + d, 31), utc);
             button.Enabled = true;
             button.Text = L.T("Stopp");
-            state.Text = StationText() + Progress();
-            ShowResult();
+            state.Text = StationText() + Progress(utc);
+            ShowResult(utc);
         }
 
         protected override void Dispose(bool disposing)

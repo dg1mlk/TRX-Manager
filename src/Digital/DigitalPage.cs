@@ -532,6 +532,9 @@ internal sealed class DigitalPage : Panel
             ?? (codecs.Length == 1 ? codecs[0] : null);
     }
 
+    /// <summary>Toneingang, den dieser Reiter gerade benutzt oder benutzen würde; null = keiner eindeutig. Auch für das Mithören im Reiter Baken.</summary>
+    internal AudioInputDevice? CurrentInput => PreferredInput(DigitalAudioInput.ListDevices(), chosen, savedInput, IcomNetAudio.Selected);
+
     private static string InputFile => AppPaths.WindowFile("digital-empfang.txt");
 
     private static string LoadInput()

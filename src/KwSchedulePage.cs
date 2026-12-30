@@ -62,6 +62,9 @@ namespace Ft991aBackup
         private static readonly int[] ColX = { 10, 30, 132, 258, 336, 396, 0, 0, 0, 0, 0, 0, 0 };
         private const int ColWebSdr = 12;
 
+        /// <summary>Toneingang für die Frequenzkontrolle, siehe FrequencyCheckPanel.AudioInput.</summary>
+        internal Func<Digital.AudioInputDevice> AudioInput { set { check.AudioInput = value; } }
+
         public KwSchedulePage(RigControl rigControl)
         {
             rig = rigControl;

@@ -287,10 +287,12 @@ Der Reiter listet Kurzwellensendungen aus dem EiBi-Sendeplan (eibispace.de). Obe
 **Normalfrequenz:** Zeitzeichen- und Normalfrequenzsender: RWM (Moskau), WWV und WWVH (USA), BPM (China), HLA (Südkorea), LOL (Argentinien) und MIKES (Finnland). Ihre Träger sind so genau, dass du damit die Frequenz deines Geräts prüfen kannst. Grundlage ist der Jahresbericht 2025 des BIPM. CHU (Kanada) sendet seit dem 22. Juni 2026 nicht mehr und fehlt deshalb. DCF77 fehlt, weil sich auf 77,5 kHz ein Fehler des Geräts kaum bemerkbar macht.
 - **Klick auf einen Sender** stellt das Gerät 1 kHz unter den Träger in USB. Der Träger ist dann als Ton mit 1000 Hz zu hören, und die Messung beginnt.
 - Nach gut 20 Sekunden erscheint unter der Liste, um wie viel Hertz und ppm (Millionstel) das Gerät danebenliegt und ob zu hoch oder zu tief. Gemittelt wird über höchstens zwei Minuten.
+- Bleibt das Signal länger als 20 Sekunden weg, wird der Wert grau und trägt die Uhrzeit der Messung. Verstellst du Frequenz, Betriebsart oder RIT oder wählst einen anderen Toneingang, beginnt die Messung von vorn.
+- Gemessen wird der Toneingang, der im Reiter Digital gewählt ist.
 - **± dahinter** ist die Unsicherheit. Die Ionosphäre verschiebt die Frequenz auf Kurzwelle um bis zu etwa 1 Hz bei 10 MHz, morgens und abends auch etwas mehr. Genauer geht es so nicht. Der Takt der Tonkarte macht höchstens 0,1 Hz aus.
 - **RWM** lässt den Träger nur in den Minuten 0 bis 8 und 30 bis 38 durchgehend stehen. Dazwischen wartet die Messung; die Spalte „messbar“ zeigt, wann es weitergeht.
 - Ist das Signal zu schwach oder nicht eindeutig, zeigt das Programm keinen Wert. Gegenprobe: eine zweite Frequenz messen, die ppm müssen ungefähr gleich sein.
-- RIT (Clarifier), Auto-Notch und Notch vorher ausschalten. Eingeschaltetes RIT erkennt das Programm, soweit das Gerät es meldet. Mit Transverter (Anzeige umgerechnet) stimmt die Messung nicht.
+- RIT (Clarifier), Auto-Notch und Notch vorher ausschalten. Eingeschaltetes RIT erkennt das Programm, soweit das Gerät es meldet; sonst steht „RIT-Stand unbekannt“ in der Zeile unter dem Wert. Mit Transverter (Anzeige umgerechnet) stimmt die Messung nicht.
 - Das Programm verstellt am Gerät nur Frequenz und Betriebsart. Abgleichen musst du selbst am Gerät: FT-991A Menü 039, IC-7300, IC-705 und IC-7110 unter SET > Function > REF Adjust. Beim TS-590S geht es nur an einem Trimmer im Gerät.
 
 Alles Weitere gilt für alle Ansichten, wo nichts anderes steht.
