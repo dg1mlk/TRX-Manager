@@ -70,7 +70,7 @@ internal static class TransmitSelfTest
             SpectrumTempo();
             Pairs();
             SliderSteps();
-            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); LevelSlider(); LevelPerBand(); WsprSeries(); ShiftWarning(); ShiftDisplay(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
+            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); LevelSlider(); LevelPerBand(); WsprSeries(); SstvPictures(); ShiftWarning(); ShiftDisplay(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
@@ -160,7 +160,7 @@ internal static class TransmitSelfTest
             && Plan('1', 4585000, rtty).Error != null && Plan('C', 27000000, ft8).Error != null && Plan('C', 5357000, ft8).Error == null, "Bandgrenzen");
         foreach (var p in DigitalPresets.All.Where(p => p.Band != "DWD" && TxSignal.CanSend(p.Mode)))
         {
-            var s = Signal(p.Mode, p.Mode == "WSPR" ? Call + " JO31 37" : p.Mode.StartsWith("FT", StringComparison.Ordinal) ? "CQ " + Call : "TEST", p.Mode == "CW" ? 700 : p.AudioCenterHz);
+            var s = p.Mode == "SSTV" ? TxSignal.Picture(SstvEncoder.Find("Martin M1")!, []) : Signal(p.Mode, p.Mode == "WSPR" ? Call + " JO31 37" : p.Mode.StartsWith("FT", StringComparison.Ordinal) ? "CQ " + Call : "TEST", p.Mode == "CW" ? 700 : p.AudioCenterHz);
             char mode = RigControl.ModeCode(p.RigMode, p.DialHz);
             var plan = Plan(mode, p.DialHz, new TxJob { Name = p.Mode, LowHz = s.LowHz, HighHz = s.HighHz, UsbOnly = s.UsbOnly, CwToneHz = s.CwToneHz });
             Check(plan.Error == null, $"Frequenzliste {p.Mode} {p.DialHz}: {plan.Error}");
@@ -484,8 +484,8 @@ internal static class TransmitSelfTest
                 Check(parts.Exists(p => p.Name == L.T("Ton vom und zum Gerät")) != apart && parts.Exists(p => p.Name == L.T("Audioeingang")) == apart && parts.Exists(p => p.Name == L.T("Tonausgabe")) == apart,
                     $"Bedienzeile {width} px, {mode}: falsche Tonfelder");
                 // alle Felder gleich hoch und auf einer Linie
-                foreach (var name in new[] { "Ton (Hz)", "Einmessen", "Pegelton 10 s" })
-                    Check(parts.Find(p => p.Name == L.T(name)).Bounds.Height == FieldPanel.FieldHeight, $"Bedienzeile {width} px, {mode}: „{name}“ andere Höhe");
+                foreach (var name in new[] { mode == "SSTV" ? "Verfahren" : "Ton (Hz)", "Einmessen", "Pegelton 10 s" })
+                    Check(parts.FindLast(p => p.Name == L.T(name)).Bounds.Height == FieldPanel.FieldHeight, $"Bedienzeile {width} px, {mode}: „{name}“ andere Höhe"); // die Beschriftung davor kann genauso heißen
                 foreach (var name in new[] { "Ton vom und zum Gerät", "Audioeingang", "Tonausgabe" })
                     Check(parts.Find(p => p.Name == L.T(name)).Bounds.Height is 0 or FieldPanel.FieldHeight, $"Bedienzeile {width} px, {mode}: „{name}“ andere Höhe");
                 Check(parts.Find(p => p.Name == L.T("Einmessen")).Bounds.Right == parts.Find(p => p.Name == L.T("Pegelton 10 s")).Bounds.Left, $"Bedienzeile {width} px, {mode}: „Einmessen“ und „Pegelton“ nicht verbunden");
@@ -2161,6 +2161,90 @@ internal static class TransmitSelfTest
             Shows(19, false, "andere Tonausgabe");
         }
         finally { RigProfiles.Current = previous; }
+    }
+
+    /// <summary>SSTV: Bild aufbereiten, senden, während der Sendung gesperrt; ohne Bild oder Rufzeichen nicht ohne Weiteres.</summary>
+    private static void SstvPictures()
+    {
+        using var context = new UiContext();
+        // Hochformat: füllen schneidet oben und unten ab, ganzes Bild bekommt schwarze Ränder
+        using (var tall = new System.Drawing.Bitmap(100, 200))
+        {
+            using (var g = System.Drawing.Graphics.FromImage(tall)) { g.Clear(System.Drawing.Color.Lime); g.FillRectangle(System.Drawing.Brushes.Red, 0, 0, 100, 40); }
+            using var filled = SstvPicture.Compose(tall, 320, 256, true, "", false, out bool a);
+            using var whole = SstvPicture.Compose(tall, 320, 256, false, "", false, out bool b);
+            Check(a && b && filled.GetPixel(2, 2).G > 240 && filled.GetPixel(317, 253).G > 240 && whole.GetPixel(2, 128).G < 10 && whole.GetPixel(160, 5).R > 240 && whole.GetPixel(160, 250).G > 240, "SSTV-Bild: Ausschnitt");
+            using var top = SstvPicture.Compose(tall, 320, 256, true, "CQ SSTV DE W9XYZ", false, out bool c);
+            using var low = SstvPicture.Compose(tall, 320, 256, true, "CQ SSTV DE W9XYZ", true, out bool d);
+            static int White(System.Drawing.Bitmap p, int from) { int n = 0; for (int y = from; y < from + 128; y++) for (int x = 0; x < 320; x++) if (p.GetPixel(x, y) is { R: > 240, G: > 240, B: > 240 }) n++; return n; }
+            Check(c && d && White(top, 0) > 300 && White(top, 128) == 0 && White(low, 0) == 0 && White(low, 128) > 300, "SSTV-Bild: Text oben und unten");
+            using var full = SstvPicture.Compose(tall, 320, 256, true, new string('W', 60), false, out bool e);
+            Check(!e, "SSTV-Bild: zu langer Text nicht erkannt");
+        }
+
+        var keep = RigProfiles.Current;
+        RigProfiles.Current = RigProfiles.Ic7110;
+        var sim = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 14230000 };
+        LiveController? live = null;
+        try
+        {
+            var rig = new RigControl(() => live);
+            using var form = new System.Windows.Forms.Form { ClientSize = new System.Drawing.Size(1400, 700), ShowInTaskbar = false };
+            using var page = new DigitalPage(rig) { Visible = true, Automatic = false };
+            form.Controls.Add(page);
+            form.Show();
+            live = Live(new CivCatBridge(sim, RigProfiles.Ic7110), RigProfiles.Ic7110);
+            live.StatusChanged += st => { try { form.BeginInvoke(() => rig.OnStatus(st)); } catch (InvalidOperationException) { } };
+            bool Until(Func<bool> done, int ms = 8000) { var clock = Stopwatch.StartNew(); while (!done() && clock.ElapsedMilliseconds < ms) { System.Windows.Forms.Application.DoEvents(); Thread.Sleep(5); } return done(); }
+            int Keyed() => sim.Written.ToArray().Count(w => w == "1C 00 01");
+            var bar = page.TransmitBar;
+            page.TestSelect("SSTV");
+            bar.TestDevices = [Device];
+            bar.TestOutput(Device);
+            bar.Picture.TestMode("Robot 36");
+            using var go = new ManualResetEventSlim();
+            FakeSink? sink = null;
+            bar.OpenSink = _ => sink = new FakeSink { OnPlay = cancel => WaitHandle.WaitAny([go.WaitHandle, cancel.WaitHandle], 10000) };
+            Check(Until(() => rig.LastStatus?.FrequencyHz == 14230000), "SSTV: kein Gerätestand");
+            Check(bar.Prepared.Text == "CQ SSTV DE " + Call && bar.Picture.Visible && !page.Contact.Visible, "SSTV: Text nicht vorbereitet oder Sendebild nicht zu sehen");
+            bar.TestSend(Device);
+            Check(!bar.Active && bar.StatusText == L.T("Zum Senden bitte zuerst ein Bild wählen."), "SSTV ohne Bild: " + bar.StatusText);
+
+            var points = SstvEncoderSelfTest.TestPicture(320, 240);
+            var picture = new System.Drawing.Bitmap(320, 240);
+            for (int y = 0, i = 0; y < 240; y++) for (int x = 0; x < 320; x++, i += 3) picture.SetPixel(x, y, System.Drawing.Color.FromArgb(points[i], points[i + 1], points[i + 2]));
+            bar.Picture.Take(picture, "Test");
+            bar.TestType("73");
+            bar.TestSend(Device);
+            Check(!bar.Active && bar.StatusText.Contains(L.T("Im Text im Bild fehlt das eigene Rufzeichen.")), "SSTV ohne Rufzeichen: keine Nachfrage: " + bar.StatusText);
+            bar.TestType("DE " + Call);
+            bar.TestSend(Device);
+            Check(Until(() => sink?.Played is not null) && sim.Transmitting && bar.Picture.Sending && !bar.Picture.Format.Enabled, "SSTV wird nicht gesendet: " + bar.StatusText);
+            bar.TestType("73"); // gilt erst für das nächste Bild
+            go.Set();
+            Check(Until(() => !bar.Active && !bar.Picture.Sending) && !sim.Transmitting && Keyed() == 1 && bar.Picture.Format.Enabled, "SSTV: Ende der Sendung: " + bar.StatusText);
+
+            string? mode = null;
+            int lines = 0;
+            double sum = 0;
+            var decoder = new SstvDecoder(48000, new SstvSettings("Auto (VIS)", 160, 0, 0));
+            decoder.ModeIdentified += value => mode = value;
+            decoder.LineReady += (row, rgb) => { lines++; if (row >= 120) for (int i = 0; i < rgb.Length; i++) sum += Math.Abs(rgb[i] - points[row * rgb.Length + i]); };
+            decoder.Process(new short[24000]);
+            decoder.Process(sink!.Played!);
+            decoder.Process(new short[24000]);
+            Check(mode == "Robot 36" && lines == 240 && sum / (120 * 960) < 12, $"SSTV: gesendetes Bild {mode}, {lines} Zeilen, Fehler {sum / (120 * 960):0.0}");
+
+            // Abbruch mitten im Bild
+            Until(() => false, 1100);
+            go.Reset();
+            bar.TestType("DE " + Call);
+            bar.TestSend(Device);
+            Check(Until(() => sim.Transmitting) && bar.StopTransmission() && Until(() => !bar.Active) && !sim.Transmitting && !bar.Picture.Sending, "SSTV: Stopp");
+            page.TestSelect("CW");
+            Check(!bar.Picture.Visible && page.Contact.Visible, "SSTV: Sendebild bleibt in CW stehen");
+        }
+        finally { live?.Stop(); RigProfiles.Current = keep; }
     }
 
     /// <summary>

@@ -66,6 +66,10 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private readonly ModernButton tune = new(L.T("Pegelton 10 s")) { JoinLeft = true, Margin = Padding.Empty };
     private readonly NumberBox tone = new() { Minimum = 200, Maximum = 2850, Increment = 10, Unit = "Hz", Value = 1500, Margin = new Padding(0, 0, 12, 0), AccessibleName = L.T("Ton (Hz)") };
     private readonly NumberBox speed = new() { Minimum = 5, Maximum = 50, Unit = L.T("WPM"), Value = 20, Margin = new Padding(0, 0, 12, 0), AccessibleName = L.T("WPM") };
+    /// <summary>SSTV: Sendebild und Verfahren; der Sendetext steht dort im Bild.</summary>
+    internal readonly SstvSendPanel Picture = new();
+    private readonly Label toneLabel = Caption(L.T("Ton")), formatLabel = Caption(L.T("Verfahren")), textLabel = Caption(L.T("Text im Bild"));
+    private bool Sstv => selection.Mode == "SSTV";
     private readonly Label slotLabel = Caption(L.T("Takt"));
     private readonly ModernCombo slot = new() { Width = 100, ItemHeight = FieldItemHeight, Margin = new Padding(0, 0, 12, 0) };
     /// <summary>WSPR: in welchem Zyklus gesendet wird (Wunsch DG1MLK 2026-12-30), wie der Takt bei FT8.</summary>
@@ -178,14 +182,14 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         template.FitWidth();
         textField = new TextField(text, template);
         buttons.Controls.Add(send);
-        toneGroup.Controls.AddRange(toneOrder = [Caption(L.T("Ton")), tone, speed, slotLabel, slot, pace]);
+        toneGroup.Controls.AddRange(toneOrder = [formatLabel, Picture.Format, toneLabel, tone, speed, slotLabel, slot, pace]);
         levelGroup.Controls.AddRange([Caption(L.T("Pegel")), level, levelText, calibrate, tune]);
         outputGroup.Controls.AddRange([Caption("TX"), output]);
         modulation.Controls.AddRange([input, switchInput]);
         settings.Controls.AddRange([toneGroup, levelGroup, outputGroup, modulation]);
         levelText.MinimumSize = new Size(TextRenderer.MeasureText("100 % ✓", levelText.Font).Width, 0); // laufender Wert verschiebt die Zeile nicht
         cycle = new CycleBar(() => { ShowSweepLevel(); return ReadCycle(); });
-        Controls.AddRange([receive, separator, textField, buttons, settings, status, cycle]);
+        Controls.AddRange([receive, separator, textLabel, textField, buttons, settings, status, cycle]);
         SizeChanged += (_, _) => Arrange(ClientSize.Width);
         slot.Items.AddRange([L.T("nächster"), L.T("gerade"), L.T("ungerade")]);
         slot.SelectedIndex = 0;
@@ -215,6 +219,16 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         template.Click += (_, _) => InsertTemplate();
         tune.Click += (_, _) => Run(TxSignal.LevelTone((double)tone.Value), -1);
         calibrate.Click += (_, _) => Run(TxSignal.LevelSweep((double)tone.Value), -1, new LevelCalibration());
+        formatLabel.Visible = textLabel.Visible = false;
+        Picture.Changed += () => { if (idleShown && Sstv && !transmitter.Active) ShowIdle(); };
+        Picture.Problem += value => { if (!transmitter.Active) ShowStatus(value, true); };
+        text.TextChanged += (_, _) =>
+        {
+            if (!Sstv) return;
+            confirmed = asked = default; // ohne Rufzeichen im Text erneut nachfragen
+            Picture.PictureText = text.Text;
+            if (idleShown && !transmitter.Active) ShowIdle();
+        };
         text.TextChanged += (_, _) => { if (idleShown && selection.Mode == "WSPR" && !transmitter.Active) ShowIdle(); };
         text.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; if (send.MaySend()) Send(); } };
         switchInput.Click += (_, _) => { if (transmitter.Active) return; if (shift is { Active: true }) rig.ClearShift(); else if (output.SelectedItem is AudioOutputDevice d) rig.SetDataMod(IsNetwork(d)); };
@@ -321,7 +335,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         SetCompact(true);
         int receiveWidth = WidthOf(receive), settingsWidth = WidthOf(settings), buttonsWidth = WidthOf(buttons);
         // lange Texte (CW, RTTY, PSK31) bekommen lieber eine eigene breite Zeile
-        int minText = selection.Mode switch { "CW" or "RTTY" or "PSK31" => 280, "FT8" or "FT4" => 150, _ => MinTextWidth } + template.Width;
+        int minText = selection.Mode switch { "CW" or "RTTY" or "PSK31" or "SSTV" => 280, "FT8" or "FT4" => 150, _ => MinTextWidth } + template.Width;
         int left = receiveWidth + GroupGap + settingsWidth + 6;
         if (left + minText + 10 + buttonsWidth > width) return 0;
         receive.SetBounds(0, 0, receiveWidth, RowHeight);
@@ -329,7 +343,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         separator.SetBounds(receiveWidth + GroupGap / 2 - 1, 5, 1, RowHeight - 12);
         settings.SetBounds(receiveWidth + GroupGap, 0, settingsWidth, RowHeight);
         buttons.Location = new Point(width - buttonsWidth, SendTop);
-        textField.SetBounds(left, 0, width - buttonsWidth - 10 - left, FieldPanel.FieldHeight);
+        PlaceText(left, 0, width - buttonsWidth - 10 - left);
         // darunter Takt, DATA MOD und Meldung (zweizeilig, damit Warnungen vollständig zu lesen sind)
         int inputWidth = WidthOf(modulation), top = RowHeight;
         if (width >= OneLineWidth)
@@ -347,6 +361,14 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         return top + CycleHeight + 6;
     }
 
+    /// <summary>Textfeld, bei SSTV mit Beschriftung davor.</summary>
+    private void PlaceText(int left, int top, int width)
+    {
+        int label = Sstv ? textLabel.Width + 6 : 0;
+        textLabel.Location = new Point(left, top + (FieldPanel.FieldHeight - textLabel.Height) / 2);
+        textField.SetBounds(left + label, top, width - label, FieldPanel.FieldHeight);
+    }
+
     private int TwoRows(int width)
     {
         SetCompact(false);
@@ -358,7 +380,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         separator.Visible = oneRow;
         separator.SetBounds(receiveWidth + GroupGap / 2 - 1, 5, 1, RowHeight - 12);
         buttons.Location = new Point(width - buttonsWidth, top + SendTop);
-        textField.SetBounds(left, top, Math.Max(40, width - buttonsWidth - 10 - left), FieldPanel.FieldHeight);
+        PlaceText(left, top, Math.Max(40, width - buttonsWidth - 10 - left));
         top += RowHeight;
 
         int settingsWidth = WidthOf(settings);
@@ -389,8 +411,10 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         selection = next;
         if (level.Value != levels[LevelSlot]) { level.Value = levels[LevelSlot]; ShowLevel(); }
         if (next.SelectedAudioHz is { } picked) SetTone(picked);
-        else if (modeChanged) SetTone(next.Mode switch { "CW" => 700, "RTTY" => next.AudioCenterHz > 0 ? next.AudioCenterHz : 2040, "PSK31" => 1000, _ => 1500 });
+        else if (modeChanged) SetTone(next.Mode switch { "CW" => 700, "RTTY" => next.AudioCenterHz > 0 ? next.AudioCenterHz : 2040, "PSK31" => 1000, "SSTV" => 1900, _ => 1500 });
         speed.Visible = next.Mode == "CW";
+        tone.Visible = toneLabel.Visible = !Sstv; // die Tonlage von SSTV ist fest
+        formatLabel.Visible = Picture.Format.Visible = textLabel.Visible = Sstv;
         slot.Visible = next.Mode is "FT8" or "FT4";
         slotLabel.Visible = next.Mode is "FT8" or "FT4" or "WSPR";
         pace.Visible = next.Mode == "WSPR";
@@ -398,6 +422,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         for (int i = 0; i < toneOrder.Length; i++) toneGroup.Controls.SetChildIndex(toneOrder[i], i);
         // Vorlage der alten Betriebsart nicht stehen lassen; selbst Geschriebenes bleibt
         if (modeChanged && text.Text == lastTemplate) text.Text = lastTemplate = "";
+        if (modeChanged) FillPictureText();
         RefreshText();
         UpdateButtons();
         if (EndIfChanged()) return;
@@ -487,8 +512,9 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
 
     private void Send()
     {
-        var signal = TxSignal.Create(new TxRequest(selection.Mode, text.Text, (double)tone.Value, (int)speed.Value,
-            selection.RttyBaudX100 > 0 ? selection.RttyBaudX100 : 4545, selection.RttyShiftHz > 0 ? selection.RttyShiftHz : 170), TxGuard.Callsign, out var error);
+        string error;
+        var signal = Sstv ? Picture.CreateSignal(out error) : TxSignal.Create(new TxRequest(selection.Mode, text.Text, (double)tone.Value, (int)speed.Value,
+            selection.RttyBaudX100 > 0 ? selection.RttyBaudX100 : 4545, selection.RttyShiftHz > 0 ? selection.RttyShiftHz : 170), TxGuard.Callsign, out error);
         if (signal is null) { ShowStatus(LocatorMissing && text.Text.Trim().Length == 0 ? MissingLocatorText : error, true); return; }
         if (shift?.Problem is not null) { Run(signal, -1); return; } // sendet nicht, sagt nur warum
         // Falsche Frequenz: erst nachfragen. Der zweite Klick gilt für diese Frequenz und Betriebsart; ein Doppelklick zählt nicht
@@ -498,7 +524,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
             {
                 if (asked != (selection.Mode, dialHz)) askedAt = Environment.TickCount64;
                 asked = (selection.Mode, dialHz);
-                ShowStatus(L.F("{0} Trotzdem hier senden: nochmals „Senden“ drücken.", hint), true);
+                ShowStatus(Sstv ? L.F("{0} Trotzdem senden: nochmals „Senden“ drücken.", hint) : L.F("{0} Trotzdem hier senden: nochmals „Senden“ drücken.", hint), true);
                 idleShown = true; // andere Frequenz: Hinweis verschwindet
                 return;
             }
@@ -671,10 +697,12 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         Missed = null;
         var task = transmitter.SendAsync(signal, device, measure is null ? level.Value / 100.0 : 1, parity, measure is not null, waiting?.Hz ?? 0);
         unconfirmed = false;
+        if (signal.Mode == "SSTV" && transmitter.Active) Picture.Begin(() => transmitter.Timing);
         UpdateButtons();
         cycle.ShowNow();
         var result = await task;
         if (closed) return;
+        Picture.End();
         waiting = null;
         seriesBusy = false;
         SetSweep(false);
@@ -708,7 +736,9 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     }
 
     private static bool IsNetwork(AudioOutputDevice device) => device.Id == TxAudioOutput.NetworkDevice.Id;
-    private string? FrequencyHint => DigitalPresets.TxHint(selection.Mode, dialHz, (double)tone.Value);
+    /// <summary>Was vor dem Senden eine Nachfrage braucht: ungewöhnliche Frequenz oder SSTV-Bild ohne Rufzeichen.</summary>
+    private string? FrequencyHint => Sstv ? Picture.HasPicture && !text.Text.Contains(TxGuard.Callsign, StringComparison.OrdinalIgnoreCase) ? L.T("Im Text im Bild fehlt das eigene Rufzeichen.") : null
+        : DigitalPresets.TxHint(selection.Mode, dialHz, (double)tone.Value);
 
     /// <summary>Passt der Modulationseingang zur gewählten Tonausgabe? Über USB nur beim Codec des Geräts, eine eigene Soundkarte kann an MIC oder ACC hängen.</summary>
     private string? InputProblem => output.SelectedItem is not AudioOutputDevice d || dataMod is null ? null
@@ -942,6 +972,14 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private bool LocatorMissing => selection.Mode == "WSPR" && TxSignal.Grid4(ShortwaveInfo.MyLocator).Length == 0;
     private static string MissingLocatorText => L.T("Für WSPR fehlt der Locator: Bitte im Reiter KW-Hörplan oder Baken unter „Mein Locator“ eintragen.");
 
+    /// <summary>SSTV: das leere Textfeld mit dem Rufzeichen füllen. Selbst Geschriebenes bleibt.</summary>
+    private void FillPictureText()
+    {
+        if (!Sstv) return;
+        if (text.TextLength == 0 && TxGuard.TxEnabled) text.Text = lastTemplate = TxSignal.Template("SSTV", TxGuard.Callsign, null, 0);
+        Picture.PictureText = text.Text;
+    }
+
     /// <summary>Beispiel für das leere Feld; bei WSPR den festen Text selbst einsetzen. Gesendet wird dadurch nichts.</summary>
     private void RefreshText()
     {
@@ -966,7 +1004,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private void UpdateButtons()
     {
         bool active = transmitter.Active, possible = TxSignal.CanSend(selection.Mode);
-        // Automatik, Wetterfax, SSTV: nichts zu senden
+        // Automatik, Wetterfax: nichts zu senden
         text.Enabled = template.Enabled = tone.Enabled = speed.Enabled = slot.Enabled = possible;
         output.Enabled = possible && !active;
         tune.Enabled = calibrate.Enabled = possible && !active && !SeriesOn; // die nächste Sendung der Serie käme dazwischen
@@ -979,13 +1017,23 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     /// <summary>Für den Selbsttest: Mindestens ein Knopf, der sendet, ist bedienbar.</summary>
     internal bool CanTransmit => send is { Enabled: true, Stops: false } || tune.Enabled || calibrate.Enabled;
 
-    private void OnTxEnabled(bool on, string call) => OnUi(() => { if (!transmitter.Active) { RefreshText(); ShowIdle(); } });
+    private void OnTxEnabled(bool on, string call) => OnUi(() => { if (!transmitter.Active) { FillPictureText(); RefreshText(); ShowIdle(); } });
+
+    /// <summary>SSTV ist ein Dauerträger über Minuten: Dauer nennen, bei hoher Leistung einen Rat geben.</summary>
+    private void ShowPictureReady()
+    {
+        if (!Picture.HasPicture) { ShowStatus(L.T("Zum Senden bitte zuerst ein Bild wählen.")); return; }
+        string length = SstvSendPanel.Length(Picture.Mode);
+        if (SetWatts > PictureWatts) ShowStatus(L.F("Bereit zum Senden als {0}. SSTV sendet {1} min ohne Pause mit {2} W: Zur Schonung des Geräts sind höchstens etwa {3} W üblich.", TxGuard.Callsign, length, SetWatts, PictureWatts));
+        else ShowStatus((SetWatts > 0 ? L.F("Bereit zum Senden als {0}, am Gerät sind {1} W eingestellt.", TxGuard.Callsign, SetWatts) : L.F("Bereit zum Senden als {0}.", TxGuard.Callsign)) + " " + L.F("Dauer {0} min.", length));
+    }
+    private const int PictureWatts = 50;
 
     private void ShowIdle()
     {
         if (SeriesOn && seriesSent > 0 && !transmitter.Active) { ShowSeries(); return; }
         if (!TxGuard.TxEnabled) ShowStatus(L.T("Senden gesperrt: Bitte zuerst im Reiter DX-Cluster das eigene Rufzeichen eingeben."), true);
-        else if (!TxSignal.CanSend(selection.Mode)) ShowStatus(L.T("Senden geht in CW, RTTY, PSK31, FT8, FT4 und WSPR – bitte oben eine dieser Betriebsarten wählen."));
+        else if (!TxSignal.CanSend(selection.Mode)) ShowStatus(L.T("Senden geht in CW, RTTY, SSTV, PSK31, FT8, FT4 und WSPR – bitte oben eine dieser Betriebsarten wählen."));
         else if (shift?.Problem is { } moved) ShowStatus(moved, true);
         else if (LocatorMissing) ShowStatus(MissingLocatorText, true);
         else if (InputProblem is { } wrong) ShowStatus(wrong, true);
@@ -994,6 +1042,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
             ? L.F("Der Pegel ist für {0} und {1} W eingemessen, jetzt ist etwas anderes eingestellt. Bitte neu einmessen.", MeasuredFor.Value.Band, MeasuredFor.Value.PowerW)
             : L.F("Der Pegel ist für {0} eingemessen. Bitte neu einmessen.", MeasuredFor.Value.Band));
         else if (selection.Mode == "WSPR") ShowWsprPower();
+        else if (Sstv) ShowPictureReady();
         else ShowStatus(SetWatts > 0 ? L.F("Bereit zum Senden als {0}, am Gerät sind {1} W eingestellt.", TxGuard.Callsign, SetWatts) : L.F("Bereit zum Senden als {0}.", TxGuard.Callsign));
         if (!status.Warning && Environment.TickCount64 < noticeUntil) status.ShowNote(notice);
         idleShown = true;
@@ -1093,8 +1142,11 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         foreach (var combo in receiveCombos) combo.BackColor = BarSurface.Field;
         foreach (var field in new FieldPanel[] { textField, tone, speed }) field.ApplyTheme();
         ShowInput();
-        output.BackColor = slot.BackColor = pace.BackColor = BarSurface.Field;
-        output.ForeColor = slot.ForeColor = pace.ForeColor = t.Text;
+        textLabel.BackColor = Areas.Field;
+        textLabel.ForeColor = BarSurface.Caption;
+        Picture.ApplyTheme();
+        output.BackColor = slot.BackColor = pace.BackColor = Picture.Format.BackColor = BarSurface.Field;
+        output.ForeColor = slot.ForeColor = pace.ForeColor = Picture.Format.ForeColor = t.Text;
         status.ApplyTheme();
     }
 
@@ -1103,6 +1155,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         if (disposing)
         {
             closed = true;
+            Picture.Dispose(); // liegt neben dem Empfangsbild, nicht in dieser Zeile
             seriesTimer.Dispose();
             transmitter.Stop();
             TxGuard.TxEnabledChanged -= OnTxEnabled;

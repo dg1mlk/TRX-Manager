@@ -25,6 +25,14 @@ internal static class SstvEncoder
     internal static double Seconds(SstvModeSpec mode) => (VisMs + (mode.Family == SstvFamily.Scottie ? mode.SyncMs : 0)
         + SstvDecoder.PeriodMs(mode) * mode.Height / (mode.Family == SstvFamily.Pd ? 2 : 1)) / 1000;
 
+    /// <summary>So viele Bildzeilen sind nach dieser Zeit gesendet.</summary>
+    internal static int RowsAt(SstvModeSpec mode, double seconds)
+    {
+        int step = mode.Family == SstvFamily.Pd ? 2 : 1;
+        double head = VisMs + (mode.Family == SstvFamily.Scottie ? mode.SyncMs : 0);
+        return Math.Clamp((int)((seconds * 1000 - head) / SstvDecoder.PeriodMs(mode)) * step, 0, mode.Height);
+    }
+
     /// <summary>Erzeugt den Ton mit Amplitude 1. LSB und USB klingen gleich, weil die Gegenstation dasselbe Seitenband einstellt.</summary>
     internal static float[] Audio(SstvModeSpec mode, byte[] rgb, int rate)
     {

@@ -225,7 +225,11 @@ internal sealed class DigitalPage : Panel
         wsprList.HandleCreated += (_, _) => Theme.ApplyScrollbars(wsprList, Theme.Current.IsDark);
         resultText.Click += (_, _) => ShowResult(false);
         resultImage.Click += (_, _) => ShowResult(true);
+        transmit.Picture.Dock = DockStyle.Fill;
+        transmit.Picture.Visible = false;
+        transmit.Picture.Received = ImageSnapshot;
         split.Panel2.Controls.Add(qso);
+        split.Panel2.Controls.Add(transmit.Picture);
         split.SizeChanged += (_, _) => FitSplit();
         split.Panel1.SizeChanged += (_, _) => ArrangeFtx();
         split.MouseUp += (_, _) => { if (split.Width > 0) splitShares[ShareIndex] = split.SplitterDistance / (double)split.Width; };
@@ -722,6 +726,7 @@ internal sealed class DigitalPage : Panel
     private void OnTransmitted(TxSignal signal)
     {
         wsprOnAir = signal.Mode == "WSPR";
+        if (signal.Mode == "SSTV") return; // Bild statt Text: gehört nicht in Funkverkehr und Kontaktablauf
         var now = TimeSync.UtcNow;
         var spot = new FtxSpot(signal.Mode, now, 0, 0, signal.LowHz, SentMark + signal.Text) { Power = sentPower = new TxPowerNote() };
         if (signal.Mode is "FT8" or "FT4") AddFtxSpot(spot);
@@ -1163,7 +1168,7 @@ internal sealed class DigitalPage : Panel
         var bitmap = new Bitmap(width, fax ? 400 : height, PixelFormat.Format24bppRgb);
         using (var graphics = Graphics.FromImage(bitmap)) graphics.Clear(fax ? Color.White : Color.Black);
         ReplaceImage(bitmap);
-        resultImage.Text = caption;
+        resultImage.Text = selection.Mode == "SSTV" && !fax ? L.F("Empfangen: {0}, {1} UTC", caption, TimeSync.UtcNow.ToString("HH:mm", CultureInfo.InvariantCulture)) : caption;
         ShowImageTitle();
         ShowResult(true);
     }
@@ -1204,6 +1209,8 @@ internal sealed class DigitalPage : Panel
         // eigener Funkverkehr nur, wo man Verbindungen führt; Bild und WSPR-Liste behalten die volle Breite
         fitLayout?.Invoke();
         split.Panel2Collapsed = ftxWide || !TxSignal.CanSend(m) || m == "WSPR";
+        transmit.Picture.Visible = m == "SSTV";
+        qso.Visible = m != "SSTV";
         ArrangeFtx();
         FitSplit();
         resultText.Visible = txt; resultImage.Visible = img; resultWspr.Visible = wspr; resultFtx.Visible = ftx;
@@ -1362,8 +1369,8 @@ internal sealed class DigitalPage : Panel
     // ---------------------------------------------------------------- FT8/FT4: Ansicht „Kontakt“ oder „CQ-Kacheln“
 
     /// <summary>Anteil der linken Seite: Textbetriebsarten, Ansicht „Kontakt“, Ansicht „CQ-Kacheln“; je für sich verschiebbar.</summary>
-    private readonly double[] splitShares = [0.58, 0.43, 0.64];
-    private int ShareIndex => !QsoFlow.IsFtx(selection.Mode) ? 0 : qso.View == FtxView.Contact ? 1 : 2;
+    private readonly double[] splitShares = [0.58, 0.43, 0.64, 0.5];
+    private int ShareIndex => selection.Mode == "SSTV" ? 3 : !QsoFlow.IsFtx(selection.Mode) ? 0 : qso.View == FtxView.Contact ? 1 : 2;
 
     internal void SetFtxView(FtxView view)
     {
