@@ -991,6 +991,10 @@ namespace Ft991aBackup
 
         /// <summary>RMn; lesen, Antwort RMnNNN; → 0–255, sonst -1.</summary>
         private DataMod dataMod;
+        /// <summary>RIT mitlesen; nur an, solange die Frequenzkontrolle misst (sonst bleibt die Abfrage so schnell wie bisher).</summary>
+        public volatile bool WatchRit;
+        private int? rit;
+        private DateTime nextRit;
         private TxShift txShift;
         private long shiftHz;
         private DateTime nextDataMod;
@@ -1208,6 +1212,12 @@ namespace Ft991aBackup
                     if (txShift is { Active: true } && !st.Transmitting && st.FrequencyHz != shiftHz) PollShift(radio);
                     shiftHz = st.FrequencyHz;
                     st.DataMod = dataMod;
+                    if (!WatchRit) nextRit = DateTime.MinValue;
+                    else
+                    {
+                        if (DateTime.UtcNow >= nextRit) { rit = Rit.Read(rig, radio); nextRit = DateTime.UtcNow.AddSeconds(2); }
+                        st.RitHz = rit;
+                    }
                     st.Shift = txShift;
                     // anderes Band: Leistung sofort neu lesen, der alte Wert gilt dort nicht unbedingt
                     if (pcFunc != null && st.FrequencyHz / 1000000 != powerMHz)

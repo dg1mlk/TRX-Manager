@@ -4,8 +4,14 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+## [0.21] – 2026-12-30
+
+### Hinweis
+- Die Neuerungen dieser Version sind bisher nur mit simulierten Geräten und erzeugten Signalen geprüft, nicht am Funkgerät.
+
 ### Neu
 - Baken: Nach einem Klick auf eine Dauerbake (10 m, 2 m, 70 cm) liest das Programm ihr CW-Signal mit. Der Text läuft rechts neben der Tabelle, in schmalen Fenstern darunter. Das Rufzeichen der Bake wird grün, sobald es vollständig im Text steht. Bei reinen FSK-Baken steht dort, dass nicht mitgelesen wird. Der Empfang im Reiter Digital läuft dabei weiter.
+- KW-Hörplan: dritte Ansicht „Normalfrequenz“ mit Zeitzeichen- und Normalfrequenzsendern (RWM, WWV, WWVH, BPM, HLA, LOL, MIKES). Ein Klick stellt den Sender ein und misst, um wie viel Hertz und ppm das Gerät neben seiner Anzeige empfängt, mit Angabe der Unsicherheit. Bei zu schwachem oder nicht eindeutigem Signal erscheint kein Wert. Am Gerät ändert das Programm nur Frequenz und Betriebsart. Mit erzeugten Signalen geprüft, noch nicht am Funkgerät.
 
 ### Geändert
 - Baken: Das Mithören benutzt denselben Toneingang wie der Reiter Digital, auch wenn zwei Funkgeräte angeschlossen sind.
