@@ -1695,8 +1695,12 @@ internal static class TransmitSelfTest
         bar.StopTransmission();
         Check(Until(() => !bar.Active), "Senden endet nicht");
         sink.Audio = null;
-        All(bar).OfType<ModernButton>().First(b => b.Text == L.T("Einmessen")).PerformClick();
-        Check(Until(() => sink.Audio != null) && !slider.Enabled, "Pegel beim Einmessen bedienbar");
+        // Active endet im Hintergrund etwas früher, als das Fenster die Knöpfe freigibt; ein Klick davor bliebe ohne Wirkung
+        var measure = All(bar).OfType<ModernButton>().First(b => b.Text == L.T("Einmessen"));
+        Check(Until(() => measure.Enabled), "Einmessen nach dem Senden gesperrt");
+        measure.PerformClick();
+        Check(Until(() => sink.Audio != null), "Einmessen sendet nicht: " + bar.StatusText);
+        Check(!slider.Enabled, "Pegel beim Einmessen bedienbar");
         bar.StopTransmission();
         Check(Until(() => !bar.Active) && Until(() => slider.Enabled) && slider.Value == before, "Pegel nach dem Einmessen");
         live.Stop();
