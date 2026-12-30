@@ -63,7 +63,7 @@ internal static class TransmitSelfTest
             Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio), Task.Run(Shifted), Task.Run(LevelWhileSending), Task.Run(PowerWhileSending)];
             Task.WaitAll(tests);
             Timed(); // misst Echtzeit: nicht neben den rechenintensiven Prüfungen (auf GitHub nur wenige Kerne)
-            Task.WaitAll(Task.Run(SlowRadio), Task.Run(SlowKeying), Task.Run(IcomMemoryWhileSending));
+            Task.WaitAll(Task.Run(SlowRadio), Task.Run(SlowKeying), Task.Run(KnownKeyingBeforeSlot), Task.Run(IcomMemoryWhileSending));
             MovedWhileWaiting(); // misst ebenfalls den Takt
             ChannelShift(); // wechselt das gemeinsame Gerät: allein
             SilenceWhileSending(); // rechnet lange auf allen Kernen und würde die Zeitprüfungen stören
@@ -1245,6 +1245,32 @@ internal static class TransmitSelfTest
         slow.KeyDelay = 0;
         (first, played) = Once();
         Check(first.WasKeyed && played && first.Error == null, "nach langsamem Umschalten gesperrt geblieben: " + first.Error);
+        live.Stop();
+    }
+
+    /// <summary>
+    /// Umschaltzeit bekannt, die Abfragen sind lange vor dem Takt fertig, danach wird noch gewartet: Gerechnet wird ab dem geplanten Tasten, nicht
+    /// ab dem Ende der Abfragen. Reicht die Zeit dann nicht, darf das Gerät gar nicht erst umschalten.
+    /// </summary>
+    private static void KnownKeyingBeforeSlot()
+    {
+        var radio = new SimulatedRadio { SimVfo = true, SimFrequencyHz = 14070000 };
+        var slow = new SlowTransport(radio) { KeyDelay = 600 };
+        var live = Live(slow, RigProfiles.Ft991a);
+        TxResult Once(double? lead, double latest)
+        {
+            slow.Delay = 150; // die ersten Abfragen dauern, also beginnt die Neuprüfung früh; sie selbst ist dann schnell fertig
+            var at = lead is { } l ? DateTime.UtcNow.AddSeconds(l) : DateTime.MinValue;
+            var job = new TxJob { Name = "Test", LowHz = 1500, HighHz = 1510, KeyAtUtc = at, Prepare = _ => { slow.Delay = 0; return 0.3; } };
+            if (lead != null) job.LatestKeyUtc = at.AddSeconds(latest);
+            return live.TransmitAsync(job).GetAwaiter().GetResult();
+        }
+        var r = Once(null, 0);
+        Check(r.WasKeyed && r.Error == null, "Umschaltzeit messen: " + r.Error);
+        r = Once(3, 0.3);
+        Check(!r.WasKeyed && r.Error == TxJob.TooLateText, "bekannte Umschaltzeit, Wartezeit bis zum Takt nicht mitgerechnet: getastet, " + r.Error);
+        r = Once(3, 10);
+        Check(r.WasKeyed && r.Error == null, "genug Zeit zum Umschalten, trotzdem nicht getastet: " + r.Error);
         live.Stop();
     }
 
