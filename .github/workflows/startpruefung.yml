@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alt: ['0.20', '0.20.1', '0.21']
+        alt: ['0.20', '0.20.1', '0.21', '0.22']
     steps:
       - uses: actions/setup-dotnet@v4
         with:
