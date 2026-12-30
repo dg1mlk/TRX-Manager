@@ -172,7 +172,7 @@ namespace Ft991aBackup
             var c = LiveFuncStrip.Controller();
             bool seen = Visible && FindForm() is { WindowState: not FormWindowState.Minimized };
             if (voice.Active && !seen) voice.Abort(); // Reiter gewechselt oder Fenster minimiert
-            rxLevel.Set(WlanAudioPlayer.LevelDb, WlanAudioPlayer.Muted ? L.T("stumm beim Senden") : WlanAudioPlayer.Running ? null : L.T("aus"));
+            rxLevel.Set(WlanAudioPlayer.LevelDb, WlanAudioPlayer.Muted ? L.T("stumm beim Senden") : !WlanAudioPlayer.Running ? L.T("aus") : WlanAudioPlayer.Silent ? L.T("kein Wiedergabegerät") : null);
             rxNote.Text = L.T("Ein und aus mit der Taste „Ton am PC“ oben. AF am Gerät bleibt unberührt.");
             if (!canTransmit) return;
 

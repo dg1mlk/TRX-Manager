@@ -808,12 +808,33 @@ namespace Ft991aBackup
             public void Dispose() { }
         }
 
+        /// <summary>Beantwortet nur die Frequenz (03).</summary>
+        private sealed class NoMenusPort : ICivPort
+        {
+            private byte[] answer;
+            public bool Write(byte[] frame)
+            {
+                answer = frame[4] == 0x03 ? CivFrame.Build(CivFrame.Controller, frame[2], [0x03, 0x00, 0x40, 0x07, 0x14, 0x00]) : null;
+                return true;
+            }
+            public bool WriteWake(byte[] frame) { return true; }
+            public int Read(byte[] buffer, int timeoutMs) { if (answer is not { } a) return 0; a.CopyTo(buffer, 0); answer = null; return a.Length; }
+            public void DiscardInput() { }
+            public bool IsSimulation { get { return true; } }
+            public void Dispose() { }
+        }
+
         private static void IncompleteBackup()
         {
             RigProfiles.Current = RigProfiles.Ic7300;
             var bridge = new CivCatBridge(new DeadCivPort(), RigProfiles.Ic7300) { TimeoutMs = 1 };
+            bool stopped = false;
+            try { new IcomBackup(bridge, RigProfiles.Ic7300, s => { }).Backup(true, false, (a, b) => { }); } catch (IOException) { stopped = true; }
+            Check(stopped, "Sicherung ohne Antworten läuft weiter");
+            // lebt noch, beantwortet aber keine Menüs: weiterlesen und als unvollständig erkennen
+            bridge = new CivCatBridge(new NoMenusPort(), RigProfiles.Ic7300) { TimeoutMs = 1 };
             var data = new IcomBackup(bridge, RigProfiles.Ic7300, s => { }).Backup(true, false, (a, b) => { });
-            Check(data.NoAnswer > 0 && data.Menus.Count == 0, "Sicherung ohne Antworten nicht als unvollständig erkannt");
+            Check(data.NoAnswer > 100 && data.Menus.Count == 0, "Sicherung ohne Antworten nicht als unvollständig erkannt");
             bool refused = false;
             try { BackupService.RequireComplete(data); } catch (IOException) { refused = true; }
             Check(refused, "Schreiben trotz unvollständiger Vorab-Sicherung erlaubt");

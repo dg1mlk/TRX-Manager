@@ -44,10 +44,16 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - KW-Hörplan: Sendungen über Mitternacht fehlten nach 0 Uhr UTC am letzten Tag ihres Zeitraums. Die Suche nach einer Frequenz versteht auch das Komma („5815,5“). Ein im Reiter Baken geänderter Locator erscheint auch hier.
 - Baken: Der Zeitplan richtet sich wie das Mitlesen nach der genauen Zeit, auch wenn die PC-Uhr falsch geht.
 - Protokoll: Im Dauerbetrieb wuchs der Text ohne Grenze. Jetzt entfällt ab 500.000 Zeichen das älteste Drittel.
+- Sicherung: Geht beim Lesen eine Antwort verloren, fragt das Programm noch einmal nach. Bisher war die ganze Sicherung dann unvollständig und das Schreiben gesperrt.
+- Sicherung TS-590S: Fehlte bei einem Split-Kanal die Antwort zur Sendefrequenz, stand er als Simplex-Kanal in der Sicherung. Jetzt gilt er als nicht gelesen. Eine verspätete Antwort landet nicht mehr unter der falschen Kanalnummer.
+- Sicherung IC-R8500: Blieb hinter Kanal 39 einer Bank eine Antwort aus, fehlte der Rest der Bank ohne Hinweis.
+- Sicherung: Verstummt das Gerät beim Lesen, hört das Programm nach zehn Abfragen auf. Beim IC-7110 lief es bisher über eine Stunde weiter.
+- Ton am PC: Wird das Wiedergabegerät abgezogen (Kopfhörer, Bluetooth), geht der Ton auf dem Standardgerät weiter. Bisher blieb es still, obwohl der Knopf leuchtete.
 - WLAN (IC-7110, IC-705): Geht eine Antwort des Geräts unterwegs verloren, fordert das Programm sie sofort nach. Das war die Ursache hinter „Gerät antwortet nicht“ und „Betriebsart ?0“; bisher wurde nur noch einmal gefragt.
 - WLAN: Ein kurzer Netzausfall beendet die Verbindung nicht mehr und kann das Programm nicht mehr abstürzen lassen.
 - Live-Betrieb: Reißt die Verbindung ab (Kabel gezogen, WLAN weg, Rechner war im Ruhezustand), verbindet sich das Programm von selbst wieder, bis der Live-Betrieb angehalten wird. Bisher musste man ihn neu starten.
 - Live-Betrieb: Ein einzelner Aussetzer schaltet „Ton am PC“ nicht mehr ab und leert den Wasserfall nicht mehr.
+- WLAN: Die Abmeldung beim Trennen geht doppelt hinaus. Ging sie verloren, konnte das Gerät für die nächste Verbindung noch belegt sein.
 - WLAN: Das Fenster schließt sofort, auch wenn das Programm gerade noch eine Verbindung aufbaut.
 - Senden: Reißt die Verbindung ab, während das Gerät sendet, blieb es womöglich auf Sendung, denn nach sechs vergeblichen Versuchen kam kein Befehl mehr. Jetzt merkt sich das Programm das und schickt das Gerät beim nächsten Kontakt als Erstes zurück auf Empfang, auch nach einem neuen Verbinden. Bis zur Bestätigung bleibt der Knopf TX rot, und es wird nichts Neues gesendet.
 - Senden: Ein Klick auf „Senden“ oder TX, während das Gerät ausgeschaltet ist oder gerade gelesen wird, wird sofort abgelehnt. Bisher konnte der Durchgang erst viel später losgehen, sobald das Gerät wieder da oder das Lesen fertig war.

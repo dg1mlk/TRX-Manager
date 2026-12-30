@@ -216,6 +216,7 @@ namespace Ft991aBackup
             int total = (menus ? MenuLast : 0) + adrs.Count, done = 0;
             var feed = Feed ?? new BackupFeed();
             feed.Start(data.RadioId, data.Created);
+            var silence = new SilenceGuard(() => bridge.RawQuery(new byte[] { 0x03 }, out bool refused) != null || refused);
 
             if (menus && MenuLast > 0)
             {
@@ -235,6 +236,7 @@ namespace Ft991aBackup
                         if (gap == MenuGap.NoAnswer) data.NoAnswer++; // NG = Menüpunkt gibt es nicht, kein Fehler
                         data.MenuGaps[key] = gap; feed.Gap(key, gap);
                     }
+                    silence.Count(d != null || ng);
                     feed.StepMenus(i, MenuLast);
                     progress(++done, total);
                 }
@@ -254,6 +256,7 @@ namespace Ft991aBackup
                     CheckCancel();
                     bool ng;
                     var d = bridge.RawQuery(ReadCommand(adr), out ng);
+                    silence.Count(d != null || ng);
                     if (d == null && !ng) data.NoAnswer++; // leere Kanäle antworten mit Daten, nicht vorhandene mit NG
                     var m = Decode(ChannelKey(adr), d);
                     if (m == null && profile.IsR8500 && d != null && d[0] != 0xFF) { data.NoAnswer++; log(L.T("  Lese Kanal ") + ChannelKey(adr) + L.T(" … Antwort nicht erkannt: ") + ToHex(d)); }
@@ -279,7 +282,7 @@ namespace Ft991aBackup
                 bool ng;
                 var adr = R8500Address(bank, c);
                 var d = bridge.RawQuery(ReadCommand(adr), out ng);
-                if (d == null) return;
+                if (d == null) { if (!ng) data.NoAnswer++; return; } // abgelehnt = Ende der Bank, ohne Antwort = Lücke
                 var m = Decode(ChannelKey(adr), d);
                 if (m != null) { data.Memories.Add(m); feed.Memory(m); log(L.T("  Lese Kanal ") + m.Label + ": " + m.Frequency + " MHz " + m.Mode + (m.Name.Length > 0 ? " \"" + m.Name + "\"" : "")); }
             }

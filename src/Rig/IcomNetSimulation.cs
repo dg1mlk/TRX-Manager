@@ -46,7 +46,6 @@ namespace Ft991aBackup
             ctl = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
             ser = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
             aud = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
-            ctl.Client.ReceiveTimeout = ser.Client.ReceiveTimeout = aud.Client.ReceiveTimeout = 200;
             t1 = new Thread(() => Loop(ctl, true)) { IsBackground = true }; t1.Start();
             t2 = new Thread(() => Loop(ser, false)) { IsBackground = true }; t2.Start();
             t3 = new Thread(LoopAudio) { IsBackground = true }; t3.Start();
