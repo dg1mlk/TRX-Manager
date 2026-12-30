@@ -17,6 +17,7 @@ internal sealed class LogbookPage : Panel
     private readonly LogStore store;
     private readonly Func<bool> simulation;
     private readonly DataGridView grid = MainForm.NewGrid();
+    internal TextBox Search => search;
     private readonly TextBox search = new() { Width = 170, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 9.5f), Margin = new Padding(0, 6, 12, 0) };
     private readonly ModernButton add = new(L.T("Neuer Eintrag …")), edit = new(L.T("Bearbeiten …")), remove = new(L.T("Löschen")),
         exportNew = new(L.T("Neue als ADIF ausgeben …"), ButtonKind.Primary), exportAll = new(L.T("Alle ausgeben …")), import = new(L.T("ADIF einlesen …"));

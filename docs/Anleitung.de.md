@@ -13,7 +13,7 @@ Was das Programm kann:
 
 Das Programm sendet nur auf ausdrückliche Anforderung (Reiter **Digital** oder Knopf **TX** oben rechts) und nur mit eingetragenem Rufzeichen. Mehr dazu im Kapitel „Sicherheit“.
 
-Die Reiter oben wählen den Bereich. Rechts in der Reiterzeile stehen „Verbindung“, Sprache (🌐), „Hilfe“ und „Info“. Unten läuft das **Protokoll** mit allen Meldungen. Beim ersten Start ist es zugeklappt; ein Klick auf „PROTOKOLL“ klappt es auf und wieder zu, das Programm merkt sich die Wahl. Ist es zu, erscheint die letzte Störung oder Ablehnung farbig neben der Überschrift.
+Die Reiter oben wählen den Bereich. Rechts in der Reiterzeile stehen „Verbindung“, Sprache (🌐), „Hilfe“ und „Info“. Unten läuft das **Protokoll** mit allen Meldungen. Beim ersten Start ist es zugeklappt; ein Klick auf „PROTOKOLL“ klappt es auf und wieder zu, das Programm merkt sich die Wahl. Ist es zu, erscheint die letzte Störung oder Ablehnung farbig neben der Überschrift. Größe, Lage und Reiter des Fensters merkt sich das Programm bis zum nächsten Start.
 
 ## Installation und Updates
 **Installieren:** `TRX-Manager-Setup-….exe` von dg1mlk.de ausführen. Administratorrechte sind nicht nötig. Das Programm braucht die kostenlose **.NET 10 Desktop Runtime** (x64); fehlt sie, öffnet das Setup die Download-Seite.
@@ -513,7 +513,9 @@ Für ein vollständiges Abbild gibt es die SD-Karten-Sicherung am Gerät.
 
 ## Tastenkürzel und Maus
 - **F1** – diese Hilfe, passend zum gerade offenen Reiter.
-- **Klick auf die Frequenz** (Kopfanzeige) – Frequenz eingeben, **Enter** stellt ein.
+- **Strg+1** bis **Strg+8** – Reiter wechseln, in der Reihenfolge der Leiste.
+- **Strg+F** – ins Suchfeld des Reiters springen.
+- **Strg+L** oder **Klick auf die Frequenz** (Kopfanzeige) – Frequenz eingeben, **Enter** stellt ein.
 - **Mausrad über einer Ziffer** (Kopfanzeige) – abstimmen.
 - **Pfeiltasten ↑ ↓** im Frequenzfeld des Live-Reiters – um die Schrittweite abstimmen.
 - **Strg+S** – Sicherung speichern.

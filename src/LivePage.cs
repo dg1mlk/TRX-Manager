@@ -256,6 +256,8 @@ namespace Ft991aBackup
         private readonly ContextMenuStrip choiceMenu = new ContextMenuStrip();
         private readonly ToolTip tip = new ModernTip();
 
+        internal TextBox Search { get { return txtSearch; } }
+
         public LiveController Controller;
         public event Action<string> Info;
 
