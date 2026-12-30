@@ -2240,7 +2240,9 @@ internal static class TransmitSelfTest
             go.Reset();
             bar.TestType("DE " + Call);
             bar.TestSend(Device);
-            Check(Until(() => sim.Transmitting) && bar.StopTransmission() && Until(() => !bar.Active) && !sim.Transmitting && !bar.Picture.Sending, "SSTV: Stopp");
+            Check(Until(() => sim.Transmitting) && bar.StopTransmission(), "SSTV: Stopp nicht angenommen: " + bar.StatusText);
+            // Das Bild gibt erst die Oberfläche frei, kurz nachdem der Sender fertig ist
+            Check(Until(() => !bar.Active && !bar.Picture.Sending) && !sim.Transmitting, $"SSTV: Stopp: aktiv {bar.Active}, Bild gesperrt {bar.Picture.Sending}, sendet {sim.Transmitting}");
             page.TestSelect("CW");
             Check(!bar.Picture.Visible && page.Contact.Visible, "SSTV: Sendebild bleibt in CW stehen");
         }
