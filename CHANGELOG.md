@@ -17,6 +17,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - DXpedition-Modus: Die Sendebandbreite im Datenbetrieb regelt das Programm selbst (IC-7110, IC-705, IC-7300, TS-590S). Beginnt sie über 300 Hz, senkt es die untere Grenze und stellt sie danach zurück. Der Bereich zum Anrufen richtet sich nach der oberen Grenze.
 - FT8: Doppelmeldungen von DXpeditionen („K1ABC RR73; W9XYZ <T88XYZ> -12“) werden gelesen, auch ohne den neuen Modus. Bisher fehlten sie in der Liste.
 - Digital: neue Betriebsart JS8 mit Empfang und Senden. Der Decoder liest alle Geschwindigkeiten gleichzeitig und setzt Meldungen aus mehreren Teilen zusammen. Dazu gibt es Kacheln der gehörten Stationen und ein Gespräch mit Knöpfen für die üblichen Texte. Gesendet wird nur mit „Senden“, lange Texte gehen in mehreren Teilen hintereinander hinaus; vorher steht im Feld, wie lange das dauert. Selbsttätige Antworten und Lebenszeichen sendet das Programm nicht. Vollständige Kontakte stehen im Logbuch. Bisher nur mit erzeugten Signalen und simuliertem Gerät geprüft.
+- FT8/FT4: Haken „CQ only“ über der Meldungsliste. Damit zeigt sie nur CQ-Rufe und Meldungen an das eigene Rufzeichen, im Kopf steht etwa „12 von 44“. Empfangen wird weiter alles; ohne Haken sind auch die älteren Meldungen wieder da.
 
 ### Geändert
 - Gerätemenüs im Kopf: Heißt ein Gerät wie sein Modell, steht der Name nur noch einmal da, etwa „IC-705 · WLAN 192.168.1.20“. Bei einem eigenen Namen bleibt die Zeile wie bisher.

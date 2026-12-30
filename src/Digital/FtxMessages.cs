@@ -138,13 +138,21 @@ internal static class FtxLook
 
     internal static FtxView LoadView()
     {
-        try { return File.Exists(ViewFile) && File.ReadAllText(ViewFile).Trim() == "kacheln" ? FtxView.Tiles : FtxView.Contact; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return FtxView.Contact; }
+        return ViewLines().FirstOrDefault()?.Trim() == "kacheln" ? FtxView.Tiles : FtxView.Contact;
     }
 
-    internal static void SaveView(FtxView view)
+    /// <summary>Filter „CQ only“, zweite Zeile der Datei; fehlt sie, ist er aus.</summary>
+    internal static bool LoadCqOnly() => ViewLines().ElementAtOrDefault(1)?.Trim() == "cq";
+
+    private static string[] ViewLines()
     {
-        try { SafeFile.WriteAllLines(ViewFile, [view == FtxView.Tiles ? "kacheln" : "kontakt"]); }
+        try { return File.Exists(ViewFile) ? File.ReadAllLines(ViewFile) : []; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    internal static void SaveView(FtxView view, bool cqOnly)
+    {
+        try { SafeFile.WriteAllLines(ViewFile, [view == FtxView.Tiles ? "kacheln" : "kontakt", cqOnly ? "cq" : "alle"]); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 }
