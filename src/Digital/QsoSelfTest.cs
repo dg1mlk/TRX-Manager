@@ -238,7 +238,7 @@ internal static class QsoSelfTest
             bar.TestSend(new AudioOutputDevice(0, "Test"));
             Check(Pump(() => page.Runner.Attempts == 1 && !bar.Active, 20000) && page.Runner.Active && Keyed() == 1, "Automatik im Reiter: erste Meldung, " + bar.StatusText);
             // Antwort kurz vor dem Ende des nächsten Takts der Gegenstation
-            Check(page.Contact.LastPower.Length > 0, "Automatik im Reiter: Leistung der Sendung fehlt");
+            Check(Pump(() => page.Contact.LastPower.Length > 0, 2000), "Automatik im Reiter: Leistung der Sendung fehlt");
             theirs = TxSignal.SlotIndex(TimeSync.UtcNow, period) + 1;
             Check(Math.Abs(theirs % 2) != page.Runner.Parity, "Automatik im Reiter: Takt");
             Pump(() => TimeSync.UtcNow > SlotStart(theirs).AddSeconds(6), 20000);
@@ -247,18 +247,19 @@ internal static class QsoSelfTest
             page.TestSlot(SlotStart(theirs));
             Check(Pump(() => Keyed() == 2 && !bar.Active, 6000) && page.Runner is { Active: true, Attempts: 1 }, "Automatik im Reiter: zweite Meldung geht nicht von selbst hinaus, " + bar.StatusText);
             Check(bar.SendButton is { Stops: true, Enabled: true }, "Automatik im Reiter: zwischen den Sendungen kein „Stopp“");
+            // „Active“ endet einen Moment vor der Meldung in der Statuszeile (anderer Thread), deshalb auf die Meldung selbst warten.
             // Aussetzer der Verbindung genau vor der nächsten Sendung: nichts gesendet, im nächsten Takt geht es weiter
             theirs += 2;
             Pump(() => TimeSync.UtcNow > SlotStart(theirs).AddSeconds(6), 20000);
             page.TestReceive(new FtxSpot("FT4", SlotStart(theirs), -3, 0, 1200, "W9XYZ K1ABC -12"));
             line.Mute = true;
             page.TestSlot(SlotStart(theirs));
-            Check(bar.Active && Pump(() => !bar.Active, 8000) && Keyed() == 2 && page.Runner is { Active: true, Attempts: 1 } && bar.StatusText == DigitalTransmitPanel.MissedText, "Automatik im Reiter: Aussetzer beendet den Kontakt, " + bar.StatusText);
+            Check(bar.Active && Pump(() => !bar.Active && bar.StatusText == DigitalTransmitPanel.MissedText, 8000) && Keyed() == 2 && page.Runner is { Active: true, Attempts: 1 }, "Automatik im Reiter: Aussetzer beendet den Kontakt, " + bar.StatusText);
             line.Mute = false;
             theirs += 2;
             Pump(() => TimeSync.UtcNow > SlotStart(theirs).AddSeconds(6), 20000);
             page.TestSlot(SlotStart(theirs));
-            Check(Pump(() => Keyed() == 3 && !bar.Active, 6000) && page.Runner is { Active: true, Attempts: 2 }, "Automatik im Reiter: nach dem Aussetzer geht es nicht weiter, " + bar.StatusText);
+            Check(Pump(() => Keyed() == 3 && !bar.Active && page.Runner.Attempts == 2, 6000) && page.Runner.Active, "Automatik im Reiter: nach dem Aussetzer geht es nicht weiter, " + bar.StatusText);
             Check(page.StopTransmission() && !bar.SendButton.Stops && !page.Runner.Active && !page.StopTransmission(), "Automatik im Reiter: Stopp zwischen den Sendungen");
             page.TestSlot(SlotStart(theirs + 2));
             Check(!Pump(() => bar.Active, 300) && Keyed() == 3, "Automatik im Reiter: sendet nach Stopp");
