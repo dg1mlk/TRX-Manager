@@ -7,16 +7,22 @@ using System.Windows.Forms;
 
 namespace Ft991aBackup
 {
-    /// <summary>Reiter „KW-Hörplan“: Kurzwellensendungen nach Sprache oder Zahlensender (beides EiBi), Klick stellt Frequenz und Betriebsart ein.</summary>
+    /// <summary>Reiter „KW-Hörplan“: Kurzwellensendungen nach Sprache, Zahlensender (beides EiBi) oder Normalfrequenzsender mit Frequenzkontrolle, Klick stellt Frequenz und Betriebsart ein.</summary>
     public sealed class KwSchedulePage : Panel
     {
         private readonly RigControl rig;
         private List<Broadcast> all = new List<Broadcast>(), numbers = new List<Broadcast>();
-        /// <summary>Umschalter über der Liste: Rundfunk oder Zahlensender.</summary>
+        /// <summary>Umschalter über der Liste.</summary>
+        private enum View { Broadcast, Numbers, Standard }
         private readonly ModernButton viewBroadcast = new ModernButton(L.T("Rundfunk"), ButtonKind.Tab) { Height = 32, Checked = true, Margin = Padding.Empty };
         private readonly ModernButton viewNumbers = new ModernButton(L.T("Zahlensender"), ButtonKind.Tab) { Height = 32, Margin = Padding.Empty };
+        private readonly ModernButton viewStandard = new ModernButton(L.T("Normalfrequenz"), ButtonKind.Tab) { Height = 32, Margin = Padding.Empty };
         private readonly List<Control> broadcastFilters = new List<Control>();
-        private bool showNumbers;
+        private View view;
+        private bool showNumbers { get { return view == View.Numbers; } }
+        private bool showStandard { get { return view == View.Standard; } }
+        /// <summary>Frequenzkontrolle unter der Liste, nur in der Ansicht „Normalfrequenz“.</summary>
+        private readonly FrequencyCheckPanel check;
         private string source = "";
         private bool downloading, autoChecked;
 
@@ -56,9 +62,13 @@ namespace Ft991aBackup
         private static readonly int[] ColX = { 10, 30, 132, 258, 336, 396, 0, 0, 0, 0, 0, 0, 0 };
         private const int ColWebSdr = 12;
 
+        /// <summary>Toneingang für die Frequenzkontrolle, siehe FrequencyCheckPanel.AudioInput.</summary>
+        internal Func<Digital.AudioInputDevice> AudioInput { set { check.AudioInput = value; } }
+
         public KwSchedulePage(RigControl rigControl)
         {
             rig = rigControl;
+            check = new FrequencyCheckPanel(rig) { Visible = false };
             Dock = DockStyle.Fill;
             Visible = false;
             Padding = Padding.Empty; // Abstand zum Rand hält das Hauptfenster
@@ -88,6 +98,7 @@ namespace Ft991aBackup
             state.Margin = new Padding(16, 8, 0, 0);
             stateRow.Controls.Add(viewBroadcast);
             stateRow.Controls.Add(viewNumbers);
+            stateRow.Controls.Add(viewStandard);
             stateRow.Controls.Add(state); // eigene Zeile: oben wäre der Text abgeschnitten
 
             var inner = new Panel { Dock = DockStyle.Fill };
@@ -100,6 +111,7 @@ namespace Ft991aBackup
             detail.Controls.Add(locatorBox);
             inner.Controls.Add(list);
             inner.Controls.Add(header);
+            inner.Controls.Add(check);
             inner.Controls.Add(detail);
             inner.Controls.Add(hint);
             card.Controls.Add(inner);
@@ -146,8 +158,9 @@ namespace Ft991aBackup
             countryFilter.SelectedIndexChanged += (s, e) => { if (!fillingCountries) ApplyFilter(); };
             search.TextChanged += (s, e) => ApplyFilter();
             onlyNow.CheckedChanged += (s, e) => ApplyFilter();
-            viewBroadcast.Click += (s, e) => ShowNumbers(false);
-            viewNumbers.Click += (s, e) => ShowNumbers(true);
+            viewBroadcast.Click += (s, e) => ShowView(View.Broadcast);
+            viewNumbers.Click += (s, e) => ShowView(View.Numbers);
+            viewStandard.Click += (s, e) => ShowView(View.Standard);
             refresh.Click += (s, e) => Download();
             minuteTimer.Tick += (s, e) => { if (onlyNow.Checked) ApplyFilter(true); else list.Invalidate(); };
             minuteTimer.Start();
@@ -161,6 +174,7 @@ namespace Ft991aBackup
             };
             VisibleChanged += (s, e) =>
             {
+                if (!Visible) check.Stop(); // nur messen, solange man es sieht
                 if (!Visible || autoChecked) return;
                 autoChecked = true;
                 if (AutoUpdate && ShortwaveSchedule.CacheOutdated()) Download();
@@ -235,15 +249,18 @@ namespace Ft991aBackup
             fillingCountries = false;
         }
 
-        /// <summary>Zwischen Rundfunk und Zahlensendern umschalten.</summary>
-        public void ShowNumbers(bool on)
+        /// <summary>Zwischen Rundfunk, Zahlensendern und Normalfrequenzsendern umschalten.</summary>
+        private void ShowView(View wanted)
         {
-            if (showNumbers == on) return;
-            showNumbers = on;
-            viewBroadcast.Checked = !on; viewNumbers.Checked = on;
-            viewBroadcast.Invalidate(); viewNumbers.Invalidate();
-            foreach (var c in broadcastFilters) c.Visible = !on;
-            search.PlaceholderText = on ? L.T("Sender, kHz") : L.T("Sender, Land, kHz");
+            if (view == wanted) return;
+            view = wanted;
+            viewBroadcast.Checked = view == View.Broadcast; viewNumbers.Checked = showNumbers; viewStandard.Checked = showStandard;
+            viewBroadcast.Invalidate(); viewNumbers.Invalidate(); viewStandard.Invalidate();
+            foreach (var c in broadcastFilters) c.Visible = view == View.Broadcast;
+            refresh.Visible = !showStandard; // diese Liste kommt nicht aus dem Internet
+            if (!showStandard) check.Stop();
+            check.Visible = showStandard;
+            search.PlaceholderText = view != View.Broadcast ? L.T("Sender, kHz") : L.T("Sender, Land, kHz");
             ShowHint();
             ApplyFilter();
             ShowDetail(list.SelectedItem as Broadcast);
@@ -252,6 +269,11 @@ namespace Ft991aBackup
 
         private void ShowHint()
         {
+            if (showStandard)
+            {
+                hint.Text = "  " + L.T("Klick auf einen Sender = 1 kHz darunter in USB einstellen und messen") + "   ·   " + L.T("Zeiten in UTC und Ortszeit") + "   ·   " + L.T("Daten: BIPM (www.bipm.org)");
+                return;
+            }
             hint.Text = "  " + RigProfiles.Brand(showNumbers ? L.T("Klick auf eine Sendung = Frequenz und Betriebsart am FT-991A einstellen") : L.T("Klick auf eine Sendung = Frequenz in AM am FT-991A einstellen"))
                 + "   ·   " + L.T("Zeiten in UTC und Ortszeit") + "   ·   " + L.T("Daten: EiBi (www.eibispace.de)");
         }
@@ -262,6 +284,21 @@ namespace Ft991aBackup
             return numbers.Where(b => b.ActiveInSeason(now) && b.DateMatches(now.Date) && b.HeardRecently(now)
                 && (q.Length == 0 || StationText(b).IndexOf(q, StringComparison.CurrentCultureIgnoreCase) >= 0 || b.Station.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
                     || b.Khz.ToString(CultureInfo.InvariantCulture).StartsWith(q) || (q.Length >= 3 && SiteName(b).IndexOf(q, StringComparison.CurrentCultureIgnoreCase) >= 0))).ToList();
+        }
+
+        /// <summary>Normalfrequenzsender passend zur Suche.</summary>
+        private static List<Broadcast> MatchingStandard(string q)
+        {
+            return StandardStations.All.Where(b => q.Length == 0 || b.Station.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 || b.Khz.ToString(CultureInfo.InvariantCulture).StartsWith(q)
+                || (q.Length >= 3 && (b.FixedSite.Name.IndexOf(q, StringComparison.CurrentCultureIgnoreCase) >= 0 || ShortwaveInfo.CountryName(b.Itu).IndexOf(q, StringComparison.CurrentCultureIgnoreCase) >= 0))).ToList();
+        }
+
+        /// <summary>Steht der Träger gerade so, dass man messen kann? „jetzt“, „noch 5 min“, „in 12 min“, leer = nicht auf Sendung.</summary>
+        public static string SteadyText(Broadcast b, DateTime utc)
+        {
+            if (!b.OnAir(utc)) return "";
+            int s = StandardStations.SteadySeconds(b, utc);
+            return s == int.MaxValue ? L.T("jetzt") : s > 0 ? L.F("noch {0}", Duration((s + 59) / 60)) : L.F("in {0}", Duration(StandardStations.MinutesToSteady(b, utc)));
         }
 
         /// <summary>Nächste Zahlensendung nach jetzt: „Nächste: 21:10 UTC, E11 …, 5815 kHz (in 12 min)“.</summary>
@@ -296,7 +333,7 @@ namespace Ft991aBackup
             string lang = SelectedLanguage;
             string country = countryFilter.SelectedIndex > 0 && countryFilter.SelectedIndex <= countryCodes.Count ? countryCodes[countryFilter.SelectedIndex - 1] : null;
             string q = search.Text.Trim();
-            var matching = showNumbers ? MatchingNumbers(now, q) : all.Where(b => b.ActiveInSeason(now) && !b.Expired(now)
+            var matching = showStandard ? MatchingStandard(q) : showNumbers ? MatchingNumbers(now, q) : all.Where(b => b.ActiveInSeason(now) && !b.Expired(now)
                                    && b.HasLanguage(lang)
                                    && (country == null || TxCountry(b) == country)
                                    && (band == null || b.Band == band)
@@ -326,16 +363,17 @@ namespace Ft991aBackup
                     ? L.F("Gerade nichts auf Sendung. Ohne Haken bei „auf Sendung“: {0} Sendungen", matching.Count)
                     : L.F("{0} Sendungen, {1} jetzt auf Sendung", wanted.Count, live);
                 string next = showNumbers ? NextText(matching, now) : "";
-                ShowState(text + (next.Length > 0 ? "   ·   " + next : "") + "   ·   " + source, Theme.Current.Muted);
+                ShowState(text + (next.Length > 0 ? "   ·   " + next : "") + "   ·   " + (showStandard ? StandardStations.Source : source), Theme.Current.Muted);
             }
         }
 
         private void TuneTo(Broadcast b)
         {
-            if (rig.Tune(b.Hz, b.Mode, b.Station))
+            if (rig.Tune(b.DialHz, b.Mode, b.Station))
             {
                 tunedKey = b.Key;
                 list.Invalidate();
+                if (b.IsStandard) check.Start(b);
             }
         }
 
@@ -358,7 +396,7 @@ namespace Ft991aBackup
         /// <summary>Zeile mit Standort, Leistung, Entfernung/Richtung, Sprachen, Ziel und Gültigkeit (Detailzeile und Tooltip).</summary>
         public static string DetailText(Broadcast b, out string title)
         {
-            title = StationText(b) + "   ·   " + b.Khz.ToString("0.##", CultureInfo.GetCultureInfo("de-DE")) + " kHz   ·   " + (b.IsNumbers ? b.Mode + "   ·   " : "") + b.TimeText + " UTC   ·   " + DaysText(b.Days);
+            title = StationText(b) + "   ·   " + b.Khz.ToString("0.##", CultureInfo.GetCultureInfo("de-DE")) + " kHz   ·   " + (b.IsNumbers ? b.Mode + "   ·   " : b.IsStandard ? L.F("Anzeige {0} kHz USB", (b.DialHz / 1000.0).ToString("0.##", CultureInfo.GetCultureInfo("de-DE"))) + "   ·   " : "") + b.TimeText + " UTC   ·   " + DaysText(b.Days);
             var parts = new List<string>();
             var site = ShortwaveInfo.SiteOf(b);
             string country = site != null ? ShortwaveInfo.CountryName(site.Country) : ShortwaveInfo.CountryName(b.Itu);
@@ -371,6 +409,14 @@ namespace Ft991aBackup
                 ShortwaveInfo.DistanceBearing(la, lo, site.Lat, site.Lon, out km, out deg);
                 parts.Add(L.F("{0} km, Richtung {1}°", Math.Round(km).ToString("#,##0", CultureInfo.CurrentCulture), Math.Round(deg)));
                 parts.Add(L.F("Empfang (geschätzt): {0}", Propagation.ScoreText(Propagation.Score(b.Khz / 1000.0, la, lo, site.Lat, site.Lon, DateTime.UtcNow, Propagation.Kilowatt(site.Power)))));
+            }
+            if (b.IsStandard)
+            {
+                if (b.Station == "RWM") parts.Add(L.T("Dauerträger zum Messen: Minute 0 bis 8 und 30 bis 38"));
+                if (b.Station == "LOL") parts.Add(L.T("nicht an Feiertagen"));
+                var others = StandardStations.SameFrequency(b, DateTime.UtcNow);
+                if (others.Count > 0) parts.Add(L.F("auf derselben Frequenz: {0} (stört die Messung kaum, alle sind genau)", string.Join(", ", others)));
+                return string.Join("   ·   ", parts);
             }
             parts.Add(L.T("Sprache") + ": " + (b.IsNumbers ? NumbersLanguage(b) : ShortwaveInfo.LanguageNames(b.Languages)));
             if (b.Heard.Length > 0) parts.Add(L.F("zuletzt gehört {0}", b.Heard));
@@ -396,7 +442,7 @@ namespace Ft991aBackup
         /// <summary>WebSDR der Universität Twente (0–29 MHz), direkt auf Frequenz und Betriebsart der Sendung.</summary>
         public static string WebSdrUrl(Broadcast b)
         {
-            return "http://websdr.ewi.utwente.nl:8901/?tune=" + b.Khz.ToString("0.##", CultureInfo.InvariantCulture) + b.Mode.ToLowerInvariant();
+            return "http://websdr.ewi.utwente.nl:8901/?tune=" + (b.DialHz / 1000.0).ToString("0.##", CultureInfo.InvariantCulture) + b.Mode.ToLowerInvariant();
         }
 
         private bool OnWebSdr(int mouseX)
@@ -414,7 +460,7 @@ namespace Ft991aBackup
             x[9] = x[10] - 130;
             x[8] = x[9] - 80;
             x[7] = x[8] - 100;
-            if (showNumbers && x[7] - x[5] < 220)
+            if (view != View.Broadcast && x[7] - x[5] < 220)
             {
                 // schmales Fenster: Der Sendername geht vor, das Land steht auch in der Zeile unter der Liste
                 x[10] = x[11] - 110; x[9] = x[10]; x[8] = x[9] - 80; x[7] = x[8] - 90;
@@ -431,6 +477,7 @@ namespace Ft991aBackup
             e.Graphics.Clear(t.Header);
             string[] titles = { "", "UTC", L.T("Ortszeit"), "kHz", "Band", L.T("Sender"), L.T("Standort"), L.T("Restzeit"), L.T("Tage"), L.T("Land"), L.T("Ziel"), L.T("Empfang"), "WebSDR" };
             if (showNumbers) { titles[4] = L.T("Modus"); titles[10] = L.T("Sprache"); }
+            if (showStandard) { titles[4] = L.T("Modus"); titles[10] = L.T("messbar"); }
             var x = Columns(list.ClientSize.Width);
             using (var f = new Font("Segoe UI Semibold", 8.5f))
                 for (int i = 0; i < titles.Length; i++)
@@ -448,7 +495,7 @@ namespace Ft991aBackup
             bool sel = (e.State & DrawItemState.Selected) != 0;
             bool onAir = b.OnAir(now);
             long rf = rig.CurrentFrequencyHz;
-            bool onFreq = rf > 0 && Math.Abs(b.Hz - rf) < 600;
+            bool onFreq = rf > 0 && Math.Abs(b.DialHz - rf) < 600;
             var bg = sel ? t.Selection : onFreq ? Theme.Mix(t.Surface, t.Accent, 0.18f) : (e.Index % 2 == 0 ? t.Surface : Theme.Mix(t.Surface, t.Surface2, 0.5f));
             using (var br = new SolidBrush(bg)) e.Graphics.FillRectangle(br, e.Bounds);
             if (b.Key == tunedKey) using (var br = new SolidBrush(t.Accent)) e.Graphics.FillRectangle(br, e.Bounds.X, e.Bounds.Y + 3, 3, e.Bounds.Height - 6);
@@ -472,15 +519,15 @@ namespace Ft991aBackup
             cell(2, LocalText(b, now), t.Muted, null);
             using (var mono = new Font("Bahnschrift", 10f))
                 cell(3, b.Khz.ToString("0.##", CultureInfo.GetCultureInfo("de-DE")), t.Text, mono);
-            cell(4, b.IsNumbers ? b.Mode : b.Band, t.Muted, null);
+            cell(4, b.IsNumbers || b.IsStandard ? b.Mode : b.Band, t.Muted, null);
             using (var bold = new Font("Segoe UI Semibold", 10f))
-                cell(5, StationText(b) + (!b.IsNumbers && b.Languages != SelectedLanguage ? "  (" + b.Languages.Replace(",", ", ") + ")" : ""), onAir ? t.Accent : t.Text, bold);
+                cell(5, StationText(b) + (!b.IsNumbers && !b.IsStandard && b.Languages != SelectedLanguage ? "  (" + b.Languages.Replace(",", ", ") + ")" : ""), onAir ? t.Accent : t.Text, bold);
             cell(6, SiteName(b), t.Muted, null);
             int? left = b.MinutesLeft(now), until = left == null ? b.MinutesUntilStart(now) : null;
             cell(7, RemainText(b, now), left != null ? t.Success : until != null && until <= 60 ? t.Text : t.Muted, null);
             cell(8, DaysText(b.Days), t.Muted, null);
             cell(9, ShortwaveInfo.CountryName(b.Itu), t.Muted, null);
-            cell(10, b.IsNumbers ? NumbersLanguage(b) : ShortwaveInfo.TargetName(b.Target), t.Muted, null);
+            cell(10, b.IsStandard ? SteadyText(b, now) : b.IsNumbers ? NumbersLanguage(b) : ShortwaveInfo.TargetName(b.Target), b.IsStandard && onAir && StandardStations.SteadySeconds(b, now) > 0 ? t.Success : t.Muted, null);
             Propagation.Draw(e.Graphics, new Rectangle(r.X + x[11], r.Y, 40, r.Height), QualityOf(b, now), t.Muted);
             cell(ColWebSdr, "Twente ↗", t.Accent, null);
         }
@@ -565,6 +612,7 @@ namespace Ft991aBackup
             BackColor = t.Bg; ForeColor = t.Text;
             foreach (Control inner in card.Controls) inner.BackColor = t.Surface;
             list.BackColor = t.Surface; list.ForeColor = t.Text;
+            check.ApplyTheme();
             hint.BackColor = t.Surface; hint.ForeColor = t.Muted;
             detail.BackColor = locatorBox.BackColor = t.Surface2; detailTitle.ForeColor = t.Text; detailText.ForeColor = t.Muted;
             locator.BackColor = t.Surface; locator.ForeColor = t.Text;
@@ -601,12 +649,19 @@ namespace Ft991aBackup
             // Detailzeile zeigen: eine Sendung mit bekanntem Standort wählen
             var withSite = list.Items.Cast<Broadcast>().FirstOrDefault(b => b.OnAir(DateTime.UtcNow) && ShortwaveInfo.SiteOf(b) != null && ShortwaveInfo.SiteOf(b).HasPosition);
             if (withSite != null) list.SelectedItem = withSite;
-            string view = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_KW"); // ZAHLEN = auf Sendung, ZAHLENALLE = ganzer Monat
-            if (view == "ZAHLEN" || view == "ZAHLENALLE")
+            string shot = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_KW"); // ZAHLEN = auf Sendung, ZAHLENALLE = ganzer Monat, NORMAL = Normalfrequenz mit Messwert, NORMALLEER = ohne
+            if (shot == "ZAHLEN" || shot == "ZAHLENALLE")
             {
-                if (view == "ZAHLENALLE") onlyNow.Checked = false;
-                ShowNumbers(true);
+                if (shot == "ZAHLENALLE") onlyNow.Checked = false;
+                ShowView(View.Numbers);
                 if (list.Items.Count > 0) list.SelectedIndex = 0;
+            }
+            if (shot == "NORMAL" || shot == "NORMALLEER")
+            {
+                ShowView(View.Standard);
+                var b = StandardStations.All.First(x => x.Station == "RWM" && x.Khz == 9996);
+                list.SelectedItem = b;
+                if (shot == "NORMAL") { tunedKey = b.Key; check.Demo(b); }
             }
         }
 

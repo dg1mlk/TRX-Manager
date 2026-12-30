@@ -572,6 +572,7 @@ namespace Ft991aBackup
             ok &= MultiWindowSelfTest.Run(Console.Out);
             ok &= BackupFeedSelfTest.Run(Console.Out);
             ok &= LiveMemorySelfTest.Run(Console.Out);
+            ok &= FrequencyCheckSelfTest.Run(Console.Out);
             ok &= RobustSelfTest.Run(Console.Out);
             // Senden in digitalen Betriebsarten: nur simulierte Geräte, nichts geht auf Sendung
             ok &= Digital.TransmitSelfTest.Run(Console.Out);
@@ -579,6 +580,7 @@ namespace Ft991aBackup
             ok &= Digital.WsprReportsSelfTest.Run(Console.Out);
             ok &= Logbook.LogbookSelfTest.Run(Console.Out);
             ok &= Digital.ImageViewSelfTest.Run(Console.Out);
+            ok &= Digital.BeaconCwSelfTest.Run(Console.Out);
 
             Console.WriteLine(ok ? "SELFTEST OK" : "SELFTEST FEHLGESCHLAGEN");
             return ok ? 0 : 1;

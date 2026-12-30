@@ -235,8 +235,8 @@ namespace Ft991aBackup
             };
             dxPage = new DxClusterPage(rig);
             digitalPage = new Digital.DigitalPage(rig);
-            kwPage = new KwSchedulePage(rig);
-            beaconPage = new BeaconPage(rig);
+            kwPage = new KwSchedulePage(rig) { AudioInput = () => digitalPage.CurrentInput };
+            beaconPage = new BeaconPage(rig) { AudioInput = () => digitalPage.CurrentInput };
             logbookPage = new Logbook.LogbookPage(rig, () => chkSim.Checked);
             logbookPage.Info += (text, problem) => { Log(text); if (problem) Refused(text); };
             digitalPage.Contacts.Completed += logbookPage.Record;

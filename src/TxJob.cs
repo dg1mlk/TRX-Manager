@@ -45,6 +45,8 @@ namespace Ft991aBackup
         public DateTime LatestKeyUtc = DateTime.MaxValue;
         /// <summary>Es war zu spät für den Takt.</summary>
         internal static string TooLateText { get { return L.T("Nicht gesendet: Für diesen Takt war es zu spät. Bitte noch einmal „Senden“ drücken."); } }
+        /// <summary>Zu spät erst durch das Umschalten: Das Gerät war schon auf Senden, ohne Ton.</summary>
+        internal static string SlowKeyingText { get { return L.T("Abgebrochen: Das Umschalten auf Senden hat zu lange gedauert. Das Gerät war kurz ohne Ton auf Senden. Bitte noch einmal „Senden“ drücken."); } }
         /// <summary>Vor dem Tasten: Signal für dieses Seitenband bereitstellen (true = unteres). Ergebnis: höchste Sendezeit in Sekunden.</summary>
         public Func<bool, double>? Prepare;
         /// <summary>Gerät ist auf Senden. Darf nicht warten (läuft auf dem Thread der Verbindung).</summary>

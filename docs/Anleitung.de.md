@@ -275,7 +275,7 @@ Der Reiter zeigt alle eingetragenen Funkkontakte, die neuesten oben. Zeiten sind
 **Speicherort:** Das Logbuch liegt als `logbuch.adi` im Ordner `%AppData%\TRX-Manager`. Vor der ersten Änderung eines Tages legt das Programm daneben `logbuch-sicherung.adi` an. Sind zwei Geräte in eigenen Fenstern offen, schreiben beide in dasselbe Logbuch.
 
 ## KW-Hörplan
-Der Reiter listet Kurzwellensendungen aus dem EiBi-Sendeplan (eibispace.de). Oben wählst du zwischen **„Rundfunk“** (nach Sprache) und **„Zahlensender“**.
+Der Reiter listet Kurzwellensendungen aus dem EiBi-Sendeplan (eibispace.de). Oben wählst du zwischen **„Rundfunk“** (nach Sprache), **„Zahlensender“** und **„Normalfrequenz“**.
 
 **Zahlensender:** Sender, die Zahlenkolonnen verlesen, dazu Kuriositäten wie „The Buzzer“ auf 4625 kHz und „The Pip“.
 - Die Liste zeigt die Frequenzen des laufenden Monats, soweit EiBi sie als in den letzten zwei Jahren gehört führt oder kein Datum nennt. Viele dieser Sender wechseln die Frequenz jeden Monat.
@@ -284,7 +284,18 @@ Der Reiter listet Kurzwellensendungen aus dem EiBi-Sendeplan (eibispace.de). Obe
 - Statt Band und Ziel stehen Betriebsart und Sprache in der Liste. Die Filter Sprache, Land und Band entfallen hier.
 - Die Angaben sind Beobachtungen von Hörern und ohne Gewähr.
 
-Alles Weitere gilt für beide Ansichten, wo nichts anderes steht.
+**Normalfrequenz:** Zeitzeichen- und Normalfrequenzsender: RWM (Moskau), WWV und WWVH (USA), BPM (China), HLA (Südkorea), LOL (Argentinien) und MIKES (Finnland). Ihre Träger sind so genau, dass du damit die Frequenz deines Geräts prüfen kannst. Grundlage ist der Jahresbericht 2025 des BIPM. CHU (Kanada) sendet seit dem 22. Juni 2026 nicht mehr und fehlt deshalb. DCF77 fehlt, weil sich auf 77,5 kHz ein Fehler des Geräts kaum bemerkbar macht.
+- **Klick auf einen Sender** stellt das Gerät 1 kHz unter den Träger in USB. Der Träger ist dann als Ton mit 1000 Hz zu hören, und die Messung beginnt.
+- Nach gut 20 Sekunden erscheint unter der Liste, um wie viel Hertz und ppm (Millionstel) das Gerät danebenliegt und ob zu hoch oder zu tief. Gemittelt wird über höchstens zwei Minuten.
+- Bleibt das Signal länger als 20 Sekunden weg, wird der Wert grau und trägt die Uhrzeit der Messung. Verstellst du Frequenz, Betriebsart oder RIT oder wählst einen anderen Toneingang, beginnt die Messung von vorn.
+- Gemessen wird der Toneingang, der im Reiter Digital gewählt ist.
+- **± dahinter** ist die Unsicherheit. Die Ionosphäre verschiebt die Frequenz auf Kurzwelle um bis zu etwa 1 Hz bei 10 MHz, morgens und abends auch etwas mehr. Genauer geht es so nicht. Der Takt der Tonkarte macht höchstens 0,1 Hz aus.
+- **RWM** lässt den Träger nur in den Minuten 0 bis 8 und 30 bis 38 durchgehend stehen. Dazwischen wartet die Messung; die Spalte „messbar“ zeigt, wann es weitergeht.
+- Ist das Signal zu schwach oder nicht eindeutig, zeigt das Programm keinen Wert. Gegenprobe: eine zweite Frequenz messen, die ppm müssen ungefähr gleich sein.
+- RIT (Clarifier), Auto-Notch und Notch vorher ausschalten. Eingeschaltetes RIT erkennt das Programm, soweit das Gerät es meldet; sonst steht „RIT-Stand unbekannt“ in der Zeile unter dem Wert. Mit Transverter (Anzeige umgerechnet) stimmt die Messung nicht.
+- Das Programm verstellt am Gerät nur Frequenz und Betriebsart. Abgleichen musst du selbst am Gerät: FT-991A Menü 039, IC-7300, IC-705 und IC-7110 unter SET > Function > REF Adjust. Beim TS-590S geht es nur an einem Trimmer im Gerät.
+
+Alles Weitere gilt für alle Ansichten, wo nichts anderes steht.
 
 **Liste:**
 - Spalten: Sendezeit in UTC und Ortszeit, Frequenz, Band, Sender (mit weiteren Sprachen), Sendetage, Land und Zielgebiet.
@@ -336,6 +347,8 @@ Der Reiter zeigt die 18 Kurzwellenbaken des internationalen Bakenprojekts von NC
 **Gehört:** Steht der FT-991A auf einer der fünf Bakenfrequenzen und ist der Reiter offen, wertet das Programm das USB-Audio aus. Nach jeder 10-Sekunden-Sendung steht in der Spalte das dekodierte Rufzeichen (grün, wenn es zum Plan passt) und vier Kästchen für die Striche 100 W, 10 W, 1 W und 0,1 W. Oben auf der Karte des Bands steht dann „hört mit“.
 
 **Dauerbaken 10 m · 2 m · 70 cm:** Die Knöpfe rechts neben den Bändern zeigen Baken, die ohne Zeitplan auf eigener Frequenz senden: auf 10 m 47 Baken zwischen 28,188 und 28,300 MHz, etwa DL0IGI am Hohenpeißenberg (28 205 kHz, RSGB-Bakenliste, Stand 25.10.2026), auf 2 m und 70 cm Baken aus Süddeutschland und den Nachbarländern (DL8WX-Bakenliste, Stand 08.12.2026). Auf 2 m und 70 cm ist „Empfang“ eine Schätzung für Normalbedingungen nach der Entfernung; Höhe und Gelände sind nicht berücksichtigt. Ein Klick stellt die Frequenz in CW ein.
+
+**CW mitlesen:** Nach dem Klick auf eine Dauerbake liest das Programm ihr CW-Signal mit. Der Text steht rechts neben der Tabelle, in schmalen Fenstern darunter. Darüber stehen Tempo und Tonhöhe des Signals. Erst wenn das vollständige Rufzeichen der Bake im Text steht, wird es grün, mit Anzahl und Uhrzeit. Steht dort nur anderer Text, hörst du vielleicht eine andere Station oder Störungen. „?“ steht für ein unlesbares Zeichen, oft ist es der lange Dauerstrich der Bake. Baken mit reinem FSK werden nicht mitgelesen. Bei „CW (FSK)“ und „PI4 + CW“ kann neben dem Rufzeichen Unsinn im Text stehen. Benutzt wird der Toneingang aus dem Reiter Digital, der dort weiter empfängt. Mitgelesen wird nur, solange der Reiter Baken offen ist und das Gerät auf der Frequenz der Bake steht.
 
 **Sortieren:** Ein Klick auf einen Spaltenkopf sortiert die Liste, ein zweiter Klick dreht die Reihenfolge um; ▲ oder ▼ zeigt die Spalte.
 
