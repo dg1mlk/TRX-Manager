@@ -67,10 +67,15 @@ namespace Ft991aBackup
                 return 0;
             }
             if (args.Length > 2 && args[0] == "--snapshot-transfer") return MemoryTransferSelfTest.Snapshot(args[1], int.Parse(args[2])); // Entwickler: Bild des Assistenten (Schritt 1–5)
+            ErrorReport.Install();
             string station = null; // weiteres Fenster: --geraet <Id aus geraete.txt>
             if (args.Length > 1 && args[0] == StationArg) { station = args[1]; args = args.Skip(2).ToArray(); }
             if (!LoadRigSelection(station)) return 0; // Gerät aus settings.txt (fehlt die Zeile: FT-991A); Selbsttest und Snapshot bleiben beim FT-991A
-            Application.Run(new MainForm(args.Length > 0 ? args[0] : null));
+            PortFinder.Prepare();
+            MainForm window;
+            try { window = new MainForm(args.Length > 0 ? args[0] : null); }
+            catch (Exception ex) { ErrorReport.StartFailed(ex); RadioLock.Own.ReleaseAll(); return 1; }
+            Application.Run(window);
             RadioLock.Own.ReleaseAll();
             return 0;
         }

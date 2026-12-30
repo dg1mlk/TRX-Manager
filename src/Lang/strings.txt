@@ -1571,6 +1571,14 @@ Der Download kommt nicht voran. Bitte die Internetverbindung prüfen und später
 Update abgebrochen.¦Update cancelled.¦Mise à jour annulée.¦Actualización cancelada.¦Aggiornamento annullato.
 kein Wiedergabegerät¦no playback device¦aucun périphérique de lecture¦sin dispositivo de reproducción¦nessun dispositivo di riproduzione
 Das Gerät antwortet nicht mehr. Das Lesen wurde abgebrochen.¦The radio no longer responds. Reading was stopped.¦L'appareil ne répond plus. La lecture a été interrompue.¦El equipo ya no responde. Se ha interrumpido la lectura.¦L'apparato non risponde più. La lettura è stata interrotta.
+Unerwarteter Fehler¦Unexpected error¦Erreur inattendue¦Error inesperado¦Errore imprevisto
+Der TRX Manager arbeitet weiter. Kommt das wieder vor, hilft die Fehlerdatei bei der Suche nach der Ursache.¦TRX Manager keeps running. If this happens again, the error file helps to find the cause.¦TRX Manager continue de fonctionner. Si cela se reproduit, le fichier d’erreurs aide à trouver la cause.¦TRX Manager sigue funcionando. Si vuelve a ocurrir, el archivo de errores ayuda a encontrar la causa.¦TRX Manager continua a funzionare. Se succede di nuovo, il file degli errori aiuta a trovare la causa.
+Der TRX Manager konnte nicht starten.¦TRX Manager could not start.¦TRX Manager n’a pas pu démarrer.¦TRX Manager no pudo iniciarse.¦Impossibile avviare TRX Manager.
+Die Fehlerdatei hilft bei der Suche nach der Ursache.¦The error file helps to find the cause.¦Le fichier d’erreurs aide à trouver la cause.¦El archivo de errores ayuda a encontrar la causa.¦Il file degli errori aiuta a trovare la causa.
+Weiterarbeiten¦Continue working¦Continuer¦Seguir trabajando¦Continua a lavorare
+Details kopieren¦Copy details¦Copier les détails¦Copiar detalles¦Copia dettagli
+Beenden¦Quit¦Quitter¦Salir¦Esci
+Der TRX Manager wurde beim letzten Mal durch einen Fehler beendet. Einzelheiten stehen in {0}¦TRX Manager was closed by an error last time. Details are in {0}¦La dernière fois, TRX Manager s’est arrêté à cause d’une erreur. Détails dans {0}¦La última vez, TRX Manager se cerró por un error. Los detalles están en {0}¦L’ultima volta TRX Manager si è chiuso per un errore. I dettagli sono in {0}
 # ---------- Eigene Station (Rufzeichen und Locator)
 Eigene Station¦My station¦Ma station¦Mi estación¦La mia stazione
 Rufzeichen eintragen …¦Enter callsign …¦Saisir l'indicatif …¦Introducir indicativo …¦Inserire nominativo …
