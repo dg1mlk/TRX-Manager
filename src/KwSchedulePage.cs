@@ -195,6 +195,8 @@ namespace Ft991aBackup
             ApplyFilter();
         }
 
+        internal TextBox Search { get { return search; } }
+
         private async void Download()
         {
             if (downloading) return;
