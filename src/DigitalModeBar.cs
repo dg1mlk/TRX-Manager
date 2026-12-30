@@ -9,7 +9,7 @@ using Ft991aBackup.Digital;
 namespace Ft991aBackup
 {
     /// <summary>
-    /// Leiste für den Reiter Digital: Betriebsart wählen (Automatik, CW, RTTY, Wetterfax, SSTV, WSPR, FT8, FT4, PSK31),
+    /// Leiste für den Reiter Digital: Betriebsart wählen (Automatik, CW, RTTY, Wetterfax, SSTV, WSPR, FT8, FT4, JS8, PSK31),
     /// passende Frequenzen je Band vorschlagen und per Klick am FT-991A einstellen.
     /// Den Decoder schaltet der Reiter Digital selbst um (Ereignisse ModeChanged und PresetTuned).
     /// </summary>
@@ -18,6 +18,12 @@ namespace Ft991aBackup
         private readonly RigControl rig;
         private readonly List<ModernButton> chips = new List<ModernButton>();
         private readonly SegmentBar modes = new SegmentBar { AccessibleName = L.T("Betriebsart") };
+        /// <summary>FT8: Knopf „DXpedition“.</summary>
+        private readonly SegmentBar dxBar = new SegmentBar { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Visible = false };
+        private readonly ModernButton dxChip = new ModernButton(L.T("DXpedition"), ButtonKind.Segment) { Margin = Padding.Empty, Height = FieldPanel.FieldHeight - 6 };
+        /// <summary>JS8: Geschwindigkeit der eigenen Sendungen; empfangen werden immer alle.</summary>
+        private readonly SegmentBar speeds = new SegmentBar { AccessibleName = L.T("Geschwindigkeit") , Visible = false };
+        internal event Action<FtxProtocol> Js8SpeedChanged;
         private readonly ModeRow topRow;
         private readonly FlowLayoutPanel bandGroup = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
         private readonly ModernCombo bandFilter = new ModernCombo { Width = 118, ItemHeight = DigitalTransmitPanel.FieldItemHeight };
@@ -29,6 +35,8 @@ namespace Ft991aBackup
         // zweizeilig; was dann noch zu lang ist, zeigt Windows beim Darüberfahren
         private readonly Label info = new Label { AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
         private readonly Panel infoRow = new Panel { Dock = DockStyle.Top, Height = 34 };
+        private readonly Label bandNote = new Label { Dock = DockStyle.Top, Height = 22, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(6, 0, 0, 0), Visible = false };
+        private bool bandWarn;
         private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 26, BorderStyle = BorderStyle.None, IntegralHeight = false, Font = TableFont };
         private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = 24 };
         private readonly Panel card = new Panel { Dock = DockStyle.Fill };
@@ -54,7 +62,7 @@ namespace Ft991aBackup
         private string tunedKey = "";
         private long shownFrequency = -1;
 
-        /// <summary>Betriebsart gewählt ("AUTO", "CW", "RTTY", "FAX", "SSTV", "WSPR", "FT8", "FT4", "PSK31").</summary>
+        /// <summary>Betriebsart gewählt ("AUTO", "CW", "RTTY", "FAX", "SSTV", "WSPR", "FT8", "FT4", "JS8", "PSK31").</summary>
         public event Action<string> ModeChanged;
         /// <summary>Frequenz wurde an das Gerät geschickt.</summary>
         public event Action<DigitalPreset> PresetTuned;
@@ -62,6 +70,22 @@ namespace Ft991aBackup
         /// <summary>Haken „Filter automatisch“ vom Nutzer umgeschaltet.</summary>
         public event Action<bool> AutoFilterChanged;
         internal CheckBox AutoFilter { get { return autoFilter; } }
+
+        /// <summary>FT8: Anrufen bei einer DXpedition mit Fox/Hound, vom Nutzer umgeschaltet oder durch den Wechsel der Betriebsart beendet.</summary>
+        public event Action<bool> DxpeditionChanged;
+        private bool dxpedition;
+        public bool Dxpedition
+        {
+            get { return dxpedition; }
+            set
+            {
+                if (dxpedition == (value && mode == "FT8")) return;
+                using var pause = new RedrawPause(Page ?? this);
+                dxpedition = value && mode == "FT8";
+                Refresh(false);
+                var h = DxpeditionChanged; if (h != null) h(dxpedition);
+            }
+        }
 
         /// <summary>Haken wie für das verbundene Gerät gespeichert.</summary>
         private void SyncFilter()
@@ -102,6 +126,15 @@ namespace Ft991aBackup
                 modes.Controls.Add(b);
             }
 
+            foreach (var (speed, name) in new[] { (FtxProtocol.Js8Normal, L.T("Normal")), (FtxProtocol.Js8Fast, L.T("Schnell")), (FtxProtocol.Js8Slow, L.T("Langsam")) })
+            {
+                var b = new ModernButton(name, ButtonKind.Segment) { Margin = Padding.Empty, Height = FieldPanel.FieldHeight - 6, Tag = speed, Checked = speed == FtxProtocol.Js8Normal };
+                b.Width = Math.Max(50, TextRenderer.MeasureText(b.Text, b.Font).Width + 18);
+                b.Click += (s, e) => { SetJs8Speed(speed); Js8SpeedChanged?.Invoke(speed); };
+                tips.SetToolTip(b, L.F("Eigene Sendungen: ein Teil dauert {0} s. Langsam reicht am weitesten, Schnell braucht ein stärkeres Signal. Empfangen werden immer alle Geschwindigkeiten.", speed.SlotSeconds));
+                speeds.Controls.Add(b);
+            }
+
             bandFilter.Items.Add(L.T("Alle Bänder"));
             foreach (var band in new[] { "160 m", "80 m", "60 m", "40 m", "30 m", "20 m", "17 m", "15 m", "12 m", "10 m", "6 m", "DWD" }) bandFilter.Items.Add(band);
             bandFilter.SelectedIndex = 0;
@@ -127,7 +160,11 @@ namespace Ft991aBackup
             }
             tips.SetToolTip(autoFilter, L.T("Stellt die Filterbandbreite am Gerät beim Wechsel der digitalen Betriebsart und bei „Einstellen“ einmal passend ein. Danach kannst du sie von Hand ändern.")
                 + "\n" + L.T("Haken entfernen: Die vorherige Bandbreite wird wieder eingestellt."));
-            topRow = new ModeRow(modes, bandGroup) { Last = true };
+            dxChip.Width = TextRenderer.MeasureText(dxChip.Text, dxChip.Font).Width + 26;
+            dxChip.Click += (s, e) => Dxpedition = !dxpedition;
+            tips.SetToolTip(dxChip, L.T("DXpedition mit Fox/Hound anrufen. Das Programm ruft oberhalb von 1000 Hz, wechselt für den Rapport auf die Frequenz der DXpedition und ist mit deren RR73 fertig. SuperFox geht damit nicht."));
+            dxBar.Controls.Add(dxChip);
+            topRow = new ModeRow(modes, bandGroup, dxBar, speeds) { Last = true };
             tips.SetToolTip(switchDecoder, L.T("Beim Klick auf „Einstellen“ wechselt auch der Decoder zur Betriebsart der Frequenz."));
 
             infoRow.Controls.Add(badge);
@@ -142,6 +179,7 @@ namespace Ft991aBackup
             card.Controls.Add(inner);
 
             Controls.Add(card);
+            Controls.Add(bandNote);
             Controls.Add(infoRow);
             Paint += (s, e) => Areas.Paint(e.Graphics, DisplayRectangle);
             SizeChanged += (s, e) => Invalidate();
@@ -171,6 +209,24 @@ namespace Ft991aBackup
             info.SetBounds(x, 0, Math.Max(0, infoRow.Width - x), infoRow.Height - 2);
         }
 
+        /// <summary>Zeile über der Tabelle: Sendebandbreite des Geräts im DXpedition-Modus; leer = keine.</summary>
+        internal void SetBandNote(string text, bool warn)
+        {
+            if (bandNote.Text == text && bandWarn == warn) return;
+            bandWarn = warn;
+            bandNote.Text = text;
+            bandNote.Visible = text.Length > 0;
+            ColorBandNote();
+        }
+
+        internal string BandNote { get { return bandNote.Text; } }
+
+        private void ColorBandNote()
+        {
+            bandNote.BackColor = Areas.Field;
+            bandNote.ForeColor = bandWarn ? Theme.Current.Warn : Theme.Current.Text;
+        }
+
         /// <summary>Für den Selbsttest: Erklärung über der Tabelle, so wie sie dasteht.</summary>
         internal string InfoText { get { return info.Text; } }
 
@@ -187,7 +243,7 @@ namespace Ft991aBackup
             // ohne Bandfilter gerechnet, damit die Breite nur mit der Betriebsart wechselt
             // FT8 und FT4 zusammen, damit beim Wechsel zwischen beiden nichts springt
             var alike = mode == "FT8" || mode == "FT4" ? new[] { "FT8", "FT4" } : new[] { mode };
-            int note = alike.SelectMany(m => DigitalPresets.For(m)).Select(p => p.NoteText).Append(L.T("Hinweis"))
+            int note = alike.SelectMany(m => DigitalPresets.For(m)).Concat(DigitalPresets.For(mode, dxpedition)).Select(p => p.NoteText).Append(L.T("Hinweis"))
                 .Max(text => TextRenderer.MeasureText(text, list.Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width);
             int width = ColX[ColX.Length - 1] + note + 12 + ButtonWidth + SystemInformation.VerticalScrollBarWidth + card.Padding.Horizontal + Padding.Horizontal;
             // Erklärung neben dem grünen Feld: höchstens zwei Zeilen, Umbruch nach dem ersten Satz (Wunsch DG1MLK 2026-12-29).
@@ -196,7 +252,7 @@ namespace Ft991aBackup
             int left = badge.PreferredSize.Width + 10 + 6 + Padding.Horizontal;
             foreach (string m in alike)
             {
-                string text = L.T(DigitalPresets.Info(m)), flowing = text.Replace('\n', ' ');
+                string text = L.T(m == mode && dxpedition ? DigitalPresets.DxpeditionInfo : DigitalPresets.Info(m)), flowing = text.Replace('\n', ' ');
                 int narrow = left + WidthForTwoLines(flowing) + 12, broken = left + WidthForTwoLines(text) + 12;
                 bool keep = broken <= Math.Max(width, narrow);
                 if (m == mode) info.Text = keep ? text : flowing;
@@ -208,19 +264,30 @@ namespace Ft991aBackup
             var h = ContentWidthChanged; if (h != null) h();
         }
 
+        /// <summary>Anzeige der gewählten Geschwindigkeit; löst nichts aus.</summary>
+        internal void SetJs8Speed(FtxProtocol speed)
+        {
+            foreach (ModernButton b in speeds.Controls) { b.Checked = Equals(b.Tag, speed); b.Invalidate(); }
+        }
+
         /// <summary>Seite, zu der die Leiste gehört: Ein Wechsel der Betriebsart ordnet sie ganz neu an und erscheint in einem Zug.</summary>
         internal Control Page;
 
         private void Refresh(bool raise)
         {
+            using var pause = new RedrawPause(Page ?? this); // schon vor dem Umbau der oberen Zeile
+            if (mode != "FT8" && dxpedition) { dxpedition = false; var off = DxpeditionChanged; if (off != null) off(false); }
+            topRow.Reserved = QsoFlow.IsFtx(mode) ? dxBar : null;
+            topRow.Extra = mode == "FT8" ? dxBar : mode == "JS8" ? speeds : null;
+            dxChip.Checked = dxpedition;
+            dxChip.Invalidate();
             foreach (var c in chips) { c.Checked = (string)c.Tag == mode; c.Invalidate(); }
-            using var pause = new RedrawPause(Page ?? this);
             bool dec = DigitalPresets.IsDecodable(mode);
             badge.Text = dec ? L.T("Decoder im Programm") : L.T("nur Abstimmen");
             ColorBadge();
             MeasureContent();
             string band = bandFilter.SelectedIndex > 0 ? Convert.ToString(bandFilter.SelectedItem) : null;
-            var items = DigitalPresets.For(mode).Where(p => band == null || p.Band == band).ToList();
+            var items = DigitalPresets.For(mode, dxpedition).Where(p => band == null || p.Band == band).ToList();
             // Band des Geräts zuerst
             string current = DigitalPresets.HamBand(rig.CurrentFrequencyHz);
             if (band == null && current.Length > 0) items = items.OrderBy(p => p.Band == current ? 0 : 1).ToList();
@@ -311,12 +378,13 @@ namespace Ft991aBackup
             BackColor = Areas.Ground;
             Padding = new Padding(Areas.Edge, Areas.Edge, Areas.Edge, 8);
             topRow.BackColor = Areas.Field;
-            modes.BackColor = BarSurface.Field;
+            modes.BackColor = dxBar.BackColor = speeds.BackColor = BarSurface.Field;
             bandGroup.BackColor = Color.Transparent;
             foreach (Control c in bandGroup.Controls) if (c is Label) { c.BackColor = Color.Transparent; c.ForeColor = BarSurface.Caption; }
             infoRow.BackColor = Areas.Field;
             foreach (Control c in infoRow.Controls) { c.BackColor = Areas.Field; c.ForeColor = t.Text; }
             info.ForeColor = t.Muted;
+            ColorBandNote();
             ColorBadge();
             bandFilter.BackColor = BarSurface.Field; bandFilter.ForeColor = t.Text;
             foreach (Control c in card.Controls) c.BackColor = Areas.Field;

@@ -211,7 +211,7 @@ internal sealed class QsoPanel : Panel
     /// <summary>Gegenstation und gewählten Schritt anzeigen.</summary>
     internal void ShowFlow()
     {
-        var available = QsoFlow.StepsFor(flow.Mode);
+        var available = flow.Steps;
         foreach (var (step, button) in buttons)
         {
             button.Visible = available.Contains(step);
@@ -227,6 +227,7 @@ internal sealed class QsoPanel : Panel
             not null when runner.AnsweredLate => L.F("{0} hat doch noch geantwortet. Weitermachen?", flow.Partner),
             QsoPause.NoAnswer => L.F("{0} antwortet nicht. Weiter versuchen?", flow.Partner),
             QsoPause.Busy => L.F("{0} arbeitet gerade mit {1}. Weiter versuchen?", flow.Partner, runner.BusyWith),
+            QsoPause.NoReception when flow.Dxpedition => L.F("{0} ist nicht mehr zu lesen. Weiter versuchen?", flow.Partner),
             QsoPause.NoReception => L.T("Angehalten: kein Empfang. Weiter versuchen?"),
             _ => ""
         };
@@ -248,7 +249,7 @@ internal sealed class QsoPanel : Panel
             if (DigitalPage.Distance(flow.Locator, out var km, out var bearing)) { parts.Add(km); parts.Add(bearing); }
         }
         if (flow.Received.Length > 0) parts.Add(L.F("Rapport erhalten {0}", flow.Received));
-        if (runner.Active && runner.Attempts > 0) parts.Add(L.F("Versuch {0} von {1}", runner.Attempts, QsoRunner.MaxAttempts));
+        if (runner.Active && runner.Attempts > 0) parts.Add(L.F("Versuch {0} von {1}", runner.Attempts, runner.LimitFor(flow.Step)));
         if (flow.Done) parts.Add(L.T("Kontakt beendet"));
         return string.Join("  ·  ", parts);
     }

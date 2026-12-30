@@ -1981,6 +1981,7 @@ namespace Ft991aBackup
             if (!opts.Simulate) lc.MenuChanges = OpenMenuChanges(); // Simulation: nur im Speicher
             if (!opts.Simulate) lc.Filters = rig.SavedFilters = OpenFilters();
             lc.FilterChanged += r => Ui(() => { if (IsCurrentLive(lc)) rig.OnFilter(r); });
+            lc.TxBandChanged += r => Ui(() => { if (IsCurrentLive(lc)) rig.OnTxBand(r); });
             live = lc;
             if (liveSubscription != null) liveSubscription.Dispose(); // Handler der abgelösten Sitzung lösen
             liveSubscription = BindLive(live, simulate);
@@ -2307,7 +2308,7 @@ namespace Ft991aBackup
             beaconPage.Demo();
             logbookPage.Demo();
             digitalPage.Demo();
-            var contact = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_DIGITAL"); if (contact == "FT8" || contact == "FT4" || contact == "PSK31") digitalPage.DemoContact(contact); else if (contact == "WSPR") digitalPage.DemoReports(); else if (contact == "FT8FRAGE" || contact == "FT4FRAGE") digitalPage.DemoContact(contact.Substring(0, 3), true); else if (contact == "FT8LAUF" || contact == "FT4LAUF") digitalPage.DemoContact(contact.Substring(0, 3), running: true);
+            var contact = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_DIGITAL"); if (contact == "FT8" || contact == "FT4" || contact == "PSK31") digitalPage.DemoContact(contact); else if (contact == "WSPR") digitalPage.DemoReports(); else if (contact == "FT8FRAGE" || contact == "FT4FRAGE") digitalPage.DemoContact(contact.Substring(0, 3), true); else if (contact == "FT8LAUF" || contact == "FT4LAUF") digitalPage.DemoContact(contact.Substring(0, 3), running: true); else if (contact == "JS8" || contact == "JS8TX") digitalPage.DemoJs8(contact == "JS8TX"); else if (contact == "FT8DX" || contact == "FT8DXRAPPORT") digitalPage.DemoDxpedition(contact == "FT8DXRAPPORT");
             receiverBar.Demo();
             tuning.Demo(145600000, "FM");
             filter.Demo();
@@ -2662,7 +2663,7 @@ namespace Ft991aBackup
             {
                 var st = s;
                 bool own = st.Id == Stations.ActiveId;
-                string text = st.Title + "    " + st.Rig.Name + " · " + st.ConnectionText;
+                string text = st.MenuText;
                 if (!own && RadioLock.Own.InUseElsewhere(st)) text += "    " + L.T("(in anderem Fenster geöffnet)");
                 var it = new ToolStripMenuItem(text) { Checked = own, ForeColor = t.Text };
                 it.Click += (o, e) => click(st);

@@ -42,6 +42,16 @@ namespace Ft991aBackup
         /// <summary>Anzeige im Auswahlknopf und in der Liste: „IC-7110 · Shack“ (Name = Modell: nur der Name).</summary>
         public string Title { get { return Name.Trim().Length == 0 ? Rig.Name : Name.Trim(); } }
 
+        /// <summary>Zeile in den Gerätemenüs: „Shack    IC-705 · WLAN 192.168.1.20“, ohne eigenen Namen „IC-705 · WLAN 192.168.1.20“.</summary>
+        public string MenuText
+        {
+            get
+            {
+                string rig = Rig.Name + " · " + ConnectionText;
+                return string.Equals(Title, Rig.Name, StringComparison.OrdinalIgnoreCase) ? rig : Title + "    " + rig;
+            }
+        }
+
         public override string ToString() { return Title; }
 
         public Station Clone()

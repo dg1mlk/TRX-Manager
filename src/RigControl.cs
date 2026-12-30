@@ -100,6 +100,21 @@ namespace Ft991aBackup
             return true;
         }
 
+        /// <summary>Laufende Verbindung (wechselt mit jedem Verbinden), null = keine.</summary>
+        internal object Session { get { var l = live(); return l != null && l.AcceptsCommands ? l : null; } }
+        /// <summary>Ergebnis von FitTxBand, im UI-Thread.</summary>
+        public event Action<TxBandState> TxBandChanged;
+        public void OnTxBand(TxBandState r) { var h = TxBandChanged; if (h != null) h(r); }
+
+        /// <summary>Sendebandbreite für eine DXpedition einstellen (on) oder zurückstellen. false = geht gerade nicht (nicht verbunden, Senden, Lesen).</summary>
+        public bool FitTxBand(bool on)
+        {
+            var l = live();
+            if (l == null || !l.AcceptsCommands || l.Transmitting) return false;
+            l.FitTxBand(on);
+            return true;
+        }
+
         public RadioStatus LastStatus { get { return last; } }
         public long CurrentFrequencyHz { get { return last != null && last.Valid ? last.FrequencyHz : 0; } }
 

@@ -45,7 +45,7 @@ internal static class FtxLook
     /// <summary>Land des Absenders aus dem Rufzeichen; null bei eigenen Sendungen und wenn es sich nicht sicher bestimmen lässt.</summary>
     internal static Country? Land(FtxSpot s)
     {
-        if (IsSent(s) || QsoFlow.Parse(s.Message) is not { } m) return null;
+        if (IsSent(s) || QsoFlow.Parse(QsoFlow.Split(s.Message)[0]) is not { } m) return null;
         if (countries.TryGetValue(m.From, out var known)) return known;
         if (countries.Count > 5000) countries.Clear();
         return countries[m.From] = Countries.Of(m.From);
@@ -96,7 +96,7 @@ internal static class FtxLook
     {
         var t = Theme.Current;
         string body = Body(s);
-        if (IsSent(s) || IsMine(s) || IsCq(s) || QsoFlow.Parse(body) is null || body.IndexOf(' ') is var first && first < 0)
+        if (IsSent(s) || IsMine(s) || IsCq(s) || QsoFlow.Split(body).Length > 1 || QsoFlow.Parse(body) is null || body.IndexOf(' ') is var first && first < 0)
         {
             Text(g, body, bold, r, IsSent(s) ? Own : IsCq(s) ? t.Success : t.Text);
             return;
@@ -201,11 +201,21 @@ internal sealed class CqCallers
     internal IReadOnlyList<Caller?> Places => places;
     internal int Count => all.Count;
 
+    /// <summary>Eine DXpedition ruft zwischendurch kaum CQ: Dann zählt auch ihre Doppelmeldung, und sie gilt nie als beschäftigt.</summary>
+    internal bool Dxpedition;
+
     internal void Clear() { all.Clear(); Array.Clear(places); lastSlot = long.MinValue; }
 
     internal void Add(FtxSpot spot, string myCall)
     {
-        if (FtxLook.IsSent(spot) || QsoFlow.Parse(spot.Message) is not { } m || m.From == myCall) return;
+        if (FtxLook.IsSent(spot) || QsoFlow.Split(spot.Message) is not { } parts || QsoFlow.Parse(parts[0]) is not { } m || m.From == myCall) return;
+        if (Dxpedition && m.To != "CQ" && (parts.Length > 1 || all.ContainsKey(m.From)))
+        {
+            // der letzte CQ-Ruf bleibt stehen, solange er frisch ist, wegen des Locators
+            if (all.TryGetValue(m.From, out var fox)) { fox.Spot = FtxLook.IsCq(fox.Spot) ? fox.Spot with { Time = spot.Time, Snr = spot.Snr } : spot; }
+            else all.Add(m.From, new Caller(m.From, spot));
+            return;
+        }
         if (m.To != "CQ") { if (all.TryGetValue(m.From, out var known)) known.With = m.To; return; }
         if (all.TryGetValue(m.From, out var caller)) { caller.Spot = spot; caller.With = ""; }
         else all.Add(m.From, new Caller(m.From, spot));
@@ -253,6 +263,31 @@ internal sealed class CqCallers
     internal Caller[] Everyone(string partner) => [.. places.OfType<Caller>(), .. Waiting(partner)];
 }
 
+/// <summary>Was die angerufene DXpedition im letzten Takt gesendet hat: wem sie antwortet und mit wie vielen Signalen. Reine Daten.</summary>
+internal sealed class FoxActivity
+{
+    internal readonly record struct Served(string Call, string Last);
+    private readonly List<Served> served = [];
+    private DateTimeOffset slot;
+    internal string Call { get; private set; } = "";
+    internal IReadOnlyList<Served> Stations => served;
+    internal int Signals { get; private set; }
+    internal FtxSpot? Spot { get; private set; }
+
+    internal void Clear() { served.Clear(); Signals = 0; Spot = null; Call = ""; }
+
+    internal void Add(FtxSpot spot, string partner)
+    {
+        if (partner != Call) { Clear(); Call = partner; }
+        if (FtxLook.IsSent(spot) || !QsoFlow.IsFrom(spot.Message, partner)) return;
+        if (spot.Time != slot || Spot is null) { served.Clear(); Signals = 0; slot = spot.Time; }
+        Spot = spot;
+        Signals++;
+        foreach (string part in QsoFlow.Split(spot.Message))
+            if (QsoFlow.Parse(part) is { } m && m.To != "CQ") served.Add(new(m.To, m.Last));
+    }
+}
+
 /// <summary>
 /// Kacheln der CQ-Rufer. Ein Klick bereitet die Antwort vor wie ein Klick in der Liste. Mausrad oder Klick auf „weitere“ blättert durch alle;
 /// dabei steht die Reihenfolge fest. Eine halbe Minute ohne Maus geht es zurück zur ersten Seite, die von selbst wechselt.
@@ -297,8 +332,11 @@ internal sealed class CqTiles : Control
     internal void SetColumns(int value) { columns = Math.Max(1, value); Renew(); }
 
     internal CqCallers Callers => callers;
-    internal void Add(FtxSpot spot) { callers.Add(spot, TxGuard.Callsign); Renew(); }
-    internal void Clear() { callers.Clear(); page = 0; browsing = []; Invalidate(); }
+    internal void Add(FtxSpot spot) { callers.Add(spot, TxGuard.Callsign); Fox.Add(spot, partner()); Renew(); }
+    internal void Clear() { callers.Clear(); Fox.Clear(); page = 0; browsing = []; Invalidate(); }
+    internal readonly FoxActivity Fox = new();
+    /// <summary>DXpedition gewählt und Kontakt noch nicht fertig: statt der Rufer zeigen, wem sie gerade antwortet.</summary>
+    internal Func<bool> ShowFox = () => false;
 
     /// <summary>Allein in einem Bereich mit Rahmen; neben der Liste stehen die Kacheln schon in deren Rahmen.</summary>
     private bool Framed => Dock == DockStyle.Fill;
@@ -354,6 +392,7 @@ internal sealed class CqTiles : Control
 
     private int At(Point p)
     {
+        if (ShowFox()) return -1;
         for (int i = 0; i < PerPage; i++) if (Shown(i) is not null && Tile(i).Contains(p)) return i;
         return -1;
     }
@@ -362,7 +401,7 @@ internal sealed class CqTiles : Control
     {
         base.OnMouseMove(e);
         int at = At(e.Location);
-        bool more = Pages > 1 && More.Contains(e.Location);
+        bool more = !ShowFox() && Pages > 1 && More.Contains(e.Location);
         if (at == hover && more == overMore) return;
         hover = at;
         overMore = more;
@@ -386,7 +425,7 @@ internal sealed class CqTiles : Control
         base.OnMouseClick(e);
         clicked = "";
         if (e.Button != MouseButtons.Left) return;
-        if (Pages > 1 && More.Contains(e.Location)) Turn(1);
+        if (!ShowFox() && Pages > 1 && More.Contains(e.Location)) Turn(1);
         else if (At(e.Location) is >= 0 and var i) Pick(i);
     }
 
@@ -395,7 +434,7 @@ internal sealed class CqTiles : Control
     {
         base.OnMouseDoubleClick(e);
         if (e.Button != MouseButtons.Left) return;
-        if (Pages > 1 && More.Contains(e.Location)) Turn(1); // zügiges Blättern
+        if (!ShowFox() && Pages > 1 && More.Contains(e.Location)) Turn(1); // zügiges Blättern
         else if (At(e.Location) is >= 0 and var i) CallNow(i);
     }
 
@@ -421,6 +460,7 @@ internal sealed class CqTiles : Control
         var t = Theme.Current;
         var g = e.Graphics;
         g.Clear(Areas.Field);
+        if (ShowFox()) { DrawFox(g); return; }
         string head = L.T("Rufen CQ");
         FtxLook.Text(g, head, FtxLook.Bold, new Rectangle(2 + Inset, 0, Width - 8, HeadHeight - 2), t.Text);
         if (Pages > 1)
@@ -431,6 +471,38 @@ internal sealed class CqTiles : Control
         if (callers.Count == 0)
             FtxLook.Text(g, L.T("Zurzeit ruft niemand CQ."), FtxLook.Small, new Rectangle(2 + Inset, Start + 4, Width - 8, 20), t.Muted);
         for (int i = 0; i < PerPage; i++) if (Shown(i) is { } caller) Draw(g, caller, Tile(i), i == hover);
+    }
+
+    /// <summary>Oben die DXpedition, darunter die Stationen, denen sie im letzten Takt geantwortet hat.</summary>
+    private void DrawFox(Graphics g)
+    {
+        var t = Theme.Current;
+        string call = partner();
+        bool known = Fox.Call == call && Fox.Spot is not null;
+        int full = columns * Pitch - Gap;
+        FtxLook.Text(g, L.T("DXpedition"), FtxLook.Bold, new Rectangle(2 + Inset, 0, full - 8, HeadHeight - 2), t.Text);
+        if (known) FtxLook.Text(g, Fox.Signals == 1 ? L.T("sendet 1 Signal") : L.F("sendet {0} Signale", Fox.Signals), FtxLook.Small, new Rectangle(Inset, 0, full - 4, HeadHeight - 2), t.Muted, TextFormatFlags.Right);
+        var r = new Rectangle(Inset, Start, full, 36);
+        Areas.Fill(g, r, 8, FtxLook.Tint(FtxLook.Own, 0.22f));
+        int left = r.X + 12, right = r.Right - 12;
+        if (known) { string snr = FtxLook.Snr(Fox.Spot!) + " dB"; int w = FtxLook.Width(g, snr, FtxLook.Bold); FtxLook.Text(g, snr, FtxLook.Bold, new Rectangle(right - w, r.Y, w + 1, r.Height), t.Text); right -= w + 10; }
+        if (FtxLook.FlagAt(Countries.Of(call)) is { } flag) { FtxLook.Flag(g, flag, left, r.Y + 10); left += FtxLook.FlagSize.Width + 7; }
+        FtxLook.Text(g, call, FtxLook.Title, new Rectangle(left, r.Y, Math.Max(0, right - left), r.Height), FtxLook.Own);
+        int y = r.Bottom + 4;
+        FtxLook.Text(g, known && Fox.Stations.Count > 0 ? L.T("Antwortet gerade") : L.T("Antwortet gerade niemandem"), FtxLook.Small, new Rectangle(2 + Inset, y, full, 18), t.Muted);
+        y += 20;
+        for (int i = 0; known && i < Fox.Stations.Count; i++)
+        {
+            var (to, last) = Fox.Stations[i];
+            var tile = new Rectangle(Inset + i % columns * Pitch, y + i / columns * 34, Pitch - Gap, 29);
+            if (tile.Bottom > Height) break;
+            bool me = to == TxGuard.Callsign;
+            Areas.Fill(g, tile, 6, me ? FtxLook.Tint(t.Danger, 0.35f) : Areas.Tile);
+            string what = last is "RR73" or "RRR" or "73" ? L.T("fertig") : last;
+            int w = FtxLook.Width(g, what, FtxLook.Small);
+            FtxLook.Text(g, what, FtxLook.Small, new Rectangle(tile.Right - 10 - w, tile.Y, w + 1, tile.Height), me ? t.Text : t.Muted);
+            FtxLook.Text(g, to, FtxLook.Bold, new Rectangle(tile.X + 12, tile.Y, Math.Max(0, tile.Width - 30 - w), tile.Height), t.Text);
+        }
     }
 
     private void Draw(Graphics g, CqCallers.Caller caller, Rectangle r, bool hot)

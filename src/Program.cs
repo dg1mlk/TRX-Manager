@@ -603,6 +603,8 @@ namespace Ft991aBackup
             ok &= Digital.TransmitSelfTest.Run(Console.Out);
             ok &= Digital.QsoSelfTest.Run(Console.Out);
             ok &= Digital.SpecialCallSelfTest.Run(Console.Out);
+            ok &= Digital.DxpeditionSelfTest.Run(Console.Out);
+            ok &= Digital.Js8SelfTest.Run(Console.Out);
             ok &= Digital.WsprReportsSelfTest.Run(Console.Out);
             ok &= Logbook.LogbookSelfTest.Run(Console.Out);
             ok &= Digital.ImageViewSelfTest.Run(Console.Out);

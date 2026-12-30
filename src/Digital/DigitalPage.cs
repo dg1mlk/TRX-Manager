@@ -85,6 +85,7 @@ internal sealed class DigitalPage : Panel
     /// <summary>Letzter Kontakt mit einem Rufzeichen auf einem Band in den vergangenen Tagen (aus dem Logbuch), sonst null.</summary>
     internal Func<string, string, Logbook.QsoRecord?> WorkedBefore = (_, _) => null;
     private readonly QsoRunner runner;
+    private readonly Js8View js8 = new();
     private long receiveHz;
     private readonly System.Windows.Forms.Timer runnerTimer = new() { Interval = 1000 };
     // Ergebnisse links, eigener Funkverkehr rechts; Trennlinie mit der Maus verschiebbar
@@ -131,6 +132,7 @@ internal sealed class DigitalPage : Panel
         rig.StatusChanged += OnRadioStatus;
         modeBar = new DigitalModeBar(rig) { Page = this };
         modeBar.ModeChanged += selected => { SelectDecoder(new DecoderSelection(selected)); AdaptFilter(); };
+        modeBar.DxpeditionChanged += SetDxpedition;
         modeBar.PresetTuned += preset =>
         {
             if (modeBar.SwitchDecoder)
@@ -148,6 +150,7 @@ internal sealed class DigitalPage : Panel
             SendFilter();
         };
         rig.FilterChanged += OnFilter;
+        rig.TxBandChanged += OnTxBand;
         Dock = DockStyle.Fill;
         Padding = new Padding(0, 0, 0, 10);
         Visible = false;
@@ -161,6 +164,8 @@ internal sealed class DigitalPage : Panel
         tiles = new CqTiles(() => flow.Partner) { Dock = DockStyle.Left, Visible = false };
         tiles.SpotClicked += spot => tileCall = AnswerSpot(spot) ? flow.Partner : "";
         tiles.CallDoubleClicked += CallAtOnce;
+        tiles.ShowFox = () => flow.Dxpedition && flow.Partner.Length > 0 && !flow.Done;
+        transmit.ToneChanged += ShowCallTone;
         viewSwitch.Controls.AddRange([viewContact, viewTiles]);
         viewContact.Click += (_, _) => ChooseFtxView(FtxView.Contact);
         viewTiles.Click += (_, _) => ChooseFtxView(FtxView.Tiles);
@@ -177,9 +182,12 @@ internal sealed class DigitalPage : Panel
         qso.CancelClicked += () => StopRunner(L.T("Kontakt abgebrochen."));
         transmit.SendPressed += () => { runner.Arm(); ShowRunner(); };
         transmit.StopPressed += () => StopRunner();
+        WireJs8();
         transmit.Finished += ok =>
         {
             NotePower();
+            if (js8.Log.Sent(ok) is { } own) { Js8Sent(own); return; }
+            if (selection.Mode == "JS8") return;
             if (transmit.Missed is { } m) runner.Missed(m.Text, flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), m.Start, TimeSync.UtcNow);
             else runner.Ended(ok, TimeSync.UtcNow);
             ShowRunner(transmit.Missed is not null && runner.Active ? DigitalTransmitPanel.MissedText : null);
@@ -234,8 +242,10 @@ internal sealed class DigitalPage : Panel
         split.SizeChanged += (_, _) => FitSplit();
         split.Panel1.SizeChanged += (_, _) => ArrangeFtx();
         split.MouseUp += (_, _) => { if (split.Width > 0) splitShares[ShareIndex] = split.SplitterDistance / (double)split.Width; };
-        split.Panel1.Controls.AddRange([ftxView, wsprView, image, text, resultTabs, statusRow, mode, clockBar]);
-        statusRow.Controls.AddRange([status, viewSwitch]);
+        split.Panel1.Controls.AddRange([js8.List, ftxView, wsprView, image, text, resultTabs, statusRow, mode, clockBar]);
+        statusRow.Controls.AddRange([status, viewSwitch, js8.Heartbeats]);
+        split.Panel2.Controls.Add(js8.Talk);
+        underTable.Controls.Add(js8.Stations);
         split.Panel1.Paint += (_, e) => Areas.Paint(e.Graphics, split.Panel1.DisplayRectangle);
         split.Panel1.SizeChanged += (_, _) => split.Panel1.Invalidate();
         underTable.Paint += (_, e) => Areas.Paint(e.Graphics, underTable.DisplayRectangle);
@@ -334,7 +344,7 @@ internal sealed class DigitalPage : Panel
             layout.SuspendLayout();
             top.SuspendLayout();
             int bars = transmit.Arrange(viewport.ClientSize.Width);
-            bool wide = QsoFlow.IsFtx(selection.Mode) && room >= modeBar.ContentWidth + MinSpectrumWidth + MinFtxList + 2 * ColumnGap
+            bool wide = (QsoFlow.IsFtx(selection.Mode) || selection.Mode == "JS8") && room >= modeBar.ContentWidth + MinSpectrumWidth + MinFtxList + 2 * ColumnGap
                 && viewport.Height - bars >= MinTopHeight + MinUnderTable;
             if (wide != ftxWide)
             {
@@ -348,15 +358,18 @@ internal sealed class DigitalPage : Panel
                     top.SetColumn(right, 1);
                     underTable.Controls.Add(tiles);
                     underSpectrum.Controls.Add(qso);
+                    underSpectrum.Controls.Add(js8.Talk);
                 }
                 else
                 {
                     split.Panel2.Controls.Add(qso);
+                    split.Panel2.Controls.Add(js8.Talk);
                     ftxView.Controls.Add(tiles); // hinten = nimmt sich seinen Rand vor der Liste
                     top.SetColumn(right, 2);
                 }
                 tiles.Dock = wide ? DockStyle.Fill : DockStyle.Left;
                 qso.CardHost = wide ? underTable : null;
+                js8.Talk.Apart = wide;
                 underTable.Visible = underSpectrum.Visible = wide;
                 split.Panel2Collapsed = wide;
             }
@@ -678,7 +691,7 @@ internal sealed class DigitalPage : Panel
 
         engine.AutoStatusChanged += Status;
         engine.WsprStatusChanged += Status;
-        engine.FtxStatusChanged += Status;
+        if (configuration.Mode != "JS8") engine.FtxStatusChanged += Status; // JS8 zeigt dort die Zahl der Stationen
         engine.FtxClockSuspect += _ => Report(() => CheckClock(true));
         engine.WsprSpotDecoded += spot => Report(() => AddWsprSpot(spot));
         engine.FtxSpotDecoded += spot => Report(() => AddFtxSpot(spot));
@@ -730,6 +743,12 @@ internal sealed class DigitalPage : Panel
         wsprOnAir = signal.Mode == "WSPR";
         if (signal.Mode == "SSTV") return; // Bild statt Text: gehört nicht in Funkverkehr und Kontaktablauf
         var now = TimeSync.UtcNow;
+        if (signal.Mode == "JS8")
+        {
+            if (signal.Part == 1 || sentPower is null) sentPower = new TxPowerNote();
+            js8.Log.Sending(signal, transmit.SendStart?.AddSeconds(-signal.StartOffset) ?? now, sentPower);
+            return;
+        }
         var spot = new FtxSpot(signal.Mode, now, 0, 0, signal.LowHz, SentMark + signal.Text) { Power = sentPower = new TxPowerNote() };
         if (signal.Mode is "FT8" or "FT4") AddFtxSpot(spot);
         else if (signal.Mode != "WSPR")
@@ -763,10 +782,12 @@ internal sealed class DigitalPage : Panel
 
     private void OnSlotDecoded(DateTimeOffset time)
     {
+        if (selection.Mode == "JS8") { js8.Log.Expire(time); return; }
         if (transmit.Active) return;
         switch (runner.SlotDecoded(time))
         {
             case QsoAction.Send:
+                if (flow.Dxpedition && flow.Step == QsoStep.RogerReport) transmit.SetFtxTone(FoxTone.Answer(foxHz, runner.Step == flow.Step ? runner.Attempts : 0));
                 if (transmit.SendNext(flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), runner.Parity) == false)
                     StopRunner(); // Grund steht in der Statuszeile
                 break;
@@ -778,6 +799,94 @@ internal sealed class DigitalPage : Panel
                 ShowRunner(L.T("Es wird nichts mehr gesendet, bis du rechts die Rückfrage beantwortest."));
                 break;
         }
+    }
+
+    // ---------------------------------------------------------------- DXpedition (Fox/Hound)
+
+    /// <summary>Tonfrequenz, auf der die DXpedition mir den Rapport gesendet hat.</summary>
+    private double foxHz;
+
+    private void SetDxpedition(bool on)
+    {
+        StopRunner();
+        flow.Dxpedition = tiles.Callers.Dxpedition = on;
+        flow.Reset(selection.Mode);
+        tiles.Clear();
+        transmit.ClearPrepared();
+        transmit.Dxpedition = on;
+        ShowCallTone();
+        qso.ShowFlow();
+        SendTxBand();
+        if (on) transmit.Say(L.T("DXpedition-Modus: Frequenz der DXpedition einstellen, dann eine ihrer Meldungen anklicken."));
+    }
+
+    /// <summary>Verbindung und Zustand, für die die Sendebandbreite geregelt ist, und die laufende Anfrage dazu.</summary>
+    private (object? Session, bool On) bandDone, bandAsked;
+    private DateTime bandAskedAt;
+
+    /// <summary>
+    /// Sendebandbreite am Gerät an den DXpedition-Modus anpassen, auch nach einem neuen Verbinden; ohne den Modus zurück, was noch verstellt ist.
+    /// Während des Sendens nicht, dann mit einem der nächsten Statuswerte.
+    /// </summary>
+    private void SendTxBand()
+    {
+        var now = (rig.Session, flow.Dxpedition);
+        if (now == bandDone) return;
+        if (now.Session is null) // getrennt: Mit der nächsten Verbindung wird neu gefragt
+        {
+            if (bandDone.Session is not null) ShowTxBand(null);
+            bandDone = bandAsked = default;
+            return;
+        }
+        ShowTxBand(null);
+        if (RigProfiles.Current.TxBandKey is null)
+        {
+            bandDone = now;
+            if (flow.Dxpedition && RigProfiles.Current.CanTransmit) modeBar.SetBandNote(L.F("Sendebandbreite für Daten: beim {0} keine Einstellung bekannt", RigProfiles.Current.Name), false);
+            return;
+        }
+        if (now == bandAsked && (DateTime.UtcNow - bandAskedAt).TotalSeconds < 5) return; // Antwort steht noch aus
+        if (rig.FitTxBand(flow.Dxpedition)) (bandAsked, bandAskedAt) = (now, DateTime.UtcNow);
+    }
+
+    private void OnTxBand(TxBandState state)
+    {
+        if (state.On != flow.Dxpedition || state.Outcome == TxBandOutcome.Busy) return; // sendet gerade: SendTxBand fragt wieder
+        bandDone = (rig.Session, state.On);
+        ShowTxBand(state);
+        if (runner.Active || flow.Step == QsoStep.Call) SetDxpeditionTone(); // die obere Grenze kann den Ton zum Anrufen verschieben
+    }
+
+    private void ShowTxBand(TxBandState? state)
+    {
+        spectrum.CallTop = FoxTone.Top(state is { On: true } ? state.High : 0);
+        if (state is not { On: true }) { modeBar.SetBandNote(state is { Outcome: TxBandOutcome.Failed } ? L.T("Sendebandbreite nicht zurückgestellt, siehe Menü-Einstellungen") : "", true); return; }
+        string range = state.High > 0 ? $"{state.Low} – {state.High} Hz" : $"{state.Low} Hz";
+        modeBar.SetBandNote(state.Outcome switch
+        {
+            TxBandOutcome.Fits => L.F("Sendebandbreite {0}: passt", range),
+            TxBandOutcome.Widened => L.F("Sendebandbreite jetzt {0}, danach wieder ab {1} Hz", range, state.BeforeLow),
+            _ => L.T("Sendebandbreite nicht geregelt, am Gerät ab 300 Hz einstellen")
+        }, state.Outcome == TxBandOutcome.Failed);
+    }
+
+    private void ShowCallTone() => spectrum.CallTone = flow.Dxpedition ? transmit.Prepared.Tone : 0;
+
+    /// <summary>Sendeton zum Schritt: Anruf über 1000 Hz auf einer freien Stelle, R+Rapport auf der Frequenz der DXpedition.</summary>
+    private void SetDxpeditionTone()
+    {
+        if (!flow.Dxpedition || flow.Partner.Length == 0) return;
+        if (flow.Step != QsoStep.Call)
+        {
+            transmit.SetToneFloor(200);
+            if (flow.Step == QsoStep.RogerReport && foxHz > 0) transmit.SetFtxTone(foxHz);
+            return;
+        }
+        // Der eigene Ton bleibt, solange er im Bereich liegt und dort zuletzt kein anderer gerufen hat
+        var now = TimeSync.UtcNow;
+        var others = ftxList.Items.OfType<FtxSpot>().TakeWhile(s => (now - s.Time).TotalSeconds < 90).Where(s => !FtxLook.IsSent(s)).Select(s => s.AudioHz).ToArray();
+        if (!FoxTone.Usable(transmit.Prepared.Tone, others, spectrum.CallTop)) transmit.SetFtxTone(FoxTone.Free(others, spectrum.CallTop));
+        transmit.SetToneFloor(FoxTone.CallFrom);
     }
 
     private void StopRunner(string? message = null)
@@ -819,11 +928,18 @@ internal sealed class DigitalPage : Panel
         if (spot.Message.StartsWith(SentMark, StringComparison.Ordinal)) return false;
         if (spot.Mode != selection.Mode) { transmit.Say(L.F("Das ist eine {0}-Meldung: Zum Antworten oben {0} wählen.", spot.Mode)); return false; }
         if (!transmit.CheckReady()) return false;
+        // Anrufer der DXpedition sind keine Gegenstation
+        if (flow.Dxpedition && !spot.Message.StartsWith("CQ ", StringComparison.Ordinal) && !QsoFlow.IsFor(spot.Message, TxGuard.Callsign) && FtxLocator(spot.Message).Length > 0)
+        {
+            transmit.Say(L.T("Das ist ein anderer Anrufer. Klick eine Meldung der DXpedition an."));
+            return false;
+        }
         if (!flow.Click(spot, TxGuard.Callsign)) { transmit.Say(L.T("In dieser Meldung steht kein Rufzeichen, das sich anrufen lässt.")); return false; }
         StopRunner();
         qso.Add(spot);
         // Wer mich ruft, hört auf meiner Sendefrequenz; eine andere Station rufe ich auf ihrer eigenen an
-        if (!QsoFlow.IsFor(spot.Message, TxGuard.Callsign)) transmit.SetFtxTone(spot.AudioHz);
+        if (flow.Dxpedition) foxHz = flow.Step == QsoStep.RogerReport ? spot.AudioHz : 0;
+        else if (!QsoFlow.IsFor(spot.Message, TxGuard.Callsign)) transmit.SetFtxTone(spot.AudioHz);
         transmit.SetOppositeSlot(spot);
         PrepareStep(true);
         return !WarnWorkedBefore();
@@ -854,6 +970,7 @@ internal sealed class DigitalPage : Panel
     /// <summary>Text des aktuellen Schritts in das Sendefeld. replace: auch selbst Geschriebenes ersetzen (nach einem Klick).</summary>
     private void PrepareStep(bool replace)
     {
+        SetDxpeditionTone();
         transmit.Prepare(flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), replace);
         qso.ShowFlow();
         tiles.Renew();
@@ -942,6 +1059,49 @@ internal sealed class DigitalPage : Panel
         n = 2; AddFtxSpot(S("CQ DX SP2WMU JO92", -3, 1810)); AddFtxSpot(S("W9XYZ G4ABC IO91", 2, 900)); AddFtxSpot(S("W9XYZ K1ABC -12", -9, 1240));
     }
 
+    /// <summary>Für Bildschirmfotos: Anruf bei einer DXpedition, vor bzw. nach ihrem Rapport. Rufzeichen nur für das Bild.</summary>
+    internal void DemoDxpedition(bool answered)
+    {
+        SetFtxView(Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_ANSICHT") == "kontakt" ? FtxView.Contact : FtxView.Tiles);
+        TxGuard.SetCallsign("W9XYZ");
+        clockBar.Visible = false;
+        modeBar.Mode = "FT8";
+        TestSelect("FT8");
+        modeBar.Dxpedition = true;
+        var t0 = DateTimeOffset.FromUnixTimeSeconds(TimeSync.UtcNow.ToUnixTimeSeconds() / 30 * 30).AddSeconds(-90);
+        long n = 0;
+        FtxSpot S(string m, int snr, double hz) => new("FT8", t0.AddSeconds(15 * n), snr, 0.1, hz, m);
+        void Hear(params (string M, int Snr, double Hz)[] all) { foreach (var (m, snr, hz) in all) AddFtxSpot(S(m, snr, hz)); }
+        void Callers() => Hear(DemoPrefixes.Select((p, i) => ($"T88XYZ {p}{i % 10}ABC", i - 17, 1040.0 + 130 * i + (i > 5 ? 180 : 0))).ToArray());
+        void Send()
+        {
+            string text = transmit.Prepared.Text;
+            var note = new TxPowerNote();
+            note.Set("10 W", 10, 10);
+            AddFtxSpot(S(SentMark + text, 0, transmit.Prepared.Tone) with { Power = note });
+            runner.Sent(text, text, t0.AddSeconds(15 * n));
+            flow.Sent(text, TxGuard.Callsign, ShortwaveInfo.MyLocator);
+        }
+        Hear(("CQ T88XYZ PJ77", -10, 320));
+        n = 1; Callers();
+        AnswerSpot(new FtxSpot("FT8", t0, -10, 0.1, 320, "CQ T88XYZ PJ77"));
+        runner.Arm();
+        Send();
+        n = 2; Hear(("K1ABC T88XYZ -09", -11, 320), ("G4ABC T88XYZ -13", -12, 380)); runner.SlotDecoded(t0.AddSeconds(30));
+        n = 3; Callers(); Send();
+        n = 4;
+        Hear(("K1ABC RR73; JA1XYZ <T88XYZ> -08", -11, 320), (answered ? "G4ABC RR73; W9XYZ <T88XYZ> -14" : "G4ABC RR73; I2ABC <T88XYZ> -14", -11, 380), ("SP5ABC T88XYZ -04", -12, 440));
+        runner.SlotDecoded(t0.AddSeconds(60));
+        if (answered) { n = 5; Send(); }
+        ShowTxBand(new TxBandState(true, answered ? TxBandOutcome.Widened : TxBandOutcome.Fits, 300, 2700, 500));
+        ShowRunner(answered ? L.F("Als Nächstes: {0}", transmit.Prepared.Text) : null);
+    }
+
+    /// <summary>Für den Selbsttest.</summary>
+    internal void TestDxpedition(bool on) { modeBar.Mode = "FT8"; modeBar.Dxpedition = on; }
+    internal string TestBandNote => modeBar.BandNote;
+    internal bool TestDxpeditionOn => flow.Dxpedition || modeBar.Dxpedition;
+
     private static readonly string[] DemoPrefixes = ["DL", "OZ", "LZ", "IK", "EA", "SP", "OE", "F", "OH", "JA", "K", "PY"];
 
     internal void TestSelect(string mode) => SelectDecoder(new DecoderSelection(mode));
@@ -1010,7 +1170,7 @@ internal sealed class DigitalPage : Panel
             if (filterWaits is not null) (filterWanted, filterWaits) = (filterWaits, null);
             else if (modeBar.AutoFilter is { Enabled: true, Checked: false } && rig.Filters.Any) filterWanted = ""; // je Betriebsart gemerkt
         }
-        if (!state.Transmitting) SendFilter();
+        if (!state.Transmitting) { SendFilter(); SendTxBand(); }
         lastTuning = current;
         // RTTY: Mark und Space liegen je nach Seitenband vertauscht
         var adjusted = selection.ForRadioMode(state.Mode);
@@ -1021,6 +1181,7 @@ internal sealed class DigitalPage : Panel
 
     private void ResetRecognition(bool clearSpectrum = true)
     {
+        js8.Log.Interrupt();
         detection = null;
         UpdateModeLabel();
         if (capture is not { } running || running.Stop.IsCancellationRequested) return;
@@ -1035,13 +1196,17 @@ internal sealed class DigitalPage : Panel
     {
         next = transmit.WithVariant(next.ForRadioMode(lastTuning?.Mode));
         if (selection == next) return;
+        if (next.Mode != "FT8") modeBar.Dxpedition = false;
         if (next.Mode != selection.Mode) { StopRunner(); flow.Reset(next.Mode); tiles.Clear(); }
+        bool fromJs8 = selection.Mode == "JS8" && next.Mode != "JS8";
         selection = next;
         using var pause = new RedrawPause(this); // alle Zwischenstände der neuen Anordnung überspringen
         transmit.SetSelection(next);
         qso.ShowFlow();
         spectrum.EnableTuning(selection.CanSelectAudio);
         UpdateResultTabs();
+        // Bei JS8 steht dort die Zahl der Stationen, die gehört nicht zur neuen Betriebsart
+        if (fromJs8) status.Text = capture is { } receiving && !receiving.Stop.IsCancellationRequested ? ActiveText(receiving) : "";
         ResetRecognition(clearSpectrum);
         if (capture is null || capture.Stop.IsCancellationRequested) ShowSelectedAudio();
         UpdateButtons();
@@ -1056,7 +1221,7 @@ internal sealed class DigitalPage : Panel
     /// </summary>
     private async void CheckClock(bool force = false)
     {
-        if (selection.Mode is not ("WSPR" or "FT8" or "FT4"))
+        if (selection.Mode is not ("WSPR" or "FT8" or "FT4" or "JS8"))
         {
             if (!clockHide.Enabled) clockBar.Visible = false;
             return;
@@ -1184,7 +1349,7 @@ internal sealed class DigitalPage : Panel
     private void ShowTools()
     {
         string m = selection.Mode;
-        bool restart = m is not ("WSPR" or "FT8" or "FT4"), save = m is "FAX" or "SSTV" || m == "AUTO" && saveImage.Enabled;
+        bool restart = m is not ("WSPR" or "FT8" or "FT4" or "JS8"), save = m is "FAX" or "SSTV" || m == "AUTO" && saveImage.Enabled;
         if (restart == showsRestart && save == showsSave) return;
         reset.Visible = showsRestart = restart;
         saveImage.Visible = showsSave = save;
@@ -1213,11 +1378,13 @@ internal sealed class DigitalPage : Panel
         fitLayout?.Invoke();
         split.Panel2Collapsed = ftxWide || !TxSignal.CanSend(m) || m == "WSPR";
         transmit.Picture.Visible = m == "SSTV";
-        qso.Visible = m != "SSTV";
+        qso.Visible = m is not ("SSTV" or "JS8"); // dort stehen Sendebild bzw. Gespräch
         ArrangeFtx();
         FitSplit();
         resultText.Visible = txt; resultImage.Visible = img; resultWspr.Visible = wspr; resultFtx.Visible = ftx;
-        if (ftx && !auto) ShowView(3);
+        js8.Visible = m == "JS8";
+        if (m == "JS8") { ShowView(4); js8.ShowSummary(); }
+        else if (ftx && !auto) ShowView(3);
         else if (wspr && !auto) ShowView(2);
         else if (img && !auto) ShowView(1);
         else if (!auto) ShowView(0);
@@ -1233,7 +1400,7 @@ internal sealed class DigitalPage : Panel
         ShowView(showImage ? 1 : 0);
     }
 
-    /// <summary>0 = Text, 1 = Bild, 2 = WSPR-Liste, 3 = FT8/FT4-Meldungen.</summary>
+    /// <summary>0 = Text, 1 = Bild, 2 = WSPR-Liste, 3 = FT8/FT4-Meldungen, 4 = JS8.</summary>
     private void ShowView(int view)
     {
         text.Visible = resultText.Checked = view == 0;
@@ -1288,13 +1455,18 @@ internal sealed class DigitalPage : Panel
 
     private void AddFtxSpot(FtxSpot spot)
     {
+        if (spot.Js8 is not null) { js8.Log.Add(spot); return; }
         bool sent = spot.Message.StartsWith(SentMark, StringComparison.Ordinal);
-        if (sent || QsoFlow.IsFor(spot.Message, TxGuard.Callsign) || flow.Partner.Length > 0 && QsoFlow.Parse(spot.Message)?.From == flow.Partner) qso.Add(spot);
+        if (sent || QsoFlow.IsFor(spot.Message, TxGuard.Callsign) || flow.Partner.Length > 0 && !flow.Dxpedition && QsoFlow.IsFrom(spot.Message, flow.Partner)
+            || flow.Dxpedition && FtxLook.IsCq(spot) && QsoFlow.IsFrom(spot.Message, flow.Partner)) qso.Add(spot); // eine DXpedition sendet ständig an andere
         if (!sent)
         {
             Contacts.Ftx(spot.Mode, spot.Message, false, spot.Time.UtcDateTime, rig.CurrentFrequencyHz, TxGuard.Callsign);
+            bool done = flow.Done;
+            if (flow.Dxpedition && QsoFlow.IsFor(spot.Message, TxGuard.Callsign) && QsoFlow.IsFrom(spot.Message, flow.Partner)) foxHz = spot.AudioHz;
             if (flow.Receive(spot, TxGuard.Callsign)) { transmit.SetOppositeSlot(spot); PrepareStep(false); }
             runner.Heard(spot, TxGuard.Callsign);
+            if (flow.Dxpedition && flow.Done && !done) transmit.ClearPrepared(); // RR73 der DXpedition: nichts mehr zu senden
             qso.ShowFlow();
         }
         tiles.Add(spot);
@@ -1305,6 +1477,73 @@ internal sealed class DigitalPage : Panel
         ftxHead.Invalidate();
         resultFtx.Text = L.F("Meldungen ({0})", ftxList.Items.Count);
         resultFtx.Width = TextRenderer.MeasureText(resultFtx.Text, resultFtx.Font).Width + 24;
+    }
+
+    // ---------------------------------------------------------------- JS8
+
+    private void WireJs8()
+    {
+        transmit.Js8Speed = js8.Speed;
+        modeBar.SetJs8Speed(js8.Speed);
+        modeBar.Js8SpeedChanged += speed => transmit.Js8Speed = js8.Speed = speed;
+        js8.Summary += value => { if (selection.Mode == "JS8") status.Text = value; };
+        js8.Prepare += value => { if (transmit.CheckReady()) transmit.Prepare(value, true); };
+        js8.Completed += m =>
+        {
+            if (m.Own ? m.To.Length == 0 || Js8Text.IsGroup(m.To) : !Js8Log.IsMine(m)) return;
+            long hz = rig.CurrentFrequencyHz;
+            string report = m.Own ? OwnReport.Match(m.Text) is { Success: true } r ? r.Groups[1].Value : "" : m.Report;
+            Contacts.Js8(m.Own ? m.To : m.From, m.Text, report, m.Own ? "" : js8.Log.Stations.FirstOrDefault(s => s.Call == m.From)?.Grid ?? "", m.Own, m.Time.UtcDateTime, hz > 0 && m.Own ? hz + (long)m.AudioHz : hz);
+        };
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex OwnReport = new(@"^SNR ([+-]\d{2})\b");
+
+    /// <summary>Eigene Meldung ganz hinaus: Feld für die nächste an dieselbe Station leeren; ein CQ-Ruf und inzwischen Geändertes bleiben.</summary>
+    private void Js8Sent(Js8Message own)
+    {
+        string text = own.To.Length > 0 ? own.To + " " + own.Text : own.Text;
+        if (own.Gap || own.To.Length == 0 || Js8Text.Clean(transmit.Prepared.Text) != text) return;
+        transmit.SetText(own.To + " ");
+    }
+
+    /// <summary>Für den Selbsttest.</summary>
+    internal Js8View Js8 => js8;
+    internal string StatusText => status.Text;
+
+    /// <summary>Für Bildschirmfotos: erfundene Stationen; sending = mitten in einer eigenen Meldung aus vier Teilen.</summary>
+    internal void DemoJs8(bool sending)
+    {
+        TxGuard.SetCallsign("W9XYZ");
+        clockBar.Visible = false;
+        js8.Volatile = true;
+        modeBar.Mode = "JS8";
+        TestSelect("JS8");
+        var t0 = DateTimeOffset.FromUnixTimeSeconds(TimeSync.UtcNow.ToUnixTimeSeconds() / 15 * 15 - 600);
+        int slot = 0;
+        foreach (var (call, grid, line, snr, hz) in new[]
+        {
+            ("EA3XYZ", "JN11", "CQ CQ CQ JN11", -9, 1480), ("OH2XYZ", "KP20", "HB KP20", -17, 410), ("EA3XYZ", "JN11", "SP5XYZ TNX FER QSO ES 73", -9, 1480),
+            ("SP5XYZ", "KO02", "EA3XYZ QSL", -14, 1520), ("SP5XYZ", "KO02", "HB KO02", -14, 1520), ("OE3XYZ", "JN88", "CQ CQ CQ JN88", 2, 1240), ("SM0XYZ", "JO99", "CQ DX JO99", -8, 2110),
+            ("OE3XYZ", "JN88", "W9XYZ SNR -04", 2, 1240), ("OE3XYZ", "JN88", "W9XYZ GUTEN TAG, NAME IST HANS, QTH WIEN", 2, 1240), ("K1XYZ", "FN42", "G4XYZ SNR -12", -19, 930),
+            ("G4XYZ", "IO91", "K1XYZ UR 579 IN LONDON, WX RAIN AND WIND", -11, 640), ("IK2XYZ", "JN45", "CQ CQ CQ JN45", -6, 1810)
+        })
+        {
+            foreach (var part in Js8Text.Frames(call, grid, line, false))
+                AddFtxSpot(new FtxSpot("JS8", t0.AddSeconds(15 * slot++), snr, 0.1, hz, "") { Js8 = Js8Text.Read(part.Payload), Js8Speed = FtxProtocol.Js8Normal });
+            if (line == "CQ DX JO99") Own("OE3XYZ SNR +02", 1);
+        }
+        js8.Answer("OE3XYZ");
+        transmit.Prepare("OE3XYZ HIER ALEX AUS CHICAGO, RIG IC-7110 MIT 10 W", true);
+        if (sending) Own(transmit.Prepared.Text, 2);
+
+        void Own(string message, int parts)
+        {
+            var signal = TxSignal.Create(new TxRequest("JS8", message, 1250, Js8: FtxProtocol.Js8Normal), TxGuard.Callsign, out _);
+            var start = t0.AddSeconds(15 * slot);
+            for (int i = 0; i < parts && signal is not null; i++, signal = signal.Next, slot++) js8.Log.Sending(signal, start, new TxPowerNote());
+            if (signal is null) js8.Log.Sent(true);
+        }
     }
 
     private void ClearFtx()
@@ -1352,13 +1591,13 @@ internal sealed class DigitalPage : Panel
         var g = e.Graphics;
         FtxLook.Row(e, s, e.Index > 0 ? ftxList.Items[e.Index - 1] as FtxSpot : null, true);
         var c = FtxColumnsNow;
-        bool own = FtxLook.IsSent(s);
+        bool own = FtxLook.IsSent(s), twice = QsoFlow.Split(s.Message).Length > 1; // Doppelmeldung einer DXpedition: braucht den Platz der übrigen Spalten
         Cell(FtxLook.Clock(s), 14, 54, t.Muted);
         Cell(own ? "TX" : FtxLook.Snr(s), c.SnrRight - 32, 32, own ? FtxLook.Own : t.Text, TextFormatFlags.Right);
         if (c.Dt >= 0 && !own) Cell(s.Dt.ToString("0.0", CultureInfo.CurrentCulture), c.Dt, 40, t.Muted);
         if (c.Hz >= 0) Cell(s.AudioHz.ToString("0", CultureInfo.InvariantCulture), c.Hz, 46, t.Muted);
-        FtxLook.Message(g, s, FtxLook.List, FtxLook.ListBold, new Rectangle(e.Bounds.X + c.Text, e.Bounds.Y, Math.Max(0, c.TextRight - c.Text), e.Bounds.Height));
-        if (c.Land >= 0 && FtxLook.Land(s) is { } land) Cell(land.Name, c.Land, c.LandRight - c.Land, t.Text);
+        FtxLook.Message(g, s, FtxLook.List, FtxLook.ListBold, new Rectangle(e.Bounds.X + c.Text, e.Bounds.Y, Math.Max(0, (twice ? e.Bounds.Width - 6 : c.TextRight) - c.Text), e.Bounds.Height));
+        if (c.Land >= 0 && !twice && FtxLook.Land(s) is { } land) Cell(land.Name, c.Land, c.LandRight - c.Land, t.Text);
         if (c.Distance >= 0 && !own && Distance(FtxLocator(s.Message), out var distance, out var bearing))
         {
             Cell(distance, c.Distance, 76, t.Text, TextFormatFlags.Right);
@@ -1391,7 +1630,7 @@ internal sealed class DigitalPage : Panel
         viewContact.Invalidate();
         viewTiles.Invalidate();
         viewSwitch.Visible = ftx;
-        resultTabs.Visible = !ftx; // nur ein Unterreiter, seine Anzahl steht im Tabellenkopf
+        resultTabs.Visible = !ftx && selection.Mode != "JS8"; // nur ein Unterreiter, seine Anzahl steht im Tabellenkopf
         int columns = !tiled ? 0 : ftxWide ? CqTiles.ColumnsIn(underTable.ClientSize.Width - 12) : CqTiles.ColumnsFor(split.Panel1.ClientSize.Width);
         if (columns > 0) { if (!ftxWide) tiles.Width = CqTiles.WidthFor(columns); tiles.SetColumns(columns); }
         tiles.Visible = columns > 0;
@@ -1607,6 +1846,7 @@ internal sealed class DigitalPage : Panel
         modeBar.ApplyTheme();
         transmit.ApplyTheme();
         qso.ApplyTheme();
+        js8.ApplyTheme();
         heard.ApplyTheme();
         split.BackColor = Areas.Ground;
         spectrum.ApplyTheme();

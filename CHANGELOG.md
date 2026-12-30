@@ -10,10 +10,18 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Menü-Einstellungen: Zu jedem Menüpunkt stehen jetzt eine kurze Beschreibung und die Werkseinstellung in der Tabelle, bei IC-7110, IC-705, IC-7300, TS-590S und FT-991A. Unter der Tabelle stehen zur gewählten Zeile die ganze Beschreibung und die möglichen Werte. Nennt das Handbuch keine Werkseinstellung, steht dort „nicht belegt“.
 - Menü-Einstellungen (Icom und TS-590S): Werte, die von der Werkseinstellung abweichen, sind farbig. „Nur vom Werk abweichende“ zeigt allein diese.
 - IC-705: „Änderungen zurücksetzen“ kann DATA MOD jetzt auch auf die Werkseinstellung USB zurückstellen.
+- FT8: DXpeditionen mit Fox/Hound anrufen. Der Knopf „DXpedition“ neben den Betriebsarten schaltet um: Das Programm ruft oberhalb von 1000 Hz, höchstens viermal je „Senden“ und nur, solange die DXpedition zu lesen ist. Für R+Rapport wechselt es auf deren Tonfrequenz, mit ihrem RR73 ist der Kontakt fertig. Links steht, wem sie gerade antwortet. Bisher nur mit erzeugten Signalen geprüft, nicht am Funkgerät. SuperFox geht damit nicht.
+- DXpedition-Modus: Die Sendebandbreite im Datenbetrieb regelt das Programm selbst (IC-7110, IC-705, IC-7300, TS-590S). Beginnt sie über 300 Hz, senkt es die untere Grenze und stellt sie danach zurück. Der Bereich zum Anrufen richtet sich nach der oberen Grenze.
+- FT8: Doppelmeldungen von DXpeditionen („K1ABC RR73; W9XYZ <T88XYZ> -12“) werden gelesen, auch ohne den neuen Modus. Bisher fehlten sie in der Liste.
+- Digital: neue Betriebsart JS8 mit Empfang und Senden. Der Decoder liest alle Geschwindigkeiten gleichzeitig und setzt Meldungen aus mehreren Teilen zusammen. Dazu gibt es Kacheln der gehörten Stationen und ein Gespräch mit Knöpfen für die üblichen Texte. Gesendet wird nur mit „Senden“, lange Texte gehen in mehreren Teilen hintereinander hinaus; vorher steht im Feld, wie lange das dauert. Selbsttätige Antworten und Lebenszeichen sendet das Programm nicht. Vollständige Kontakte stehen im Logbuch. Bisher nur mit erzeugten Signalen und simuliertem Gerät geprüft.
+
+### Geändert
+- Gerätemenüs im Kopf: Heißt ein Gerät wie sein Modell, steht der Name nur noch einmal da, etwa „IC-705 · WLAN 192.168.1.20“. Bei einem eigenen Namen bleibt die Zeile wie bisher.
 
 ### Behoben
 - Digital: Beim Öffnen des Reiters und beim Wechsel der Betriebsart (WSPR, FT8, CW …) flackerte die Seite, weil ihre Elemente mehrmals nacheinander neu gezeichnet wurden. Jetzt erscheint sie in einem Zug, auch schneller als bisher. Das gilt ebenso für den Wechsel zwischen den anderen Reitern.
 - SSTV-Empfang: Bilder in Robot 36, Robot 72 und PD hatten zu wenig Kontrast (Schwarz war dunkelgrau, Weiß hellgrau), weil der Wertebereich der Spezifikation nicht beachtet wurde. Bei PD 180 stimmte die Zeilendauer nicht genau. Mit erzeugten Signalen geprüft.
+- FT8/FT4: Der Ablauf hielt mit „beschäftigt“ an, wenn die Gegenstation im selben Takt dir und einer anderen Station antwortete. Jetzt gilt die Meldung an dich.
 
 ## [0.21] – 2026-12-30
 

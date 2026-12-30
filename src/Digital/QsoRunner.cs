@@ -16,6 +16,8 @@ internal enum QsoPause { NoAnswer, Busy, NoReception }
 internal sealed class QsoRunner(QsoFlow flow)
 {
     internal const int MaxAttempts = 3;
+    /// <summary>Anrufe bei einer DXpedition je „Senden“: zwei Minuten, dann Rückfrage (Entscheidung DG1MLK 2026-12-30).</summary>
+    internal const int MaxDxpeditionCalls = 4;
     /// <summary>Notbremse, falls sich die Schritte im Kreis drehen: so viele Sendungen höchstens bis zur Rückfrage.</summary>
     internal const int MaxTotal = 12;
 
@@ -24,7 +26,7 @@ internal sealed class QsoRunner(QsoFlow flow)
     private int total, misses;
     /// <summary>So viele Sendungen dürfen hintereinander ausfallen, weil das Gerät nicht antwortet.</summary>
     internal const int MaxMisses = 3;
-    private long lastSlot, busySlot;
+    private long lastSlot, busySlot, heardSlot, mineSlot;
     private DateTimeOffset lastActivity;
     private double period = 15;
 
@@ -36,6 +38,8 @@ internal sealed class QsoRunner(QsoFlow flow)
     internal QsoStep Step => step;
     /// <summary>So oft wurde die aktuelle Meldung schon gesendet.</summary>
     internal int Attempts { get; private set; }
+    /// <summary>So oft geht die Meldung dieses Schritts höchstens hinaus.</summary>
+    internal int LimitFor(QsoStep of) => flow.Dxpedition && of == QsoStep.Call ? MaxDxpeditionCalls : MaxAttempts;
     /// <summary>Gerader (0) oder ungerader (1) eigener Takt.</summary>
     internal int Parity { get; private set; }
     /// <summary>Station, der die Gegenstation gerade antwortet.</summary>
@@ -86,7 +90,7 @@ internal sealed class QsoRunner(QsoFlow flow)
             step = flow.Step;
             Attempts = total = misses = 0;
             answered = insist = false;
-            lastSlot = busySlot = long.MinValue;
+            lastSlot = busySlot = heardSlot = mineSlot = long.MinValue;
             Parity = (int)(TxSignal.SlotIndex(start, period) % 2);
         }
         return true;
@@ -102,11 +106,20 @@ internal sealed class QsoRunner(QsoFlow flow)
     /// <summary>Empfangene Meldung, vor <see cref="SlotDecoded"/> desselben Takts und nach QsoFlow.Receive.</summary>
     internal void Heard(FtxSpot spot, string myCall)
     {
-        if (!Active && Pause is null || QsoFlow.Parse(spot.Message) is not { } m || m.From != flow.Partner) return;
-        if (m.To == myCall) { answered = true; AnsweredLate = Pause is not null; busySlot = long.MinValue; return; }
+        if (!Active && Pause is null) return;
+        foreach (string part in QsoFlow.Split(spot.Message)) HeardPart(spot, part, myCall);
+    }
+
+    private void HeardPart(FtxSpot spot, string message, string myCall)
+    {
+        if (QsoFlow.Parse(message) is not { } m || m.From != flow.Partner) return;
+        heardSlot = TxSignal.SlotIndex(spot.Time, period);
+        if (m.To == myCall) { answered = true; AnsweredLate = Pause is not null; busySlot = long.MinValue; mineSlot = heardSlot; return; }
         // CQ: hat mich nicht gehört. RR73/73 an andere: ist gleich wieder frei. Sonst läuft dort ein Kontakt
-        if (m.To == "CQ" || m.Last is "RR73" or "RRR" or "73") return;
-        busySlot = TxSignal.SlotIndex(spot.Time, period);
+        // Eine DXpedition arbeitet immer mit mehreren zugleich, dort ist das kein Grund anzuhalten
+        // Steht im selben Takt auch etwas für mich (Doppelmeldung, Mehrfachsendung), gilt das
+        if (flow.Dxpedition || m.To == "CQ" || m.Last is "RR73" or "RRR" or "73" || mineSlot == heardSlot) return;
+        busySlot = heardSlot;
         BusyWith = m.To;
     }
 
@@ -116,6 +129,9 @@ internal sealed class QsoRunner(QsoFlow flow)
         if (!Active) return QsoAction.None;
         long slot = TxSignal.SlotIndex(time, period);
         if (slot % 2 == Parity || slot <= lastSlot) return QsoAction.None;
+        // DXpedition nur anrufen, solange sie zu lesen ist. Der Takt bleibt offen, vielleicht findet sie erst die Auswertung am Taktende;
+        // ist sie eine Minute lang nicht zu lesen, hält Tick an
+        if (flow.Dxpedition && flow.Step == QsoStep.Call && heardSlot != slot && Attempts < LimitFor(QsoStep.Call)) return QsoAction.None;
         lastSlot = slot;
         bool heard = answered;
         answered = false;
@@ -126,7 +142,7 @@ internal sealed class QsoRunner(QsoFlow flow)
         if (Attempts > 0 && (step is QsoStep.Rr73 or QsoStep.Bye) && !heard) return Finish();
         if (step == QsoStep.Bye && Attempts >= MaxAttempts) return Finish();
         if (busySlot == slot && !insist) return Ask(QsoPause.Busy);
-        return Attempts >= MaxAttempts || total >= MaxTotal ? Ask(QsoPause.NoAnswer) : QsoAction.Send;
+        return Attempts >= LimitFor(step) || total >= MaxTotal ? Ask(QsoPause.NoAnswer) : QsoAction.Send;
     }
 
     private QsoAction Finish()

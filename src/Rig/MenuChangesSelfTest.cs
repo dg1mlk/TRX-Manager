@@ -27,7 +27,7 @@ namespace Ft991aBackup
                 Radio(RigProfiles.Ic7300, new SimulatedCivRadio(0x94), 102, file);
                 foreach (var rig in RigProfiles.All)
                     foreach (var s in rig.MenuSwitches)
-                        Check(rig.Menus.Find(s.Key)?.Kind == "wahl" && (s.Factory == null || MenuSwitch.Valid(rig, s.Key, s.Factory)), rig.Id + " " + s.Key + ": nicht in der Menüliste oder Werkswert ungültig");
+                        Check(MenuSwitch.Name(rig, s.Key) != s.Key && (s.Factory == null || MenuSwitch.Valid(rig, s.Key, s.Factory)), rig.Id + " " + s.Key + ": nicht in der Menüliste oder Werkswert ungültig");
                 Check(RigProfiles.Ic7110.Menus.Find("0196")?.Name == "Averaging" && RigProfiles.Ic705.Menus.Find("0178")?.Name == "Averaging" && RigProfiles.Ic7300.Menus.Find("0102")!.Name.StartsWith("Averaging"), "Menünummer Averaging");
                 Check(RigProfiles.Ft991a.MenuSwitches.Count == 0 && RigProfiles.IcR8500.MenuSwitches.Count == 0 && RigProfiles.IcR8500.LiveFuncs.All(f => f.Key != "SAVG"), "Geräte ohne belegte Menünummer");
             }
