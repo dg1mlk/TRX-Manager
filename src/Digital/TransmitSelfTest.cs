@@ -1389,6 +1389,16 @@ internal static class TransmitSelfTest
                 port.Drop = null;
                 Check(SpinWait.SpinUntil(() => live.RadioOn == true, 15000), "Gerät nach dem Aussetzer nicht wieder da");
             }
+            // Adresse im Kopf: Ein einzelner Aussetzer direkt vor der Sendung lässt sie nicht bis zum Ende der Sendung rot
+            bool? shown = null, whileSending = null;
+            live.StateChanged += (ok, _) => shown = ok;
+            port.Drop = p => p.Length == 1 && p[0] == 0x03 ? 1 : 0;
+            Check(SpinWait.SpinUntil(() => shown == false, 15000), "einzelner Aussetzer nicht angezeigt");
+            var noticed = Job();
+            noticed.Keyed = () => whileSending = shown;
+            var waiting = live.TransmitAsync(noticed);
+            port.Drop = null;
+            Check(waiting.GetAwaiter().GetResult().WasKeyed && whileSending == true, $"Verbindung beim Senden weiter als gestört angezeigt: {whileSending}");
             // Eine Prüfung bleibt dauerhaft ohne Antwort: Frequenz, Betriebsart, Datenmodus, Ablage
             foreach (byte cmd in new byte[] { 0x03, 0x04, 0x1A, 0x0F })
             {

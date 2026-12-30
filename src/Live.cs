@@ -544,6 +544,7 @@ namespace Ft991aBackup
                     var reading = System.Diagnostics.Stopwatch.StartNew();
                     var st = ReadIfSure(radio);
                     CheckRead(st);
+                    if (!s.LiveOk) Raise(s, true, "Live"); // die Schleife, die das sonst meldet, kommt erst nach der Sendung wieder dran
                     if (job.ExpectedHz > 0 && st.FrequencyHz != job.ExpectedHz) throw new InvalidOperationException(L.T("Nicht gesendet: Die Frequenz wurde inzwischen geändert."));
                     txShift = ReadShift(radio, 3);
                     if (txShift is { Known: false }) nextDataMod = DateTime.MinValue; // gleich danach neu lesen
@@ -647,6 +648,8 @@ namespace Ft991aBackup
                             tx.PoRaw = ReadMeter(radio, "RM5");
                             if (!Ending(s, job)) tx.SwrRaw = ReadMeter(radio, "RM6");
                             if (!Ending(s, job)) tx.AlcRaw = ReadMeter(radio, "RM4");
+                            // nach einem Aussetzer beim Senden wieder grün, sobald eine Antwort kommt
+                            if (!s.LiveOk && (OnAir(keyed).HasValue || tx.PoRaw >= 0 || tx.SwrRaw >= 0 || tx.AlcRaw >= 0)) Raise(s, true, "Live");
                             if (s == session) { var sh = StatusChanged; if (sh != null) sh(tx); }
                         }
                     }
