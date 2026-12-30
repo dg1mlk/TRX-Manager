@@ -47,9 +47,7 @@ internal static class TransmitSelfTest
 
     public static bool Run(TextWriter output)
     {
-        log = output; ok = true;
-        string keep = TxGuard.Callsign;
-        try
+        return All(output, "Senden: Bandgrenzen, Vorlagen, Takt, Rückdecodieren, FT-991A/Icom/Kenwood simuliert, Zeitgrenze, Abbruch, Fehlerfälle, WLAN-Ton ", () =>
         {
             TxGuard.SetCallsign("");
             Locked();
@@ -62,20 +60,40 @@ internal static class TransmitSelfTest
             // Signale und Geräteabläufe sind unabhängig voneinander: gleichzeitig prüfen
             Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio), Task.Run(Shifted), Task.Run(LevelWhileSending), Task.Run(PowerWhileSending)];
             Task.WaitAll(tests);
-            Timed(); // misst Echtzeit: nicht neben den rechenintensiven Prüfungen (auf GitHub nur wenige Kerne)
             Task.WaitAll(Task.Run(SlowRadio), Task.Run(SlowKeying), Task.Run(KnownKeyingBeforeSlot), Task.Run(IcomMemoryWhileSending), Task.Run(LostAnswers));
-            MovedWhileWaiting(); // misst ebenfalls den Takt
-            ChannelShift(); // wechselt das gemeinsame Gerät: allein
             SilenceWhileSending(); // rechnet lange auf allen Kernen und würde die Zeitprüfungen stören
             SpectrumTempo();
             Pairs();
             SliderSteps();
-            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); LevelSlider(); LevelPerBand(); WsprSeries(); SstvPictures(); ShiftWarning(); ShiftDisplay(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
+            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); LevelSlider(); LevelPerBand(); SstvPictures(); ShiftWarning(); ShiftDisplay(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
-        }
+        });
+    }
+
+    /// <summary>Messen Echtzeit: nicht neben den rechenintensiven Prüfungen (auf GitHub nur wenige Kerne).</summary>
+    public static bool RunTiming(TextWriter output)
+    {
+        return All(output, "Senden: Takt in Echtzeit, am Gerät verstellt, Ablage beim Kanalwechsel ", () =>
+        {
+            Timed();
+            MovedWhileWaiting();
+            ChannelShift(); // wechselt das gemeinsame Gerät: allein
+        });
+    }
+
+    public static bool RunWsprSeries(TextWriter output)
+    {
+        return All(output, "Senden: WSPR-Serie ", () => { if (OperatingSystem.IsWindows()) WsprSeries(); });
+    }
+
+    private static bool All(TextWriter output, string what, Action tests)
+    {
+        log = output; ok = true;
+        string keep = TxGuard.Callsign;
+        try { TxGuard.SetCallsign(Call); tests(); }
         catch (Exception ex) { Check(false, ex.ToString()); }
         finally { TxGuard.SetCallsign(keep); }
-        log.WriteLine("Senden: Bandgrenzen, Vorlagen, Takt, Rückdecodieren, FT-991A/Icom/Kenwood simuliert, Zeitgrenze, Abbruch, Fehlerfälle, WLAN-Ton " + (ok ? "OK" : "FEHLER"));
+        log.WriteLine(what + (ok ? "OK" : "FEHLER"));
         return ok;
     }
 

@@ -5,7 +5,9 @@
   Ergebnis liegt in dist\. Wird lokal und vom GitHub-Workflow (.github\workflows\release.yml) verwendet.
 #>
 param(
-    [string]$Iscc = ""
+    [string]$Iscc = "",
+    # Nur für GitHub: Dort laufen die Selbsttests als eigene Teile (release.yml), veröffentlicht wird erst nach allen
+    [switch]$OhneSelbsttest
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -27,12 +29,9 @@ foreach ($d in 'bin\app', 'bin\test') { if (Test-Path $d) { Remove-Item $d -Recu
 if ($LASTEXITCODE -ne 0) { throw 'Übersetzungen unvollständig (src\Lang\strings.txt).' }
 
 # 1. Selbsttest (Konsolen-Variante, damit die Ausgabe lesbar ist)
-& $dotnet build TRX-Manager.csproj -c Release -p:OutputType=Exe -o bin\test --nologo -v q
-if ($LASTEXITCODE -ne 0) { throw 'Build (Test) fehlgeschlagen.' }
-$test = & .\bin\test\TRX-Manager.exe --selftest
-$test | Where-Object { $_ -match 'FEHLER|False' } | ForEach-Object { Write-Host "   $_" }
-$test | Select-Object -Last 4 | ForEach-Object { Write-Host "   $_" }
-if (-not ($test -contains 'SELFTEST OK')) { throw 'Selbsttest fehlgeschlagen.' }
+if (-not $OhneSelbsttest) {
+    & (Join-Path $PSScriptRoot 'selbsttest.ps1')
+}
 
 # 2. Programm (framework-abhängig: benötigt die .NET 10 Desktop Runtime, das Setup prüft das)
 & $dotnet publish TRX-Manager.csproj -c Release -r win-x64 --self-contained false -o bin\app --nologo -v q -p:DebugType=none
