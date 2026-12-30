@@ -41,11 +41,11 @@ Normalerweise ist nichts einzustellen:
 - **COM-Port:** im Windows-Geräte-Manager unter „Anschlüsse“ der „Enhanced COM Port“.
 - **Baudrate:** muss zu Menü **031 CAT RATE** am Gerät passen (ab Werk 4800; 38400 empfohlen).
 - **Stoppbits:** 1; wenn keine Antwort kommt, 2 ausprobieren.
-- **Simulation:** alles ohne Funkgerät ausprobieren.
+- **Simulation:** alles ohne Funkgerät ausprobieren. Beim ersten Start geht das auch mit der Schaltfläche **„Simulation ausprobieren“** im Reiter Live-Betrieb.
 
 **Eigene Station:** Links unten im Fenster hinter dem Zahnrad stehen das eigene Rufzeichen und der Locator. Das Rufzeichen ist nötig zum Senden und für den DX-Cluster, der Locator für Entfernungen und für WSPR. Beides lässt sich weiterhin auch in den Reitern DX-Cluster, KW-Hörplan und Baken eintragen, es sind dieselben Angaben.
 
-**Andere CAT-Programme** (WSJT-X, Logbuch, ADMS) können den COM-Port nicht gleichzeitig benutzen. Entweder diese vorher schließen oder im Reiter Live-Betrieb **„Live pausieren“** drücken; dann ist der Port frei.
+**Andere CAT-Programme** (WSJT-X, Logbuch, ADMS) können den COM-Port nicht gleichzeitig benutzen. Entweder diese vorher schließen oder oben rechts **„Live“** drücken; dann ist der Port frei.
 
 ## IC-R8500 und Netzwerk (seriell über TCP)
 Der IC-R8500 hat eine RS-232C-Buchse. Es gibt zwei Wege:
