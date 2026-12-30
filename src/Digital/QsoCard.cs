@@ -45,7 +45,7 @@ internal sealed class QsoCard : Control
     private bool Theirs(QsoStep step) => flow.Dxpedition && step == QsoStep.Rr73 && (flow.Step != step || flow.Done);
     private bool Current(QsoStep step) => step == flow.Step && !flow.Done;
     /// <summary>Schon gesendete Versuche der aktuellen Meldung; 0 = nur vorbereitet.</summary>
-    internal int Attempts => (runner.Active || runner.Pause is not null) && runner.Step == flow.Step ? runner.Attempts : 0;
+    internal int Attempts => (runner.Active || runner.Waiting || runner.Pause is not null) && runner.Step == flow.Step ? runner.Attempts : 0;
     private string TextOf(QsoStep step) => Theirs(step) && flow.Partner.Length > 0 ? L.T("kommt von der DXpedition") : TxGuard.Callsign.Length > 0 && Usable(step) ? flow.Text(step, TxGuard.Callsign, ShortwaveInfo.MyLocator) : "";
 
     private int RowHeight => Math.Clamp((Height - 58) / steps.Length, 20, 32);
@@ -177,7 +177,7 @@ internal sealed class QsoCard : Control
     {
         var t = Theme.Current;
         int count = Attempts, limit = runner.LimitFor(flow.Step);
-        string text = count == 0 ? (flow.Partner.Length > 0 ? L.T("bereit") : "") : wide ? L.F("Versuch {0} von {1}", count, limit) : L.F("{0} von {1}", count, limit);
+        string text = count == 0 ? (runner.Waiting ? L.T("wartet") : flow.Partner.Length > 0 ? L.T("bereit") : "") : wide ? L.F("Versuch {0} von {1}", count, limit) : L.F("{0} von {1}", count, limit);
         int width = FtxLook.Width(g, text, FtxLook.Normal), x = r.Right - 10 - width;
         FtxLook.Text(g, text, FtxLook.Normal, new Rectangle(x, r.Y, width + 2, r.Height), t.Text);
         if (count == 0) return x;

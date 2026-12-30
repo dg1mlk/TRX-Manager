@@ -29,7 +29,7 @@ internal static class QsoSelfTest
             TxGuard.SetCallsign(Call);
             Flow();
             Runner();
-            if (OperatingSystem.IsWindows()) { Callers(); Clicks(); Follow(); }
+            if (OperatingSystem.IsWindows()) { Callers(); Clicks(); Waits(); Follow(); }
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
         finally { TxGuard.SetCallsign(keep); }
@@ -139,10 +139,61 @@ internal static class QsoSelfTest
         // Gegenstation antwortet jemand anderem
         Start();
         Check(Hear("G4ABC K1ABC -12") == QsoAction.Ask && r is { Pause: QsoPause.Busy, BusyWith: "G4ABC" }, "Automatik: Gegenstation beschäftigt");
-        r.Continue(At(slot));
-        Check(Hear("G4ABC K1ABC R-12") == QsoAction.Send, "Automatik: trotzdem weiter");
+        FreeAgain();
         Start();
         Check(Hear("G4ABC K1ABC RR73") == QsoAction.Send && Hear("K1ABC G4ABC 73") == QsoAction.Send, "Automatik: Gegenstation wird gerade frei");
+
+        // „Warten, bis Station wieder frei ist“: still, bis sie frei ist
+        void FreeAgain()
+        {
+            void Busy() { Start(); Hear("G4ABC K1ABC -12"); r.Continue(At(slot)); }
+            r.Continue(At(slot));
+            Check(r is { Waiting: true, Active: false, Pause: null } && r.WaitMinutes(At(slot)) == QsoRunner.MaxWaitMinutes, "Warten: beginnt nicht");
+            Check(Hear("G4ABC K1ABC R-12") == QsoAction.None && Hear() == QsoAction.None && Hear("K1ABC G4ABC RR73") == QsoAction.None && r.Waiting, "Warten: ruft dazwischen");
+            Check(Hear("G4ABC K1ABC RR73") == QsoAction.Send && r is { Active: true, Waiting: false, Attempts: 1 } && f.Step == QsoStep.Call, "Warten: ruft nach RR73 nicht");
+            // Sie nimmt den Nächsten: weiter warten; insgesamt drei Anrufe, dann Rückfrage
+            Check(Hear("OH8XYZ K1ABC -03") == QsoAction.Wait && r.Waiting && Hear("OH8XYZ K1ABC RRR") == QsoAction.Send && r.Attempts == 2, "Warten: nächster Kontakt der Station");
+            Check(Hear("EA8XYZ K1ABC -03") == QsoAction.Wait && Hear("CQ K1ABC FN42") == QsoAction.Send && r.Attempts == 3, "Warten: ruft nach CQ nicht");
+            Check(Hear("I2XYZ K1ABC -03") == QsoAction.Ask && r is { Pause: QsoPause.Busy, AsksToWait: true, Waiting: false }, "Warten: Rückfrage nach drei Anrufen");
+            // Antwort nach dem Anruf: normaler Kontakt, dann wieder mit Rückfrage
+            Busy(); Hear("G4ABC K1ABC 73");
+            Check(Hear("W9XYZ K1ABC -12") == QsoAction.Send && f.Step == QsoStep.RogerReport && Hear("G4ABC K1ABC -12") == QsoAction.Ask, "Warten: Kontakt nach dem Anruf");
+            // Sie ruft mich, während gewartet wird
+            Busy();
+            Check(Hear("W9XYZ K1ABC -12") == QsoAction.Send && f.Step == QsoStep.RogerReport, "Warten: Antwort an mich");
+            // Mehrfachsendung: Ende und Nächster im selben Takt, in beiden Reihenfolgen
+            Busy();
+            Check(Hear("G4ABC K1ABC RR73", "OH8XYZ K1ABC -03") == QsoAction.None && Hear("EA8XYZ K1ABC -03", "OH8XYZ K1ABC RR73") == QsoAction.None && r.Waiting, "Warten: Mehrfachsendung gilt als frei");
+            // im anderen Takt: gerufen wird danach
+            Busy(); slot++;
+            Check(Hear("CQ K1ABC FN42") == QsoAction.Send && r.Parity == slot % 2 && slot % 2 == 1, "Warten: Taktwechsel der Station");
+            // während der Rückfrage frei geworden: gleich weiter; lange her: warten
+            Start(); Hear("G4ABC K1ABC -12"); Hear("G4ABC K1ABC RR73"); r.Continue(At(slot));
+            Check(r is { Active: true, Waiting: false } && Hear() == QsoAction.Send, "Warten: schon frei");
+            Start(); Hear("G4ABC K1ABC -12"); Hear("G4ABC K1ABC RR73"); slot += 10; r.Continue(At(slot));
+            Check(r.Waiting && Hear() == QsoAction.None, "Warten: alte Meldung gilt als frei");
+            // nicht mehr zu lesen, Frist, Stopp
+            Busy();
+            var since = At(slot);
+            Check(r.Tick(since.AddSeconds(179)) == QsoAction.None && r.Tick(since.AddSeconds(181)) == QsoAction.Ask && r is { Pause: QsoPause.Lost, AsksToWait: true }, "Warten: Station nicht mehr zu lesen");
+            Check(Hear("CQ K1ABC FN42") == QsoAction.None && !r.Active, "Warten: sendet während der Rückfrage");
+            Busy(); since = At(slot);
+            var asked = QsoAction.None;
+            while (asked == QsoAction.None && slot < 100) { Hear("G4ABC K1ABC -12"); asked = r.Tick(At(slot)); }
+            Check(asked == QsoAction.Ask && r.Pause == QsoPause.NotFree && (At(slot) - since).TotalMinutes is >= 10 and < 11, "Warten: Frist");
+            Busy(); r.Stop();
+            Check(!r.Waiting && Hear("CQ K1ABC FN42") == QsoAction.None, "Warten: Stopp");
+            Busy(); r.Arm();
+            Check(!r.Waiting, "Warten: „Senden“ beendet das Warten");
+            // Sonderrufzeichen, auch mit unbekanntem Kurzcode des anderen
+            foreach (string end in new[] { "<YO3AF> EG26XMAS RR73", "<...> EG26XMAS 73", "CQ EG26XMAS" })
+            {
+                Start("CQ EG26XMAS");
+                Check(Hear("YO3AF <EG26XMAS> -05") == QsoAction.Ask && r.BusyWith == "YO3AF", "Warten: Sonderrufzeichen beschäftigt");
+                r.Continue(At(slot));
+                Check(Hear("<...> G4ABC RR73") == QsoAction.None && Hear(end) == QsoAction.Send, "Warten: Sonderrufzeichen frei nach " + end);
+            }
+        }
 
         // Ruf an mich: Rapport, RR73, danach ist Stille das Ende
         Start("W9XYZ G4ABC IO91");
@@ -260,9 +311,25 @@ internal static class QsoSelfTest
             Pump(() => TimeSync.UtcNow > SlotStart(theirs).AddSeconds(6), 20000);
             page.TestSlot(SlotStart(theirs));
             Check(Pump(() => Keyed() == 3 && !bar.Active && page.Runner.Attempts == 2, 6000) && page.Runner.Active, "Automatik im Reiter: nach dem Aussetzer geht es nicht weiter, " + bar.StatusText);
-            Check(page.StopTransmission() && !bar.SendButton.Stops && !page.Runner.Active && !page.StopTransmission(), "Automatik im Reiter: Stopp zwischen den Sendungen");
+            // Sie arbeitet mit jemand anderem: warten, dann im anderen Takt und auf ihrer neuen Frequenz von selbst anrufen
+            page.TestReceive(new FtxSpot("FT4", SlotStart(theirs + 2), -7, 0, 1200, "G4ABC K1ABC -12"));
             page.TestSlot(SlotStart(theirs + 2));
-            Check(!Pump(() => bar.Active, 300) && Keyed() == 3, "Automatik im Reiter: sendet nach Stopp");
+            Check(page.Runner.Pause == QsoPause.Busy && !bar.SendButton.Stops && page.Contact.ResumeText == L.T("Warten, bis Station wieder frei ist"), "Warten im Reiter: keine Rückfrage");
+            page.Contact.TestAnswer(true);
+            Check(page.Runner.Waiting && bar.SendButton is { Stops: true, Enabled: true } && bar.StatusText.Contains("K1ABC", StringComparison.Ordinal), "Warten im Reiter: beginnt nicht, " + bar.StatusText);
+            theirs += 3;
+            Pump(() => TimeSync.UtcNow > SlotStart(theirs).AddSeconds(6), 25000);
+            Check(!bar.Active && Keyed() == 3, "Warten im Reiter: sendet, bevor die Station frei ist");
+            page.TestReceive(new FtxSpot("FT4", SlotStart(theirs), -7, 0, 1300, "G4ABC K1ABC RR73"));
+            page.TestSlot(SlotStart(theirs));
+            Check(bar.Prepared.Tone == 1300 && Pump(() => Keyed() == 4 && !bar.Active, 6000) && page.Runner is { Active: true, Attempts: 1 } && page.Runner.Parity == (theirs + 1) % 2, "Warten im Reiter: ruft nicht an, " + bar.StatusText);
+            page.TestReceive(new FtxSpot("FT4", SlotStart(theirs + 2), -7, 0, 1300, "OH8XYZ K1ABC -12"));
+            page.TestSlot(SlotStart(theirs + 2));
+            Check(page.Runner.Waiting && !bar.Active, "Warten im Reiter: nächster Kontakt der Station");
+            theirs++;
+            Check(page.StopTransmission() && !bar.SendButton.Stops && !page.Runner.Waiting && !page.Runner.Active && !page.StopTransmission(), "Automatik im Reiter: Stopp zwischen den Sendungen");
+            page.TestSlot(SlotStart(theirs + 2));
+            Check(!Pump(() => bar.Active, 300) && Keyed() == 4, "Automatik im Reiter: sendet nach Stopp");
 
             // Doppelklick auf eine Kachel ruft an; nicht bei gewechselter Station, nicht nach einer Warnung
             page.SetFtxView(FtxView.Tiles);
@@ -355,6 +422,49 @@ internal static class QsoSelfTest
         WideView(page);
         Frames(page);
         SavedLook();
+    }
+
+    /// <summary>Rückfrage und Wartezustand: passen in jede Breite; was das Warten beendet. Es wird nie gesendet.</summary>
+    private static void Waits()
+    {
+        var rig = new RigControl(() => null);
+        using var page = new DigitalPage(rig) { Dock = System.Windows.Forms.DockStyle.None, Width = 1420, Height = 800, Visible = true };
+        page.ApplyTheme();
+        page.TestSelect("FT8");
+        page.SetFtxView(FtxView.Contact);
+        void Status(long hz, char mode) => rig.OnStatus(new RadioStatus { Valid = true, FrequencyHz = hz, Mode = mode });
+        Status(14074000, 'C');
+        var bar = page.TransmitBar;
+        void Ask()
+        {
+            var t0 = DateTimeOffset.FromUnixTimeSeconds(TimeSync.UtcNow.ToUnixTimeSeconds() / 15 * 15);
+            page.TestClick(new FtxSpot("FT8", t0.AddSeconds(-15), -7, 0, 1240, "CQ EG26XMAS"));
+            page.Runner.Arm();
+            page.TestSent(bar.Prepared.Text);
+            // Takt der Station ist der andere als der eben gesendete
+            var theirs = t0.AddSeconds(TxSignal.SlotIndex(t0, 15) % 2 == page.Runner.Parity ? 15 : 30);
+            page.TestReceive(new FtxSpot("FT8", theirs, -7, 0, 1240, "YO3AF <EG26XMAS> -12"));
+            page.TestSlot(theirs);
+            Check(page.Runner.Pause == QsoPause.Busy && page.Contact.Question == L.F("{0} arbeitet gerade mit {1}. Danach wieder anrufen?", "EG26XMAS", "YO3AF"), "Warten: Rückfrage im Reiter, " + page.Contact.Question);
+        }
+        void Wait() { Ask(); page.Contact.TestAnswer(true); Check(page.Runner.Waiting && page.Contact.Question.Contains("EG26XMAS", StringComparison.Ordinal), "Warten: Anzeige"); page.TestTick(); Check(page.Runner.Waiting, "Warten: endet von selbst"); }
+        foreach (int width in new[] { 1420, 1514, 1000, 880 })
+        {
+            page.Width = width;
+            page.PerformLayout();
+            Ask();
+            Check(page.Contact.QuestionFits, $"Rückfrage bei Breite {width} nicht ganz zu sehen");
+            page.Contact.TestAnswer(true);
+            Check(page.Contact.QuestionFits, $"Wartezustand bei Breite {width} nicht ganz zu sehen");
+        }
+        page.Contact.TestAnswer(false);
+        Check(!page.Runner.Waiting && page.Contact.Question == "", "Warten: Abbrechen");
+        Wait(); Check(page.StopTransmission() && !page.Runner.Waiting, "Warten: Esc");
+        Wait(); Status(14074000, 'C'); Check(page.Runner.Waiting, "Warten: gleicher Status beendet");
+        Status(7074000, 'C'); Check(!page.Runner.Waiting, "Warten: Frequenzwechsel");
+        Wait(); Status(7074000, '2'); Check(!page.Runner.Waiting, "Warten: Betriebsart am Gerät gewechselt");
+        Wait(); page.TestClick(new FtxSpot("FT8", TimeSync.UtcNow, -7, 0, 900, "CQ K1ABC FN42")); Check(!page.Runner.Waiting, "Warten: anderer Kontakt");
+        Wait(); page.TestSelect("FT4"); Check(!page.Runner.Waiting && !bar.Active, "Warten: andere Betriebsart gewählt");
     }
 
     /// <summary>FT8/FT4 im großen Fenster: Meldungen rechts über die ganze Höhe, Spektrum und Funkverkehr in der Mitte; hin und zurück.</summary>
