@@ -362,9 +362,9 @@ namespace Ft991aBackup
         public bool SupportsNetwork { get { return IsIc705 || IsIc7110; } }
 
         /// <summary>CI-V über WLAN statt USB – sonst gleich wie OpenSerial (Brücke, Sendesperre).</summary>
-        public ICatTransport OpenNetwork(IcomNetSettings s)
+        public ICatTransport OpenNetwork(IcomNetSettings s, System.Threading.CancellationToken cancel = default)
         {
-            return new CivCatBridge(new IcomNetCivPort(s, Name), this);
+            return new CivCatBridge(new IcomNetCivPort(s, Name, cancel), this);
         }
 
         /// <summary>

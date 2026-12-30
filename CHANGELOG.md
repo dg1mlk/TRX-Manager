@@ -34,10 +34,15 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - KW-Hörplan: Während des Aktualisierens konnte die Liste kurz falsche oder fehlende Standorte zeigen. Eine unvollständig geladene oder veränderte Beschreibung von EiBi ersetzt die vorhandene nicht mehr.
 - KW-Hörplan: Ohne Internet gilt nach einem Programmupdate der mitgelieferte Plan, wenn er neuer ist als der gespeicherte.
 - DX-Cluster: Spots gleich nach Mitternacht (UTC) galten als 24 Stunden alt, wenn die PC-Uhr etwas nachging. „fm“ im Kommentar („tnx fm JA“) gilt auf Kurzwelle nicht mehr als Betriebsart FM, und FT4 auf 40 m wird auf 7047,5 kHz eingestellt.
-KW-Hörplan und Baken: Der K-Index blieb immer auf dem Vorgabewert, weil die NOAA den Aufbau ihrer Daten geändert hat. Die Schätzung der Ausbreitung rechnet jetzt wieder mit dem aktuellen Wert. Nach einem Netzfehler versucht es das Programm nach 10 Minuten statt nach einer Stunde wieder.
-KW-Hörplan: Sendungen über Mitternacht fehlten nach 0 Uhr UTC am letzten Tag ihres Zeitraums. Die Suche nach einer Frequenz versteht auch das Komma („5815,5“). Ein im Reiter Baken geänderter Locator erscheint auch hier.
+- KW-Hörplan und Baken: Der K-Index blieb immer auf dem Vorgabewert, weil die NOAA den Aufbau ihrer Daten geändert hat. Die Schätzung der Ausbreitung rechnet jetzt wieder mit dem aktuellen Wert. Nach einem Netzfehler versucht es das Programm nach 10 Minuten statt nach einer Stunde wieder.
+- KW-Hörplan: Sendungen über Mitternacht fehlten nach 0 Uhr UTC am letzten Tag ihres Zeitraums. Die Suche nach einer Frequenz versteht auch das Komma („5815,5“). Ein im Reiter Baken geänderter Locator erscheint auch hier.
 - Baken: Der Zeitplan richtet sich wie das Mitlesen nach der genauen Zeit, auch wenn die PC-Uhr falsch geht.
 - Protokoll: Im Dauerbetrieb wuchs der Text ohne Grenze. Jetzt entfällt ab 500.000 Zeichen das älteste Drittel.
+- WLAN (IC-7110, IC-705): Geht eine Antwort des Geräts unterwegs verloren, fordert das Programm sie sofort nach. Das war die Ursache hinter „Gerät antwortet nicht“ und „Betriebsart ?0“; bisher wurde nur noch einmal gefragt.
+- WLAN: Ein kurzer Netzausfall beendet die Verbindung nicht mehr und kann das Programm nicht mehr abstürzen lassen.
+- Live-Betrieb: Reißt die Verbindung ab (Kabel gezogen, WLAN weg, Rechner war im Ruhezustand), verbindet sich das Programm von selbst wieder, bis der Live-Betrieb angehalten wird. Bisher musste man ihn neu starten.
+- Live-Betrieb: Ein einzelner Aussetzer schaltet „Ton am PC“ nicht mehr ab und leert den Wasserfall nicht mehr.
+- WLAN: Das Fenster schließt sofort, auch wenn das Programm gerade noch eine Verbindung aufbaut.
 - Senden: Reißt die Verbindung ab, während das Gerät sendet, blieb es womöglich auf Sendung, denn nach sechs vergeblichen Versuchen kam kein Befehl mehr. Jetzt merkt sich das Programm das und schickt das Gerät beim nächsten Kontakt als Erstes zurück auf Empfang, auch nach einem neuen Verbinden. Bis zur Bestätigung bleibt der Knopf TX rot, und es wird nichts Neues gesendet.
 - Senden: Ein Klick auf „Senden“ oder TX, während das Gerät ausgeschaltet ist oder gerade gelesen wird, wird sofort abgelehnt. Bisher konnte der Durchgang erst viel später losgehen, sobald das Gerät wieder da oder das Lesen fertig war.
 - Senden: Zeitgrenzen hängen nicht mehr an der Uhr des PCs. Wurde sie gestellt, etwa für den FT8-Takt oder bei der Zeitumstellung, konnte eine Abfrage hängen bleiben oder die WLAN-Verbindung als unterbrochen gelten.

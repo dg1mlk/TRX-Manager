@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Ft991aBackup
 {
@@ -15,11 +16,12 @@ namespace Ft991aBackup
     {
         private static TextWriter log = TextWriter.Null;
         private static bool ok;
+        private static readonly object gate = new();
 
         private static void Check(bool condition, string what)
         {
             if (condition) return;
-            ok = false; log.WriteLine("  Verbindung FEHLER: " + what);
+            lock (gate) { ok = false; log.WriteLine("  Verbindung FEHLER: " + what); }
         }
 
         public static bool Run(TextWriter output)
@@ -29,17 +31,13 @@ namespace Ft991aBackup
             try
             {
                 TxGuard.SetCallsign("DL1ABC");
-                ReleaseAfterLostConnection();
-                ReleaseAfterSilence();
-                NothingSentLater();
-                NothingSentAfterReading();
-                VoxNotLater();
-                FilterStays();
-                KenwoodDataMode();
+                // je eigene Geräte: gleichzeitig
+                Action[] tests = [ReleaseAfterLostConnection, ReconnectAlone, ReleaseAfterSilence, NothingSentLater, NothingSentAfterReading, VoxNotLater, FilterStays, KenwoodDataMode, Network];
+                Task.WaitAll(tests.Select(test => Task.Factory.StartNew(test, TaskCreationOptions.LongRunning)).ToArray());
             }
             catch (Exception ex) { Check(false, ex.ToString()); }
             finally { TxGuard.SetCallsign(keep); }
-            log.WriteLine("Verbindung: Rückkehr auf Empfang nach Abriss, kein nachgeholtes Senden, Filter und Datenmodus bei Aussetzern " + (ok ? "OK" : "FEHLER"));
+            log.WriteLine("Verbindung: Rückkehr auf Empfang nach Abriss, kein nachgeholtes Senden, Filter und Datenmodus bei Aussetzern, WLAN mit Verlust und Funkloch " + (ok ? "OK" : "FEHLER"));
             return ok;
         }
 
@@ -82,11 +80,100 @@ namespace Ft991aBackup
             Check(keyed.Wait(5000), "Abriss: vorher nicht auf Senden");
             line.Broken = true;
             Check(sending.Wait(8000) && sending.Result.MayStillTransmit && radio.Transmitting && release.Open, "Abriss beim Senden: nicht als offen gemerkt");
-            Check(Until(() => !live.Running), "Abriss: Live-Betrieb läuft weiter");
+            live.Stop();
             line.Broken = false;
             var next = Start(line, RigProfiles.Ft991a, release);
             Check(Until(() => !radio.Transmitting && !release.Open, 3000), "Gerät sendet nach dem Wiederverbinden weiter");
             next.Stop();
+        }
+
+        /// <summary>Kabel gezogen und wieder gesteckt: Der Live-Betrieb läuft von selbst weiter, auch die Rückkehr auf Empfang kommt an.</summary>
+        private static void ReconnectAlone()
+        {
+            var radio = new SimulatedRadio { SimVfo = true };
+            var line = new Line(radio);
+            var release = new PendingRelease();
+            var live = Start(line, RigProfiles.Ft991a, release);
+            var states = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            live.StateChanged += (_, text) => states.Enqueue(text);
+            using var keyed = new ManualResetEventSlim();
+            var sending = live.TransmitAsync(Job(keyed.Set));
+            Check(keyed.Wait(5000), "Kabel gezogen: vorher nicht auf Senden");
+            line.Broken = true;
+            Check(sending.Wait(8000) && Until(() => states.Contains("getrennt")) && live.Running, "Kabel gezogen: nicht gemeldet oder Live-Betrieb beendet");
+            line.Broken = false;
+            Check(Until(() => live.RadioOn == true && !radio.Transmitting && !release.Open), "Kabel wieder gesteckt: nicht von selbst verbunden");
+            live.Stop();
+        }
+
+        /// <summary>
+        /// WLAN gegen ein simuliertes Gerät: Jede fünfte Antwort geht verloren und wird nachgefordert, ohne dass die Abfrage scheitert. Schließt das Gerät
+        /// seinen Port, stürzt nichts ab. Nach einem Funkloch verbindet sich der Live-Betrieb von selbst.
+        /// </summary>
+        private static void Network()
+        {
+            var sim = new SimulatedCivRadio(0xBA, 4, true);
+            var server = new IcomNetSimServer(sim, "dg1test", "geheim1", "IC-7110");
+            var settings = new IcomNetSettings { Host = "127.0.0.1", ControlPort = server.ControlPort, SerialPort = server.SerialPort, AudioPort = server.AudioPort, User = "dg1test", Password = "geheim1" };
+            try
+            {
+                using (var port = new IcomNetCivPort(settings, "IC-7110"))
+                {
+                    var bridge = new CivCatBridge(port, RigProfiles.Ic7110);
+                    server.LoseEvery = 5;
+                    int missing = 0;
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    for (int i = 0; i < 40; i++) if (bridge.RawQuery([0x15, 0x02], out _) == null) missing++;
+                    server.LoseEvery = 0;
+                    Check(missing == 0 && server.CivRequests > 0, $"WLAN: {missing} von 40 Antworten fehlen trotz Nachforderung ({server.CivRequests} Anfragen, {watch.ElapsedMilliseconds} ms)");
+                }
+                int opened = 0;
+                var states = new System.Collections.Concurrent.ConcurrentQueue<string>();
+                var live = new LiveController(ct => { Interlocked.Increment(ref opened); return RigProfiles.Ic7110.OpenNetwork(settings, ct); }, _ => { }, RigProfiles.Ic7110);
+                live.StateChanged += (_, text) => states.Enqueue(text);
+                live.Start();
+                Check(Until(() => live.RadioOn == true, 12000), "WLAN: Live-Betrieb startet nicht");
+                server.Mute = true;
+                Check(Until(() => states.Contains("getrennt"), 15000) && live.Running, "WLAN: Funkloch nicht bemerkt");
+                server.Mute = false;
+                Check(Until(() => live.RadioOn == true, 15000) && opened >= 2, "WLAN: nach dem Funkloch nicht von selbst verbunden");
+                server.Mute = true;
+                Check(Until(() => live.RadioOn == false, 15000), "WLAN: zweites Funkloch nicht bemerkt");
+                Thread.Sleep(2000); // mitten im neuen Verbindungsaufbau
+                var stop = System.Diagnostics.Stopwatch.StartNew();
+                Check(live.Stop(5000) && stop.ElapsedMilliseconds < 2500, $"WLAN: Beenden beim Verbinden dauert {stop.ElapsedMilliseconds} ms");
+            }
+            finally { server.Dispose(); }
+
+            // Gegenstelle weg: Senden meldet „Port nicht erreichbar“, das darf den Kanal nicht abbrechen
+            using var peer = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
+            int peerPort = ((System.Net.IPEndPoint)peer.Client.LocalEndPoint!).Port;
+            using var stream = new IcomNetStream("Test", "127.0.0.1", peerPort);
+            var answering = new Thread(() =>
+            {
+                var from = new System.Net.IPEndPoint(System.Net.IPAddress.Any, 0);
+                try
+                {
+                    while (true)
+                    {
+                        var p = peer.Receive(ref from);
+                        ushort type = IcomNet.Type(p);
+                        if (type == IcomNet.TAreYouThere || type == IcomNet.TReady) peer.Send(IcomNet.Header(16, type == IcomNet.TReady ? type : IcomNet.TIAmHere, 1, [1, 2, 3, 4], p[8..12]), 16, from);
+                    }
+                }
+                catch (System.Net.Sockets.SocketException) { }
+                catch (ObjectDisposedException) { }
+            }) { IsBackground = true };
+            answering.Start();
+            stream.Open(3000);
+            peer.Close();
+            try { for (int i = 0; i < 5; i++) { stream.SendTracked(IcomNet.Header(16, IcomNet.TData, 0, stream.MyId, stream.PeerId)); Thread.Sleep(30); } }
+            catch (System.Net.Sockets.SocketException ex) { Check(false, "WLAN: Sendefehler bricht die Verbindung ab: " + ex.SocketErrorCode); }
+
+            var asked = new List<ushort>();
+            var gaps = new IcomGaps(asked.Add);
+            foreach (ushort seq in new ushort[] { 65533, 65534, 1, 65535, 0, 2, 2, 40, 41 }) gaps.Add(seq);
+            Check(asked.SequenceEqual(new ushort[] { 65535, 0 }), "WLAN: Lücken falsch erkannt: " + string.Join(" ", asked));
         }
 
         /// <summary>Wie eben, aber die Leitung bleibt nur stumm (WLAN-Aussetzer): dieselbe Sitzung holt es nach.</summary>

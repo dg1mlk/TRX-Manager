@@ -233,7 +233,7 @@ namespace Ft991aBackup
         bool Write(byte[] frame);
         /// <summary>Einschaltbefehl (18 01) mit vorangestellten FE senden, die das ausgeschaltete Gerät wecken. false = verworfen.</summary>
         bool WriteWake(byte[] frame);
-        /// <summary>Empfangene Bytes lesen; 0 bei Zeitüberschreitung.</summary>
+        /// <summary>Empfangene Bytes lesen; 0 bei Zeitüberschreitung. Mit timeoutMs = 0 nur nehmen, was schon da ist, ohne zu warten.</summary>
         int Read(byte[] buffer, int timeoutMs);
         void DiscardInput();
         bool IsSimulation { get; }
@@ -282,6 +282,7 @@ namespace Ft991aBackup
 
         public int Read(byte[] buffer, int timeoutMs)
         {
+            if (timeoutMs <= 0 && port.BytesToRead == 0) return 0; // sonst je Abfrage bis zu 15 ms Warten und eine Ausnahme
             port.ReadTimeout = Math.Max(1, timeoutMs);
             try { return port.Read(buffer, 0, buffer.Length); }
             catch (TimeoutException) { return 0; }
