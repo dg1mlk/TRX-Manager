@@ -118,7 +118,7 @@ internal sealed class DigitalSpectrum : Control
         Height = 162;
         AccessibleName = L.T("Audio-Spektrum und Wasserfall");
         BackColor = Color.FromArgb(10, 18, 28);
-        ForeColor = Color.FromArgb(90, 211, 250);
+        ForeColor = SpectrumColors.Line;
         speedButton.FlatAppearance.BorderSize = 0;
         speedButton.Click += (_, _) => OpenSpeedMenu();
         speedButton.SizeChanged += (_, _) => PlaceSpeed();
@@ -164,7 +164,7 @@ internal sealed class DigitalSpectrum : Control
         row = 0;
         MarkTones(0, 0);
         using var graphics = Graphics.FromImage(waterfall);
-        graphics.Clear(BackColor);
+        graphics.Clear(Color.FromArgb(SpectrumColors.Waterfall(0)));
         Invalidate();
     }
 
@@ -192,10 +192,7 @@ internal sealed class DigitalSpectrum : Control
         {
             float strength = NormalizeLevel(spectrum[i]);
             colors[i] = Transmitting ? Color.FromArgb((int)(37 + 218 * Math.Clamp(strength * 1.3f, 0, 1)), (int)(20 + 180 * strength * strength), (int)(24 + 110 * strength * strength)).ToArgb()
-                : Color.FromArgb(
-                (int)(15 + 240 * Math.Clamp((strength - .52f) * 2.1f, 0, 1)),
-                (int)(24 + 230 * strength),
-                (int)(37 + 200 * Math.Clamp(strength * 1.65f, 0, 1))).ToArgb();
+                : SpectrumColors.Waterfall(strength);
         }
         row = (row + History - 1) % History;
         var pixels = waterfall.LockBits(new Rectangle(0, row, Bins, 1), ImageLockMode.WriteOnly, waterfall.PixelFormat);
