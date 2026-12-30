@@ -31,18 +31,18 @@ namespace Ft991aBackup
     public sealed class RadioConnectionFactory
     {
         private readonly Func<RigProfile, ICatTransport> simulation;
-        private readonly Func<IcomProfile, IcomNetSettings, ICatTransport> openNetwork;
+        private readonly Func<IcomProfile, IcomNetSettings, CancellationToken, ICatTransport> openNetwork;
         private readonly Action<string> log;
 
         /// <param name="simulation">liefert die Simulation des Geräts (bleibt beim Aufrufer erhalten, wird nicht neu erzeugt)</param>
         /// <param name="log">Protokoll (Hinweis bei Baudratensuche)</param>
         /// <param name="openNetwork">WLAN-Transport (Standard: <see cref="IcomProfile.OpenNetwork"/>; austauschbar für Tests)</param>
         public RadioConnectionFactory(Func<RigProfile, ICatTransport> simulation, Action<string> log,
-            Func<IcomProfile, IcomNetSettings, ICatTransport>? openNetwork = null)
+            Func<IcomProfile, IcomNetSettings, CancellationToken, ICatTransport>? openNetwork = null)
         {
             this.simulation = simulation;
             this.log = log;
-            this.openNetwork = openNetwork ?? ((icom, s) => icom.OpenNetwork(s));
+            this.openNetwork = openNetwork ?? ((icom, s, ct) => icom.OpenNetwork(s, ct));
         }
 
         /// <summary>
@@ -75,7 +75,7 @@ namespace Ft991aBackup
             if (icom == null || !icom.SupportsNetwork) throw new IOException(L.F("{0}: keine WLAN-Fernsteuerung – bitte USB verwenden.", o.Rig.Name));
             if (o.Network == null) throw new IOException(L.T("WLAN ist nicht eingerichtet."));
             cancel.ThrowIfCancellationRequested();
-            return Probe(openNetwork(icom, o.Network), o, keepOpenIfSilent, cancel,
+            return Probe(openNetwork(icom, o.Network, cancel), o, keepOpenIfSilent, cancel,
                 () => L.F("Das {0} ist über WLAN angemeldet, antwortet aber nicht auf CI-V. Ist es eingeschaltet?", icom.Name));
         }
 

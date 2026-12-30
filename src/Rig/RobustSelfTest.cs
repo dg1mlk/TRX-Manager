@@ -96,7 +96,7 @@ namespace Ft991aBackup
                 var port = new RecordingCivPort();
                 SerialProbe.Open = (r, p, b, s) => new CivCatBridge(port, (IcomProfile)r) { TimeoutMs = 1 };
                 IcomProfile netProfile = null;
-                var f = new RadioConnectionFactory(r => null, s => { }, (icom, s) => { netProfile = icom; return new CivCatBridge(new RecordingCivPort(), icom) { TimeoutMs = 1 }; });
+                var f = new RadioConnectionFactory(r => null, s => { }, (icom, s, ct) => { netProfile = icom; return new CivCatBridge(new RecordingCivPort(), icom) { TimeoutMs = 1 }; });
 
                 var o = new ConnectionOptions(ic, "COM9", 19200, StopBits.One, false, null);
                 ic.Address = 0xA5; // z. B. neue CI-V-Adresse eingegeben, gilt erst ab der nächsten Verbindung
@@ -135,7 +135,7 @@ namespace Ft991aBackup
             var logs = new System.Collections.Generic.List<string>();
             int netCalls = 0;
             var f = new RadioConnectionFactory(r => { simCalls++; return simInstance ?? (simInstance = new SimulatedRadio()); }, logs.Add,
-                (icom, s) => { netCalls++; return new AnswerAtTransport { Baud = 1, AnswerBaud = 1 }; });
+                (icom, s, ct) => { netCalls++; return new AnswerAtTransport { Baud = 1, AnswerBaud = 1 }; });
 
             // Reihenfolge: gewünschte Baudrate zuerst, dann die übrigen; Antwort auf der zweiten
             var c = f.Open(new ConnectionOptions(rig, "COM9", 4800, StopBits.One, false, null), false);

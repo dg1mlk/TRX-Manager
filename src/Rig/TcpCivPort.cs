@@ -126,7 +126,7 @@ namespace Ft991aBackup
         {
             try
             {
-                if (!socket.Poll(Math.Max(1, timeoutMs) * 1000, SelectMode.SelectRead)) return 0;
+                if (!socket.Poll(Math.Max(0, timeoutMs) * 1000, SelectMode.SelectRead)) return 0;
                 int n = socket.Receive(buffer);
                 if (n == 0) throw Lost(null); // Gegenstelle hat geschlossen
                 return n;

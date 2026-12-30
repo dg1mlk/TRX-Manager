@@ -130,7 +130,7 @@ namespace Ft991aBackup
             parser.Clear();
             for (int i = 0; i < 64; i++)
             {
-                int n = port.Read(rx, 1);
+                int n = port.Read(rx, 0);
                 if (n <= 0) break;
                 foreach (var f in parser.Feed(rx, n)) IsScope(f);
                 if (port.IsSimulation) break;
