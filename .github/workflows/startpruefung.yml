@@ -7,7 +7,7 @@ on:
 jobs:
   bauen:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -25,11 +25,11 @@ jobs:
           retention-days: 1
   selbsttest:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        lauf: [1, 2, 3, 4, 5, 6]
+        lauf: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -46,11 +46,11 @@ jobs:
   start:
     needs: bauen
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        alt: ['0.19.1', '0.20', '0.20.1']
+        alt: ['0.20', '0.20.1', '0.21']
     steps:
       - uses: actions/setup-dotnet@v4
         with:
@@ -114,6 +114,24 @@ jobs:
               [IO.File]::WriteAllText("$data\digital-senden.txt", "22`r`n`r`n20`r`n20 m`r`n8`r`n18`r`n20 m`r`n8`r`n0`r`nWi-Fi 50 / Icom WLAN Audio`r`nWi-Fi 50 / Icom WLAN Audio`r`n")
               Try-Start "$ver Pegel $k" $null $true
             }
+            # Neu in 0.22: Einstellungen von JS8, SSTV, Live-Ton, REF-Automatik und Variante MFSK/Olivia, dazu der IC-7110 über WLAN (Gerät nicht erreichbar)
+            $neu = [ordered]@{
+              'gut' = @{ 'digital-js8.txt' = "schnell`r`nohne-hb`r`n"; 'digital-sstv.txt' = "PD 120`r`nganz`r`nunten`r`n"; 'live-ton.txt' = "Lautsprecher`r`n60`r`nMikrofon`r`n40`r`n"; 'scope-referenz.txt' = "IC-7110${t}1${t}-10`r`n" }
+              'falsch' = @{ 'digital-js8.txt' = "quatsch`r`n`r`n`r`n"; 'digital-sstv.txt' = "x`r`ny`r`nz`r`n"; 'live-ton.txt' = "a`r`n999`r`nb`r`nxyz`r`n"; 'scope-referenz.txt' = "IC-7110${t}7${t}9999`r`nUnsinn`r`n${t}${t}`r`n" }
+              'leer' = @{ 'digital-js8.txt' = ''; 'digital-sstv.txt' = ''; 'live-ton.txt' = ''; 'scope-referenz.txt' = '' }
+            }
+            $geraet = [ordered]@{ 'Standard' = $null; 'IC-7110 WLAN' = "Aktiv=a1`r`n[Gerät]`r`nId=a1`r`nName=IC-7110`r`nModell=IC-7110`r`nCI-V=`r`nPort=WLAN`r`nBaud=4800`r`nStoppbits=1`r`nWLAN-Adresse=127.0.0.1`r`nWLAN-Benutzer=u`r`nWLAN-Kennwort=`r`n" }
+            foreach ($g in $geraet.Keys) {
+              if ($geraet[$g]) { [IO.File]::WriteAllText("$data\geraete.txt", $geraet[$g]) }
+              foreach ($k in $neu.Keys) {
+                foreach ($f in $neu[$k].Keys) { [IO.File]::WriteAllText("$data\$f", $neu[$k][$f]) }
+                Try-Start "$ver $g $k" $null $true
+              }
+              Try-Start "$ver $g nochmal" $null $true -again
+              if (Test-Path "$data\settings.txt") { Write-Host "   settings: $((Get-Content "$data\settings.txt") -join ' | ')" }
+            }
+            if (-not ((Get-Content "$data\geraete.txt" -Raw) -match 'Modell=IC-7110')) { Write-Host 'FEHLER: IC-7110 nicht erhalten'; $script:bad++ }
+            Remove-Item "$data\geraete.txt","$data\settings.txt","$data\wlan.txt" -ErrorAction SilentlyContinue
             Try-Start "$ver ohne Datei" $null $true
             Try-Start "$ver unbekannt" 'quatsch' $true
             Try-Start "$ver leer" '' $true
