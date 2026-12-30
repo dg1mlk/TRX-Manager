@@ -1957,6 +1957,7 @@ namespace Ft991aBackup
             if (!opts.Simulate) lc.MenuChanges = OpenMenuChanges(); // Simulation: nur im Speicher
             if (!opts.Simulate) lc.Filters = rig.SavedFilters = OpenFilters();
             lc.FilterChanged += r => Ui(() => { if (IsCurrentLive(lc)) rig.OnFilter(r); });
+            lc.TxBandChanged += r => Ui(() => { if (IsCurrentLive(lc)) rig.OnTxBand(r); });
             live = lc;
             if (liveSubscription != null) liveSubscription.Dispose(); // Handler der abgelösten Sitzung lösen
             liveSubscription = BindLive(live, simulate);

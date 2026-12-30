@@ -71,6 +71,8 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
   Keine Speicher-Schreibbefehle (`MW`, `AM`, `VM`, CI-V 09/0B/1A 00/1A 05, Kenwood MW/EX/QI/SV/SR) beim Abstimmen;
   Icom-/Kenwood-Speicher und -Menüs nur beim Wiederherstellen. Ausnahmen (Entscheidungen DG1MLK 2026-12-29):
   - Einstellungen aus `RigProfile.MenuSwitches` (Icom DATA MOD, Averaging), nur nach Klick auf einen Knopf (`TxGuard.WithMenuWrite`).
+  - Sendebandbreite im Datenbetrieb (`TxBand`): automatisch mit dem Knopf „DXpedition“ (untere Grenze auf 300 Hz, falls höher) und danach zurück,
+    nie beim Senden (Entscheidung DG1MLK 2026-12-30).
   - Kanäle von einem anderen Gerät übernehmen (`MemoryTransfer`), nur nach Bestätigung im Assistenten, nie Menüs.
   - Speicherkanal löschen: nur bei der Rücknahme einer solchen Übertragung, nur vorher leere Plätze, die der Nutzer dafür auswählt
     (`TxGuard.WithMemoryClear`). Sonst wird nie gelöscht.

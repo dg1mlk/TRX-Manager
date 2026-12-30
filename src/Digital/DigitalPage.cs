@@ -148,6 +148,7 @@ internal sealed class DigitalPage : Panel
             SendFilter();
         };
         rig.FilterChanged += OnFilter;
+        rig.TxBandChanged += OnTxBand;
         Dock = DockStyle.Fill;
         Padding = new Padding(0, 0, 0, 10);
         Visible = false;
@@ -785,7 +786,58 @@ internal sealed class DigitalPage : Panel
         transmit.Dxpedition = on;
         ShowCallTone();
         qso.ShowFlow();
+        SendTxBand();
         if (on) transmit.Say(L.T("DXpedition-Modus: Frequenz der DXpedition einstellen, dann eine ihrer Meldungen anklicken."));
+    }
+
+    /// <summary>Verbindung und Zustand, für die die Sendebandbreite geregelt ist, und die laufende Anfrage dazu.</summary>
+    private (object? Session, bool On) bandDone, bandAsked;
+    private DateTime bandAskedAt;
+
+    /// <summary>
+    /// Sendebandbreite am Gerät an den DXpedition-Modus anpassen, auch nach einem neuen Verbinden; ohne den Modus zurück, was noch verstellt ist.
+    /// Während des Sendens nicht, dann mit einem der nächsten Statuswerte.
+    /// </summary>
+    private void SendTxBand()
+    {
+        var now = (rig.Session, flow.Dxpedition);
+        if (now == bandDone) return;
+        if (now.Session is null) // getrennt: Mit der nächsten Verbindung wird neu gefragt
+        {
+            if (bandDone.Session is not null) ShowTxBand(null);
+            bandDone = bandAsked = default;
+            return;
+        }
+        ShowTxBand(null);
+        if (RigProfiles.Current.TxBandKey is null)
+        {
+            bandDone = now;
+            if (flow.Dxpedition && RigProfiles.Current.CanTransmit) modeBar.SetBandNote(L.F("Sendebandbreite für Daten: beim {0} keine Einstellung bekannt", RigProfiles.Current.Name), false);
+            return;
+        }
+        if (now == bandAsked && (DateTime.UtcNow - bandAskedAt).TotalSeconds < 5) return; // Antwort steht noch aus
+        if (rig.FitTxBand(flow.Dxpedition)) (bandAsked, bandAskedAt) = (now, DateTime.UtcNow);
+    }
+
+    private void OnTxBand(TxBandState state)
+    {
+        if (state.On != flow.Dxpedition || state.Outcome == TxBandOutcome.Busy) return; // sendet gerade: SendTxBand fragt wieder
+        bandDone = (rig.Session, state.On);
+        ShowTxBand(state);
+        if (runner.Active || flow.Step == QsoStep.Call) SetDxpeditionTone(); // die obere Grenze kann den Ton zum Anrufen verschieben
+    }
+
+    private void ShowTxBand(TxBandState? state)
+    {
+        spectrum.CallTop = FoxTone.Top(state is { On: true } ? state.High : 0);
+        if (state is not { On: true }) { modeBar.SetBandNote(state is { Outcome: TxBandOutcome.Failed } ? L.T("Sendebandbreite nicht zurückgestellt, siehe Menü-Einstellungen") : "", true); return; }
+        string range = state.High > 0 ? $"{state.Low} – {state.High} Hz" : $"{state.Low} Hz";
+        modeBar.SetBandNote(state.Outcome switch
+        {
+            TxBandOutcome.Fits => L.F("Sendebandbreite {0}: passt", range),
+            TxBandOutcome.Widened => L.F("Sendebandbreite jetzt {0}, danach wieder ab {1} Hz", range, state.BeforeLow),
+            _ => L.T("Sendebandbreite nicht geregelt, am Gerät ab 300 Hz einstellen")
+        }, state.Outcome == TxBandOutcome.Failed);
     }
 
     private void ShowCallTone() => spectrum.CallTone = flow.Dxpedition ? transmit.Prepared.Tone : 0;
@@ -803,7 +855,7 @@ internal sealed class DigitalPage : Panel
         // Der eigene Ton bleibt, solange er im Bereich liegt und dort zuletzt kein anderer gerufen hat
         var now = TimeSync.UtcNow;
         var others = ftxList.Items.OfType<FtxSpot>().TakeWhile(s => (now - s.Time).TotalSeconds < 90).Where(s => !FtxLook.IsSent(s)).Select(s => s.AudioHz).ToArray();
-        if (!FoxTone.Usable(transmit.Prepared.Tone, others)) transmit.SetFtxTone(FoxTone.Free(others));
+        if (!FoxTone.Usable(transmit.Prepared.Tone, others, spectrum.CallTop)) transmit.SetFtxTone(FoxTone.Free(others, spectrum.CallTop));
         transmit.SetToneFloor(FoxTone.CallFrom);
     }
 
@@ -1011,11 +1063,13 @@ internal sealed class DigitalPage : Panel
         Hear(("K1ABC RR73; JA1XYZ <T88XYZ> -08", -11, 320), (answered ? "G4ABC RR73; W9XYZ <T88XYZ> -14" : "G4ABC RR73; I2ABC <T88XYZ> -14", -11, 380), ("SP5ABC T88XYZ -04", -12, 440));
         runner.SlotDecoded(t0.AddSeconds(60));
         if (answered) { n = 5; Send(); }
+        ShowTxBand(new TxBandState(true, answered ? TxBandOutcome.Widened : TxBandOutcome.Fits, 300, 2700, 500));
         ShowRunner(answered ? L.F("Als Nächstes: {0}", transmit.Prepared.Text) : null);
     }
 
     /// <summary>Für den Selbsttest.</summary>
     internal void TestDxpedition(bool on) { modeBar.Mode = "FT8"; modeBar.Dxpedition = on; }
+    internal string TestBandNote => modeBar.BandNote;
     internal bool TestDxpeditionOn => flow.Dxpedition || modeBar.Dxpedition;
 
     private static readonly string[] DemoPrefixes = ["DL", "OZ", "LZ", "IK", "EA", "SP", "OE", "F", "OH", "JA", "K", "PY"];
@@ -1086,7 +1140,7 @@ internal sealed class DigitalPage : Panel
             if (filterWaits is not null) (filterWanted, filterWaits) = (filterWaits, null);
             else if (modeBar.AutoFilter is { Enabled: true, Checked: false } && rig.Filters.Any) filterWanted = ""; // je Betriebsart gemerkt
         }
-        if (!state.Transmitting) SendFilter();
+        if (!state.Transmitting) { SendFilter(); SendTxBand(); }
         lastTuning = current;
         // RTTY: Mark und Space liegen je nach Seitenband vertauscht
         var adjusted = selection.ForRadioMode(state.Mode);

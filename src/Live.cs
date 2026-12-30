@@ -211,6 +211,8 @@ namespace Ft991aBackup
             public readonly AutoResetEvent Wake = new AutoResetEvent(false);
             /// <summary>Wird gesetzt, wenn der Thread beendet und die Verbindung freigegeben ist.</summary>
             public readonly TaskCompletionSource<bool> Done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            /// <summary>Sendebandbreite ist für eine DXpedition eingestellt: am Ende der Sitzung zurück. Nur aus dem Thread der Sitzung.</summary>
+            public bool TxBandOn;
             public volatile bool PowerOnRequested, PowerOffRequested;
             public volatile bool LiveOk;
             /// <summary>VOX wurde beim Senden eingeschaltet: geht erst nach dem Durchgang ans Gerät, nach der Prüfung der Sendefrequenz.</summary>
@@ -1047,6 +1049,7 @@ namespace Ft991aBackup
                 var parts = item.Split('\u0001');
                 var sent = parts[0].Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
                 if (sent.Length == 1 && sent[0].StartsWith(MenuSwitch.Prefix, StringComparison.Ordinal)) { SwitchMenu(s, radio, sent[0], parts[1]); continue; }
+                if (sent.Length == 1 && sent[0].StartsWith(TxBandCommand, StringComparison.Ordinal)) { ChangeTxBand(s, radio, sent[0].EndsWith("1", StringComparison.Ordinal)); continue; }
                 if (sent.Length == 1 && sent[0].StartsWith(FilterCommand, StringComparison.Ordinal)) { ChangeFilter(s, radio, sent[0].Substring(FilterCommand.Length)); continue; }
                 if (sent.Length == 1 && sent[0] == TxShift.Command + "0") { ClearShift(radio, parts[1]); continue; }
                 if (sent.Contains("VX1") && !VoxAllowed(s, radio)) continue;
@@ -1120,6 +1123,53 @@ namespace Ft991aBackup
             nextDataMod = DateTime.MinValue; // Anzeige DATA MOD sofort auffrischen
             var f = rig.LiveFuncs.FirstOrDefault(x => x.Prefix == MenuSwitch.Prefix + key);
             if (f != null && s == session) { var h = ValueChanged; if (h != null) h(f.Key, now ?? "?"); }
+        }
+
+        /// <summary>Interner Auftrag, geht nicht ans Gerät: „ZU1“ = Sendebandbreite für eine DXpedition, „ZU0“ = vorherige zurück.</summary>
+        private const string TxBandCommand = "ZU";
+        /// <summary>Ergebnis von FitTxBand. Aus dem CAT-Thread.</summary>
+        public event Action<TxBandState> TxBandChanged;
+
+        /// <summary>
+        /// Sendebandbreite im Datenbetrieb für eine DXpedition einstellen bzw. zurückstellen (siehe TxBand). „Zurück“ räumt auch auf, was nach einem
+        /// Absturz oder Verbindungsabbruch stehen geblieben ist; ohne gemerkten Wert geht dabei nichts ans Gerät.
+        /// </summary>
+        public void FitTxBand(bool on) { Enqueue(TxBandCommand + (on ? "1" : "0"), ""); }
+
+        private void ChangeTxBand(Session s, Ft991a radio, bool on)
+        {
+            var r = TxBandNow(s, radio, on);
+            var h = TxBandChanged; if (h != null && s == session) h(r);
+        }
+
+        private TxBandState TxBandNow(Session s, Ft991a radio, bool on)
+        {
+            string key = rig.TxBandKey;
+            if (key == null) return new TxBandState(on, on ? TxBandOutcome.Failed : TxBandOutcome.Released);
+            var saved = MenuChanges.Entries.FirstOrDefault(x => x.Key == key);
+            if (!on && saved == null) { s.TxBandOn = false; return new TxBandState(false, TxBandOutcome.Released); }
+            if (OnAir(radio.QueryFast("TX;", "TX")) == true) return new TxBandState(on, TxBandOutcome.Busy);
+            string raw = ReadMenu(radio, key), high = rig.TxBandHighKey != null ? ReadMenu(radio, rig.TxBandHighKey) : null;
+            var now = TxBand.Parse(rig, raw, high);
+            string wide = TxBand.Widen(rig, raw);
+            if (now == null || wide == null) return new TxBandState(on, TxBandOutcome.Failed);
+            // Steht noch genau der Wert da, den das Programm gesetzt hat? Sonst hat ihn jemand geändert, und der gilt
+            bool ours = saved != null && saved.Before != raw && TxBand.Widen(rig, saved.Before) == raw;
+            string name = MenuSwitch.Name(rig, key);
+            if (!on)
+            {
+                s.TxBandOn = false;
+                if (!ours) { MenuChanges.Observe(key, raw); return new TxBandState(false, TxBandOutcome.Released, now.Value.Low, now.Value.High); }
+                SwitchMenu(s, radio, MenuSwitch.SetCommand(key, saved.Before).TrimEnd(';'), name + " → " + MenuSwitch.Text(rig, key, saved.Before));
+                bool back = ReadMenu(radio, key) == saved.Before;
+                return new TxBandState(false, back ? TxBandOutcome.Released : TxBandOutcome.Failed);
+            }
+            s.TxBandOn = true;
+            if (raw == wide) return new TxBandState(true, ours ? TxBandOutcome.Widened : TxBandOutcome.Fits, now.Value.Low, now.Value.High, ours ? TxBand.Parse(rig, saved.Before)?.Low ?? 0 : 0);
+            if (saved != null) MenuChanges.Observe(key, saved.Before); // inzwischen am Gerät geändert: dieser Wert ist jetzt der, der zurückkommt
+            SwitchMenu(s, radio, MenuSwitch.SetCommand(key, wide).TrimEnd(';'), name + " → " + MenuSwitch.Text(rig, key, wide));
+            var after = TxBand.Parse(rig, ReadMenu(radio, key), high);
+            return after is { } a && a.Low <= TxBand.NeededLow ? new TxBandState(true, TxBandOutcome.Widened, a.Low, a.High, now.Value.Low) : new TxBandState(true, TxBandOutcome.Failed, now.Value.Low, now.Value.High);
         }
 
         /// <summary>Fehler, wie sie ein verschwundener USB-COM-Port auslöst.</summary>
@@ -1270,6 +1320,8 @@ namespace Ft991aBackup
                         SetPower(s, false); Raise(s, false, "Gerät aus");
                     }
                 }
+                // Beenden mit eingeschaltetem DXpedition-Modus: Sendebandbreite zurück. Gelingt es nicht, holt es die nächste Verbindung nach
+                if (s.TxBandOn && connected && radio != null) TxBandNow(s, radio, false);
             }
             catch (OperationCanceledException) when (s.Stop) { } // Verbindungsaufbau wegen Stop abgebrochen
             catch (UnauthorizedAccessException)

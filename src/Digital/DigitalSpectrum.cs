@@ -40,12 +40,15 @@ internal sealed class DigitalSpectrum : Control
     /// <summary>DXpedition mit Fox/Hound: ihr Bereich, der Bereich zum Anrufen und der eigene Sendeton; 0 = aus.</summary>
     internal double CallTone { get => callTone; set { if (callTone == value) return; callTone = value; Invalidate(); } }
     private double callTone;
+    /// <summary>Oberes Ende des Bereichs zum Anrufen.</summary>
+    internal int CallTop { get => callTop; set { if (callTop == value) return; callTop = value; Invalidate(); } }
+    private int callTop = FoxTone.CallTo;
 
     private void DrawDxpedition(Graphics g, int width, int plotHeight)
     {
         using var small = new Font("Segoe UI", 8.5f);
         Band(300, 900, Color.FromArgb(226, 166, 60), L.T("DXpedition"));
-        Band(1000, 2840, Color.FromArgb(143, 184, 250), L.T("hier anrufen"));
+        Band(FoxTone.CallFrom, callTop, Color.FromArgb(143, 184, 250), L.T("hier anrufen"));
         float x = (float)(callTone * width / MaxHz);
         var red = Color.FromArgb(229, 83, 75);
         using (var pen = new Pen(red, 2)) g.DrawLine(pen, x, 46, x, plotHeight);

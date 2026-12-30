@@ -31,6 +31,8 @@ namespace Ft991aBackup
         // zweizeilig; was dann noch zu lang ist, zeigt Windows beim Darüberfahren
         private readonly Label info = new Label { AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
         private readonly Panel infoRow = new Panel { Dock = DockStyle.Top, Height = 34 };
+        private readonly Label bandNote = new Label { Dock = DockStyle.Top, Height = 22, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(6, 0, 0, 0), Visible = false };
+        private bool bandWarn;
         private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 26, BorderStyle = BorderStyle.None, IntegralHeight = false, Font = TableFont };
         private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = 24 };
         private readonly Panel card = new Panel { Dock = DockStyle.Fill };
@@ -163,6 +165,7 @@ namespace Ft991aBackup
             card.Controls.Add(inner);
 
             Controls.Add(card);
+            Controls.Add(bandNote);
             Controls.Add(infoRow);
             Paint += (s, e) => Areas.Paint(e.Graphics, DisplayRectangle);
             SizeChanged += (s, e) => Invalidate();
@@ -190,6 +193,24 @@ namespace Ft991aBackup
             badge.Left = 6;
             int x = badge.Right + 10;
             info.SetBounds(x, 0, Math.Max(0, infoRow.Width - x), infoRow.Height - 2);
+        }
+
+        /// <summary>Zeile über der Tabelle: Sendebandbreite des Geräts im DXpedition-Modus; leer = keine.</summary>
+        internal void SetBandNote(string text, bool warn)
+        {
+            if (bandNote.Text == text && bandWarn == warn) return;
+            bandWarn = warn;
+            bandNote.Text = text;
+            bandNote.Visible = text.Length > 0;
+            ColorBandNote();
+        }
+
+        internal string BandNote { get { return bandNote.Text; } }
+
+        private void ColorBandNote()
+        {
+            bandNote.BackColor = Areas.Field;
+            bandNote.ForeColor = bandWarn ? Theme.Current.Warn : Theme.Current.Text;
         }
 
         /// <summary>Für den Selbsttest: Erklärung über der Tabelle, so wie sie dasteht.</summary>
@@ -339,6 +360,7 @@ namespace Ft991aBackup
             infoRow.BackColor = Areas.Field;
             foreach (Control c in infoRow.Controls) { c.BackColor = Areas.Field; c.ForeColor = t.Text; }
             info.ForeColor = t.Muted;
+            ColorBandNote();
             ColorBadge();
             bandFilter.BackColor = BarSurface.Field; bandFilter.ForeColor = t.Text;
             foreach (Control c in card.Controls) c.BackColor = Areas.Field;

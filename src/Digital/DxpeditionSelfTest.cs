@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using Ft991aBackup.Logbook;
 
 namespace Ft991aBackup.Digital;
@@ -34,11 +35,12 @@ internal static class DxpeditionSelfTest
             NoAnswer();
             Unheard();
             MultiStream();
+            Band();
             Normal();
             Lists();
             Frequencies();
             string call = TxGuard.Callsign;
-            try { Page(); }
+            try { BandNote(); Page(); }
             finally { TxGuard.SetCallsign(call); }
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
@@ -216,6 +218,88 @@ internal static class DxpeditionSelfTest
         Check(h.Runner.Tick(At(4)) == QsoAction.None && h.Runner.Tick(At(1).AddSeconds(80)) == QsoAction.Ask && h.Runner.Pause == QsoPause.NoReception, "eine Minute nicht zu lesen: Rückfrage");
     }
 
+    /// <summary>Sendebandbreite im Datenbetrieb: senken, zurückstellen, Absturz, Beenden, von Hand geändert, nie beim Senden.</summary>
+    private static void Band()
+    {
+        var keep = RigProfiles.Current;
+        string file = Path.Combine(Path.GetTempPath(), "trx-band-" + Guid.NewGuid().ToString("N") + ".txt");
+        try
+        {
+            Check(TxBand.Widen(RigProfiles.Ic7110, "35") == "34" && TxBand.Widen(RigProfiles.Ic7110, "13") == "13" && TxBand.Widen(RigProfiles.Ic705, "03") == "02" && TxBand.Widen(RigProfiles.Ic7300, "13") == "12"
+                && TxBand.Widen(RigProfiles.Ts590s, "05") == "03" && TxBand.Widen(RigProfiles.Ts590s, "00") == "00" && TxBand.Widen(RigProfiles.Ic7110, "99") == null, "Sendebandbreite: Rohwerte");
+            Check(TxBand.Parse(RigProfiles.Ic7110, "14") == (300, 2700) && TxBand.Parse(RigProfiles.Ic705, "12") == (300, 2700) && TxBand.Parse(RigProfiles.Ts590s, "03", "02") == (300, 2700), "Sendebandbreite: Klartext");
+            foreach (var rig in RigProfiles.All)
+                Check(rig.TxBandKey is null == (rig == RigProfiles.Ft991a || rig == RigProfiles.IcR8500) && (rig.TxBandKey is null || TxBand.Parse(rig, MenuSwitch.Find(rig, rig.TxBandKey)?.Factory)?.Low == 300), rig.Id + ": Einstellung oder Werkswert der Sendebandbreite");
+            foreach (var (rig, menu, narrow, wide) in new (IcomProfile, int, byte, byte)[] { (RigProfiles.Ic7110, 22, 0x15, 0x14), (RigProfiles.Ic705, 22, 0x13, 0x12), (RigProfiles.Ic7300, 196, 0x33, 0x32) })
+            {
+                var sim = rig == RigProfiles.Ic7110 ? new SimulatedCivRadio(0xBA, 4, true) : rig == RigProfiles.Ic705 ? new SimulatedCivRadio(0xA4, 4) : new SimulatedCivRadio(0x94);
+                BandAt(rig, () => new CivCatBridge(sim, rig), () => sim.Menus[menu][0].ToString("X2"), v => sim.Menus[menu] = [Convert.ToByte(v, 16)], on => sim.Transmitting = on,
+                    () => sim.Written.ToArray().Count(w => w.StartsWith("1A 05", StringComparison.Ordinal)), narrow.ToString("X2"), wide.ToString("X2"), file);
+            }
+            var ts = new SimulatedKenwoodRadio();
+            BandAt(RigProfiles.Ts590s, () => new KenwoodCatBridge(ts, RigProfiles.Ts590s), () => "0" + ts.Menus[27], v => ts.Menus[27] = v[1..], on => ts.Transmitting = on,
+                () => ts.Written.ToArray().Count(w => w.StartsWith("EX", StringComparison.Ordinal)), "05", "03", file);
+            Check(!TxGuard.AllowKenwood("EX02700003;"), "TS-590S: Menü sonst nicht gesperrt");
+        }
+        finally { RigProfiles.Current = keep; try { File.Delete(file); } catch (IOException) { } }
+        Check(FoxTone.Top(2700) == 2640 && FoxTone.Top(0) == FoxTone.CallTo && FoxTone.Top(2900) == FoxTone.CallTo, "oberes Ende zum Anrufen");
+        for (int n = 0; n < 12; n++) Check(FoxTone.Free(Enumerable.Range(0, n).Select(i => 1000.0 + 140 * i), 2440) is >= 1000 and <= 2440, "Ton über der Sendebandbreite");
+    }
+
+    private static void BandAt(RigProfile rig, Func<ICatTransport> open, Func<string> value, Action<string> set, Action<bool> transmit, Func<int> writes, string narrow, string wide, string file)
+    {
+        RigProfiles.Current = rig;
+        TxBandState? got = null;
+        LiveController Start()
+        {
+            var l = new LiveController(open, _ => { }, rig) { MenuChanges = new MenuChanges(file, rig.Id) };
+            l.TxBandChanged += r => got = r;
+            l.Start();
+            return l;
+        }
+        TxBandState? Fit(LiveController l, bool on)
+        {
+            got = null;
+            l.FitTxBand(on);
+            SpinWait.SpinUntil(() => got is not null, 5000);
+            return got;
+        }
+        string Where(string what) => $"{rig.Id}, Sendebandbreite: {what} (Gerät {value()}, {got?.Outcome}, {writes()} geschrieben)";
+        int before = writes();
+        set(wide);
+        var live = Start();
+        try
+        {
+            Check(SpinWait.SpinUntil(() => live.AcceptsCommands, 5000) && Fit(live, true) is { Outcome: TxBandOutcome.Fits, Low: 300 } && Fit(live, false) is { Outcome: TxBandOutcome.Released } && writes() == before, Where("passt schon, nichts schreiben"));
+            set(narrow);
+            Check(Fit(live, true) is { Outcome: TxBandOutcome.Widened, Low: 300, BeforeLow: 500, High: > 0 } && value() == wide && writes() == before + 1, Where("senken"));
+            Check(Fit(live, true) is { Outcome: TxBandOutcome.Widened, BeforeLow: 500 } && writes() == before + 1, Where("schon gesenkt"));
+            transmit(true);
+            Check(Fit(live, false) is { Outcome: TxBandOutcome.Busy } && value() == wide, Where("beim Senden geschrieben"));
+            transmit(false);
+            Check(Fit(live, false) is { Outcome: TxBandOutcome.Released } && value() == narrow && live.MenuChanges.Entries.Count == 0, Where("zurück"));
+            Fit(live, true);
+        }
+        finally { live.Stop(); }
+        // Beenden stellt zurück
+        Check(SpinWait.SpinUntil(() => value() == narrow && new MenuChanges(file, rig.Id).Entries.Count == 0, 5000), Where("nach dem Beenden"));
+        // Absturz: Wert steht noch, die nächste Verbindung räumt auf
+        new MenuChanges(file, rig.Id).Record(rig.TxBandKey, narrow, wide);
+        set(wide);
+        live = Start();
+        try
+        {
+            Check(SpinWait.SpinUntil(() => live.AcceptsCommands, 5000) && Fit(live, false) is { Outcome: TxBandOutcome.Released } && value() == narrow, Where("nach einem Absturz"));
+            // inzwischen am Gerät anders eingestellt: bleibt
+            Fit(live, true);
+            string other = rig.TxBandHighKey is null ? "0" + narrow[1] : "04";
+            set(other);
+            Check(Fit(live, false) is { Outcome: TxBandOutcome.Released } && value() == other, Where("von Hand geändert"));
+            Check(Fit(live, true) is { Outcome: TxBandOutcome.Widened } && Fit(live, false) is { Outcome: TxBandOutcome.Released } && value() == other, Where("danach zählt der neue Wert"));
+        }
+        finally { live.Stop(); }
+    }
+
     /// <summary>MSHV-Mehrfachsendung: normale Meldungen, auch gleich mit R+Rapport beantwortet.</summary>
     private static void MultiStream()
     {
@@ -277,6 +361,50 @@ internal static class DxpeditionSelfTest
         Check(DigitalPresets.TxHint("FT8", 14074000, 1500, true) is not null && DigitalPresets.TxHint("FT8", 14074000, 1500) is null, "normale FT8-Frequenz im DXpedition-Modus");
         Check(DigitalPresets.TxHint("FT8", 14200000, 1500, true) is null && DigitalPresets.TxHint("FT8", 13900000, 1500, true) is not null, "angekündigte Frequenz im Band, außerhalb des Bandes");
         Check(DigitalPresets.For("FT4", true).All(p => p.Mode == "FT4"), "nur für FT8");
+    }
+
+    /// <summary>Anzeige: Knopf an → senken, neue Verbindung → neu fragen, Knopf aus → zurück.</summary>
+    private static void BandNote()
+    {
+        var keep = RigProfiles.Current;
+        RigProfiles.Current = RigProfiles.Ic7110;
+        var sim = new SimulatedCivRadio(0xBA, 4, true);
+        sim.Menus[22] = [0x15];
+        TxBandState? got = null;
+        LiveController? live = null;
+        LiveController Start()
+        {
+            var l = new LiveController(() => new CivCatBridge(sim, RigProfiles.Ic7110), _ => { }, RigProfiles.Ic7110);
+            l.TxBandChanged += r => got = r;
+            l.Start();
+            SpinWait.SpinUntil(() => l.AcceptsCommands, 5000);
+            return l;
+        }
+        try
+        {
+            live = Start();
+            var rig = new RigControl(() => live);
+            using var page = new DigitalPage(rig) { Dock = System.Windows.Forms.DockStyle.None, Width = 1500, Height = 800 };
+            void Answer() { SpinWait.SpinUntil(() => got is not null, 5000); if (got is { } r) { got = null; rig.OnTxBand(r); } }
+            var status = new RadioStatus { Valid = true, FrequencyHz = 14090000, Mode = 'C' };
+            page.TestDxpedition(true);
+            Answer();
+            Check(page.TestBandNote == L.F("Sendebandbreite jetzt {0}, danach wieder ab {1} Hz", "300 – 2700 Hz", 500) && sim.Menus[22][0] == 0x14, "Anzeige Sendebandbreite: " + page.TestBandNote);
+            rig.OnStatus(status);
+            Thread.Sleep(300);
+            Check(got is null && page.TestBandNote.Length > 0, "Sendebandbreite: fragt laufend");
+            live.Stop();
+            SpinWait.SpinUntil(() => sim.Menus[22][0] == 0x15, 5000);
+            Check(sim.Menus[22][0] == 0x15, "Sendebandbreite: Beenden stellt nicht zurück");
+            live = Start();
+            rig.OnStatus(status);
+            Answer();
+            Check(sim.Menus[22][0] == 0x14 && page.TestBandNote.Length > 0, "Sendebandbreite: neue Verbindung");
+            page.TestDxpedition(false);
+            Answer();
+            Check(sim.Menus[22][0] == 0x15 && page.TestBandNote.Length == 0, "Sendebandbreite: Knopf aus: " + page.TestBandNote);
+        }
+        finally { live?.Stop(); RigProfiles.Current = keep; }
     }
 
     private static void Page()

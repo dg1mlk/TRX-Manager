@@ -109,6 +109,10 @@ namespace Ft991aBackup
         public virtual string MenusUnavailableText { get { return null; } }
         /// <summary>Menüeinstellungen, die das Programm auf Knopfdruck ändern darf (mit Werkswert zum Zurücksetzen, siehe MenuSwitch).</summary>
         public virtual IReadOnlyList<MenuSwitch> MenuSwitches { get { return new MenuSwitch[0]; } }
+        /// <summary>Sendebandbreite im Datenbetrieb (siehe TxBand), auch in MenuSwitches; null = das Handbuch nennt keine Einstellung dafür.</summary>
+        public virtual string TxBandKey { get { return null; } }
+        /// <summary>Eigene Einstellung für die obere Grenze (wird nur gelesen); null = steht in TxBandKey mit drin.</summary>
+        public virtual string TxBandHighKey { get { return null; } }
         /// <summary>Platzhalter: Bandscope-Daten vom Gerät (Icom: CI-V 27). Noch nicht umgesetzt.</summary>
         public virtual IRigScope Scope { get { return null; } }
 
@@ -330,17 +334,20 @@ namespace Ft991aBackup
 
         /// <summary>
         /// Werkswerte: DATA MOD IC-7110 = USB (Basic Manual, MOD Input); Averaging IC-7110 = OFF (Advanced Manual, 2-3), IC-705 = OFF (Advanced Manual, 3-2), IC-7300 = OFF (Full Manual, 5-6).
+        /// SSB-D TX bandwidth = 300 – 2700 Hz bei allen dreien (IC-7110 Basic Manual, IC-705 Basic Manual 3-10, IC-7300 Full Manual 4-14 und 12-3).
         /// Für DATA MOD des IC-705 nennt keines der vorliegenden Handbücher einen Wert. // ungeprüft am Gerät
         /// </summary>
         public override IReadOnlyList<MenuSwitch> MenuSwitches
         {
             get
             {
-                if (IsIc7110) return new[] { new MenuSwitch("0128", "01"), new MenuSwitch(AveragingMenu, "00") };
-                if (IsIc705) return new[] { new MenuSwitch("0119", null), new MenuSwitch(AveragingMenu, "00") };
-                return AveragingMenu != null ? new[] { new MenuSwitch(AveragingMenu, "00") } : base.MenuSwitches;
+                if (IsIc7110) return new[] { new MenuSwitch("0128", "01"), new MenuSwitch(AveragingMenu, "00"), new MenuSwitch(TxBandKey, "14") };
+                if (IsIc705) return new[] { new MenuSwitch("0119", null), new MenuSwitch(AveragingMenu, "00"), new MenuSwitch(TxBandKey, "12") };
+                return AveragingMenu != null ? new[] { new MenuSwitch(AveragingMenu, "00"), new MenuSwitch(TxBandKey, "12") } : base.MenuSwitches;
             }
         }
+        /// <summary>SSB-D TX bandwidth: IC-7110 und IC-705 1A 05 0022, IC-7300 1A 05 0196 (CI-V-Handbücher).</summary>
+        public override string TxBandKey { get { return IsIc7110 || IsIc705 ? "0022" : id == "IC-7300" ? "0196" : null; } }
         public override IFilterTable Filters { get { return IsR8500 ? (IFilterTable)FixedFilters.Instance : IcomFilters.Instance; } }
         public override string[] Bauds { get { return IsR8500 ? baudsR8500 : bauds; } }
 
@@ -661,6 +668,10 @@ namespace Ft991aBackup
         public override string OutOfRangeText { get { return L.F("Frequenz außerhalb des Bereichs des {0}: ", Name); } }
         public override List<LiveFunc> LiveFuncs { get { return funcs ?? (funcs = KenwoodLiveFuncs.Create()); } }
         public override IFilterTable Filters { get { return KenwoodFilters.Instance; } }
+        /// <summary>Menü 27 und 28: Sendefilter für SSB-DATA, ab Werk 300 und 2700 Hz (Instruction Manual, TX Filter Bandwidth).</summary>
+        public override string TxBandKey { get { return "0027"; } }
+        public override string TxBandHighKey { get { return "0028"; } }
+        public override IReadOnlyList<MenuSwitch> MenuSwitches { get { return new[] { new MenuSwitch(TxBandKey, "03") }; } }
         public override string[] Bauds { get { return bauds; } }
 
         public override ICatTransport OpenSerial(string port, int baud, StopBits stop)
