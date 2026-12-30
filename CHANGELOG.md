@@ -25,6 +25,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Digital: Beim Öffnen des Reiters und beim Wechsel der Betriebsart (WSPR, FT8, CW …) flackerte die Seite, weil ihre Elemente mehrmals nacheinander neu gezeichnet wurden. Jetzt erscheint sie in einem Zug, auch schneller als bisher. Das gilt ebenso für den Wechsel zwischen den anderen Reitern.
 - SSTV-Empfang: Bilder in Robot 36, Robot 72 und PD hatten zu wenig Kontrast (Schwarz war dunkelgrau, Weiß hellgrau), weil der Wertebereich der Spezifikation nicht beachtet wurde. Bei PD 180 stimmte die Zeilendauer nicht genau. Mit erzeugten Signalen geprüft.
 - FT8/FT4: Der Ablauf hielt mit „beschäftigt“ an, wenn die Gegenstation im selben Takt dir und einer anderen Station antwortete. Jetzt gilt die Meldung an dich.
+- Kopfbereich rechts: Sprache, Gerätename und Verbindung beginnen jetzt an derselben linken Kante. Der Knopf für ein weiteres Fenster steht rechts, bündig mit „Hilfe“ darüber und dem Zahnrad darunter.
 
 ## [0.21] – 2026-12-30
 
