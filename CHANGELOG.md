@@ -14,6 +14,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - KW-Hörplan: dritte Ansicht „Normalfrequenz“ mit Zeitzeichen- und Normalfrequenzsendern (RWM, WWV, WWVH, BPM, HLA, LOL, MIKES). Ein Klick stellt den Sender ein und misst, um wie viel Hertz und ppm das Gerät neben seiner Anzeige empfängt, mit Angabe der Unsicherheit. Bei zu schwachem oder nicht eindeutigem Signal erscheint kein Wert. Am Gerät ändert das Programm nur Frequenz und Betriebsart. Mit erzeugten Signalen geprüft, noch nicht am Funkgerät.
 
 ### Geändert
+- Neues Programmsymbol: Es zeigt ein Funkgerät mit Signal in der Anzeige statt der „991“, weil das Programm längst mehrere Geräte bedient. Im Fenstertitel ist es schärfer als bisher.
 - Baken: Das Mithören benutzt denselben Toneingang wie der Reiter Digital, auch wenn zwei Funkgeräte angeschlossen sind. Wechselt er dort, geht das Mithören mit.
 
 ### Behoben

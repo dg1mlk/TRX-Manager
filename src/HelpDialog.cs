@@ -41,7 +41,7 @@ namespace Ft991aBackup
             ClientSize = new Size(1040, 720); MinimumSize = new Size(700, 450);
             BackColor = t.Surface; ForeColor = t.Text; Font = new Font("Segoe UI", 9.5f);
             KeyPreview = true;
-            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            Icon = AppIcon.Shared;
             HandleCreated += (s, e) => Theme.ApplyTitleBar(this, t.IsDark);
 
             chapters = LoadChapters();
