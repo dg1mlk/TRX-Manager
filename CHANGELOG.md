@@ -7,6 +7,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ### Behoben
 - FT8 und FT4: Braucht das Gerät lange zum Umschalten auf Senden, merkt sich das Programm die gemessene Zeit und tastet beim nächsten Mal nicht mehr, wenn sie nicht reicht. War das Gerät schon kurz ohne Ton auf Senden, steht das jetzt im Hinweis statt „Nicht gesendet“.
 - Icom, digital senden: Hat das Programm einen Speicherkanal aufgerufen, wird das auch während der Sendung wieder geprüft. Einen Aufruf am Gerät erkennt es weiterhin an Frequenz oder Betriebsart.
+- Automatische Sicherung vor dem Schreiben: Zwei Sicherungen in derselben Sekunde bekamen denselben Namen, die erste ging verloren. Jetzt bleibt jede erhalten, die zweite heißt am Ende „_2“.
+- Logbuch: Wurde derselbe Kontakt in zwei Fenstern bearbeitet, überschrieb die zuletzt gespeicherte Fassung die andere ohne Hinweis. Jetzt zeigt das Programm beide Angaben und fragt, welche bleiben soll.
 
 ## [0.20.1] – 2026-12-30
 

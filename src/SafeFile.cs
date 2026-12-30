@@ -18,7 +18,12 @@ namespace Ft991aBackup
     {
         private const int Attempts = 20, PauseMs = 25;
 
-        public static void WriteAllText(string path, string text, Encoding encoding)
+        public static void WriteAllText(string path, string text, Encoding encoding) { Write(path, text, encoding, true); }
+
+        /// <summary>Wie <see cref="WriteAllText"/>, aber eine vorhandene Datei bleibt unberührt. false = es gibt sie schon, nichts geschrieben.</summary>
+        public static bool TryWriteNew(string path, string text, Encoding encoding) { return Write(path, text, encoding, false); }
+
+        private static bool Write(string path, string text, Encoding encoding, bool replace)
         {
             string full = Path.GetFullPath(path);
             string dir = Path.GetDirectoryName(full);
@@ -34,7 +39,15 @@ namespace Ft991aBackup
                     fs.Flush(true); // wirklich auf den Datenträger
                 }
                 // nacheinander ersetzen (Windows lässt sonst eigene Zwischendateien liegen); ein anderes Fenster liest die Datei vielleicht gerade
-                Exclusive(full, () => Retry(() => { if (File.Exists(full)) File.Replace(tmp, full, null); else File.Move(tmp, full); return true; }));
+                bool written = Exclusive(full, () => Retry(() =>
+                {
+                    if (!File.Exists(full)) File.Move(tmp, full); // ersetzt nie
+                    else if (replace) File.Replace(tmp, full, null);
+                    else return false;
+                    return true;
+                }));
+                if (!written) File.Delete(tmp);
+                return written;
             }
             catch
             {

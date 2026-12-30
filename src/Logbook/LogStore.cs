@@ -10,6 +10,9 @@ using System.Text;
 
 namespace Ft991aBackup.Logbook;
 
+/// <summary>Ergebnis beim Speichern eines geänderten Kontakts. Conflict = inzwischen anderswo geändert, nichts geschrieben.</summary>
+internal enum UpdateResult { Saved, Deleted, Conflict }
+
 /// <summary>
 /// Kontakte dauerhaft speichern. Jede Änderung liest die Datei neu, ändert und schreibt sie, während kein anderes Fenster dasselbe tut.
 /// Vor der ersten Änderung eines Tages entsteht eine Sicherung daneben; ließ sich die Datei nicht ganz lesen, bleibt sie als Kopie liegen.
@@ -90,15 +93,23 @@ internal sealed class LogStore(string path)
         return (added > 0, (added, records.Count - added));
     });
 
-    /// <summary>Geänderten Kontakt speichern; er gilt danach wieder als noch nicht ausgegeben. false = inzwischen gelöscht.</summary>
-    internal bool Update(QsoRecord r) => Change(list =>
+    /// <summary>
+    /// Geänderten Kontakt speichern; er gilt danach wieder als noch nicht ausgegeben. <paramref name="before"/> ist der Stand, von dem die Änderung ausging:
+    /// Steht im Logbuch inzwischen etwas anderes, wird nichts geschrieben und dieser Inhalt geliefert.
+    /// </summary>
+    internal (UpdateResult Result, QsoRecord? Current) Update(QsoRecord r, QsoRecord before) => Change<(UpdateResult, QsoRecord?)>(list =>
     {
         int i = list.FindIndex(x => x.Id == r.Id);
-        if (i < 0) return (false, false);
+        if (i < 0) return (false, (UpdateResult.Deleted, null));
+        string now = Content(list[i]);
+        if (now != Content(before) && now != Content(r)) return (false, (UpdateResult.Conflict, list[i]));
         list[i] = r.Clone();
         list[i][QsoRecord.ExportedField] = "";
-        return (true, true);
+        return (true, (UpdateResult.Saved, null));
     });
+
+    /// <summary>Alle Angaben eines Kontakts zum Vergleichen, ohne das Kennzeichen „ausgegeben“.</summary>
+    private static string Content(QsoRecord r) => string.Join('\n', r.Fields.Where(f => f.Key != QsoRecord.ExportedField).OrderBy(f => f.Key, StringComparer.Ordinal));
 
     internal int Delete(IEnumerable<string> ids)
     {
@@ -117,7 +128,5 @@ internal sealed class LogStore(string path)
             foreach (var r in list.Where(r => set.TryGetValue(r.Id, out var content) && content == Content(r))) { r[QsoRecord.ExportedField] = now; changed = true; }
             return (changed, changed);
         });
-
-        static string Content(QsoRecord r) => string.Join('\n', r.Fields.Where(f => f.Key != QsoRecord.ExportedField).OrderBy(f => f.Key, StringComparer.Ordinal));
     }
 }
