@@ -997,12 +997,24 @@ internal static class TransmitSelfTest
             strongest = (top + 1) * DigitalSpectrum.MaxHz / 256.0;
             amplitude = bins[top];
         };
-        live.StatusChanged += st => { if (st.Transmitting && calibration.Feed(TimeSync.UtcNow, tx.Timing, st.PoRaw, st.AlcRaw, st.SwrRaw)) tx.Stop(); };
+        // Nach dem ersten hohen ALC-Messwert muss der nächste das Ende bringen. In Messwerten geprüft, nicht in Sekunden: Wie dicht sie kommen, hängt vom Rechner ab
         var spent = Stopwatch.StartNew();
+        double stoppedAt = -1, wantedAt = -1;
+        bool overdue = false;
+        live.StatusChanged += st =>
+        {
+            if (!st.Transmitting) return;
+            var (now, timing) = (TimeSync.UtcNow, tx.Timing);
+            bool done = calibration.Feed(now, timing, st.PoRaw, st.AlcRaw, st.SwrRaw);
+            if (done) { stoppedAt = spent.Elapsed.TotalSeconds; tx.Stop(); }
+            if (stoppedAt >= 0 || timing is not { Start: { } begin, End: not null }) return;
+            if (wantedAt >= 0) overdue = true;
+            else if (MeterCal.AlcPercent(st.AlcRaw) > 10 && (now - begin).TotalSeconds is > 0 and var at && at % LevelCalibration.StepSeconds > 0.5) wantedAt = spent.Elapsed.TotalSeconds;
+        };
         var sent = tx.SendAsync(TxSignal.LevelSweep(1500), Device, 1).GetAwaiter().GetResult();
         var found = calibration.Result();
         Check(Math.Abs(strongest - 1500) < 25 && amplitude is > 0.02 and < 0.2 && tx.AudioAt(TimeSync.UtcNow, 100) is null, $"TX-Spektrum: {strongest:0} Hz, {amplitude:0.000}");
-        Check(sent is { WasKeyed: true, Error: null, MayStillTransmit: false } && !sim.Transmitting && spent.Elapsed.TotalSeconds < 8, "Einmessen endet nicht, sobald die ALC eingreift: " + sent.Error);
+        Check(sent is { WasKeyed: true, Error: null, MayStillTransmit: false } && !sim.Transmitting && stoppedAt >= 0 && !overdue && spent.Elapsed.TotalSeconds - stoppedAt < 4, $"Einmessen endet nicht, sobald die ALC eingreift: Messwert {wantedAt:0.0} s, Stopp {stoppedAt:0.0} s, Ende {spent.Elapsed.TotalSeconds:0.0} s, {sent.Error}");
         // Auf einem ausgelasteten Rechner kann auf einer Stufe der Messwert fehlen, dann gilt die nächstkleinere: nie eine lautere
         Check(found is { Outcome: CalibrationOutcome.Found, Level: 10 or 7 }, "Einmessen am simulierten Gerät: " + found);
         Check(sim.Written.ToArray().All(w => !w.StartsWith("1A 05", StringComparison.Ordinal) && !w.StartsWith("14 ", StringComparison.Ordinal)), "Einmessen verstellt etwas am Gerät");
