@@ -26,7 +26,7 @@ jobs:
   start:
     needs: bauen
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -79,6 +79,12 @@ jobs:
             foreach ($s in 'versenkt','kopfzeilen','erhaben','flach') {
               Try-Start "$ver $s" "$s`r`n" $true
               Try-Start "$ver $s, nochmal" $null $true -again
+            }
+            # Sendeeinstellungen: Datei aus 0.19 (8 Zeilen, ohne Takt), sehr alt, mit Takt, unbrauchbar
+            $senden = [ordered]@{ 'aus 0.19' = "30`r`nUSB Audio CODEC`r`n20`r`n20 m`r`n5`r`n24`r`n`r`n-1`r`n"; 'eine Zeile' = "30`r`n"; 'Takt 3' = "30`r`n`r`n20`r`n`r`n-1`r`n24`r`n`r`n-1`r`n3`r`n"; 'Takt 99' = "30`r`n`r`n20`r`n`r`n-1`r`n24`r`n`r`n-1`r`n99`r`n"; 'Unsinn' = "x`r`n`r`nabc`r`n`r`n`r`n`r`n`r`n`r`nquatsch`r`n"; 'leer' = '' }
+            foreach ($k in $senden.Keys) {
+              [IO.File]::WriteAllText("$data\digital-senden.txt", $senden[$k])
+              Try-Start "$ver Senden $k" $null $true
             }
             Try-Start "$ver ohne Datei" $null $true
             Try-Start "$ver unbekannt" 'quatsch' $true
