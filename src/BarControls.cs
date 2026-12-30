@@ -105,7 +105,7 @@ namespace Ft991aBackup
         private decimal value;
         private int pressed, hover; // −1 = Taste −, +1 = Taste +, 0 = keine
 
-        public decimal Minimum { get; init; }
+        public decimal Minimum { get; set; }
         public decimal Maximum { get; init; } = 100;
         public decimal Increment { get; init; } = 1;
         /// <summary>Einheit hinter der Zahl, z. B. „Hz“.</summary>
@@ -258,24 +258,30 @@ namespace Ft991aBackup
         }
     }
 
-    /// <summary>Obere Zeile: Umschaltleiste links, eine Gruppe rechts; passt beides nicht nebeneinander, steht die Gruppe darunter.</summary>
+    /// <summary>Obere Zeile: Umschaltleiste links, daneben wahlweise ein Zusatz, eine Gruppe rechts; passt beides nicht nebeneinander, steht die Gruppe darunter.</summary>
     internal sealed class ModeRow : Panel, IBarSurface
     {
         private const int PadX = Digital.DigitalPage.BarSide, PadY = 6, Gap = 16;
         /// <summary>Abstand zur nächsten Fläche.</summary>
         private const int Below = 8;
         private readonly SegmentBar left;
-        private readonly Control right;
+        private readonly Control right, extra;
 
-        public ModeRow(SegmentBar left, Control right)
+        /// <summary>Zusatz neben der Umschaltleiste zeigen; bricht mit um, wenn kein Platz ist.</summary>
+        public bool ShowExtra { get => extra.Visible; set { extra.Visible = showExtra = value; PerformLayout(); } }
+        private bool showExtra;
+
+        public ModeRow(SegmentBar left, Control right, Control extra)
         {
-            (this.left, this.right) = (left, right);
+            (this.left, this.right, this.extra) = (left, right, extra);
+            extra.Visible = false;
             DoubleBuffered = true;
             ResizeRedraw = true;
             Dock = DockStyle.Top;
             Height = FieldPanel.FieldHeight + 2 * PadY;
             Controls.Add(left);
             Controls.Add(right);
+            Controls.Add(extra);
         }
 
         public int BarSize => Height;
@@ -298,9 +304,15 @@ namespace Ft991aBackup
             var bar = left.GetPreferredSize(Size.Empty);
             if (bar.Width > inner) bar = left.GetPreferredSize(new Size(inner, 0));
             left.SetBounds(PadX, PadY, bar.Width, bar.Height);
-            bool beside = bar.Width + Gap + group.Width <= inner;
+            // Zusatz direkt rechts neben der Leiste, sonst am Anfang der nächsten Zeile
+            var more = showExtra ? extra.GetPreferredSize(Size.Empty) : Size.Empty;
+            bool joined = showExtra && bar.Width + Gap / 2 + more.Width <= inner;
+            int used = bar.Width + (joined ? Gap / 2 + more.Width : 0), start = showExtra && !joined ? more.Width + Gap : 0;
+            bool beside = start == 0 && used + Gap + group.Width <= inner;
             int top = beside ? PadY : left.Bottom + PadY;
-            right.SetBounds(beside ? Width - PadX - group.Width : PadX, top, group.Width, group.Height);
+            if (showExtra) extra.SetBounds(joined ? left.Right + Gap / 2 : PadX, joined ? PadY : top, more.Width, more.Height);
+            if (start > 0 && start + group.Width > inner) { top += more.Height + PadY; start = 0; }
+            right.SetBounds(beside ? Width - PadX - group.Width : PadX + start, top, group.Width, group.Height);
             int height = Math.Max(left.Bottom, right.Bottom) + PadY + (last ? Below : 0);
             if (Height != height) Height = height;
         }

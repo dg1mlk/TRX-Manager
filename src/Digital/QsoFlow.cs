@@ -28,6 +28,10 @@ internal sealed class QsoFlow
     internal QsoStep Step { get; private set; } = QsoStep.Cq;
     /// <summary>73 gesendet oder empfangen.</summary>
     internal bool Done { get; private set; }
+    /// <summary>
+    /// Anruf bei einer DXpedition mit Fox/Hound: Anruf, R+Rapport, fertig mit dem RR73 der DXpedition. Ein 73 wird nicht gesendet.
+    /// </summary>
+    internal bool Dxpedition { get; set; }
 
     /// <summary>Schritte, deren Meldung an diese Gegenstation schon gesendet wurde.</summary>
     internal HashSet<QsoStep> SentSteps { get; } = [];
@@ -41,6 +45,9 @@ internal sealed class QsoFlow
     internal static QsoStep[] StepsFor(string mode) => IsFtx(mode)
         ? [QsoStep.Call, QsoStep.Report, QsoStep.RogerReport, QsoStep.Rr73, QsoStep.Bye, QsoStep.Cq]
         : [QsoStep.Call, QsoStep.Report, QsoStep.Bye, QsoStep.Cq];
+
+    /// <summary>Schritte des laufenden Ablaufs.</summary>
+    internal QsoStep[] Steps => Dxpedition ? [QsoStep.Call, QsoStep.RogerReport, QsoStep.Rr73] : StepsFor(Mode);
 
     internal void Reset(string mode)
     {
@@ -78,7 +85,28 @@ internal sealed class QsoFlow
         return Digital.Ftx.IsCall(p[0]) && Digital.Ftx.IsCall(p[1]) ? (p[1], p[0], p.Length > 2 ? p[2] : "") : null;
     }
 
-    internal static bool IsFor(string message, string myCall) => myCall.Length > 0 && Parse(message) is { } m && m.To == myCall && m.From != myCall;
+    /// <summary>
+    /// Doppelmeldung einer DXpedition „K1ABC RR73; W9XYZ &lt;T88XYZ&gt; -12“ als zwei Meldungen: „K1ABC &lt;T88XYZ&gt; RR73“ und „W9XYZ &lt;T88XYZ&gt; -12“.
+    /// Alles andere bleibt, wie es ist.
+    /// </summary>
+    internal static string[] Split(string message)
+    {
+        int at = message.IndexOf(" RR73; ", StringComparison.Ordinal);
+        if (at <= 0) return [message];
+        string next = message[(at + 7)..];
+        var p = next.Split(' ');
+        return p.Length == 3 && p[1].StartsWith('<') ? [$"{message[..at]} {p[1]} RR73", next] : [message];
+    }
+
+    /// <summary>Der Teil einer Meldung, der mich betrifft; ohne einen solchen der erste.</summary>
+    private static string Mine(string message, string myCall)
+    {
+        var parts = Split(message);
+        return Array.Find(parts, p => myCall.Length > 0 && Parse(p) is { } m && m.To == myCall && m.From != myCall) ?? parts[0];
+    }
+
+    internal static bool IsFor(string message, string myCall) => myCall.Length > 0 && Parse(Mine(message, myCall)) is { } m && m.To == myCall && m.From != myCall;
+    internal static bool IsFrom(string message, string call) => call.Length > 0 && Parse(Split(message)[0])?.From == call;
 
     /// <summary>
     /// Angeklickte Meldung: Gegenstation übernehmen und den passenden Schritt wählen. CQ oder Meldung an andere → Anruf,
@@ -86,20 +114,30 @@ internal sealed class QsoFlow
     /// </summary>
     internal bool Click(FtxSpot spot, string myCall)
     {
-        if (myCall.Length == 0 || Parse(spot.Message) is not { } m || m.From == myCall) return false;
+        if (myCall.Length == 0 || Parse(Mine(spot.Message, myCall)) is not { } m || m.From == myCall) return false;
         SetPartner(m.From);
         Take(spot, m.Last);
         Done = false;
         Step = m.To == myCall ? Next(m.Last) : QsoStep.Call;
+        if (Dxpedition && Step is QsoStep.Report or QsoStep.Bye) Step = QsoStep.Call; // ohne Rapport der DXpedition gibt es nur den Anruf
         return true;
     }
 
     /// <summary>Neue Meldung der Gegenstation an das eigene Rufzeichen führt den Ablauf weiter. true = Schritt geändert, Sendetext erneuern.</summary>
     internal bool Receive(FtxSpot spot, string myCall)
     {
-        if (Partner.Length == 0 || spot.Mode != Mode || Parse(spot.Message) is not { } m || m.From != Partner || m.To != myCall) return false;
+        if (Partner.Length == 0 || spot.Mode != Mode || Parse(Mine(spot.Message, myCall)) is not { } m || m.From != Partner || m.To != myCall) return false;
         var before = Step;
         Take(spot, m.Last);
+        if (Dxpedition && Next(m.Last) is QsoStep.Bye or QsoStep.Report)
+        {
+            // RR73 zählt nur nach dem eigenen R+Rapport; darauf folgt nichts mehr
+            if (Next(m.Last) == QsoStep.Report || !SentSteps.Contains(QsoStep.RogerReport)) return false;
+            Step = QsoStep.Rr73;
+            SentSteps.Add(QsoStep.Rr73);
+            Done = true;
+            return false;
+        }
         if (m.Last == "73") { Done = true; return false; }
         Step = Next(m.Last);
         if (Step != QsoStep.Bye) Done = false;
@@ -129,6 +167,7 @@ internal sealed class QsoFlow
     internal bool Choose(QsoStep step)
     {
         if (step != QsoStep.Cq && Partner.Length == 0) return false;
+        if (Dxpedition && step is not (QsoStep.Call or QsoStep.RogerReport)) return false;
         Step = step;
         return true;
     }
@@ -141,7 +180,7 @@ internal sealed class QsoFlow
     {
         if (text.StartsWith("CQ ", StringComparison.OrdinalIgnoreCase)) { Clear(); return; }
         if (Partner.Length == 0) return;
-        SentSteps.UnionWith(StepsFor(Mode).Where(Is));
+        SentSteps.UnionWith(Steps.Where(Is));
         if (Is(QsoStep.Report) || Is(QsoStep.RogerReport)) reportSent = true;
         else if (Is(QsoStep.Bye)) Done = true;
 

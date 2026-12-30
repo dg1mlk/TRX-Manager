@@ -4,6 +4,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Neu
+- FT8: DXpeditionen mit Fox/Hound anrufen. Der Knopf „DXpedition“ neben den Betriebsarten schaltet um: Das Programm ruft oberhalb von 1000 Hz, höchstens viermal je „Senden“ und nur, solange die DXpedition zu lesen ist. Für R+Rapport wechselt es auf deren Tonfrequenz, mit ihrem RR73 ist der Kontakt fertig. Links steht, wem sie gerade antwortet. Bisher nur mit erzeugten Signalen geprüft, nicht am Funkgerät. SuperFox geht damit nicht.
+- FT8: Doppelmeldungen von DXpeditionen („K1ABC RR73; W9XYZ <T88XYZ> -12“) werden gelesen, auch ohne den neuen Modus. Bisher fehlten sie in der Liste.
+
 ## [0.21] – 2026-12-30
 
 ### Hinweis

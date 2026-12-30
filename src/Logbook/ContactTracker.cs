@@ -39,6 +39,12 @@ internal sealed class ContactTracker
     /// <summary>FT8/FT4-Meldung, gesendet oder empfangen. hz = Sendefrequenz (Gerät plus Ton) bzw. beim Empfang die Gerätefrequenz.</summary>
     internal void Ftx(string mode, string message, bool sent, DateTime utc, long hz, string myCall)
     {
+        // Die Doppelmeldung einer DXpedition zählt als zwei Meldungen
+        foreach (string part in QsoFlow.Split(message)) FtxPart(mode, part, sent, utc, hz, myCall);
+    }
+
+    private void FtxPart(string mode, string message, bool sent, DateTime utc, long hz, string myCall)
+    {
         if (myCall.Length == 0 || QsoFlow.Parse(message) is not { } m) return;
         if (!sent && m.Last.Length == 4 && m.Last != "RR73" && TxSignal.Grid4(m.Last) == m.Last)
         {
