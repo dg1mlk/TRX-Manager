@@ -36,6 +36,7 @@ namespace Ft991aBackup
             new(1, "Normalfrequenz", FrequencyCheckSelfTest.Run),
             new(4, "Robustheit", RobustSelfTest.Run),
             new(3, "Zeichnen", RedrawSelfTest.Run),
+            new(2, "Statuszeile digital", Digital.StatusTextSelfTest.Run),
             new(2, "Live-Reiter", LiveAudioSelfTest.Run),
             // Senden in digitalen Betriebsarten: nur simulierte Geräte, nichts geht auf Sendung
             new(3, "Senden", Digital.TransmitSelfTest.Run),

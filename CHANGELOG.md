@@ -23,6 +23,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Gerätemenüs im Kopf: Heißt ein Gerät wie sein Modell, steht der Name nur noch einmal da, etwa „IC-705 · WLAN 192.168.1.20“. Bei einem eigenen Namen bleibt die Zeile wie bisher.
 
 ### Behoben
+- Digital: Nach dem Wechsel der Betriebsart blieb die Meldung der vorherigen stehen, etwa „WSPR: Zyklus … hat schon begonnen“ über dem SSTV-Bild. Jetzt steht dort immer nur, was zur gewählten Betriebsart gehört. Das gilt auch für den Filterhinweis in der Sendezeile und den Hinweis auf eine falsch gehende PC-Uhr.
 - Digital: Beim Öffnen des Reiters und beim Wechsel der Betriebsart (WSPR, FT8, CW …) flackerte die Seite, weil ihre Elemente mehrmals nacheinander neu gezeichnet wurden. Jetzt erscheint sie in einem Zug, auch schneller als bisher. Das gilt ebenso für den Wechsel zwischen den anderen Reitern.
 - SSTV-Empfang: Bilder in Robot 36, Robot 72 und PD hatten zu wenig Kontrast (Schwarz war dunkelgrau, Weiß hellgrau), weil der Wertebereich der Spezifikation nicht beachtet wurde. Bei PD 180 stimmte die Zeilendauer nicht genau. Mit erzeugten Signalen geprüft.
 - FT8/FT4: Der Ablauf hielt mit „beschäftigt“ an, wenn die Gegenstation im selben Takt dir und einer anderen Station antwortete. Jetzt gilt die Meldung an dich.

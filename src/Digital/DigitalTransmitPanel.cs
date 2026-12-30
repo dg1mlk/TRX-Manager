@@ -440,6 +440,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     internal void SetSelection(DecoderSelection next)
     {
         bool modeChanged = next.Mode != selection.Mode;
+        if (modeChanged) noticeUntil = 0; // z. B. „Filter für SSTV …“ gehört zur bisherigen Betriebsart
         if (!level.ShowsLive && level.Value != levels[LevelSlot]) SetByHand(CurrentKey); // gerade erst verstellt: gehört zur bisherigen Betriebsart
         selection = next;
         if (level.Value != levels[LevelSlot]) { level.Value = levels[LevelSlot]; ShowLevel(); }
