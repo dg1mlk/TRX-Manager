@@ -25,7 +25,7 @@ namespace Ft991aBackup
         private readonly ModernButton btnGear = new ModernButton("⚙", ButtonKind.Ghost);
         /// <summary>Gespeichertes Gerät wählen (auch im laufenden Betrieb), oben rechts neben der Verbindungsanzeige.</summary>
         private readonly ModernButton btnStation = new ModernButton("", ButtonKind.Ghost);
-        /// <summary>Rechts neben dem Gerätenamen: weiteres Gerät in einem neuen Fenster öffnen.</summary>
+        /// <summary>Rechts vom Gerätenamen, über dem ⚙: weiteres Gerät in einem neuen Fenster öffnen.</summary>
         private readonly WindowButton btnNewWindow = new WindowButton();
         /// <summary>Live-Betrieb starten/pausieren, oben rechts neben ⏻ (früher im Live-Reiter).</summary>
         private readonly ModernButton btnLive = new ModernButton("");
@@ -56,6 +56,8 @@ namespace Ft991aBackup
         private TuningPanel tuning;
         /// <summary>Band-Scope des Geräts (nur Icom, CI-V 27 00); null bei FT-991A und Kenwood.</summary>
         private BandScopePanel bandScope;
+        /// <summary>Ton am PC und PTT im Live-Reiter; nur Geräte mit WLAN-Ton (IC-705, IC-7110).</summary>
+        private LiveAudioPanel liveAudio;
         private bool scopeConnected;
         private FilterPanel filter;
         private readonly ModernButton btnInfo = new ModernButton(L.T("ⓘ  Info"), ButtonKind.Ghost);
@@ -214,6 +216,12 @@ namespace Ft991aBackup
                 bandScope.MenuChangesRequested += () => MenuChangesDialog.Open(this, rig);
                 livePage.AddScope(bandScope); // rechts neben dem Speicher über den Funktionen
                 bandScope.SetConnected(false);
+            }
+            if (RigProfiles.Current is IcomProfile { IsIc7110: true } or IcomProfile { IsIc705: true })
+            {
+                liveAudio = new LiveAudioPanel();
+                liveAudio.Info += s => Log(s);
+                livePage.AddAudio(liveAudio);
             }
             rig.FrequencyPreview += hz => { display.PreviewHz = hz; display.Invalidate(); };
             display.FrequencyEntered += hz => rig.Tune(hz, null, L.T("Eingabe"));
@@ -672,7 +680,7 @@ namespace Ft991aBackup
             {
                 if (e.Control && e.KeyCode == Keys.S) { Save(false); e.Handled = true; }
                 else if (e.Control && e.KeyCode == Keys.O) { OpenFileDialogAndLoad(); e.Handled = true; }
-                else if (e.KeyCode == Keys.Escape && (digitalPage.StopTransmission() | receiverBar.StopTransmission())) { e.Handled = e.SuppressKeyPress = true; }
+                else if (e.KeyCode == Keys.Escape && (digitalPage.StopTransmission() | receiverBar.StopTransmission() | (liveAudio != null && liveAudio.StopTransmission()))) { e.Handled = e.SuppressKeyPress = true; }
                 else if (e.KeyCode == Keys.F1) { HelpDialog.ShowAt(this, HelpDialog.ChapterForTab[currentPage]); e.Handled = true; }
             };
             DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
@@ -834,6 +842,7 @@ namespace Ft991aBackup
             if (rigView != null) { StyleGrid(rigView.Menus, t); StyleGrid(rigView.Memories, t); rigView.ApplyTheme(t); }
             livePage.ApplyTheme();
             if (bandScope != null) bandScope.ApplyTheme();
+            if (liveAudio != null) liveAudio.ApplyTheme();
             tuning.ApplyTheme();
             filter.ApplyTheme();
             dxPage.ApplyTheme();
@@ -947,6 +956,18 @@ namespace Ft991aBackup
             tabBar.ResumeLayout(true);
         }
 
+        private int gearCut;
+
+        /// <summary>Das leere obere Stück des ⚙-Knopfs dem Fensterknopf darüber überlassen, sonst überdecken sie sich.</summary>
+        private void CutGear(int rows)
+        {
+            if (rows == gearCut) return;
+            gearCut = rows;
+            var old = btnGear.Region;
+            btnGear.Region = new Region(new Rectangle(0, rows, btnGear.Width, btnGear.Height - rows));
+            old?.Dispose();
+        }
+
         private void PlaceHeader()
         {
             // Raster im Kopf: Mitte der oberen und der unteren Tastenreihe, beide zusammen so hoch wie das Frequenzfeld
@@ -968,14 +989,24 @@ namespace Ft991aBackup
             int connLeft;
             if (btnStation.Visible)
             {
-                // Geräteauswahl genau zwischen den beiden Reihen, darunter einzeilig die Verbindung, mittig zur unteren Tastenreihe
+                // Drei Zeilen als Block: links beginnen Sprache, Gerät und Verbindung an derselben Kante, rechts enden Hilfe, Fensterknopf und ⚙ gemeinsam.
+                // Es zählt der sichtbare Rand der Zeichen, nicht der des Knopfs. Die breiteste Zeile bestimmt die linke Kante.
                 btnStation.Height = 20;
-                int colWidth = Math.Max(btnStation.Width - 12 + btnNewWindow.Width, lblConn.Width);
-                connLeft = connRight - colWidth;
-                btnStation.Location = new Point(connLeft - 12, (upperMid + lowerMid - btnStation.Height) / 2); // Schrift bündig mit der Zeile darunter
-                btnNewWindow.Height = btnStation.Height;
-                btnNewWindow.Location = new Point(btnStation.Right, btnStation.Top);
-                lblConn.Location = new Point(connLeft, lowerMid - lblConn.Height / 2);
+                btnNewWindow.Height = WindowButton.IconHeight + 3; // niedrig, damit er das ⚙ darunter nicht verdeckt
+                int right = btnGear.Left + btnGear.Ink.Right;
+                btnHelp.Left = right - btnHelp.Ink.Right;
+                btnNewWindow.Left = right - btnNewWindow.Ink.Right;
+                int langInk = btnLang.Ink.Left, stationInk = btnStation.Ink.Left, connInk = TextInk.Measure(lblConn.Text, lblConn.Font, lblConn.Size, TextFormatFlags.Default).Left;
+                connLeft = Math.Min(btnHelp.Left - 2 - btnInfo.Width - 2 - btnLang.Width + langInk,
+                    Math.Min(btnNewWindow.Left - btnStation.Width + stationInk, connRight - lblConn.Width + connInk));
+                btnLang.Left = topX = connLeft - langInk;
+                btnInfo.Left = (btnLang.Right + btnHelp.Left - btnInfo.Width) / 2;
+                // Geräteauswahl genau zwischen den beiden Reihen, darunter einzeilig die Verbindung, mittig zur unteren Tastenreihe
+                int stationMid = (upperMid + lowerMid) / 2;
+                btnStation.Location = new Point(connLeft - stationInk, stationMid - btnStation.Height / 2);
+                btnNewWindow.Top = stationMid - btnNewWindow.Height / 2;
+                lblConn.Location = new Point(connLeft - connInk, lowerMid - lblConn.Height / 2);
+                CutGear(btnNewWindow.Bottom - btnGear.Top);
             }
             else
             {
@@ -2013,7 +2044,8 @@ namespace Ft991aBackup
             ShowRadioStatus(st); livePage.ShowStatus(st); rig.OnStatus(st); tuning.ShowStatus(st); filter.ShowStatus(st);
             // „nicht verbunden“ passt nicht zu einem Gerät, das gerade antwortet; einen Ausfall (false) hebt nur OnLiveState auf
             if (st.Valid && lastConnOk == null) SetConn(true, chkSim.Checked ? L.T("Simulation live") : liveConnText ?? RigProfiles.Brand("FT-991A live"));
-            if (bandScope != null && st.Valid) bandScope.MarkerHz = st.FrequencyHz;
+            if (bandScope != null && st.Valid) { bandScope.MarkerHz = st.FrequencyHz; bandScope.Transmitting = st.Transmitting; }
+            if (liveAudio != null) liveAudio.ShowStatus(st);
             meter.SetValues(true, st.SMeter, st.PoRaw, st.SwrRaw, st.AlcRaw, st.FrequencyHz, st.Transmitting);
             meterBars.SetValues(true, st.PoRaw, st.SwrRaw, st.AlcRaw, st.Transmitting);
         }
@@ -2028,6 +2060,7 @@ namespace Ft991aBackup
         {
             livePage.SetLive(ok, ok ? null : (text == "pausiert" ? null : L.T("Live-Betrieb: ") + L.T(text)));
             LiveFuncStrip.SetConnected(ok);
+            if (liveAudio != null) liveAudio.SetConnected(ok);
             if (bandScope != null && ok != scopeConnected)
             {
                 scopeConnected = ok;
@@ -2499,6 +2532,7 @@ namespace Ft991aBackup
             var pi = cbPort.SelectedItem as PortItem;
             IcomNetAudio.Selected = pi != null && pi.IsNetwork && !chkSim.Checked; // Wasserfall, Scope, Decoder: Ton über WLAN
             receiverBar.RefreshPcAudio();
+            if (liveAudio != null) liveAudio.RefreshPort();
             if (pi != null && (pi.IsNetwork || pi.IsTcp)) cbBaud.Enabled = cbStop.Enabled = false;
             else if (!busy && !chkSim.Checked) cbBaud.Enabled = cbStop.Enabled = true;
         }

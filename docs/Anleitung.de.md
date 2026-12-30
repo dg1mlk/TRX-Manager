@@ -70,7 +70,7 @@ Der IC-R8500 hat eine RS-232C-Buchse. Es gibt zwei Wege:
 Das S-Meter ist nur ein Anhaltswert: Das Handbuch nennt keine Zuordnung zu S-Stufen, angenommen ist die Skala des IC-7300. Auch die Hz-Angabe beim IF-Shift ist angenommen.
 
 ## Mehrere Geräte gleichzeitig
-Der Knopf mit dem kleinen Fenster und dem Plus, oben rechts neben dem Gerätenamen, zeigt die anderen gespeicherten Geräte. Ein Klick öffnet das gewählte Gerät in einem eigenen Fenster und verbindet es. Der Fenstertitel beginnt mit dem Gerätenamen.
+Der Knopf mit dem kleinen Fenster und dem Plus, oben rechts über dem Zahnrad, zeigt die anderen gespeicherten Geräte. Ein Klick öffnet das gewählte Gerät in einem eigenen Fenster und verbindet es. Der Fenstertitel beginnt mit dem Gerätenamen.
 - **Ein Gerät, ein Fenster:** Dasselbe Funkgerät lässt sich nicht in zwei Fenstern öffnen. Ist es schon offen, kommt das vorhandene Fenster nach vorn. Startet man das Programm ein zweites Mal, fragt es, welches freie Gerät es öffnen soll.
 - **Getrennt je Fenster:** Verbindung, Bandspeicher, Ansichten und Sendepegel. Das weitere Fenster merkt sich diese Werte je Gerät. Den Sendepegel dort beim ersten Mal neu einmessen.
 - **Gemeinsam:** Geräteliste, Rufzeichen, Cluster-Adresse, Sprache und KW-Hörplan. Eine Änderung an Rufzeichen oder Sprache übernimmt ein schon offenes anderes Fenster erst beim nächsten Start.
@@ -145,6 +145,15 @@ Bedienung:
 - Das Feld **„Funktion suchen“** filtert die Liste. Steht das Gesuchte im Kopf oder in der Leiste oben, sagt das die Beschriftung daneben.
 
 **Averaging im Band-Scope (IC-7110, IC-705, IC-7300):** Der Knopf **„AVG“** neben VBW schaltet die Mittelung am Gerät um: OFF, 2, 3, 4 Durchläufe. OFF zeigt die meisten Einzelheiten, 4 die ruhigste Kurve. Das ist eine Menüeinstellung des Geräts; mit **„↺“** daneben lässt sie sich zurücksetzen (siehe „Geänderte Geräteeinstellungen zurücksetzen“ bei den Menü-Einstellungen).
+
+**Referenzpegel im Band-Scope:** Mit **„Auto“** (ab Werk an) stellt das Programm REF am Gerät so nach, dass das Rauschen gerade sichtbar ist. Auch das Scope auf dem Display des Geräts ändert sich dadurch, Empfang und Ton nicht. Ausschalten bringt den vorher eingestellten Wert zurück. **−** und **+** stellen von Hand ein und schalten die Automatik aus.
+
+**Ton am PC und PTT (IC-7110 und IC-705 über WLAN):** Unter den Funktionen stehen zwei Karten.
+- **Empfang (RX):** Ausgabegerät und Lautstärke am PC. Ein und aus geht der Ton mit der Taste **„Ton am PC“** im Kopf. AF am Gerät bleibt davon unberührt.
+- **Senden (TX):** Zuerst das Mikrofon wählen. Es läuft nur, solange dieser Reiter zu sehen und das Gerät verbunden ist. Die Verstärkung am besten so einstellen, dass die ALC beim Sprechen gerade nicht anzeigt.
+- **PTT:** Zum Sprechen gedrückt halten. Das Gerät schaltet in den Datenmodus derselben Betriebsart (USB wird USB-D, FM wird FM-D), nach dem Loslassen zurück. Das geht in SSB und FM. DATA MOD muss am Gerät auf Wi-Fi bzw. WLAN stehen (Knopf im Reiter Digital). Der Ton kommt rund 0,3 Sekunden verzögert an.
+- Gesendet wird nur mit Rufzeichen, nur in Amateurfunkbändern und höchstens 3 Minuten. **Esc**, ein anderes Fenster oder ein anderer Reiter beenden das Senden sofort. Der Lautsprecher am PC ist beim Senden stumm.
+- Der Knopf **TX** im Kopf sendet weiter mit dem Mikrofon am Gerät.
 
 Der Live-Betrieb startet nach dem Programmstart von selbst, sobald die Verbindung steht. Der Knopf **„⏸ Live“** oben rechts neben ⏻ pausiert ihn und gibt den COM-Port frei, z. B. für WSJT-X; **„▶ Live“** verbindet wieder. Beim Lesen und Schreiben einer Sicherung pausiert Live automatisch.
 
