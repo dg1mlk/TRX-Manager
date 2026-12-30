@@ -30,7 +30,7 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
     internal const int Js8MaxSeconds = 300;
 
     /// <summary>Takt in Sekunden (FT8 15, FT4 7,5, WSPR 120); 0 = Beginn jederzeit.</summary>
-    internal double Period => Js8?.SlotSeconds ?? PeriodOf(Mode);
+    internal double Period { get => field > 0 ? field : Js8?.SlotSeconds ?? PeriodOf(Mode); init; }
     /// <summary>Beginn des Tons nach dem Taktanfang.</summary>
     internal double StartOffset => Js8?.StartDelay ?? (Mode == "WSPR" ? 1.0 : Period > 0 ? 0.5 : 0);
 
