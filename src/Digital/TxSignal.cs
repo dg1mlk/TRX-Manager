@@ -79,7 +79,10 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
                 text = text.ToUpperInvariant();
                 if (FtxEncoder.Tones(protocol, text) is not { } tones)
                 {
-                    error = L.F("Dieser Text passt nicht in eine {0}-Meldung (freier Text: höchstens 13 Zeichen).", r.Mode);
+                    var calls = text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(c => c.Trim('<', '>')).ToArray();
+                    error = calls.Length == 2 && calls.All(c => Ftx.IsCall(c) && !Ftx.IsStandard(c))
+                        ? L.F("{0} überträgt keinen Rapport zwischen zwei langen oder zusammengesetzten Rufzeichen.", r.Mode)
+                        : L.F("Dieser Text passt nicht in eine {0}-Meldung (freier Text: höchstens 13 Zeichen).", r.Mode);
                     return null;
                 }
                 signal = new(r.Mode, text, f, f + (r.Mode == "FT8" ? 50 : 84), (rate, _) => FtxEncoder.Audio(protocol, tones, rate, f));
@@ -182,7 +185,7 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
         string grid = Grid4(locator);
         return mode switch
         {
-            "FT8" or "FT4" => $"CQ {myCall} {grid}".Trim(),
+            "FT8" or "FT4" => $"CQ {myCall} {(myCall.Length == 0 || Ftx.IsStandard(myCall) ? grid : "")}".Trim(), // sonst ist für den Locator kein Platz
             "WSPR" => $"{myCall} {(grid.Length > 0 ? grid : "????")} {(watts > 0 ? Dbm(watts) : "")}".TrimEnd(),
             _ => $"CQ CQ CQ DE {myCall} {myCall} {myCall} PSE K"
         };

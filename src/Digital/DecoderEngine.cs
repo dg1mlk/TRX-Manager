@@ -70,6 +70,9 @@ internal sealed class DecoderEngine
     public event Action<string>? AutoStatusChanged;
     public event Action<AutoDetectionResult>? AutoModeDetected;
 
+    /// <summary>FT8/FT4: gehörte Rufzeichen, siehe FtxDecoder.</summary>
+    internal FtxCallHash? FtxCalls { get; init; }
+
     public DecoderEngine(DecoderSettings settings) => _settings = settings;
 
     public void Configure(DecoderSettings settings)
@@ -192,7 +195,7 @@ internal sealed class DecoderEngine
             return;
         }
 
-        var decoder = new DecoderEngine(detectedSettings);
+        var decoder = new DecoderEngine(detectedSettings) { FtxCalls = FtxCalls };
         decoder.TextDecoded += text => TextDecoded?.Invoke(text);
         decoder.FaxLineReady += line => FaxLineReady?.Invoke(line);
         decoder.FaxImageStarted += width => FaxImageStarted?.Invoke(width);
@@ -236,7 +239,7 @@ internal sealed class DecoderEngine
     {
         if (_ftx is null)
         {
-            _ftx = new FtxDecoder(_settings.SampleRate, protocol);
+            _ftx = new FtxDecoder(_settings.SampleRate, protocol, FtxCalls);
             _ftx.TextDecoded += text => TextDecoded?.Invoke(text);
             _ftx.StatusChanged += text => FtxStatusChanged?.Invoke(text);
             _ftx.SpotDecoded += spot => FtxSpotDecoded?.Invoke(spot);

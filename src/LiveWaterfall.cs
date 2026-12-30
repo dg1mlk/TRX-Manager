@@ -30,6 +30,11 @@ namespace Ft991aBackup
         private Bitmap fall;
         private int[] pixels;
         private double floorDb = -90;
+        internal double FloorDb { get { return floorDb; } }
+        /// <summary>Leiser ist kein Empfangsrauschen mehr, sondern Stille (beim Senden liefert Icom über WLAN keinen Ton).</summary>
+        private const double SilenceDb = -140;
+        /// <summary>Das Gerät sendet: Der Rauschboden bleibt stehen, sonst ist die Anzeige danach eine Weile übersteuert.</summary>
+        public bool Transmitting;
         private readonly Font f11 = new Font("Segoe UI", 11f, GraphicsUnit.Pixel);
         private readonly ToolTip tip = new ModernTip();
 
@@ -199,7 +204,8 @@ namespace Ft991aBackup
             }
             // Rauschboden langsam nachführen (unteres Viertel der Werte)
             var sorted = (float[])line.Clone(); Array.Sort(sorted);
-            floorDb += (sorted[sorted.Length / 4] - floorDb) * 0.02;
+            float quiet = sorted[sorted.Length / 4];
+            if (!Transmitting && quiet > SilenceDb) floorDb += (quiet - floorDb) * 0.02;
             if (lastLine == null || lastLine.Length != line.Length) lastLine = (float[])line.Clone();
             else for (int x = 0; x < w; x++) lastLine[x] += (float)((line[x] - lastLine[x]) * TraceSmoothing);
 
@@ -208,10 +214,10 @@ namespace Ft991aBackup
                 if (fall != null) fall.Dispose();
                 fall = new Bitmap(w, h, PixelFormat.Format32bppRgb);
                 pixels = new int[w * h];
-                for (int i = 0; i < pixels.Length; i++) pixels[i] = ColorOf(0);
+                for (int i = 0; i < pixels.Length; i++) pixels[i] = SpectrumColors.Waterfall(0);
             }
             Array.Copy(pixels, 0, pixels, w, w * (h - 1));
-            for (int x = 0; x < w; x++) pixels[x] = ColorOf((line[x] - floorDb) / 45.0);
+            for (int x = 0; x < w; x++) pixels[x] = SpectrumColors.Waterfall((line[x] - floorDb) / 45.0);
             var data = fall.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppRgb);
             try
             {
@@ -240,20 +246,6 @@ namespace Ft991aBackup
             }
         }
 
-        // Farbverlauf wie bei üblichen Bandskopen (z. B. IC-7300): Dunkelblau → Blau → Cyan → Gelb → Rot
-        private static readonly int[][] Palette = { new[] { 0, 0, 48 }, new[] { 0, 40, 210 }, new[] { 0, 210, 255 }, new[] { 255, 235, 0 }, new[] { 255, 40, 0 } };
-
-        private static int ColorOf(double v)
-        {
-            v = Math.Max(0, Math.Min(1, v)) * (Palette.Length - 1);
-            int i = Math.Min(Palette.Length - 2, (int)v);
-            double t = v - i;
-            int r = (int)(Palette[i][0] + (Palette[i + 1][0] - Palette[i][0]) * t);
-            int g = (int)(Palette[i][1] + (Palette[i + 1][1] - Palette[i][1]) * t);
-            int b = (int)(Palette[i][2] + (Palette[i + 1][2] - Palette[i][2]) * t);
-            return unchecked((int)0xFF000000) | (r << 16) | (g << 8) | b;
-        }
-
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
@@ -279,16 +271,13 @@ namespace Ft991aBackup
             if (running && fall != null) g.DrawImageUnscaled(fall, 1, SpecH + 1);
             if (running && lastLine != null && lastLine.Length > 1)
             {
-                var pts = new PointF[lastLine.Length + 2];
+                var pts = new PointF[lastLine.Length];
                 for (int x = 0; x < lastLine.Length; x++)
                 {
                     double v = Math.Max(0, Math.Min(1, (lastLine[x] - floorDb) / 45.0));
-                    pts[x + 1] = new PointF(x + 1, (float)(SpecH - v * (SpecH - 3)));
+                    pts[x] = new PointF(x + 1, (float)(SpecH - v * (SpecH - 3)));
                 }
-                pts[0] = new PointF(1, SpecH); pts[pts.Length - 1] = new PointF(lastLine.Length, SpecH);
-                using (var b = new SolidBrush(Color.FromArgb(110, 60, 140, 230))) g.FillPolygon(b, pts);
-                var top = new PointF[lastLine.Length]; Array.Copy(pts, 1, top, 0, top.Length);
-                using (var p = new Pen(Color.FromArgb(170, 215, 255), 1f)) g.DrawLines(p, top);
+                using (var p = new Pen(SpectrumColors.Line, 1f)) g.DrawLines(p, pts);
             }
             using (var b = new SolidBrush(muted))
             using (var sfC = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })

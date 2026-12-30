@@ -107,6 +107,10 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     internal event Action? SendPressed;
     /// <summary>Durchgang zu Ende; true = vollständig gesendet, ohne Fehler und mit Leistung.</summary>
     internal event Action<bool>? Finished;
+    /// <summary>Bei <see cref="Finished"/>: nicht gesendet, weil das Gerät nicht rechtzeitig geantwortet hat (Meldung und geplanter Beginn).</summary>
+    internal (string Text, DateTimeOffset Start)? Missed { get; private set; }
+    internal static string MissedText => L.T("Diese Sendung ist ausgefallen: Das Gerät hat nicht rechtzeitig geantwortet. Nächster Versuch im nächsten passenden Takt.");
+    private int seriesMissed;
     /// <summary>Stopp oder Esc.</summary>
     internal event Action? StopPressed;
     private bool following;
@@ -555,6 +559,14 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     /// <summary>Durchgang zu Ende: Empfangszyklus abwarten oder Schluss. Die Meldung des Durchgangs steht schon in der Statuszeile.</summary>
     private void SeriesSent(bool ok)
     {
+        if (!ok && Missed is not null && ++seriesMissed < QsoRunner.MaxMisses)
+        {
+            // Aussetzer der Verbindung: Die Serie geht im nächsten Takt weiter
+            PlanSeries(); seriesTimer.Start(); UpdateButtons();
+            ShowStatus(MissedText, true);
+            return;
+        }
+        seriesMissed = 0;
         if (!ok) { EndSeries(null); return; }
         seriesSent++;
         if (seriesHighSwr >= HighSwrReadings) EndSeries(L.T("WSPR-Serie beendet: Das SWR lag über 3. Bitte Antenne und Tuner prüfen."));
@@ -647,6 +659,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         }
         sentSlot = LevelSlot;
         waiting = signal.Period > 0 ? (selection.Mode, series ? seriesHz : dialHz) : null;
+        var planned = signal.Period > 0 ? DigitalTransmitter.NextStart(signal, TimeSync.UtcNow, parity) : TimeSync.UtcNow;
+        Missed = null;
         var task = transmitter.SendAsync(signal, device, measure is null ? level.Value / 100.0 : 1, parity, measure is not null, waiting?.Hz ?? 0);
         unconfirmed = false;
         UpdateButtons();
@@ -678,8 +692,9 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         else ShowStatus(result.WasKeyed && power.Max >= 0 ? L.F("Senden beendet, Empfang. Gemessene Leistung: bis {0}.", MeterCal.WattsAbout(power.Max))
             : result.WasKeyed ? L.T("Senden beendet, Empfang.") : L.T("Nicht gesendet (abgebrochen)."));
         if (dropped is { } why && !result.WasKeyed) ShowStatus(why, true);
-        dropped = null;
         bool sent = result is { WasKeyed: true, Error: null, MayStillTransmit: false } && !power.NoPower;
+        if (result.Missed && signal.Period > 0 && dropped is null) Missed = (signal.Text, planned);
+        dropped = null;
         if (signal.Mode != "TUNE") Finished?.Invoke(sent);
         if (series && SeriesOn) SeriesSent(sent);
     }
