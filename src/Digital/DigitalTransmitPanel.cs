@@ -1018,7 +1018,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     {
         if (SeriesOn && seriesSent > 0 && !transmitter.Active) { ShowSeries(); return; }
         if (!TxGuard.TxEnabled) ShowStatus(L.T("Senden gesperrt: Bitte zuerst im Reiter DX-Cluster das eigene Rufzeichen eingeben."), true);
-        else if (!TxSignal.CanSend(selection.Mode)) ShowStatus(L.T("Senden geht in CW, RTTY, PSK31, FT8, FT4 und WSPR – bitte oben eine dieser Betriebsarten wählen."));
+        else if (!TxSignal.CanSend(selection.Mode)) ShowStatus(L.T("Senden geht in CW, RTTY, PSK31, MFSK, Olivia, FT8, FT4 und WSPR – bitte oben eine dieser Betriebsarten wählen."));
         else if (shift?.Problem is { } moved) ShowStatus(moved, true);
         else if (LocatorMissing) ShowStatus(MissingLocatorText, true);
         else if (InputProblem is { } wrong) ShowStatus(wrong, true);
