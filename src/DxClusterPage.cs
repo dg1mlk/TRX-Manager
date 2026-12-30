@@ -38,6 +38,8 @@ namespace Ft991aBackup
         /// <summary>Steht über der Liste, wenn Meldungen da sind, die Filter aber alle ausblenden.</summary>
         private readonly FlowLayoutPanel filteredNotice = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, WrapContents = false, Visible = false };
         private readonly Label filteredText = new Label { AutoSize = true, Margin = new Padding(8, 8, 6, 0), Font = new Font("Segoe UI", 9.5f) };
+        /// <summary>Solange noch keine Meldung da ist: was hier erscheint und wie man anfängt.</summary>
+        private readonly EmptyHint noSpots;
         private readonly LinkLabel resetFilters = new LinkLabel { AutoSize = true, Margin = new Padding(0, 8, 0, 0), Font = new Font("Segoe UI", 9.5f), Text = L.T("Filter zurücksetzen") };
         private readonly Label hint = new Label { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
         private readonly TextBox console = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, Font = new Font("Consolas", 9f), WordWrap = false };
@@ -84,8 +86,10 @@ namespace Ft991aBackup
             filters.Controls.Add(recentOnly);
 
             // Liste der Meldungen
+            noSpots = new EmptyHint("", (L.T("▶  Verbinden"), ToggleConnection));
             var listCard = new CardPanel();
             var listInner = new Panel { Dock = DockStyle.Fill };
+            listInner.Controls.Add(noSpots);
             listInner.Controls.Add(list);
             filteredNotice.Controls.Add(filteredText);
             filteredNotice.Controls.Add(resetFilters);
@@ -154,6 +158,8 @@ namespace Ft991aBackup
             client.Line += l => BeginInvokeSafe(() => AppendConsole(l));
             client.State += (ok, text) => BeginInvokeSafe(() => ShowState(ok, text));
 
+            noSpots.Present = true;
+            hint.Visible = false;
             LoadSettings();
             // Cluster-Adresse und Rufzeichen sofort merken (nicht erst beim Verbinden), damit sie nach einem Neustart wieder da sind
             saveTimer.Tick += (s, e) => SaveSettings();
@@ -187,12 +193,11 @@ namespace Ft991aBackup
             if (!DxClusterClient.TryParseAddress(address.Text, out host, out port))
             {
                 MessageBox.Show(this, L.T("Bitte die Cluster-Adresse als „host:port“ eingeben, z. B. dxc.ve7cc.net:23."), "DX-Cluster", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                address.Focus(); return;
+                address.Focus(); address.DroppedDown = true; return; // die Vorschläge gleich zeigen
             }
             if (!DxClusterClient.IsValidCall(callsign.Text))
             {
-                MessageBox.Show(this, L.T("Bitte dein Rufzeichen eingeben – damit meldet sich das Programm beim Cluster an."), "DX-Cluster", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                callsign.Focus(); return;
+                if (!OwnStation.Edit() || !DxClusterClient.IsValidCall(callsign.Text)) { callsign.Focus(); return; }
             }
             SaveSettings();
             client.Start(host, port, callsign.Text);
@@ -207,6 +212,9 @@ namespace Ft991aBackup
             connect.Kind = client.Running ? ButtonKind.Normal : ButtonKind.Primary;
             connect.FitWidth(); connect.Invalidate();
             address.Enabled = callsign.Enabled = !client.Running;
+            noSpots.Message = client.Running ? L.T("Meldungen erscheinen hier, sobald jemand eine Station meldet.")
+                : L.T("Hier erscheint, wer weltweit gerade gehört wird. Ein Klick auf eine Meldung stellt das Gerät darauf ein.");
+            noSpots.Offer = !client.Running;
         }
 
         public void Shutdown()
@@ -245,6 +253,8 @@ namespace Ft991aBackup
         private void ApplyFilter()
         {
             var wanted = spots.OrderByDescending(x => x.TimeUtc).ThenByDescending(x => x.ReceivedUtc).Where(Matches).ToList();
+            noSpots.Present = spots.Count == 0;
+            hint.Visible = spots.Count > 0;
             ShowFilteredNotice(wanted.Count == 0 ? spots.Count : 0);
             // Unverändert? Dann nichts anfassen – das war die Hauptursache für das Flimmern
             if (wanted.Count == list.Items.Count)
@@ -381,6 +391,7 @@ namespace Ft991aBackup
             foreach (var c in cards)
                 foreach (Control inner in c.Controls) inner.BackColor = t.Surface;
             list.BackColor = t.Surface; list.ForeColor = t.Text;
+            noSpots.ApplyTheme(t);
             hint.BackColor = t.Surface; hint.ForeColor = t.Muted;
             filteredNotice.BackColor = filteredText.BackColor = resetFilters.BackColor = t.Surface; filteredText.ForeColor = t.Text;
             resetFilters.LinkColor = resetFilters.VisitedLinkColor = t.Accent; resetFilters.ActiveLinkColor = t.AccentHover;

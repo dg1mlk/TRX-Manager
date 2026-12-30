@@ -515,6 +515,14 @@ namespace Ft991aBackup
             return card;
         }
 
+        /// <summary>Hinweise in den leeren Tabellen für Speicher und Menü.</summary>
+        private readonly List<EmptyHint> emptyHints = new List<EmptyHint>();
+
+        private EmptyHint ReadHint(string text, DataGridView grid)
+        {
+            return new EmptyHint(text, (L.T("Aus Gerät lesen …"), ReadFromRadio), (L.T("Sicherung öffnen …"), OpenFileDialogAndLoad)).Over(grid);
+        }
+
         private void BuildLayout()
         {
             // Seite Speicherkanäle
@@ -522,7 +530,7 @@ namespace Ft991aBackup
             memTop.Controls.Add(Muted(L.T("Suchen"), new Padding(0, 7, 8, 0)));
             memTop.Controls.Add(txtMemSearch);
             if (rigView == null) memTop.Controls.Add(chkOnlyUsed);
-            lblMemHint = Muted(rigView != null ? L.T("Nur Anzeige   ·   Zurückschreiben über eine gespeicherte Sicherung") : L.T("Gelb = geändert   ·   Rot = ungültig   ·   Rechtsklick für Kopieren/Einfügen/Leeren   ·   CTCSS-Ton/DCS-Code nur am Gerät"),
+            lblMemHint = Muted(rigView != null ? L.T("Nur Anzeige   ·   Zurückschreiben über eine gespeicherte Sicherung") : L.T("Gelb = geändert   ·   Rot = ungültig   ·   Rechtsklick für Kopieren/Einfügen/Leeren"),
                 new Padding(20, 7, 0, 0));
             memTop.Controls.Add(lblMemHint);
             if (MemoryTransfer.IsTarget(RigProfiles.Current) || MemoryTransfer.IsSource(RigProfiles.Current))
@@ -534,6 +542,7 @@ namespace Ft991aBackup
             }
             memPage.Controls.Add(Card(rigView != null ? rigView.Memories : gridMem));
             memPage.Controls.Add(memTop);
+            if (rigView != null) emptyHints.Add(ReadHint(L.T("Hier stehen die Speicherkanäle des Geräts."), rigView.Memories)); // FT-991A: leere Zeilen zum Ausfüllen
 
             // Seite Menü
             var menuTop = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, WrapContents = false, Padding = new Padding(0, 2, 0, 6) };
@@ -553,7 +562,11 @@ namespace Ft991aBackup
             }
             bool noMenus = rigView != null && rigView.MenusUnavailable != null;
             menuPage.Controls.Add(Card(noMenus ? rigView.MenusUnavailable : rigView != null ? rigView.MenuPanel : menuPanel));
-            if (!noMenus) menuPage.Controls.Add(menuTop);
+            if (!noMenus)
+            {
+                menuPage.Controls.Add(menuTop);
+                emptyHints.Add(ReadHint(L.T("Hier stehen die Menü-Einstellungen des Geräts mit Erklärung und Werkseinstellung."), rigView != null ? rigView.Menus : gridMenu));
+            }
 
             content.Controls.Add(livePage);
             content.Controls.Add(dxPage);
@@ -618,6 +631,9 @@ namespace Ft991aBackup
             tabBeacon.Click += (s, e) => ShowPage(6);
             tabLog.Click += (s, e) => ShowPage(7);
             btnConn.Click += (s, e) => ShowConnectionDialog();
+            livePage.SetupPressed += ManageStations;
+            livePage.SimulationPressed += () => { chkSim.Checked = true; StartLive(); };
+            livePage.ReadPressed += ReadFromRadio;
             btnGear.Click += (s, e) => ManageStations();
             btnLang.Click += (s, e) => ShowLanguageMenu();
             btnHelp.Click += (s, e) => HelpDialog.ShowAt(this, HelpDialog.ChapterForTab[currentPage]);
@@ -865,6 +881,7 @@ namespace Ft991aBackup
             progress.BackColor = t.Bg;
             lblTitle.ForeColor = t.Text;
             lblStatus.ForeColor = t.Muted;
+            foreach (var h in emptyHints) h.ApplyTheme(t);
             lblChanges.ForeColor = t.Warn;
             foreach (var l in mutedLabels) l.ForeColor = t.Muted;
             UpdateHints();
@@ -2055,8 +2072,10 @@ namespace Ft991aBackup
             if (!simulate && pi != null && pi.IsNetwork && !NetworkReady()) return;
             if (!simulate && pi == null)
             {
-                Log(RigProfiles.Current.Protocol == RigProtocol.YaesuCat ? L.T("Live-Betrieb: kein COM-Port gefunden – ist der FT-991A per USB angeschlossen und eingeschaltet?")
-                    : L.F("Live-Betrieb: kein COM-Port gefunden – ist das {0} per USB angeschlossen und eingeschaltet?", RigProfiles.Current.Name));
+                string missing = RigProfiles.Current.Protocol == RigProtocol.YaesuCat ? L.T("Live-Betrieb: kein COM-Port gefunden – ist der FT-991A per USB angeschlossen und eingeschaltet?")
+                    : L.F("Live-Betrieb: kein COM-Port gefunden – ist das {0} per USB angeschlossen und eingeschaltet?", RigProfiles.Current.Name);
+                Log(missing);
+                livePage.SetLive(false, missing); // das Protokoll ist meist zugeklappt
                 return;
             }
             if (!ClaimRadio()) return;
@@ -2423,6 +2442,8 @@ namespace Ft991aBackup
             UpdatePortFields();
             cbRig.Enabled = txtCiv.Enabled = !b;
             btnCancel.Visible = b;
+            livePage.SetBusy(b);
+            foreach (var h in emptyHints) h.Allow(!b);
             gridMem.ReadOnly = gridMenu.ReadOnly = b;
             if (!b)
             {
@@ -2489,8 +2510,8 @@ namespace Ft991aBackup
             if (rigView != null) { used = rigView.Memories.Rows.Count; menuRows = rigView.MenuCount; }
 
             string where = currentFile != null ? Path.GetFileName(currentFile) : menusIncomplete || memoriesIncomplete ? L.T("Unvollständig gelesen") : sourceText == "Gerät" ? L.T("aus dem Gerät gelesen (noch nicht gespeichert)") : L.T("neu");
-            if (!busy)
-                lblStatus.Text = menuRows == 0 && used == 0 ? L.T("Keine Daten geladen – „Aus Gerät lesen“ oder „Öffnen“")
+            if (!busy) // ohne Daten sagt es der Hinweis in der leeren Liste
+                lblStatus.Text = menuRows == 0 && used == 0 ? ""
                     : where + "   ·   " + L.F("{0} belegte Kanäle", used) + "   ·   " + L.F("{0} Menüpunkte", menuRows);
             lblChanges.Text = memChanged + menuChanged > 0 ? L.F("● Geändert: {0} Kanäle, {1} Menüpunkte", memChanged, menuChanged) : "";
             tabMem.Text = L.T("Speicherkanäle  ") + used + (memChanged > 0 ? "  •" : "");

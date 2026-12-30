@@ -59,7 +59,7 @@ namespace Ft991aBackup
             "Live-Betrieb: kein COM-Port gefunden – ist das {0} per USB angeschlossen und eingeschaltet?",
             "Live-Betrieb beendet: ",
             "Das Gerät antwortet nicht – vermutlich ausgeschaltet. Mit ⏻ oben rechts lässt es sich einschalten.",
-            "Gerät nicht verbunden – bitte im Reiter Live-Betrieb „Live starten“.",
+            "Gerät nicht verbunden – bitte oben rechts „Live“ drücken.",
             "Live-Betrieb ist pausiert – zuerst oben rechts „▶ Live“ klicken."
         };
 
