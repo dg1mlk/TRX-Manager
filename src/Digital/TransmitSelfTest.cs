@@ -1695,8 +1695,12 @@ internal static class TransmitSelfTest
         bar.StopTransmission();
         Check(Until(() => !bar.Active), "Senden endet nicht");
         sink.Audio = null;
-        All(bar).OfType<ModernButton>().First(b => b.Text == L.T("Einmessen")).PerformClick();
-        Check(Until(() => sink.Audio != null) && !slider.Enabled, "Pegel beim Einmessen bedienbar");
+        // Active endet im Hintergrund etwas früher, als das Fenster die Knöpfe freigibt; ein Klick davor bliebe ohne Wirkung
+        var measure = All(bar).OfType<ModernButton>().First(b => b.Text == L.T("Einmessen"));
+        Check(Until(() => measure.Enabled), "Einmessen nach dem Senden gesperrt");
+        measure.PerformClick();
+        Check(Until(() => sink.Audio != null), "Einmessen sendet nicht: " + bar.StatusText);
+        Check(!slider.Enabled, "Pegel beim Einmessen bedienbar");
         bar.StopTransmission();
         Check(Until(() => !bar.Active) && Until(() => slider.Enabled) && slider.Value == before, "Pegel nach dem Einmessen");
         live.Stop();
@@ -1776,12 +1780,15 @@ internal static class TransmitSelfTest
             Check(Until(() => rig.LastStatus?.Shift is { Active: false }), "WSPR-Serie: DUP bleibt");
             // Zyklus während der Serie wechseln: gilt für die nächste, die Serie läuft weiter
             Until(() => false, 1100);
+            // Das kurze Testsignal hat keinen festen Takt (WSPR schon) und beginnt je Sendung etwas später: am Anfang eines Zyklus starten,
+            // damit die Verspätung nicht in den nächsten Zyklus reicht
+            Check(Until(() => TimeSync.UtcNow.ToUnixTimeMilliseconds() % 2000 is >= 100 and < 300), "WSPR-Serie: Anfang eines Zyklus");
             int keyedBefore = Keyed();
             Start();
             Check(Until(() => bar.SeriesSentCount == 1), "WSPR-Serie vor dem Wechsel des Zyklus");
             int other = bar.TestPace(null) == 1 ? 2 : 1;
             foreach (int choice in new[] { other, 3 - other }) bar.TestPace(choice);
-            Check(bar.SeriesOn && Until(() => bar.SeriesSentCount == 2) && Keyed() == keyedBefore + 2 && ((long)Math.Floor(bar.LastSeriesStart.ToUnixTimeMilliseconds() / 2000.0) & 1) == 2 - other, "WSPR-Serie: Wechsel des Zyklus: " + bar.StatusText);
+            Check(bar.SeriesOn && Until(() => bar.SeriesSentCount == 2) && Keyed() == keyedBefore + 2 && ((long)Math.Floor(bar.LastSeriesStart.ToUnixTimeMilliseconds() / 2000.0) & 1) == 2 - other, $"WSPR-Serie: Wechsel des Zyklus: {Keyed() - keyedBefore} Sendungen, Beginn {bar.LastSeriesStart:HH:mm:ss.fff}, {bar.StatusText}");
             bar.StopTransmission();
             // schon vorgemerkt: neu einplanen statt abbrechen
             bar.SeriesSignal = s => s;
