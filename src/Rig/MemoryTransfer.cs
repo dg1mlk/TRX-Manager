@@ -56,7 +56,9 @@ namespace Ft991aBackup
     {
         public string Key = "";
         public byte[]? Before;
-        /// <summary>Was das Gerät nach dem Schreiben gemeldet hat.</summary>
+        /// <summary>Was geschrieben werden sollte.</summary>
+        public byte[] Planned = Array.Empty<byte>();
+        /// <summary>Was das Gerät nach dem Schreiben gemeldet hat; null = keine Antwort oder leer.</summary>
         public byte[]? After;
         /// <summary>Neu belegter Platz: bei der Rücknahme wieder leeren (Entscheidung des Benutzers); sonst bleibt er stehen.</summary>
         public bool Clear;
@@ -78,6 +80,8 @@ namespace Ft991aBackup
         public bool Canceled;
         /// <summary>Am Gerät inzwischen geändert, deshalb nicht angefasst.</summary>
         public readonly List<string> Changed = new();
+        /// <summary>Beim Schreiben kam keine Rückmeldung und der Platz hat jetzt einen anderen Inhalt als geplant: nicht angefasst.</summary>
+        public readonly List<string> Unknown = new();
     }
 
     /// <summary>
@@ -270,9 +274,10 @@ namespace Ft991aBackup
                     if (!Read(bridge, key, out var before)) { r.Failed++; r.Stopped = true; log(L.F("  Kanal {0}: keine Antwort, Übertragung angehalten", key)); return; }
                     if (!Equal(before, it.Old)) { r.Failed++; log(L.F("  Kanal {0}: am Gerät inzwischen geändert, nicht überschrieben", key)); continue; }
 
-                    var change = new TransferChange { Key = key, Before = before };
+                    var planned = IcomMemoryCodec.Build(it.Channel!);
+                    var change = new TransferChange { Key = key, Before = before, Planned = planned };
                     r.Changes.Add(change); // vor dem Schreiben: Bei Verbindungsverlust kennt die Rücknahme den Kanal schon
-                    bridge.RawSet(Command(key).Concat(IcomMemoryCodec.Build(it.Channel!)).ToArray());
+                    bridge.RawSet(Command(key).Concat(planned).ToArray());
                     bool answered = Read(bridge, key, out var now);
                     change.After = answered ? now : null;
                     if (answered && it.Channel!.SameAs(IcomMemoryCodec.Parse(now, target)))
@@ -292,6 +297,7 @@ namespace Ft991aBackup
 
         /// <summary>
         /// Alten Stand wiederherstellen, letzter Kanal zuerst. Angefasst wird nur, was noch genau den übertragenen Inhalt hat.
+        /// Kam nach dem Schreiben keine Rückmeldung, zählt der geplante Inhalt; steht etwas anderes da, kann es vom Nutzer sein und bleibt.
         /// Vorher leere Plätze werden nur geleert, wenn der Benutzer das für diesen Kanal gewählt hat (<see cref="TransferChange.Clear"/>).
         /// </summary>
         public void Undo(CivCatBridge bridge, TransferResult done, UndoResult r, Action<string> log, Func<bool> cancel, Action<int, int> progress)
@@ -305,11 +311,11 @@ namespace Ft991aBackup
                     progress(total - i, total);
                     if (!Read(bridge, c.Key, out var now)) { r.Failed++; log(L.F("  Kanal {0}: keine Antwort, Rücknahme angehalten", c.Key)); return; }
                     if (Equal(now, c.Before)) { Done(done, i, c); r.Restored++; continue; }
+                    if (c.After == null && !Equal(now, c.Planned)) { r.Unknown.Add(c.Key); log(L.F("  Kanal {0}: Inhalt nicht sicher bekannt, bleibt so", c.Key)); continue; }
                     if (c.After != null && !Equal(now, c.After)) { r.Changed.Add(c.Key); log(L.F("  Kanal {0}: am Gerät inzwischen geändert, bleibt so", c.Key)); continue; }
                     if (c.Before == null)
                     {
                         if (!c.Clear) { r.Kept++; continue; }
-                        if (c.After == null) { r.Changed.Add(c.Key); log(L.F("  Kanal {0}: Inhalt nicht sicher bekannt, bleibt so", c.Key)); continue; }
                         var address = IcomBackup.ParseChannelKey(c.Key);
                         TxGuard.WithMemoryClear(address, () => bridge.RawSet(Command(c.Key).Append((byte)0xFF).ToArray()));
                         if (Read(bridge, c.Key, out now) && now == null) { Done(done, i, c); r.Cleared++; log(L.F("  Kanal {0}: wieder geleert ✓", c.Key)); }

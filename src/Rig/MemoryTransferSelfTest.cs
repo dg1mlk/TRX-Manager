@@ -261,6 +261,29 @@ namespace Ft991aBackup
             t.Execute(bridge, items, r, _ => { }, () => asked++ > 0, none);
             Check(r.Canceled && r.Written == 1 && r.Changes.Count == 1 && sim.Memories.Count == 3, "Abbruch");
 
+            // Verbindung reißt gleich nach dem Schreiben ab: Zurückgenommen wird nur, was sicher von der Übertragung stammt
+            foreach (var (place, had) in new[] { ("00-02", true), ("00-01", false) })
+                foreach (bool byHand in new[] { true, false })
+                {
+                    string what = "keine Rückmeldung, " + (had ? "belegter" : "leerer") + " Platz, " + (byHand ? "danach von Hand geändert" : "unverändert");
+                    var lost = Target(); string before = State(lost);
+                    var lostBridge = new CivCatBridge(lost, RigProfiles.Ic7110);
+                    t = new MemoryTransfer(RigProfiles.Ic7110, state);
+                    t.Plan(items, new TransferPlacement());
+                    lost.OffAfterMemoryWrite = true;
+                    r = new TransferResult();
+                    t.Execute(lostBridge, items.Where(i => i.Target == place), r, _ => { }, () => false, none);
+                    Check(r.Stopped && r.Written == 0 && r.Changes.Count == 1 && r.Changes[0].After == null && State(lost) != before, what + ": geschrieben, Antwort fehlt");
+                    lost.PoweredOff = lost.OffAfterMemoryWrite = false;
+                    if (byHand) lost.Memories[Address(place)] = IcomMemoryCodec.Build(Fm(432000000, "von Hand 3"));
+                    string now = State(lost);
+                    foreach (var c in r.Changes) c.Clear = c.Before == null;
+                    u = new UndoResult();
+                    t.Undo(lostBridge, r, u, _ => { }, () => false, none);
+                    if (byHand) Check(u.Unknown.SequenceEqual(new[] { place }) && u.Restored + u.Cleared == 0 && State(lost) == now, what + ": muss stehen bleiben");
+                    else Check(u.Unknown.Count == 0 && u.Restored + u.Cleared == 1 && r.Changes.Count == 0 && State(lost) == before, what + ": zurücknehmen");
+                }
+
             // Gerät antwortet nicht mehr: anhalten
             sim.PoweredOff = true;
             r = new TransferResult();
