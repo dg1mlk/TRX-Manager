@@ -28,7 +28,7 @@ internal sealed class ImageWindow : Form
         Size = new Size(Math.Min(1200, screen.Width * 9 / 10), Math.Min(900, screen.Height * 9 / 10));
         MinimumSize = new Size(420, 320);
         Font = new Font("Segoe UI", 9.5f);
-        try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+        Icon = AppIcon.Shared;
 
         smaller.Width = larger.Width = 38;
         foreach (var button in new[] { left, right, fit, original, smaller, larger, save }) button.Margin = new Padding(0, 0, 8, 4);

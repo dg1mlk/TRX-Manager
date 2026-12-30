@@ -190,7 +190,7 @@ namespace Ft991aBackup
             KeyPreview = true;
             AllowDrop = true;
             DoubleBuffered = true;
-            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            Icon = AppIcon.Shared;
 
             themeName = "radio";
             ReadSettingsTheme();

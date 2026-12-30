@@ -584,6 +584,18 @@ namespace Ft991aBackup
             ok &= Digital.ImageViewSelfTest.Run(Console.Out);
             ok &= Digital.BeaconCwSelfTest.Run(Console.Out);
 
+            // Programmsymbol: eigene Zeichnung für den Fenstertitel (16) und die Taskleiste (24) vorhanden
+            bool icon;
+            try
+            {
+                using (var small = new System.Drawing.Icon(AppIcon.Shared, 16, 16))
+                using (var bar = new System.Drawing.Icon(AppIcon.Shared, 24, 24))
+                    icon = AppIcon.Shared.Width == 32 && small.Width == 16 && bar.Width == 24;
+            }
+            catch (Exception ex) { icon = false; Console.WriteLine(ex.Message); }
+            Console.WriteLine("Programmsymbol 16/24/32: " + (icon ? "OK" : "FEHLER"));
+            ok &= icon;
+
             Console.WriteLine(ok ? "SELFTEST OK" : "SELFTEST FEHLGESCHLAGEN");
             return ok ? 0 : 1;
         }
