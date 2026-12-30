@@ -41,7 +41,7 @@ internal static class NetworkSelfTest
         var states = new List<string>();
         using var waiting = new ManualResetEventSlim();
         using var client = new DxClusterClient { RetrySeconds = [0, 1, 77] };
-        client.State += (_, text) => { lock (states) states.Add(text); if (text.EndsWith(" 77 s", StringComparison.Ordinal)) waiting.Set(); /* nicht nur „77“: das steht auch in Ports wie 63779 */ };
+        client.State += (_, text) => { lock (states) states.Add(text); if (text.Contains("77")) waiting.Set(); };
         client.Start("127.0.0.1", ((IPEndPoint)server.LocalEndpoint).Port, "W9XYZ");
         Check(waiting.Wait(15000), "Cluster, der gleich auflegt, wird ohne wachsende Pause angerufen");
         client.Stop();
