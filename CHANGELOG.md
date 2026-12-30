@@ -8,7 +8,16 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Eigenes Rufzeichen und Locator stehen jetzt an einer Stelle: Zahnrad oben rechts, „Eigene Station“. Fehlt das Rufzeichen beim Druck auf TX, VOX, PTT oder „Senden“, fragt das Programm gleich dort danach, statt in den Reiter DX-Cluster zu verweisen. Auch ein Klick auf den Hinweis in der Sendezeile öffnet die Eingabe. Gesendet wird danach nicht von selbst, erst mit dem nächsten Druck.
 - Bei Verbindung über WLAN verbindet sich das Programm nach der ersten Eingabe des Rufzeichens einmal neu, weil das Gerät den Sendeweg nur beim Verbinden freigibt.
 
+### Geändert
+- FT8/FT4: Nach einem Bandwechsel verschwinden die CQ-Kacheln und die vorbereitete Antwort des alten Bandes, nach dem Drehen um mehr als 1 kHz die Kacheln. Bisher ließ sich damit eine Station anrufen, die auf der neuen Frequenz gar nicht zu erreichen ist. Ältere Meldungen in der Liste bleiben zum Nachlesen, ein Klick darauf bereitet nichts mehr vor.
+
 ### Behoben
+- FT8/FT4: Wechselt die Gegenstation ihren Takt, sendet das Programm jetzt immer in dem Takt, in dem sie zuhört. Bisher konnte es nach einer Rückfrage gleichzeitig mit ihr senden.
+- FT8/FT4: Rückfrage und Ende des Kontakts kommen erst, wenn der Takt der Gegenstation ganz ausgewertet ist. Bisher konnte eine Antwort mit etwas Zeitversatz zu spät kommen, obwohl sie noch gelesen wurde.
+- FT8/FT4: Dauert das Auswerten auf einem langsamen Rechner einmal zu lange, geht dieselbe Meldung im nächsten Takt hinaus. Bisher konnte der Ablauf mit „kein Empfang“ anhalten oder ein wiederholtes RR73 unbeantwortet bleiben.
+- WSPR: Fiel schon die erste Sendung einer Serie aus, weil das Gerät gerade nicht antwortete, sendete die Serie nie, obwohl sie als laufend angezeigt wurde.
+- Digital: Beim Drehen am Abstimmknopf schob sich der empfangene Text mit vielen Leerzeilen aus dem Bild.
+- SSTV senden: Bei Robot 72 hat die kurze Pause vor dem Blauanteil jetzt den vorgeschriebenen Ton (1500 statt 1900 Hz).
 - Logbuch: War die Datei nach einem Absturz oder Stromausfall leer oder beschädigt, überschrieb der nächste Eintrag auch noch die gute Tagessicherung. Jetzt holt das Programm fehlende Kontakte aus der Sicherung zurück, legt die beschädigte Datei beiseite und sagt es im Reiter Logbuch und im Protokoll.
 - Logbuch: Kontakte ohne Angabe des Bandes, etwa aus einer von Hand bearbeiteten Datei, bekommen das Band aus der Frequenz und werden nicht mehr doppelt eingetragen.
 - Geräteliste: Eine unlesbare Datei wird vor dem Überschreiben als Kopie aufgehoben. Geräte, die erst eine neuere Programmfassung kennt, gehen beim Speichern nicht mehr verloren.

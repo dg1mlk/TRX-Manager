@@ -686,8 +686,9 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     /// <summary>Durchgang zu Ende: Empfangszyklus abwarten oder Schluss. Die Meldung des Durchgangs steht schon in der Statuszeile.</summary>
     private void SeriesSent(bool ok)
     {
-        if (!ok && Missed is not null && ++seriesMissed < QsoRunner.MaxMisses)
+        if (!ok && Missed is { } missed && ++seriesMissed < QsoRunner.MaxMisses)
         {
+            seriesStart = missed.Start; // fällt schon die erste aus, gibt es noch keinen Beginn einer Sendung, nach dem sich planen ließe
             // Aussetzer der Verbindung: Die Serie geht im nächsten Takt weiter
             PlanSeries(); seriesTimer.Start(); UpdateButtons();
             ShowStatus(MissedText, true);
