@@ -1198,12 +1198,15 @@ internal sealed class DigitalPage : Panel
         if (selection == next) return;
         if (next.Mode != "FT8") modeBar.Dxpedition = false;
         if (next.Mode != selection.Mode) { StopRunner(); flow.Reset(next.Mode); tiles.Clear(); }
+        bool fromJs8 = selection.Mode == "JS8" && next.Mode != "JS8";
         selection = next;
         using var pause = new RedrawPause(this); // alle Zwischenstände der neuen Anordnung überspringen
         transmit.SetSelection(next);
         qso.ShowFlow();
         spectrum.EnableTuning(selection.CanSelectAudio);
         UpdateResultTabs();
+        // Bei JS8 steht dort die Zahl der Stationen, die gehört nicht zur neuen Betriebsart
+        if (fromJs8) status.Text = capture is { } receiving && !receiving.Stop.IsCancellationRequested ? ActiveText(receiving) : "";
         ResetRecognition(clearSpectrum);
         if (capture is null || capture.Stop.IsCancellationRequested) ShowSelectedAudio();
         UpdateButtons();
@@ -1506,6 +1509,7 @@ internal sealed class DigitalPage : Panel
 
     /// <summary>Für den Selbsttest.</summary>
     internal Js8View Js8 => js8;
+    internal string StatusText => status.Text;
 
     /// <summary>Für Bildschirmfotos: erfundene Stationen; sending = mitten in einer eigenen Meldung aus vier Teilen.</summary>
     internal void DemoJs8(bool sending)

@@ -81,6 +81,7 @@ namespace Ft991aBackup
                 painted = 0;
                 page.TestSelect(mode);
                 Check(painted == 1, $"Wechsel auf {mode}: {painted}-mal gezeichnet statt einmal");
+                Check(page.StatusText.StartsWith("JS8", StringComparison.Ordinal) == (mode == "JS8"), $"{mode}: Statuszeile „{page.StatusText}“");
                 Check(picture!.Visible == (mode == "SSTV"), $"{mode}: Sendebild falsch gezeigt");
                 Check(!traffic!.Visible || mode is not ("SSTV" or "JS8"), $"{mode}: Funkverkehr liegt über dem Sendebild bzw. dem Gespräch");
             }
