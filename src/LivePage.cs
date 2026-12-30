@@ -731,7 +731,7 @@ namespace Ft991aBackup
 
         private void SaveMemWidth()
         {
-            try { System.IO.File.WriteAllText(MemWidthFile, leftCard.Width.ToString(CultureInfo.InvariantCulture)); }
+            try { SafeFile.WriteAllLines(MemWidthFile, new[] { leftCard.Width.ToString(CultureInfo.InvariantCulture) }); }
             catch { /* Breite ist nur Komfort */ }
         }
 

@@ -1195,6 +1195,13 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private static Label Caption(string value) => new() { Text = value, AutoSize = true, Font = CaptionFont, Margin = new Padding(3, 9, 6, 0) };
     private static readonly Font CaptionFont = new("Segoe UI", 9f);
 
+    /// <summary>Was vor dem ersten Öffnen des Reiters geschah (Rufzeichen eingetragen), kam über <see cref="OnUi"/> nicht an.</summary>
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        if (idleShown && !transmitter.Active) { FillPictureText(); RefreshText(); ShowIdle(); }
+    }
+
     private void OnUi(Action action)
     {
         if (closed || !IsHandleCreated) return;

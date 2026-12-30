@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -95,6 +96,16 @@ namespace Ft991aBackup
                 try { return work(); }
                 finally { m.ReleaseMutex(); }
             }
+        }
+
+        /// <summary>
+        /// Beschädigte Datei vor dem Überschreiben beiseitelegen: „name-beschaedigt-JJJJMMTT-HHmmss-fff.ext“ daneben. Nur innerhalb von
+        /// <see cref="Exclusive"/> aufrufen. Eine leere Datei enthält nichts, was sich retten ließe.
+        /// </summary>
+        public static void KeepDamaged(string path)
+        {
+            if (new FileInfo(path).Length == 0) return;
+            File.Copy(path, Path.ChangeExtension(path, null) + "-beschaedigt-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + Path.GetExtension(path));
         }
 
         public static bool IsFileError(Exception ex) { return ex is IOException || ex is UnauthorizedAccessException; }

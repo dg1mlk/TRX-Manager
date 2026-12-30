@@ -8,6 +8,21 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Eigenes Rufzeichen und Locator stehen jetzt an einer Stelle: Zahnrad oben rechts, „Eigene Station“. Fehlt das Rufzeichen beim Druck auf TX, VOX, PTT oder „Senden“, fragt das Programm gleich dort danach, statt in den Reiter DX-Cluster zu verweisen. Auch ein Klick auf den Hinweis in der Sendezeile öffnet die Eingabe. Gesendet wird danach nicht von selbst, erst mit dem nächsten Druck.
 - Bei Verbindung über WLAN verbindet sich das Programm nach der ersten Eingabe des Rufzeichens einmal neu, weil das Gerät den Sendeweg nur beim Verbinden freigibt.
 
+### Behoben
+- Logbuch: War die Datei nach einem Absturz oder Stromausfall leer oder beschädigt, überschrieb der nächste Eintrag auch noch die gute Tagessicherung. Jetzt holt das Programm fehlende Kontakte aus der Sicherung zurück, legt die beschädigte Datei beiseite und sagt es im Reiter Logbuch und im Protokoll.
+- Logbuch: Kontakte ohne Angabe des Bandes, etwa aus einer von Hand bearbeiteten Datei, bekommen das Band aus der Frequenz und werden nicht mehr doppelt eingetragen.
+- Geräteliste: Eine unlesbare Datei wird vor dem Überschreiben als Kopie aufgehoben. Geräte, die erst eine neuere Programmfassung kennt, gehen beim Speichern nicht mehr verloren.
+- Speicherkanäle (FT-991A): Enthält eine Sicherung Kanäle, die sich nicht lesen lassen, sagt das Programm das und ersetzt die Datei beim Speichern nicht durch die gekürzte Fassung.
+- Speicherkanäle: „CSV“ stürzte ab, wenn die Datei noch in Excel geöffnet war, und ließ Kanäle mit fehlerhaften Angaben ohne Hinweis weg. Jetzt erscheint in beiden Fällen eine Meldung.
+- Speicherkanäle: Eine sehr lange Zahl als Frequenz oder ein nicht erreichbarer Ordner Dokumente löst keinen Absturz mehr aus.
+- Sprache, Bandspeicher und Spaltenbreite werden wie alle anderen Einstellungen geschützt gespeichert.
+- DX-Cluster: Legt ein Cluster gleich nach dem Verbinden wieder auf, rief ihn das Programm endlos alle 5 Sekunden an. Jetzt wächst die Pause bis auf 2 Minuten.
+- DX-Cluster: Nach Standby oder einem Netzausfall blieb „Verbunden“ stehen, obwohl nichts mehr kam. Das Programm merkt das jetzt nach etwa anderthalb Minuten und verbindet neu.
+- Update: Blieb das Herunterladen hängen, war das Programm bis zum Neustart gesperrt. Jetzt bricht es nach 30 Sekunden ohne Daten mit einer Meldung ab, und „Abbrechen“ wirkt.
+- Update: Ging die PC-Uhr einmal vor, suchte das Programm danach nicht mehr von selbst nach neuen Versionen.
+- KW-Hörplan: Während des Aktualisierens konnte die Liste kurz falsche oder fehlende Standorte zeigen. Eine unvollständig geladene oder veränderte Beschreibung von EiBi ersetzt die vorhandene nicht mehr.
+- KW-Hörplan: Ohne Internet gilt nach einem Programmupdate der mitgelieferte Plan, wenn er neuer ist als der gespeicherte.
+
 ## [0.23] – 2026-12-30
 
 ### Neu

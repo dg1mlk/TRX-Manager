@@ -137,6 +137,22 @@ internal static class LogbookSelfTest
         var c = new LogStore(Path.Combine(dir, "defekt.adi"));
         File.WriteAllText(c.FilePath, "Kopf<EOH><CALL:5>K1ABC<EOR><CALL:50>G4");
         Check(c.Add(Q("OH8XYZ")) && c.Load().Count == 2 && Directory.GetFiles(dir, "defekt-beschaedigt-*.adi").Length == 1, "beschädigte Datei");
+        // leere Datei (Absturz beim Schreiben): Tagessicherung bleibt und füllt das Logbuch wieder; ebenso eine Datei voller Nullen und eine abgeschnittene
+        foreach (var (name, content) in new[] { ("leer", ""), ("nullen", new string('\0', 500)), ("halb", "Kopf<EOH><CALL:5>EA8XY") })
+        {
+            var x = new LogStore(Path.Combine(dir, name + ".adi"));
+            x.Add(Q("K1ABC")); x.Add(Q("G4ABC"));
+            string good = File.ReadAllText(x.FilePath);
+            File.WriteAllText(x.BackupPath, good);
+            File.WriteAllText(x.FilePath, content);
+            Check(x.Load().Count == 2 && x.Damage is { Unreadable: > 0, Recovered: 2 }, "verlorener Inhalt aus der Tagessicherung: " + name);
+            Check(x.Add(Q("OH8XYZ")) && x.Load().Count == 3 && x.Damage == default && File.ReadAllText(x.BackupPath) == good, "Tagessicherung nicht durch beschädigte Datei ersetzt: " + name);
+            Check(Directory.GetFiles(dir, name + "-beschaedigt-*.adi").Length == (content.Length > 0 ? 1 : 0), "beschädigte Fassung aufgehoben: " + name);
+        }
+        // Band fehlt, Frequenz steht da: trotzdem derselbe Kontakt
+        var f = new LogStore(Path.Combine(dir, "ohneband.adi"));
+        File.WriteAllText(f.FilePath, "<CALL:5>K1ABC<QSO_DATE:8>20261229<TIME_ON:6>180000<FREQ:8>14.07524<MODE:3>FT8<EOR>");
+        Check(f.Load() is [{ Band: "20m" }] && !f.Add(Q("K1ABC")), "Band aus der Frequenz");
         // ohne Kennung: stabil über mehrere Lesevorgänge
         var e = new LogStore(Path.Combine(dir, "fremd.adi"));
         File.WriteAllText(e.FilePath, "<CALL:5>K1ABC<EOR><CALL:5>K1ABC<EOR>");

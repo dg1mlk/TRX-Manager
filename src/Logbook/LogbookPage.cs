@@ -129,6 +129,11 @@ internal sealed class LogbookPage : Panel
             all = store.Load().OrderByDescending(r => r.Start ?? DateTime.MinValue).ToList();
             stamp = now;
             loaded = true;
+            var (unreadable, recovered) = store.Damage;
+            string text = unreadable == 0 ? "" : recovered > 0 ? L.F("Die Logbuchdatei war beschädigt. {0} Kontakte kommen aus der Tagessicherung zurück, bitte die Liste ansehen.", recovered)
+                : L.T("Die Logbuchdatei ist beschädigt. Kontakte können fehlen, bitte die Liste ansehen.");
+            if (text.Length > 0 && text != damageText) Info?.Invoke(text, true);
+            damageText = text;
         }
         catch (Exception ex) when (SafeFile.IsFileError(ex))
         {
@@ -153,8 +158,12 @@ internal sealed class LogbookPage : Panel
         int fresh = all.Count(r => !r.Exported);
         count.Text = all.Count == 0 ? L.T("Noch keine Kontakte. Fertige Verbindungen aus dem Reiter Digital erscheinen hier von selbst.")
             : L.F("{0} Kontakte, davon {1} noch nicht ausgegeben", all.Count, fresh) + (words.Length > 0 ? "   ·   " + L.F("{0} gefunden", shown.Count) : "");
+        if (damageText.Length > 0) count.Text = "⚠  " + damageText;
         UpdateButtons();
     }
+
+    /// <summary>Hinweis auf eine beschädigte Logbuchdatei, leer = keiner. Er bleibt, bis die Datei mit dem nächsten Eintrag neu geschrieben ist.</summary>
+    private string damageText = "";
 
     private List<QsoRecord> Selected() => grid.SelectedRows.Cast<DataGridViewRow>().Where(r => r.Index >= 0 && r.Index < shown.Count).Select(r => shown[r.Index]).ToList();
 
@@ -347,7 +356,6 @@ internal sealed class LogbookPage : Panel
     internal (int Added, int Known, int Unusable) ImportFrom(string file)
     {
         var records = Adif.Parse(Adif.Decode(File.ReadAllBytes(file)), out int damaged);
-        foreach (var r in records) if (r.Band.Length == 0 && r.FrequencyHz > 0) r.Band = Adif.BandOf(r.FrequencyHz);
         var good = records.Where(r => r.Call.Length > 0 && r.Start is not null && r.Band.Length > 0 && r.Mode.Length > 0).ToList();
         var (added, known) = store.Import(good);
         return (added, known, damaged + records.Count - good.Count);

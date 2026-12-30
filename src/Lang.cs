@@ -51,10 +51,9 @@ namespace Ft991aBackup
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile)!);
-                File.WriteAllText(SettingsFile, code);
+                SafeFile.WriteAllText(SettingsFile, code, new UTF8Encoding(false));
             }
-            catch { }
+            catch (Exception ex) when (SafeFile.IsFileError(ex)) { } // dann bleibt es bei der bisherigen Sprache
         }
 
         /// <summary>Text übersetzen (Schlüssel = deutscher Text).</summary>
