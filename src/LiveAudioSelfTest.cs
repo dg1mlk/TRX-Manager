@@ -1,0 +1,383 @@
+// Selbsttest: Referenz-Automatik des Band-Scopes, Ton am PC und PTT im Live-Reiter. Nur simulierte Geräte, nichts geht auf Sendung.
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Ft991aBackup.Digital;
+
+namespace Ft991aBackup
+{
+    internal static class LiveAudioSelfTest
+    {
+        internal static bool Run(TextWriter output)
+        {
+            string call = TxGuard.Callsign;
+            var rig = RigProfiles.Current;
+            bool network = IcomNetAudio.Selected;
+            var controller = LiveFuncStrip.Controller;
+            try
+            {
+                Reference();
+                Store();
+                Rate();
+                Gain();
+                TxGuard.SetCallsign("");
+                Locked();
+                TxGuard.SetCallsign("DL0TST");
+                Plans();
+                Speak();
+                Ends();
+                if (OperatingSystem.IsWindows()) { ScopePanel(); AudioPanel(); }
+                output.WriteLine("Live-Reiter: Referenz-Automatik, Ton am PC, PTT (Datenmodus, Nachlauf, Abbruch, Sperren) OK");
+                return true;
+            }
+            catch (Exception ex) { output.WriteLine("Live-Reiter Ton/Referenz: FEHLER " + ex); return false; }
+            finally
+            {
+                TxGuard.SetCallsign(call);
+                RigProfiles.Current = rig;
+                IcomNetAudio.Selected = network;
+                LiveFuncStrip.Controller = controller;
+            }
+        }
+
+        private static void Check(bool ok, string what) { if (!ok) throw new InvalidOperationException(what); }
+
+        // ------------------------------------------------------------ Referenz
+
+        /// <summary>Zeile wie vom Gerät: Rauschen bei noise (kann unter 0 liegen), dazu Signale; REF hebt alles an, unter 0 und über 160 ist abgeschnitten.</summary>
+        private static ScopeLine Line(Random random, double noise, int halfDb, double perHalfDb, double signals = 0.1, long low = 14150000)
+        {
+            var data = new byte[475];
+            for (int i = 0; i < data.Length; i++)
+                data[i] = (byte)Math.Clamp(noise + halfDb * perHalfDb + random.NextDouble() * 10 - 5 + (i % 100 < signals * 100 ? 70 : 0), 0, 160);
+            return new ScopeLine { LowHz = low, HighHz = low + 100000, Data = data };
+        }
+
+        private static void Reference()
+        {
+            foreach (double scale in new[] { 0.6, 1.0, 2.0 }) // wie viele Punkte ein halbes dB hoch ist, ist nicht bekannt
+                foreach (double noise in new[] { -15.0, 5, 24, 60 })
+                {
+                    var auto = new ScopeReference();
+                    var random = new Random(5);
+                    int value = 0, steps = 0;
+                    double last = 0;
+                    for (double t = 0; t < 60; t += 0.05)
+                        if (auto.Next(Line(random, noise, value, scale), value, t) is { } next) { value = next; steps++; last = t; }
+                    double at = noise + value * scale;
+                    bool limit = value is ScopeReference.Min or ScopeReference.Max;
+                    Check(limit || at is > ScopeReference.Low - 3 and < ScopeReference.High + 6, $"Referenz: Rauschen {noise}, Maßstab {scale}: liegt bei {at:0}");
+                    Check(last < 40 && steps < 15, $"Referenz pendelt: Rauschen {noise}, Maßstab {scale}: {steps} Schritte, zuletzt bei {last:0} s");
+                }
+            Check(ScopeReference.Floor(Line(new Random(1), 24, 0, 1, 0.6).Data) is > 15 and < 33, "Referenz: volles Band hebt das Rauschen an");
+            var still = new ScopeReference();
+            var r = new Random(2);
+            int moves = 0;
+            // Frequenz springt dauernd (Abstimmen) oder außerhalb des Bereichs: nichts verstellen
+            for (int i = 0; i < 200; i++) if (still.Next(Line(r, 0, 0, 1, 0.1, 14000000 + i * 50000L), 0, i * 0.05) != null) moves++;
+            for (int i = 0; i < 200; i++) if (still.Next(new ScopeLine { OutOfRange = true }, 0, 20 + i * 0.05) != null) moves++;
+            Check(moves == 0, "Referenz verstellt beim Abstimmen");
+        }
+
+        private static void Store()
+        {
+            string file = Path.Combine(Path.GetTempPath(), "trx-ref-" + Guid.NewGuid().ToString("N") + ".txt");
+            try
+            {
+                var a = new ScopeReferenceStore(file, "IC-7110");
+                a.Load();
+                Check(a is { Auto: true, Manual: null }, "Referenz-Automatik ist ab Werk nicht an");
+                a.Save(true, -7);
+                new ScopeReferenceStore(file, "IC-705").Save(false, null);
+                var b = new ScopeReferenceStore(file, "IC-7110");
+                b.Load();
+                Check(b is { Auto: true, Manual: -7 }, "Referenz: Wert von Hand nicht gemerkt");
+                var c = new ScopeReferenceStore(file, "IC-705");
+                c.Load();
+                Check(c is { Auto: false, Manual: null }, "Referenz: Schalter nicht je Gerät gemerkt");
+            }
+            finally { File.Delete(file); }
+        }
+
+        // ------------------------------------------------------------ Ton
+
+        private static void Rate()
+        {
+            foreach (int rate in new[] { 44100, 48000 })
+            {
+                var converter = new RateConverter(rate, 48000);
+                var result = new List<short>();
+                for (int at = 0; at < rate; at += 1024)
+                    converter.Convert(Enumerable.Range(at, Math.Min(1024, rate - at)).Select(i => (short)Math.Round(10000 * Math.Sin(2 * Math.PI * 1000 * i / rate))).ToArray(), result);
+                Check(Math.Abs(result.Count - 48000) <= 2, $"Abtastrate {rate}: {result.Count} Werte");
+                double best = double.MaxValue;
+                for (int shift = -3; shift <= 3; shift++) // höchstens ein paar Werte Verzug
+                    best = Math.Min(best, Enumerable.Range(100, 47000).Max(i => Math.Abs(result[i] - 10000 * Math.Sin(2 * Math.PI * 1000 * (i + shift * 0.5) / 48000))));
+                Check(best < 700, $"Abtastrate {rate}: Abweichung {best:0}");
+            }
+        }
+
+        private static void Gain()
+        {
+            Check(PcMicrophone.Factor(0) == 0 && Math.Abs(PcMicrophone.Factor(50) - 1) < 1e-9 && PcMicrophone.Factor(100) is > 31 and < 32, "Verstärkung");
+            var block = new short[] { 1000, -20000, 30000 };
+            var louder = PcMicrophone.Amplify(block, 2);
+            Check(louder.SequenceEqual(new short[] { 2000, short.MinValue, short.MaxValue }) && block[1] == -20000, "Verstärkung: übersteuert falsch oder ändert die Aufnahme");
+            var meter = new PeakMeter();
+            meter.Add([0, 16384, 0], 48000);
+            Check(meter.Read() is > -6.1 and < -6.0, "Pegel: halbe Aussteuerung ist nicht −6 dBFS");
+        }
+
+        // ------------------------------------------------------------ PTT
+
+        private static SimulatedCivRadio Radio(byte mode = CivMode.Usb, bool data = false, long hz = 14200000)
+        {
+            var sim = new SimulatedCivRadio(0xBA, 4, true) { Mode = mode, Data = data, FrequencyHz = hz };
+            sim.Menus[128][0] = 5; // DATA MOD = Wi-Fi
+            return sim;
+        }
+
+        private static LiveController Live(SimulatedCivRadio sim) => TransmitSelfTest.Live(new CivCatBridge(sim, RigProfiles.Ic7110), RigProfiles.Ic7110);
+
+        private static void Locked()
+        {
+            var live = Live(Radio());
+            try
+            {
+                var voice = new VoiceTransmitter(live.TransmitAsync, () => _ => { });
+                Check(voice.SendAsync().GetAwaiter().GetResult() is { WasKeyed: false, Error: not null }, "PTT ohne Rufzeichen");
+            }
+            finally { live.Stop(); }
+        }
+
+        private static void Plans()
+        {
+            TxPlan Plan(char mode, long hz) => TxPlan.For(new RadioStatus { Valid = true, Mode = mode, FrequencyHz = hz, State = '0' }, TxJob.PcVoice());
+            Check(Plan('2', 14200000) is { Error: null, Mode: 'C', DialHz: 14200000 } && Plan('1', 7100000) is { Error: null, Mode: '8' } && Plan('4', 145500000) is { Error: null, Mode: 'A' } && Plan('C', 14200000) is { Error: null, Mode: 'C' }, "PTT: Datenmodus");
+            Check("35679".All(m => Plan(m, 14200000).Error != null), "PTT in CW, RTTY oder AM");
+            Check(Plan('2', 14348000).Error != null && Plan('1', 6070000).Error != null, "PTT außerhalb der Bänder");
+        }
+
+        /// <summary>Ein Mikrofon, das bis Dispose alle 10 ms einen Block liefert.</summary>
+        private sealed class Talker : IDisposable
+        {
+            private readonly CancellationTokenSource stop = new();
+            private readonly Task task;
+            internal volatile bool Silent;
+            internal Talker(VoiceTransmitter voice)
+            {
+                task = Task.Run(() =>
+                {
+                    var block = Enumerable.Repeat((short)4321, 480).ToArray();
+                    while (!stop.Token.WaitHandle.WaitOne(10)) if (!Silent) voice.Feed(block, 48000);
+                });
+            }
+            public void Dispose() { stop.Cancel(); task.Wait(); }
+        }
+
+        private static void Speak()
+        {
+            foreach (var (mode, hz) in new[] { (CivMode.Usb, 14200000L), (CivMode.Lsb, 7100000L), (CivMode.Fm, 145500000L) })
+            {
+                var sim = Radio(mode, false, hz);
+                var live = Live(sim);
+                try
+                {
+                    int blocks = 0, wrong = 0;
+                    var voice = new VoiceTransmitter(live.TransmitAsync, () => block =>
+                    {
+                        if (block.Length != IcomNetCivPort.TxBlock || block.All(v => v == 0) || !sim.Transmitting || !sim.Data || sim.Mode != mode) Interlocked.Increment(ref wrong);
+                        Interlocked.Increment(ref blocks);
+                    });
+                    using var talker = new Talker(voice);
+                    var sending = voice.SendAsync();
+                    Check(SpinWait.SpinUntil(() => blocks > 10, 5000) && voice.Keyed && sim.Transmitting, "PTT: kein Ton auf Sendung");
+                    Check(voice.SendAsync().GetAwaiter().GetResult().Error != null, "PTT: zweimal gleichzeitig");
+                    voice.Finish();
+                    int at = blocks;
+                    Thread.Sleep(150);
+                    Check(sim.Transmitting && blocks <= at + 1, "PTT: Ende abgeschnitten oder nach dem Loslassen weiter Ton");
+                    Check(sending.Wait(4000) && sending.Result is { WasKeyed: true, Error: null, MayStillTransmit: false } && !sim.Transmitting && !voice.Active, "PTT: nach dem Loslassen weiter auf Senden");
+                    Check(wrong == 0, $"PTT: {wrong} von {blocks} Blöcken falsch oder nicht im Datenmodus");
+                    Check(sim.Mode == mode && !sim.Data && sim.FrequencyHz == hz, "PTT: Betriebsart oder Frequenz nicht zurückgestellt");
+                    Check(!sim.Written.ToArray().Any(w => w.StartsWith("1A 05", StringComparison.Ordinal) || w.StartsWith("05 ", StringComparison.Ordinal) || w.StartsWith("1A 00", StringComparison.Ordinal)), "PTT: Menü, Frequenz oder Speicher geschrieben");
+                }
+                finally { live.Stop(); }
+            }
+        }
+
+        private static void Ends()
+        {
+            var sim = Radio();
+            var live = Live(sim);
+            try
+            {
+                var voice = new VoiceTransmitter(live.TransmitAsync, () => _ => { });
+                using var talker = new Talker(voice);
+                Task<TxResult> Start()
+                {
+                    var sending = voice.SendAsync();
+                    Check(SpinWait.SpinUntil(() => voice.Keyed, 5000), "PTT tastet nicht");
+                    return sending;
+                }
+                void Back(Task<TxResult> sending, bool error, string what)
+                    => Check(sending.Wait(5000) && !sim.Transmitting && sending.Result.Error != null == error && sim is { Data: false, Mode: CivMode.Usb }, "PTT: " + what + " " + sending.Result.Error);
+
+                var job = Start();
+                var clock = Stopwatch.StartNew();
+                Check(voice.Abort() && SpinWait.SpinUntil(() => !sim.Transmitting, 2000) && clock.ElapsedMilliseconds < 1000, "PTT: Abbruch zu langsam");
+                Back(job, false, "Abbruch");
+
+                var tapped = voice.SendAsync();
+                voice.Finish(); // nur angetippt
+                Check(tapped.Wait(5000) && !sim.Transmitting && !voice.Active, "PTT: angetippt");
+
+                job = Start();
+                talker.Silent = true;
+                Back(job, true, "Mikrofon abgezogen");
+                talker.Silent = false;
+
+                var broken = new VoiceTransmitter(live.TransmitAsync, () => _ => throw new IOException("Leitung weg"));
+                using (new Talker(broken))
+                {
+                    job = broken.SendAsync();
+                    Back(job, true, "Tonweg gestört");
+                }
+                int keyed = sim.Written.ToArray().Count(w => w == "1C 00 01");
+                Check(new VoiceTransmitter(live.TransmitAsync, () => throw new InvalidOperationException("kein WLAN-Ton")).SendAsync().GetAwaiter().GetResult() is { WasKeyed: false, Error: "kein WLAN-Ton" }, "PTT ohne Tonweg");
+                sim.Menus[128][0] = 1; // USB
+                Check(voice.SendAsync().GetAwaiter().GetResult() is { WasKeyed: false, Error: not null } && sim is { Data: false, Mode: CivMode.Usb }, "PTT trotz DATA MOD USB");
+                sim.Menus[128][0] = 5;
+                sim.Mode = CivMode.Cw;
+                Check(voice.SendAsync().GetAwaiter().GetResult() is { WasKeyed: false, Error: not null } && sim.Mode == CivMode.Cw, "PTT in CW");
+                sim.Mode = CivMode.Usb;
+                Check(sim.Written.ToArray().Count(w => w == "1C 00 01") == keyed, "PTT: trotz Sperre getastet");
+
+                job = Start();
+                TxGuard.SetCallsign("");
+                Check(job.Wait(5000) && !sim.Transmitting, "PTT: Rufzeichen gelöscht, sendet weiter");
+                TxGuard.SetCallsign("DL0TST");
+                job = Start();
+                live.Stop();
+                Check(job.Wait(5000) && !sim.Transmitting && !sim.Data, "PTT: Live-Betrieb beendet, sendet weiter");
+            }
+            finally { live.Stop(); }
+        }
+
+        // ------------------------------------------------------------ Bedienung
+
+        private static bool Until(Func<bool> done, int ms = 5000)
+        {
+            var clock = Stopwatch.StartNew();
+            while (!done()) { if (clock.ElapsedMilliseconds > ms) return false; Application.DoEvents(); Thread.Sleep(5); }
+            return true;
+        }
+
+        private static ModernButton Button(Control parent, string text) => parent.Controls.OfType<FlowLayoutPanel>().Single().Controls.OfType<ModernButton>().First(b => b.Text == text);
+
+        private static void ScopePanel()
+        {
+            RigProfiles.Current = RigProfiles.Ic7110;
+            var sim = Radio();
+            var live = Live(sim);
+            var store = new ScopeReferenceStore(null, "IC-7110");
+            using var form = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, Width = 1000, Height = 300 };
+            using var scope = new BandScopePanel(() => live, store);
+            var ui = new UiDispatcher(form);
+            int Device() { var d = sim.Value("27 19"); int v = ((d[0] >> 4) * 10 + (d[0] & 15)) * 2 + (d[1] >> 4) / 5; return d[2] == 1 ? -v : v; }
+            var random = new Random(4);
+            var clock = Stopwatch.StartNew();
+            long lines = 0;
+            bool Fed(Func<bool> done, int ms) => Until(() =>
+            {
+                for (; lines < clock.ElapsedMilliseconds / 40; lines++) scope.Add(Line(random, -10, sim.Written.ToArray().Any(w => w.StartsWith("27 19", StringComparison.Ordinal)) ? Device() : 0, 1));
+                return done();
+            }, ms);
+            try
+            {
+                form.Controls.Add(scope);
+                form.Show();
+                scope.SetConnected(true);
+                live.ValueChanged += (k, v) => ui.Post(() => scope.ShowValue(k, v));
+                live.Set(LiveFuncs.ByKey("SREF"), "-4");
+                Check(Until(() => sim.Written.ToArray().Any(w => w.StartsWith("27 19", StringComparison.Ordinal)) && Device() == -4), "Referenz: Ausgangswert");
+                scope.Transmitting = true;
+                Fed(() => false, 2500);
+                Check(Device() == -4, "Referenz: beim Senden verstellt");
+                scope.Transmitting = false;
+                Check(Fed(() => Device() is > 20 and < 50, 25000), "Referenz: am Gerät nicht nachgeführt, steht auf " + Device());
+                Check(store is { Auto: true, Manual: -4 }, "Referenz: Wert von Hand nicht gemerkt");
+                Button(scope, "Auto").PerformClick();
+                Check(Until(() => Device() == -4) && store is { Auto: false, Manual: null }, "Referenz: alter Wert nicht zurückgestellt");
+                Fed(() => false, 2500);
+                Check(Device() == -4, "Referenz: ausgeschaltet, verstellt trotzdem");
+                Button(scope, "Auto").PerformClick();
+                Check(store.Auto, "Referenz: Automatik nicht wieder an");
+                Button(scope, "+").PerformClick();
+                Check(Until(() => Device() == -3) && !store.Auto, "Referenz: + schaltet nicht auf Handbetrieb");
+            }
+            finally { ui.Close(); live.Stop(); form.Close(); }
+        }
+
+        private static void AudioPanel()
+        {
+            RigProfiles.Current = RigProfiles.Ic7110;
+            IcomNetAudio.Selected = true;
+            var sim = Radio();
+            var live = Live(sim);
+            LiveFuncStrip.Controller = () => live;
+            int open = 0, blocks = 0;
+            var microphone = new PcMicrophone((device, token, started, samples) =>
+            {
+                Interlocked.Increment(ref open);
+                started(44100);
+                while (!token.WaitHandle.WaitOne(10)) samples(Enumerable.Repeat((short)3000, 441).ToArray());
+                Interlocked.Decrement(ref open);
+            });
+            using var form = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Width = 1000, Height = 500 };
+            var settings = new LiveAudioSettings(null);
+            using var panel = new LiveAudioPanel(microphone, () => _ => Interlocked.Increment(ref blocks), () => [new AudioInputDevice(3, "Headset")], () => [new AudioOutputDevice(2, "Kopfhörer")], settings);
+            try
+            {
+                form.Controls.Add(panel);
+                form.Show();
+                foreach (int width in new[] { 1180, 1000, 600 })
+                {
+                    form.Width = width;
+                    Application.DoEvents();
+                    foreach (var card in panel.Controls.Cast<Control>())
+                        foreach (Control c in card.Controls) Check(card.ClientRectangle.Contains(c.Bounds), $"Ton am PC, Breite {width}: {c.GetType().Name} ragt aus der Karte");
+                }
+                form.Width = 1000;
+                panel.SetConnected(true);
+                panel.ShowStatus(new RadioStatus { Valid = true, Mode = '2' });
+                Check(!Until(() => open > 0, 400), "Mikrofon läuft, ohne gewählt zu sein");
+                panel.Key.Press();
+                panel.Key.Release();
+                Check(!sim.Transmitting && !live.Transmitting, "PTT ohne Mikrofon");
+                panel.Microphone.SelectedIndex = 1;
+                Check(settings.Microphone == "Headset" && Until(() => open == 1), "Mikrofon läuft nach der Wahl nicht");
+                Check(Until(() => panel.Key.Enabled), "PTT gesperrt");
+                panel.Key.Press();
+                Check(WlanAudioPlayer.Muted && Until(() => sim.Transmitting && blocks > 5 && panel.Key.Shown == PttKey.State.Sending), "PTT gedrückt: sendet nicht");
+                panel.Key.Release();
+                Check(Until(() => !sim.Transmitting && !panel.Sending && !WlanAudioPlayer.Muted && panel.Key.Shown == PttKey.State.Ready), "PTT losgelassen: sendet weiter");
+                panel.Key.Press();
+                Check(Until(() => sim.Transmitting), "PTT zum zweiten Mal");
+                Check(panel.StopTransmission() && Until(() => !sim.Transmitting && !live.Transmitting), "Esc beendet PTT nicht");
+                panel.Key.Release();
+                panel.Key.Press();
+                Check(Until(() => sim.Transmitting), "PTT zum dritten Mal");
+                panel.Visible = false; // Reiter gewechselt
+                Check(Until(() => !sim.Transmitting && !live.Transmitting && open == 0), "Reiter gewechselt: sendet weiter oder Mikrofon läuft weiter");
+            }
+            finally { live.Stop(); form.Close(); }
+        }
+    }
+}

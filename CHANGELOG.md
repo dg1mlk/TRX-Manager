@@ -4,6 +4,36 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+## [0.22] – 2026-12-30
+
+### Hinweis
+- Die Neuerungen dieser Version sind bisher nur mit simulierten Geräten und erzeugten Signalen geprüft, nicht am Funkgerät. Das gilt besonders für PTT mit dem PC-Mikrofon und für das Senden in SSTV, JS8, MFSK und Olivia: Bitte zuerst mit kleiner Leistung oder an einer Kunstantenne senden und auf die ALC achten.
+- REF „Auto“ ist im Band-Scope ab Werk an und verstellt den Referenzpegel am Gerät gleich nach dem Verbinden. Wer das nicht möchte, schaltet „Auto“ aus, dann kommt der vorherige Wert zurück.
+
+### Neu
+- Band-Scope: Taste „Auto“ neben REF, ab Werk an. Das Programm stellt den Referenzpegel am Gerät so nach, dass das Rauschen gerade sichtbar ist. Beim Ausschalten kommt der vorher eingestellte Wert zurück, − und + schalten auf Handbetrieb. Beim Senden und bei HOLD bleibt REF stehen. Mit simuliertem Gerät geprüft, noch nicht am Funkgerät.
+- Live-Betrieb (IC-7110 und IC-705 über WLAN): Karte „Ton am PC: Empfang“ mit Ausgabegerät, Lautstärke und Pegel. Bisher kam der Ton immer aus dem Standardgerät von Windows, mit fester Lautstärke.
+- Live-Betrieb (IC-7110 und IC-705 über WLAN): Karte „Ton am PC: Senden“ mit Mikrofon, Verstärkung und Pegel und die Taste „PTT“. Gesendet wird, solange sie gedrückt ist, in SSB und FM. Das Gerät geht dafür in den Datenmodus (USB wird USB-D) und danach zurück, das Gerätemenü bleibt unverändert. DATA MOD muss auf Wi-Fi bzw. WLAN stehen. Mit simuliertem Gerät geprüft, noch nicht am Funkgerät.
+- Digital: SSTV-Bilder senden, in Martin M1 und M2, Scottie S1 und S2, Robot 36 und 72 und PD 120. Neben dem empfangenen Bild steht das Sendebild. Es kommt aus einer Datei, der Zwischenablage, per Ziehen mit der Maus oder ist das zuletzt empfangene. Es füllt das Format oder wird ganz gezeigt, der Text aus dem Sendefeld steht oben oder unten im Bild. Gesendet wird nur nach einem Klick auf „Senden“; dabei zeigt das Bild, wie weit es schon draußen ist. Mit erzeugten Signalen und simuliertem Gerät geprüft, noch nicht am Funkgerät und nicht mit anderen SSTV-Programmen.
+- Digital: MFSK (16, 32 und 64) und Olivia (4/125 bis 32/1000) empfangen und senden, auch mit Umlauten. Das neue Feld „Variante“ in der Bedienzeile gilt für beide Richtungen und wird je Betriebsart gemerkt. Die Lage im Spektrum darf etwa 45 Hz (MFSK) bzw. 70 Hz (Olivia) neben der Mitte angeklickt werden. Olivia benutzt wie PSK31 einen eigenen, etwas kleineren Pegel. Eine Sendung dauert höchstens 120 s, längere Texte lehnt das Programm mit Hinweis ab. Im Logbuch stehen Kontakte als MFSK16 bzw. OLIVIA 8/250. Mit erzeugten Signalen und gegen fldigi geprüft, noch nicht am Funkgerät.
+- Menü-Einstellungen: Zu jedem Menüpunkt stehen jetzt eine kurze Beschreibung und die Werkseinstellung in der Tabelle, bei IC-7110, IC-705, IC-7300, TS-590S und FT-991A. Unter der Tabelle stehen zur gewählten Zeile die ganze Beschreibung und die möglichen Werte. Nennt das Handbuch keine Werkseinstellung, steht dort „nicht belegt“.
+- Menü-Einstellungen (Icom und TS-590S): Werte, die von der Werkseinstellung abweichen, sind farbig. „Nur vom Werk abweichende“ zeigt allein diese.
+- IC-705: „Änderungen zurücksetzen“ kann DATA MOD jetzt auch auf die Werkseinstellung USB zurückstellen.
+- FT8: DXpeditionen mit Fox/Hound anrufen. Der Knopf „DXpedition“ neben den Betriebsarten schaltet um: Das Programm ruft oberhalb von 1000 Hz, höchstens viermal je „Senden“ und nur, solange die DXpedition zu lesen ist. Für R+Rapport wechselt es auf deren Tonfrequenz, mit ihrem RR73 ist der Kontakt fertig. Links steht, wem sie gerade antwortet. Bisher nur mit erzeugten Signalen geprüft, nicht am Funkgerät. SuperFox geht damit nicht.
+- DXpedition-Modus: Die Sendebandbreite im Datenbetrieb regelt das Programm selbst (IC-7110, IC-705, IC-7300, TS-590S). Beginnt sie über 300 Hz, senkt es die untere Grenze und stellt sie danach zurück. Der Bereich zum Anrufen richtet sich nach der oberen Grenze.
+- FT8: Doppelmeldungen von DXpeditionen („K1ABC RR73; W9XYZ <T88XYZ> -12“) werden gelesen, auch ohne den neuen Modus. Bisher fehlten sie in der Liste.
+- Digital: neue Betriebsart JS8 mit Empfang und Senden. Der Decoder liest alle Geschwindigkeiten gleichzeitig und setzt Meldungen aus mehreren Teilen zusammen. Dazu gibt es Kacheln der gehörten Stationen und ein Gespräch mit Knöpfen für die üblichen Texte. Gesendet wird nur mit „Senden“, lange Texte gehen in mehreren Teilen hintereinander hinaus; vorher steht im Feld, wie lange das dauert. Selbsttätige Antworten und Lebenszeichen sendet das Programm nicht. Vollständige Kontakte stehen im Logbuch. Bisher nur mit erzeugten Signalen und simuliertem Gerät geprüft.
+- FT8/FT4: Haken „CQ only“ über der Meldungsliste. Damit zeigt sie nur CQ-Rufe und Meldungen an das eigene Rufzeichen, im Kopf steht etwa „12 von 44“. Empfangen wird weiter alles; ohne Haken sind auch die älteren Meldungen wieder da.
+
+### Geändert
+- Gerätemenüs im Kopf: Heißt ein Gerät wie sein Modell, steht der Name nur noch einmal da, etwa „IC-705 · WLAN 192.168.1.20“. Bei einem eigenen Namen bleibt die Zeile wie bisher.
+
+### Behoben
+- Digital: Beim Öffnen des Reiters und beim Wechsel der Betriebsart (WSPR, FT8, CW …) flackerte die Seite, weil ihre Elemente mehrmals nacheinander neu gezeichnet wurden. Jetzt erscheint sie in einem Zug, auch schneller als bisher. Das gilt ebenso für den Wechsel zwischen den anderen Reitern.
+- SSTV-Empfang: Bilder in Robot 36, Robot 72 und PD hatten zu wenig Kontrast (Schwarz war dunkelgrau, Weiß hellgrau), weil der Wertebereich der Spezifikation nicht beachtet wurde. Bei PD 180 stimmte die Zeilendauer nicht genau. Mit erzeugten Signalen geprüft.
+- FT8/FT4: Der Ablauf hielt mit „beschäftigt“ an, wenn die Gegenstation im selben Takt dir und einer anderen Station antwortete. Jetzt gilt die Meldung an dich.
+- Kopfbereich rechts: Sprache, Gerätename und Verbindung beginnen jetzt an derselben linken Kante. Der Knopf für ein weiteres Fenster steht rechts, bündig mit „Hilfe“ darüber und dem Zahnrad darunter.
+
 ## [0.21] – 2026-12-30
 
 ### Hinweis

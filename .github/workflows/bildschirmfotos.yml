@@ -23,7 +23,7 @@ jobs:
           mkdir out | Out-Null
           $env:FT991A_SNAPSHOT_SCREEN='1'; $env:FT991A_SNAPSHOT_RIG='IC-7110'; $env:FT991A_SNAPSHOT_KW='NORMAL'; $env:FT991A_SNAPSHOT_BAKEN='DL0IGI'; $env:FT991A_SNAPSHOT_WIDTH='1600'; $env:FT991A_SNAPSHOT_HEIGHT='1000'
           [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point 1910,1070
-          foreach ($l in 'de','en','fr','es','it') { Set-Culture (@{de='de-DE';en='en-GB';fr='fr-FR';es='es-ES';it='it-IT'}[$l]); foreach ($s in 'live:0','kontakt:2','kacheln:2','wspr:2','log:7','normal:5','baken:6') {
+          foreach ($l in 'de','en','fr','es','it') { Set-Culture (@{de='de-DE';en='en-GB';fr='fr-FR';es='es-ES';it='it-IT'}[$l]); foreach ($s in 'live:0','kontakt:2','kacheln:2','wspr:2','log:7','normal:5','baken:6','js8:2','sstv:2','olivia:2') {
             $n,$t = $s.Split(':'); $env:FT991A_LANG=$l; $env:FT991A_SNAPSHOT_WEB=$n; $env:FT991A_SNAPSHOT_ANSICHT=$n
             $p = Start-Process bin/test/TRX-Manager.exe -ArgumentList '--snapshot','x',"out/$l-$n.png",$t,'noedit','dark' -PassThru -NoNewWindow
             if (-not $p.WaitForExit(30000)) { $p.Kill(); Write-Host "Zeit: $l-$n" }

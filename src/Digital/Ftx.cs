@@ -15,7 +15,7 @@ namespace Ft991aBackup.Digital;
 /// </summary>
 internal sealed class FtxCallHash(Func<string[]>? own = null)
 {
-    private readonly Dictionary<uint, string> _calls = new(), _short = new();
+    private readonly Dictionary<uint, string> _calls = new(), _short = new(), _fox = new();
     private readonly object _gate = new();
 
     internal void Save(string call, uint n22)
@@ -25,15 +25,17 @@ internal sealed class FtxCallHash(Func<string[]>? own = null)
             if (_calls.Count > 5000) _calls.Clear();
             _calls[n22] = call;
             _short[n22 >> 10] = call;
+            _fox[n22 >> 12] = call;
         }
     }
 
-    /// <summary>bits = 22 oder 12.</summary>
+    /// <summary>bits = 22, 12 oder 10 (Absender in der Doppelmeldung einer DXpedition). Dort geht die Gegenstation dem eigenen Rufzeichen vor.</summary>
     internal string? Lookup(int bits, uint hash)
     {
-        foreach (var call in own?.Invoke() ?? [])
+        var first = own?.Invoke() ?? [];
+        foreach (var call in bits == 10 ? first.Reverse() : first)
             if (call.Length > 0 && Ftx.HashCall(call, null) >> (22 - bits) == hash) return call;
-        lock (_gate) return (bits == 22 ? _calls : _short).GetValueOrDefault(hash);
+        lock (_gate) return (bits switch { 22 => _calls, 12 => _short, _ => _fox }).GetValueOrDefault(hash);
     }
 }
 
@@ -512,7 +514,7 @@ internal static partial class Ftx
         {
             case 0:
                 var n3 = ((p[8] << 2) & 4) | ((p[9] >> 6) & 3);
-                return n3 switch { 0 => UnpackFree(p), 5 => UnpackTelemetry(p), _ => null };
+                return n3 switch { 0 => UnpackFree(p), 1 => UnpackFox(p, table), 5 => UnpackTelemetry(p), _ => null };
             case 1:
             case 2:
                 return UnpackStandard(p, table);
@@ -521,6 +523,41 @@ internal static partial class Ftx
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// Doppelmeldung einer DXpedition (Typ 0.1): „K1ABC RR73; W9XYZ &lt;T88XYZ&gt; -12“. Aufbau: Rufzeichen (28 Bit), Rufzeichen (28),
+    /// Kurzcode des Absenders (10), Rapport in Schritten von 2 dB ab −30 (5).
+    /// </summary>
+    private static string? UnpackFox(byte[] p, FtxCallHash? table)
+    {
+        uint done = Bits(p, 0, 28), next = Bits(p, 28, 28), fox = Bits(p, 56, 10);
+        if (Unpack28(done, 0, 0, table) is not { } a || Unpack28(next, 0, 0, table) is not { } b || done < Ntokens || next < Ntokens) return null;
+        int report = 2 * (int)Bits(p, 66, 5) - 30;
+        return $"{a} RR73; {b} <{table?.Lookup(10, fox) ?? "..."}> {report.ToString("+00;-00;+00", CultureInfo.InvariantCulture)}";
+    }
+
+    private static uint Bits(byte[] p, int from, int count)
+    {
+        uint value = 0;
+        for (int i = from; i < from + count; i++) value = (value << 1) | (uint)((p[i / 8] >> (7 - i % 8)) & 1);
+        return value;
+    }
+
+    /// <summary>Für den Selbsttest: Doppelmeldung, wie sie nur eine DXpedition sendet. Das Programm sendet sie nie.</summary>
+    internal static byte[] PackFox(string done, string next, string fox, int report)
+    {
+        var p = new byte[10];
+        int at = 0;
+        Put((uint)Pack28(done, null, out _), 28);
+        Put((uint)Pack28(next, null, out _), 28);
+        Put(HashCall(fox, null) >> 12, 10);
+        Put((uint)((report + 30) / 2), 5);
+        Put(1, 3);
+        Put(0, 3);
+        return p;
+
+        void Put(uint value, int count) { for (int i = count - 1; i >= 0; i--, at++) if ((value >> i & 1) != 0) p[at / 8] |= (byte)(0x80 >> (at % 8)); }
     }
 
     private static byte[] Telemetry(byte[] p)

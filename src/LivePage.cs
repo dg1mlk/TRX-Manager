@@ -735,6 +735,13 @@ namespace Ft991aBackup
             catch { /* Breite ist nur Komfort */ }
         }
 
+        /// <summary>Ton am PC und PTT: unter die Karten der Funktionen.</summary>
+        public void AddAudio(Control audio)
+        {
+            right.Controls.Add(audio);
+            right.Controls.SetChildIndex(audio, 0); // zuerst in der Liste = zuletzt angedockt = ganz unten
+        }
+
         /// <summary>Block „Frequenz und Betriebsart“ oben rechts über den Funktionen einsetzen.</summary>
         public void AddTuning(Control tuning)
         {

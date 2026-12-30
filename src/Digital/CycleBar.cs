@@ -20,9 +20,9 @@ internal enum CyclePhase { Idle, Receive, Wait, Transmit }
 /// <summary>Was die Leiste zeigt. Fraction: Anteil der gefüllten Leiste (0 … 1).</summary>
 internal sealed record CycleView(CyclePhase Phase, string Text, double Fraction)
 {
-    internal static CycleView At(string mode, DateTimeOffset now, TxTiming? tx, bool unconfirmed = false)
+    internal static CycleView At(string mode, DateTimeOffset now, TxTiming? tx, bool unconfirmed = false, double? slotSeconds = null)
     {
-        double period = TxSignal.PeriodOf(mode);
+        double period = slotSeconds ?? TxSignal.PeriodOf(mode);
         if (tx is { End: { } end })
         {
             // Rest abgelaufen oder Stopp: Bis das Gerät den Empfang bestätigt, gilt es weiter als sendend
@@ -41,7 +41,8 @@ internal sealed record CycleView(CyclePhase Phase, string Text, double Fraction)
         long slot = TxSignal.SlotIndex(now, period);
         double elapsed = (now.ToUnixTimeMilliseconds() - slot * period * 1000) / 1000;
         string rest = Clock(period - elapsed, period);
-        string text = mode == "WSPR" ? L.F("RX · nächster Zyklus in {0}", rest)
+        string text = mode == "JS8" ? L.F("RX · nächster Durchgang in {0}", rest)
+            : mode == "WSPR" ? L.F("RX · nächster Zyklus in {0}", rest)
             : slot % 2 == 0 ? L.F("RX · nächster Takt (ungerade) in {0}", rest) : L.F("RX · nächster Takt (gerade) in {0}", rest);
         return new(CyclePhase.Receive, text, elapsed / period);
     }

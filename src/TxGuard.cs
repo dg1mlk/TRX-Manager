@@ -236,6 +236,7 @@ namespace Ft991aBackup
             {
                 int item;
                 if (!int.TryParse(c.Substring(2, 3), NumberStyles.None, CultureInfo.InvariantCulture, out item) || c.Substring(5, 4) != "0000") return "unbekannt";
+                if (menuWrite is { } w && w.Menu == item && c.Substring(9) == w.Value.ToString(CultureInfo.InvariantCulture)) return null; // WithMenuWrite: nur genau dieser Wert
                 if (restoreDepth == 0) return "mem";
                 return restoreDenied != null && restoreDenied.Contains(item) ? "mem" : null; // COM/USB-Geschwindigkeit, DATA VOX … nie (auch nicht mit Rufzeichen)
             }
@@ -248,7 +249,8 @@ namespace Ft991aBackup
 
         /// <summary>
         /// Einzige Menüeinstellungen, die außerhalb des Wiederherstellens geschrieben werden: die in RigProfile.MenuSwitches (Icom DATA MOD,
-        /// Averaging), nur nach Klick auf einen Knopf und rücksetzbar (Entscheidungen DG1MLK 2026-12-29). Freigegeben ist nur genau dieser Wert, nur während write läuft.
+        /// Averaging), nur nach Klick auf einen Knopf und rücksetzbar (Entscheidungen DG1MLK 2026-12-29), und die Sendebandbreite im Datenbetrieb,
+        /// automatisch mit dem Knopf „DXpedition“ und danach zurück (TxBand, Entscheidung DG1MLK 2026-12-30). Freigegeben ist nur genau dieser Wert, nur während write läuft.
         /// </summary>
         internal static bool WithMenuWrite(int menu, byte value, Func<bool> write)
         {

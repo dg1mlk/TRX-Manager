@@ -190,6 +190,11 @@ namespace Ft991aBackup
             Width = TextRenderer.MeasureText(Text, Font).Width + (Kind == ButtonKind.Tab ? TabPadding : 30);
         }
 
+        private const TextFormatFlags TextFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
+
+        /// <summary>Sichtbarer Rand der Schrift im Knopf, von dessen linker Kante aus (Right = Spalte hinter dem letzten Bildpunkt).</summary>
+        internal virtual (int Left, int Right) Ink { get { return TextInk.Measure(Text, Font, Size, TextFlags); } }
+
         protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); FitWidth(); Invalidate(); }
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { hover = false; down = false; Invalidate(); base.OnMouseLeave(e); }
@@ -223,7 +228,7 @@ namespace Ft991aBackup
 
             if (JoinLeft) using (var p = new Pen(BarSurface.Behind(this))) g.DrawLine(p, 0, 0, 0, Height);
             var textRect = ClientRectangle;
-            TextRenderer.DrawText(g, Text, Font, textRect, fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, Text, Font, textRect, fg, TextFlags);
 
             if (Focused && ShowFocusCues && Kind != ButtonKind.Tab)
                 using (var p = new Pen(t.Accent, 1.5f))

@@ -23,6 +23,22 @@ ft8_lib (FT8-Verfahren: LDPC-Tabellen, Nachrichtenformat, Decoder- und GFSK-Abla
 Copyright (c) 2018 Kārlis Goba
 Lizenz: MIT (https://github.com/kgoba/ft8_lib/blob/master/LICENSE)
 Es gilt derselbe MIT-Lizenztext wie oben.
+Für JS8 stammen auch die LDPC-Tabellen (174,87) in src\Digital\Js8Tables.cs daraus (frühere Fassung, Commit 0edb70c).
+
+jsc (JS8: Aufbau der Rahmen, Textkompression und Wörterbuch; nach C# portiert, Wörterbuch umgewandelt in src\Data\js8-woerter.gz)
+Copyright (c) 2018 Jordan Sherer KN4CRD (https://github.com/js8call/jsc)
+Copyright (c) 2026 JS8Call (Official)
+Lizenz: MIT, es gilt derselbe MIT-Lizenztext wie oben.
+
+fate (JS8: Prüfsumme und Reihenfolge der Bits, nachgelesen)
+Copyright (c) Robert Morris AB1HL (https://github.com/rtmrtmrtmrtm/fate)
+Lizenz: MIT, es gilt derselbe MIT-Lizenztext wie oben.
+
+JS8Core (JS8: Sync-Folgen und Zeiten der Geschwindigkeiten, nachgelesen)
+Copyright (c) 2025 js8core contributors
+Copyright (c) 2018 Jordan Sherer
+Copyright (c) 2026 JS8Call (Official)
+Lizenz: MIT, es gilt derselbe MIT-Lizenztext wie oben.
 
 kappanhang (Beschreibung des Icom-Netzwerkprotokolls: Paketaufbau, Anmeldung, Verschleierungstabelle für
 Benutzer/Kennwort; in C# neu umgesetzt in src\Rig\IcomNetwork.cs)

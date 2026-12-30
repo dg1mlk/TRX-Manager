@@ -1,0 +1,92 @@
+# Kurze Beschreibung und Werkseinstellung je Menüpunkt des TS-590S. Eigene Kurzfassung, keine Übernahme des Handbuchtexts.
+# Quelle: Kenwood „TS-590S Instruction Manual“, Tabelle „Menu Configuration“ (Seiten 23–27 bei manualslib.com/manual/523344). Gilt nicht für den TS-590SG.
+# 013: Die Werkseinstellung hängt vom Gerätetyp ab (K oder E), deshalb ohne vergleichbaren Wert.
+# Spalten: Nummern (durch Komma) ¦ Werkseinstellung, geschrieben wie der Klartext (leer = nicht belegt) ¦ Deutsch ¦ English
+000¦4¦Helligkeit der Anzeige.¦Brightness of the display.
+001¦1¦Farbe der Anzeigebeleuchtung: 1 = Bernstein, 2 = Grün.¦Colour of the display backlight: 1 = amber, 2 = green.
+002¦2¦So lange muss eine Taste gedrückt werden, bis ihre zweite Funktion wirkt: 1 = 0,2 s, 2 = 0,5 s, 3 = 1 s.¦How long a key must be held for its second function: 1 = 0.2 s, 2 = 0.5 s, 3 = 1 s.
+003¦4¦Lautstärke der Pieptöne.¦Volume of the beeps.
+004¦4¦Lautstärke des Mithörtons in CW.¦Volume of the CW sidetone.
+005¦4¦Lautstärke beim Abspielen gespeicherter Sprachtexte. Nur mit eingebautem VGS-1.¦Playback volume of stored voice messages. Requires the VGS-1.
+006¦4¦Lautstärke der Ansagen. Nur mit eingebautem VGS-1.¦Volume of the announcements. Requires the VGS-1.
+007¦1¦Sprechgeschwindigkeit der Ansagen, 0 = langsam, 4 = schnell. Nur mit eingebautem VGS-1.¦Speaking speed of the announcements, 0 = slow, 4 = fast. Requires the VGS-1.
+008¦EN¦Sprache der Ansagen. Nur mit eingebautem VGS-1.¦Language of the announcements. Requires the VGS-1.
+009¦ON¦Sagt Bedienschritte von selbst an. Nur mit eingebautem VGS-1.¦Announces operations by itself. Requires the VGS-1.
+010¦1 MHz¦Schrittweite, wenn die Taste MHz eingeschaltet ist.¦Step size while the MHz key is on.
+011¦1000 Hz¦Frequenzänderung bei einer Umdrehung des Abstimmknopfs.¦Frequency change per turn of the main dial.
+012¦ON¦Rundet die Frequenz beim Drehen von MULTI/CH auf volle Schritte.¦Rounds the frequency to full steps when MULTI/CH is turned.
+013¦¦Stimmt mit MULTI/CH auf Mittelwelle in 9-kHz-Schritten ab. Ab Werk ON beim Typ E (Europa), OFF beim Typ K (Amerika).¦Tunes the medium wave band in 9 kHz steps with MULTI/CH. Factory setting ON for the E type (Europe), OFF for the K type (Americas).
+014¦5 kHz¦Schrittweite des Knopfs MULTI/CH in SSB, CW und FSK.¦Step size of the MULTI/CH control in SSB, CW and FSK.
+015¦5 kHz¦Schrittweite des Knopfs MULTI/CH in AM.¦Step size of the MULTI/CH control in AM.
+016¦10 kHz¦Schrittweite des Knopfs MULTI/CH in FM.¦Step size of the MULTI/CH control in FM.
+017¦5¦Zahl der Schnellspeicher (Quick Memory).¦Number of Quick Memory channels.
+018¦OFF¦Erlaubt, die Frequenz eines aufgerufenen Speicherkanals vorübergehend zu verstimmen.¦Allows temporarily tuning away from the frequency of a recalled memory channel.
+019¦ON¦Verlangsamt den Programmsuchlauf in der Nähe der dafür markierten Frequenzen.¦Slows the program scan near the frequencies marked for this.
+020¦300 Hz¦Breite des Bereichs, in dem der Programmsuchlauf langsamer läuft.¦Width of the range in which the program scan runs more slowly.
+021¦OFF¦Hält den Programmsuchlauf an, solange der Abstimmknopf gedreht wird, statt ihn zu beenden.¦Pauses the program scan while the main dial is turned instead of ending it.
+022¦TO¦Fortsetzung des Suchlaufs: nach einer festen Zeit (TO) oder wenn das Signal verschwunden ist (CO).¦How the scan resumes: after a fixed time (TO) or when the signal has gone (CO).
+023¦OFF¦Stellt die Betriebsart passend zur Frequenz von selbst ein.¦Sets the mode by itself to match the frequency.
+024¦2¦Tempo, mit dem der automatische Kerbfilter einem Störton folgt, 4 = am schnellsten.¦Speed at which the automatic notch filter follows an interfering tone, 4 = fastest.
+025¦300 Hz¦Untere Grenze des Sendetons in SSB und AM.¦Lower limit of the transmitted audio in SSB and AM.
+026¦2700 Hz¦Obere Grenze des Sendetons in SSB und AM.¦Upper limit of the transmitted audio in SSB and AM.
+027¦300 Hz¦Untere Grenze des Sendetons im SSB-Datenmodus. Tiefere Töne, z. B. bei FT8, werden abgeschwächt.¦Lower limit of the transmitted audio in SSB data mode. Lower tones, e.g. in FT8, are attenuated.
+028¦2700 Hz¦Obere Grenze des Sendetons im SSB-Datenmodus. Höhere Töne, z. B. bei FT8, werden abgeschwächt.¦Upper limit of the transmitted audio in SSB data mode. Higher tones, e.g. in FT8, are attenuated.
+029¦HARD¦Wirkung des Sprachprozessors: weich oder kräftig.¦Effect of the speech processor: soft or hard.
+030¦OFF¦Klangeinstellung des Sendetons.¦Equalizer for the transmitted audio.
+031¦OFF¦Klangeinstellung des Empfangstons.¦Equalizer for the received audio.
+032¦B¦Arbeitsweise der eingebauten Morsetastung bei gedrückten Paddles: Iambic A oder B.¦Operation of the built-in keyer with squeezed paddles: iambic A or B.
+033¦OFF¦Unterbricht einen laufenden CW-Textspeicher, wenn dabei von Hand gegeben wird, und setzt ihn danach fort.¦Pauses a running CW memory while you key by hand and then continues it.
+034¦800 Hz¦Tonhöhe des Mithörtons und des empfangenen CW-Signals.¦Pitch of the sidetone and of the received CW signal.
+035¦6 ms¦Anstiegszeit der CW-Zeichen. Kurze Zeiten klingen härter und verbreitern das Signal.¦Rise time of the CW signal. Short times sound harder and widen the signal.
+036¦AUTO¦Längenverhältnis von Strich zu Punkt.¦Length ratio of dash to dot.
+037¦OFF¦Kehrt die automatische Anpassung des Strich-Punkt-Verhältnisses an das Tempo um.¦Reverses the automatic adjustment of the dash-dot ratio to the speed.
+038¦OFF¦Lässt ein Paddle wie eine halbautomatische Taste (Bug) arbeiten: Punkte von selbst, Striche von Hand.¦Makes a paddle work like a semi-automatic key (bug): dots by itself, dashes by hand.
+039¦OFF¦Vertauscht am Paddle Punkt- und Strichseite.¦Swaps the dot and dash side of the paddle.
+040¦PF¦Mikrofontasten UP und DWN als Funktionstasten (PF) oder als Paddle für CW (PA).¦Microphone keys UP and DWN as function keys (PF) or as a paddle for CW (PA).
+041¦OFF¦Wechselt in SSB von selbst auf CW, sobald die Morsetaste gedrückt wird.¦Changes from SSB to CW by itself as soon as the key is pressed.
+042¦OFF¦Verschiebt die Frequenz beim Wechsel zwischen SSB und CW so, dass das Signal hörbar bleibt.¦Shifts the frequency when changing between SSB and CW so that the signal stays audible.
+043¦OFF¦Sendet nicht, solange die Gebegeschwindigkeit verstellt wird.¦Does not transmit while the keying speed is being adjusted.
+044¦170¦Abstand zwischen Mark und Space in RTTY (FSK) in Hz. Im Amateurfunk sind 170 Hz üblich.¦Spacing between mark and space in RTTY (FSK) in Hz. 170 Hz is usual in amateur radio.
+045¦OFF¦Vertauscht Mark und Space bei der RTTY-Tastung.¦Swaps mark and space for RTTY keying.
+046¦2125 Hz¦Tonhöhe des Mark-Signals in RTTY.¦Audio frequency of the RTTY mark signal.
+047¦1¦Mikrofonverstärkung in FM: 1 = niedrig, 2 = mittel, 3 = hoch.¦Microphone gain in FM: 1 = low, 2 = mid, 3 = high.
+048¦OFF¦Stellt die Sendeleistung in feinen Schritten ein.¦Adjusts the transmit power in fine steps.
+049¦OFF¦Beendet eine Aussendung nach so vielen Minuten. Schutz vor versehentlichem Dauersenden.¦Ends a transmission after this many minutes. Protects against accidental continuous transmitting.
+050¦OFF¦Betrieb mit einem Transverter, mit Anpassung von Frequenzanzeige und Sendeleistung.¦Operation with a transverter, adapting frequency display and transmit power.
+051¦OFF¦Sendet nach dem Abstimmen des Antennentuners weiter.¦Keeps transmitting after the antenna tuner has finished tuning.
+052¦OFF¦Lässt den Antennentuner auch beim Empfang in der Leitung.¦Keeps the antenna tuner in line on receive too.
+053¦OFF¦Steuert auf Kurzwelle das Relais für eine Endstufe. 1 bis 3 unterscheiden sich in Schaltweise und Verzögerung.¦Controls the relay for an amplifier on HF. 1 to 3 differ in switching method and delay.
+054¦OFF¦Steuert auf 6 m das Relais für eine Endstufe. 1 bis 3 unterscheiden sich in Schaltweise und Verzögerung.¦Controls the relay for an amplifier on 6 m. 1 to 3 differ in switching method and delay.
+055¦ON¦Nimmt den Empfang laufend auf, damit sich die letzten Sekunden speichern lassen. Nur mit eingebautem VGS-1.¦Records reception continuously so that the last seconds can be stored. Requires the VGS-1.
+056¦OFF¦Wiederholt gespeicherte Sprach- und CW-Texte beim Senden.¦Repeats stored voice and CW messages on transmit.
+057¦10 s¦Pause zwischen den Wiederholungen eines gespeicherten Texts.¦Pause between repeats of a stored message.
+058¦OFF¦Überträgt Frequenzen für den Split-Betrieb zwischen zwei verbundenen Geräten.¦Transfers frequencies for split operation between two connected radios.
+059¦OFF¦Erlaubt, vom anderen Gerät übertragene Frequenzen in die VFOs zu übernehmen.¦Allows frequencies transferred from the other radio to be written to the VFOs.
+060¦OFF¦Sperrt das Senden vollständig. Bei ON lässt sich das Gerät nicht tasten.¦Inhibits transmitting completely. With ON the radio cannot be keyed.
+061¦9600¦Geschwindigkeit der seriellen Buchse COM. Muss zur Einstellung im PC-Programm passen.¦Speed of the serial COM port. Must match the setting in the PC program.
+062¦115200¦Geschwindigkeit der USB-Schnittstelle. Muss zur Einstellung im PC-Programm passen.¦Speed of the USB interface. Must match the setting in the PC program.
+063¦ACC2¦Eingang für den Sendeton im Datenmodus, z. B. FT8. Für Betrieb über das USB-Kabel muss hier USB stehen.¦Input for the transmit audio in data mode, e.g. FT8. For operation over the USB cable this must be set to USB.
+064¦4¦Empfindlichkeit des Sendetoneingangs über USB. Zu hoch übersteuert den Sender (ALC beachten).¦Sensitivity of the transmit audio input over USB. Too high overdrives the transmitter (watch the ALC).
+065¦4¦Pegel des Empfangstons, den der PC über USB bekommt.¦Level of the received audio sent to the PC over USB.
+066¦4¦Empfindlichkeit des Sendetoneingangs an der Buchse ACC2.¦Sensitivity of the transmit audio input at the ACC2 socket.
+067¦4¦Pegel des Empfangstons an der Buchse ACC2.¦Level of the received audio at the ACC2 socket.
+068¦OFF¦Gibt Pieptöne auch über USB und die Buchse ACC2 aus.¦Also outputs beeps over USB and the ACC2 socket.
+069¦OFF¦Schaltet im Datenmodus von selbst auf Senden, sobald der PC einen Ton liefert.¦Switches to transmit by itself in data mode as soon as the PC supplies audio.
+070¦50¦Nachlaufzeit von DATA VOX, bis das Gerät wieder auf Empfang geht.¦DATA VOX hang time before the radio returns to receive.
+071¦4¦Ansprechschwelle von DATA VOX für den Ton über USB. Höher heißt: Es schaltet früher auf Senden.¦Threshold of DATA VOX for audio over USB. A higher value switches to transmit sooner.
+072¦4¦Ansprechschwelle von DATA VOX für den Ton an der Buchse ACC2. Höher heißt: Es schaltet früher auf Senden.¦Threshold of DATA VOX for audio at the ACC2 socket. A higher value switches to transmit sooner.
+073¦OFF¦Kehrt die Wirkung des Steuereingangs PKS an der Buchse ACC2 um, mit dem ein PC das Senden auslöst.¦Reverses the PKS control input at the ACC2 socket that a PC uses to key the transmitter.
+074¦OFF¦Verhindert das Senden, solange auf der Frequenz ein Signal empfangen wird.¦Prevents transmitting while a signal is received on the frequency.
+075¦1¦Arbeitsweise der Stummschaltung mit CTCSS, Stellung 1 oder 2.¦Operation of the CTCSS mute, setting 1 or 2.
+076¦LO¦Schaltart des Steuerausgangs PSQ an der Buchse ACC2: gegen Masse (LO) oder offen (OPEN).¦Logic of the PSQ control output at the ACC2 socket: low (LO) or open (OPEN).
+077¦SQL¦Zustand, den der Steuerausgang PSQ meldet: belegt (BSY), Rauschsperre offen (SQL), Senden (SND) oder beides.¦State signalled by the PSQ control output: busy (BSY), squelch open (SQL), transmitting (SND) or combinations.
+078¦OFF¦Schaltet das Gerät aus, wenn es so lange nicht bedient wurde.¦Switches the radio off when it has not been used for this time.
+079¦Nr. 200¦Funktion der Taste PF A am Gerät. 200 = Ansage (VOICE1), 0 bis 87 = Menüpunkt mit dieser Nummer.¦Function of the PF A key on the front panel. 200 = announcement (VOICE1), 0 to 87 = menu item with this number.
+080¦Nr. 201¦Funktion der Taste PF B am Gerät. 201 = Ansage (VOICE2), 0 bis 87 = Menüpunkt mit dieser Nummer.¦Function of the PF B key on the front panel. 201 = announcement (VOICE2), 0 to 87 = menu item with this number.
+081¦Nr. 130¦Funktion der Taste PF 1 am Mikrofon. 130 = Wechsel zwischen VFO A und B.¦Function of the PF 1 key on the microphone. 130 = change between VFO A and B.
+082¦Nr. 128¦Funktion der Taste PF 2 am Mikrofon. 128 = Split.¦Function of the PF 2 key on the microphone. 128 = split.
+083¦Nr. 132¦Funktion der Taste PF 3 am Mikrofon. 132 = Speicherkanal in den VFO übernehmen (M>V).¦Function of the PF 3 key on the microphone. 132 = copy memory channel to the VFO (M>V).
+084¦Nr. 203¦Funktion der Taste PF 4 am Mikrofon. 203 = Mithören (MONITOR).¦Function of the PF 4 key on the microphone. 203 = monitor.
+085¦Nr. 206¦Funktion der Taste DWN am Mikrofon. 206 = abwärts.¦Function of the DWN key on the microphone. 206 = down.
+086¦Nr. 207¦Funktion der Taste UP am Mikrofon. 207 = aufwärts.¦Function of the UP key on the microphone. 207 = up.
+087¦„KENWOOD“¦Text, der beim Einschalten angezeigt wird.¦Text shown at power-on.

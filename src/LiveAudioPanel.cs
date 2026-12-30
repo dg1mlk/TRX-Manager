@@ -1,0 +1,461 @@
+// Live-Reiter: Ton am PC für Empfang und Senden und die Taste PTT (Wunsch und Entwurf DG1MLK 2026-12-30).
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Ft991aBackup.Digital;
+
+namespace Ft991aBackup
+{
+    /// <summary>
+    /// Zwei Karten unter den Funktionen, nur bei „Port: WLAN“. Links Ausgabe, Lautstärke und Pegel des Empfangstons (ein und aus mit „Ton am PC“ im Kopf),
+    /// rechts Mikrofon, Verstärkung, Pegel und PTT. Gesendet wird nur, solange PTT gedrückt ist; Esc, ein anderes Fenster, ein anderer Reiter oder eine
+    /// Trennung beenden es sofort. Das Mikrofon wird nie von selbst gewählt und läuft nur, solange dieser Reiter zu sehen und das Gerät verbunden ist.
+    /// </summary>
+    internal sealed class LiveAudioPanel : Panel
+    {
+        internal const int CardHeight = 162, Gap = 8;
+        private const int Edge = 10, Side = 14, Caption = 100, KeyWidth = 150, OneColumnBelow = 760;
+
+        private readonly CardPanel rx = new() { Dock = DockStyle.None }, tx = new() { Dock = DockStyle.None };
+        private readonly Label rxHead = Head(L.T("Ton am PC: Empfang (RX)")), txHead = Head(L.T("Ton am PC: Senden (TX)"));
+        private readonly Label outputName = Titled(L.T("Ausgabe")), volumeName = Titled(L.T("Lautstärke")), rxLevelName = Titled(L.T("Pegel"));
+        private readonly Label microphoneName = Titled(L.T("Mikrofon")), gainName = Titled(L.T("Verstärkung")), txLevelName = Titled(L.T("Pegel"));
+        internal readonly ModernCombo Output = new(), Microphone = new();
+        internal readonly MiniSlider Volume = new() { AccessibleName = L.T("Lautstärke") }, Gain = new() { AccessibleName = L.T("Verstärkung") };
+        private readonly Label volumeValue = Value(), gainValue = Value();
+        private readonly LevelBar rxLevel = new(), txLevel = new();
+        private readonly Label rxNote = Note(), txNote = Note();
+        internal readonly PttKey Key = new();
+        private readonly ModernTip tip = new();
+        private readonly System.Windows.Forms.Timer timer = new() { Interval = 100 };
+
+        private readonly PcMicrophone microphone;
+        private readonly VoiceTransmitter voice;
+        private readonly Func<AudioInputDevice[]> listInputs;
+        private readonly Func<AudioOutputDevice[]> listOutputs;
+        private readonly LiveAudioSettings settings;
+        private readonly bool canTransmit = RigProfiles.Current.CanTransmit;
+        private bool connected, filling;
+        private char mode = '0';
+        private string? message;
+        private long messageUntil, keyedAt;
+        private Form? form;
+        private bool demo;
+
+        /// <summary>Bildschirmfoto: erfundene Geräte und Pegel, nichts wird geöffnet.</summary>
+        internal void Demo()
+        {
+            filling = demo = true;
+            Output.Items.Clear(); Output.Items.Add("Speakers (USB Audio)"); Output.SelectedIndex = 0;
+            Microphone.Items.Clear(); Microphone.Items.Add(new AudioInputDevice(0, "Microphone (USB Headset)")); Microphone.SelectedIndex = 0;
+            IcomNetAudio.Selected = Visible = true;
+            UpdateState();
+            rxLevel.Set(-17, null); txLevel.Set(-60, null); Key.Enabled = true;
+            timer.Stop();
+        }
+
+        /// <summary>Meldungen für das Protokoll.</summary>
+        public event Action<string>? Info;
+
+        public LiveAudioPanel() : this(new PcMicrophone(), OpenLink, DigitalAudioInput.ListDevices, TxAudioOutput.ListDevices, new LiveAudioSettings(AppPaths.WindowFile("live-ton.txt"))) { }
+
+        internal LiveAudioPanel(PcMicrophone microphone, Func<Action<short[]>> openLink, Func<AudioInputDevice[]> inputs, Func<AudioOutputDevice[]> outputs, LiveAudioSettings settings)
+        {
+            (this.microphone, listInputs, listOutputs, this.settings) = (microphone, inputs, outputs, settings);
+            settings.Load();
+            voice = new VoiceTransmitter(job => LiveFuncStrip.Controller() is { } c ? c.TransmitAsync(job) : Task.FromResult(new TxResult { Error = L.T("Gerät nicht verbunden – bitte im Reiter Live-Betrieb „Live starten“.") }), openLink);
+            microphone.Samples += voice.Feed;
+            microphone.Failed += text => Ui(() => { Microphone.SelectedIndex = 0; Show(text); });
+
+            Dock = DockStyle.Top;
+            DoubleBuffered = true;
+            Volume.Value = settings.Volume;
+            Gain.Value = settings.Gain;
+            Volume.Changing += v => { WlanAudioPlayer.Volume = settings.Volume = v; ShowValues(); };
+            Volume.Committed += _ => settings.Save();
+            Gain.Changing += v => { microphone.Gain = settings.Gain = v; ShowValues(); };
+            Gain.Committed += _ => settings.Save();
+            WlanAudioPlayer.Volume = settings.Volume;
+            WlanAudioPlayer.SetOutput(settings.Output);
+            microphone.Gain = settings.Gain;
+
+            Output.DropDown += (s, e) => FillLists();
+            Microphone.DropDown += (s, e) => FillLists();
+            Output.SelectedIndexChanged += (s, e) =>
+            {
+                if (filling) return;
+                settings.Output = (Output.SelectedItem as AudioOutputDevice)?.Name ?? "";
+                settings.Save();
+                WlanAudioPlayer.SetOutput(settings.Output);
+            };
+            Microphone.SelectedIndexChanged += (s, e) =>
+            {
+                if (filling) return;
+                settings.Microphone = (Microphone.SelectedItem as AudioInputDevice)?.Name ?? "";
+                settings.Save();
+                UpdateState();
+            };
+            Key.Pressed += Begin;
+            Key.Released += voice.Finish;
+
+            foreach (var slider in new[] { Volume, Gain }) tip.SetToolTip(slider, MiniSlider.KeyHint);
+            tip.SetToolTip(Gain, L.T("Verstärkung des Mikrofons im Programm: 50 % lässt den Ton, wie er ist. Am besten so, dass die ALC beim Sprechen gerade nicht anzeigt.") + "\n" + MiniSlider.KeyHint);
+            tip.SetToolTip(Key, L.F("Senden mit dem Mikrofon am PC, solange die Taste gedrückt ist. Nur mit Rufzeichen und in Amateurfunkbändern, höchstens {0:0} Minuten. Esc oder ein anderes Fenster beendet das Senden sofort.", TxJob.VoiceLimitSeconds / 60));
+            Key.AccessibleName = "PTT";
+
+            rx.Controls.AddRange(new Control[] { rxHead, outputName, Output, volumeName, Volume, volumeValue, rxLevelName, rxLevel, rxNote });
+            tx.Controls.AddRange(new Control[] { txHead, microphoneName, Microphone, gainName, Gain, gainValue, txLevelName, txLevel, txNote, Key });
+            Controls.Add(rx);
+            if (canTransmit) Controls.Add(tx); else tx.Dispose();
+            timer.Tick += (s, e) => UpdateState();
+            RefreshPort();
+            FillLists();
+            ShowValues();
+            ApplyTheme();
+            PlaceCards();
+            UpdateState();
+        }
+
+        private static Action<short[]> OpenLink() { return new WlanTxSink().Send; }
+
+        private static Label Head(string text) => new() { Text = text, AutoSize = true, Font = new Font("Segoe UI Semibold", 9f) };
+        private static Label Titled(string text) => new() { Text = text, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Font = new Font("Segoe UI Semibold", 9f) };
+        private static Label Value() => new() { TextAlign = ContentAlignment.MiddleRight, Font = new Font("Segoe UI Semibold", 9f) };
+        private static Label Note() => new() { TextAlign = ContentAlignment.TopLeft, AutoEllipsis = true, Font = new Font("Segoe UI", 8.5f) };
+
+        /// <summary>Port gewechselt: Den Ton am PC gibt es nur über WLAN.</summary>
+        public void RefreshPort()
+        {
+            if (!IcomNetAudio.Selected) voice.Abort();
+            Visible = IcomNetAudio.Selected;
+            timer.Enabled = IcomNetAudio.Selected;
+            UpdateState();
+        }
+
+        public void SetConnected(bool on)
+        {
+            connected = on;
+            if (!on) voice.Abort();
+            UpdateState();
+        }
+
+        public void ShowStatus(RadioStatus st) { if (st.Valid && !voice.Active) mode = st.Mode; }
+
+        /// <summary>Senden mit PTT sofort beenden (Esc). true = es gab etwas zu beenden.</summary>
+        public bool StopTransmission() { return voice.Abort(); }
+
+        internal bool Sending => voice.Keyed;
+
+        private async void Begin()
+        {
+            if (!TxGuard.TxEnabled) { Show(ReceiverBar.LockedText); return; }
+            if (microphone.Device == null) { Show(L.T("Zuerst ein Mikrofon wählen.")); return; }
+            if (voice.Active) return;
+            message = null;
+            WlanAudioPlayer.Muted = true;
+            var sending = voice.SendAsync();
+            UpdateState();
+            TxResult result;
+            try { result = await sending; }
+            finally { WlanAudioPlayer.Muted = false; }
+            if (IsDisposed) return;
+            string? text = result.MayStillTransmit ? L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!")
+                : result.Error ?? (result.TimedOut ? L.T("Senden durch die Zeitbegrenzung beendet.") : null);
+            if (text != null)
+            {
+                Show(text);
+                if (!result.MayStillTransmit) Info?.Invoke(text); // die Warnung protokolliert schon der LiveController
+            }
+            UpdateState();
+        }
+
+        private void Show(string text) { message = text; messageUntil = Environment.TickCount64 + 10000; UpdateState(); }
+
+        /// <summary>Anzeige und Mikrofon nachführen (zehnmal je Sekunde).</summary>
+        private void UpdateState()
+        {
+            if (IsDisposed || Disposing) return;
+            var c = LiveFuncStrip.Controller();
+            bool seen = Visible && FindForm() is { WindowState: not FormWindowState.Minimized };
+            if (voice.Active && !seen) voice.Abort(); // Reiter gewechselt oder Fenster minimiert
+            rxLevel.Set(WlanAudioPlayer.LevelDb, WlanAudioPlayer.Muted ? L.T("stumm beim Senden") : WlanAudioPlayer.Running ? null : L.T("aus"));
+            rxNote.Text = L.T("Ein und aus mit der Taste „Ton am PC“ oben. AF am Gerät bleibt unberührt.");
+            if (!canTransmit) return;
+
+            var chosen = Microphone.SelectedItem as AudioInputDevice;
+            microphone.Use(!demo && connected && (seen || voice.Active) && TxGuard.TxEnabled ? chosen : null);
+            bool active = voice.Active, keyed = voice.Keyed;
+            if (!keyed) keyedAt = 0; else if (keyedAt == 0) keyedAt = Environment.TickCount64;
+            Key.Set(active ? keyed ? PttKey.State.Sending : PttKey.State.Waiting : PttKey.State.Ready, keyed ? (int)((Environment.TickCount64 - keyedAt) / 1000) : 0);
+            Key.Enabled = active || connected && c is { Running: true, RadioOn: true };
+            txLevel.Sending = keyed;
+            txLevel.Set(microphone.LevelDb, microphone.Device == null ? L.T("aus") : null);
+            if (message != null && Environment.TickCount64 > messageUntil) message = null;
+            string text = message ?? (!TxGuard.TxEnabled ? ReceiverBar.LockedText
+                : keyed ? SendingText()
+                : chosen == null ? L.T("Zuerst ein Mikrofon wählen.")
+                : L.T("Zum Sprechen gedrückt halten, Loslassen beendet das Senden."));
+            var color = message != null ? Theme.Current.Danger : Theme.Current.Muted;
+            if (txNote.ForeColor != color) txNote.ForeColor = color;
+            if (txNote.Text != text) { txNote.Text = text; tip.SetToolTip(txNote, text); }
+        }
+
+        private string SendingText()
+        {
+            char data = mode is '1' or '8' ? '8' : mode is '4' or 'A' ? 'A' : 'C';
+            return data == mode ? L.F("Sendet als {0} über WLAN.", MemoryFields.ModeText(mode)) : L.F("Sendet als {0} über WLAN, danach zurück auf {1}.", MemoryFields.ModeText(data), MemoryFields.ModeText(mode));
+        }
+
+        private void ShowValues()
+        {
+            volumeValue.Text = Volume.Value.ToString(CultureInfo.CurrentCulture) + " %";
+            gainValue.Text = Gain.Value.ToString(CultureInfo.CurrentCulture) + " %";
+        }
+
+        /// <summary>Geräte neu lesen; ein gemerktes, das gerade fehlt, bleibt gemerkt.</summary>
+        internal void FillLists()
+        {
+            filling = true;
+            try
+            {
+                Fill(Output, L.T("Standardgerät von Windows"), listOutputs().Where(d => d.Id != IcomNetAudio.DeviceId), settings.Output);
+                Fill(Microphone, L.T("Kein Mikrofon"), listInputs().Where(d => d.Id != IcomNetAudio.DeviceId), settings.Microphone);
+            }
+            finally { filling = false; }
+        }
+
+        private static void Fill(ModernCombo box, string none, IEnumerable<object> devices, string wanted)
+        {
+            var items = devices.Prepend(none).ToArray();
+            if (!box.Items.Cast<object>().SequenceEqual(items)) { box.Items.Clear(); box.Items.AddRange(items); }
+            int at = wanted.Length == 0 ? 0 : Array.FindIndex(items, d => d.ToString() == wanted && d is not string);
+            box.SelectedIndex = Math.Max(0, at);
+        }
+
+        protected override void OnResize(EventArgs e) { base.OnResize(e); PlaceCards(); }
+
+        private void PlaceCards()
+        {
+            if (Key is null) return; // Aufruf aus dem Konstruktor der Basisklasse
+            bool stacked = canTransmit && Width < OneColumnBelow;
+            int wanted = (stacked ? 2 : 1) * (CardHeight + Gap);
+            if (Height != wanted) Height = wanted;
+            // Raster wie die Karten darüber: gleich breit, rechts und unten 8 Abstand
+            int column = stacked ? Width : Width / 2, card = Math.Max(240, column - Gap);
+            rx.SetBounds(0, 0, card, CardHeight);
+            int right = card - Side;
+            rxHead.Location = new Point(Edge, 8);
+            Row(outputName, Output, 32, right);
+            Row(volumeName, Volume, volumeValue, 67, right);
+            Row(rxLevelName, rxLevel, 93, right);
+            rxNote.SetBounds(Edge, 124, right - Edge, 32);
+            if (!canTransmit) return;
+            tx.SetBounds(stacked ? 0 : column, stacked ? CardHeight + Gap : 0, card, CardHeight);
+            int key = Math.Min(KeyWidth, card / 3);
+            Key.SetBounds(right - key, 32, key, CardHeight - 32 - Side);
+            right -= key + Side;
+            txHead.Location = new Point(Edge, 8);
+            Row(microphoneName, Microphone, 32, right);
+            Row(gainName, Gain, gainValue, 67, right);
+            Row(txLevelName, txLevel, 93, right);
+            txNote.SetBounds(Edge, 124, right - Edge, 32);
+        }
+
+        /// <summary>Zeile mit Regler und Wert.</summary>
+        private static void Row(Label name, MiniSlider slider, Label value, int y, int end)
+        {
+            name.SetBounds(Edge, y, Caption - 6, 24);
+            slider.SetBounds(Side + Caption, y + 1, Math.Max(60, end - 54 - Side - Caption), 22);
+            value.SetBounds(end - 48, y, 48, 24);
+        }
+
+        private static void Row(Label name, Control field, int y, int end)
+        {
+            name.SetBounds(Edge, y + (field is ModernCombo ? 3 : 0), Caption - 6, 24);
+            field.SetBounds(Side + Caption, y, Math.Max(60, end - Side - Caption), field is ModernCombo ? field.Height : 24);
+        }
+
+        public void ApplyTheme()
+        {
+            var t = Theme.Current;
+            BackColor = t.Bg;
+            foreach (var card in canTransmit ? new[] { rx, tx } : new[] { rx })
+            {
+                card.BackColor = t.Surface;
+                foreach (Control c in card.Controls)
+                {
+                    c.BackColor = c is ModernCombo ? t.Surface2 : t.Surface;
+                    c.ForeColor = c == rxHead || c == txHead || c == rxNote || c == txNote ? t.Muted : c == volumeValue || c == gainValue ? t.Accent : t.Text;
+                    c.Invalidate();
+                }
+                card.Invalidate();
+            }
+        }
+
+        // Fenster verliert den Fokus: sofort zurück auf Empfang
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Attach(FindForm()); }
+        protected override void OnHandleDestroyed(EventArgs e) { voice.Abort(); Attach(null); base.OnHandleDestroyed(e); }
+
+        private void Attach(Form? next)
+        {
+            if (form == next) return;
+            if (form != null) form.Deactivate -= OnDeactivate;
+            form = next;
+            if (form != null) form.Deactivate += OnDeactivate;
+        }
+
+        private void OnDeactivate(object? sender, EventArgs e) { voice.Abort(); }
+
+        private void Ui(Action a)
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            try { BeginInvoke(() => { if (!IsDisposed) a(); }); }
+            catch (InvalidOperationException) { } // Fenster wird gerade geschlossen
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { timer.Dispose(); voice.Abort(); microphone.Dispose(); tip.Dispose(); }
+            base.Dispose(disposing);
+        }
+    }
+
+    /// <summary>Taste zum Sprechen: meldet Drücken und Loslassen. Verliert sie die Maus (anderes Fenster, gesperrt), gilt sie als losgelassen.</summary>
+    internal sealed class PttKey : Control
+    {
+        internal enum State { Ready, Waiting, Sending }
+        internal event Action? Pressed, Released;
+        private readonly Font big = new("Segoe UI Semibold", 18f), small = new("Segoe UI", 9f);
+        private State state;
+        private int seconds;
+        private bool held, hover;
+
+        internal PttKey()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            SetStyle(ControlStyles.Selectable | ControlStyles.StandardDoubleClick, false);
+            Cursor = Cursors.Hand;
+        }
+
+        internal State Shown => state;
+
+        internal void Set(State next, int seconds)
+        {
+            if (state == next && this.seconds == seconds) return;
+            (state, this.seconds) = (next, seconds);
+            Invalidate();
+        }
+
+        internal void Press() { if (held || !Enabled) return; held = true; Invalidate(); Pressed?.Invoke(); }
+        internal void Release() { if (!held) return; held = false; Invalidate(); Released?.Invoke(); }
+
+        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (e.Button == MouseButtons.Left) { Capture = true; Press(); } }
+        protected override void OnMouseUp(MouseEventArgs e) { if (e.Button == MouseButtons.Left) Release(); base.OnMouseUp(e); }
+        protected override void OnMouseCaptureChanged(EventArgs e) { base.OnMouseCaptureChanged(e); if (!Capture) Release(); }
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnEnabledChanged(EventArgs e) { if (!Enabled) Release(); Invalidate(); base.OnEnabledChanged(e); }
+        protected override void OnVisibleChanged(EventArgs e) { if (!Visible) Release(); base.OnVisibleChanged(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var t = Theme.Current;
+            var g = e.Graphics;
+            g.Clear(Parent?.BackColor ?? t.Surface);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            bool sending = state == State.Sending;
+            var face = sending ? t.Danger : !Enabled ? Theme.Mix(t.Surface2, t.Surface, 0.55f) : hover || held ? t.Hover : t.Surface2;
+            ModernButton.PaintFace(g, ClientRectangle, face, 10);
+            var ink = sending ? Color.White : Enabled ? t.Text : t.Muted;
+            string line = sending ? L.T("sendet") + " · " + seconds / 60 + ":" + (seconds % 60).ToString("00", CultureInfo.InvariantCulture) : state == State.Waiting ? L.T("schaltet um …") : L.T("halten = senden");
+            const TextFormatFlags Center = TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
+            int mid = Height / 2;
+            TextRenderer.DrawText(g, "PTT", big, new Rectangle(0, mid - 36, Width, 36), ink, Center | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, line, small, new Rectangle(2, mid + 2, Width - 4, 20), sending ? Color.White : t.Muted, Center);
+            if (sending) TextRenderer.DrawText(g, L.F("höchstens {0}", "3:00"), small, new Rectangle(2, mid + 22, Width - 4, 20), Theme.Mix(Color.White, t.Danger, 0.2f), Center);
+        }
+
+        protected override void Dispose(bool disposing) { if (disposing) { big.Dispose(); small.Dispose(); } base.Dispose(disposing); }
+    }
+
+    /// <summary>Pegelbalken von −60 bis 0 dBFS mit Marke bei −12, daneben der Wert.</summary>
+    internal sealed class LevelBar : Control
+    {
+        private const int TextWidth = 116;
+        private const double LowDb = -60, MarkDb = -12;
+        private readonly Font font = new("Segoe UI", 8.5f);
+        private double level = double.NegativeInfinity;
+        private string text = "";
+        internal bool Sending;
+
+        internal LevelBar() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); }
+
+        /// <param name="instead">Text statt des Werts, dann ist der Balken leer.</param>
+        internal void Set(double db, string? instead)
+        {
+            if (instead != null) db = double.NegativeInfinity;
+            string next = instead ?? (db < LowDb ? L.T("kein Ton") : Math.Round(db).ToString("0", CultureInfo.CurrentCulture).Replace('-', '−') + " dBFS");
+            if (next == text && Math.Abs(Part(db) - Part(level)) < 0.004) return;
+            (level, text) = (db, next);
+            Invalidate();
+        }
+
+        private static double Part(double db) => double.IsNegativeInfinity(db) ? 0 : Math.Clamp((db - LowDb) / -LowDb, 0, 1);
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var t = Theme.Current;
+            var g = e.Graphics;
+            g.Clear(Parent?.BackColor ?? t.Surface);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            int width = Math.Max(20, Width - TextWidth), y = Height / 2 - 4;
+            using (var path = Theme.RoundRect(new RectangleF(0, y, width, 8), 4))
+            {
+                using (var b = new SolidBrush(t.Surface2)) g.FillPath(b, path);
+                g.SetClip(path);
+                using (var b = new SolidBrush(Sending ? t.Danger : level > -1 ? t.Warn : t.Success)) g.FillRectangle(b, 0, y, (float)(width * Part(level)), 8);
+                using (var b = new SolidBrush(t.Muted)) g.FillRectangle(b, (float)(width * Part(MarkDb)), y, 2, 8);
+                g.ResetClip();
+            }
+            TextRenderer.DrawText(g, text, font, new Rectangle(width + 8, 0, TextWidth - 8, Height), t.Muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+        }
+
+        protected override void Dispose(bool disposing) { if (disposing) font.Dispose(); base.Dispose(disposing); }
+    }
+
+    /// <summary>Gemerkte Wahl je Fenster; vier Zeilen: Ausgabe, Lautstärke, Mikrofon, Verstärkung.</summary>
+    internal sealed class LiveAudioSettings(string? file)
+    {
+        internal string Output = "", Microphone = "";
+        internal int Volume = 80, Gain = 50;
+
+        internal void Load()
+        {
+            try
+            {
+                if (file is null || !File.Exists(file)) return;
+                var l = File.ReadAllLines(file);
+                if (l.Length < 4) return;
+                (Output, Microphone) = (l[0], l[2]);
+                (Volume, Gain) = (Percent(l[1], Volume), Percent(l[3], Gain));
+            }
+            catch (Exception ex) when (SafeFile.IsFileError(ex)) { }
+        }
+
+        private static int Percent(string text, int otherwise) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int v) && v <= 100 ? v : otherwise;
+
+        internal void Save()
+        {
+            if (file is null) return;
+            try { SafeFile.WriteAllLines(file, [Output, Volume.ToString(CultureInfo.InvariantCulture), Microphone, Gain.ToString(CultureInfo.InvariantCulture)]); }
+            catch (Exception ex) when (SafeFile.IsFileError(ex)) { }
+        }
+    }
+}
