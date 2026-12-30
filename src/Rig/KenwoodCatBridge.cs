@@ -21,10 +21,13 @@ namespace Ft991aBackup
         private readonly KenwoodProfile profile;
         private readonly Queue<string> answers = new Queue<string>();
         private bool memoryMode, transmitting;
+        /// <summary>Vom Programm auf Senden geschaltet und noch nicht zurück: gilt, wenn das Gerät im Datenmodus keinen Status meldet.</summary>
+        private bool keyed;
         private int memoryChannel;
         public string MemoryKey { get { return KenwoodBackup.ChannelKey(memoryChannel); } }
         private char mode = '\0';
-        private DateTime modeTime = DateTime.MinValue;
+        /// <summary>Bis dahin gilt die gelesene Betriebsart für Filterbefehle (1 s).</summary>
+        private Deadline modeValid;
 
         /// <summary>Letzter gesendeter Befehl und letzte Antwort (für Selbsttest und Fehlersuche).</summary>
         public string LastSent { get; private set; }
@@ -86,7 +89,7 @@ namespace Ft991aBackup
             port.Write("PS0;");
         }
 
-        private void ResetState() { mode = '\0'; memoryMode = false; transmitting = false; }
+        private void ResetState() { mode = '\0'; memoryMode = false; transmitting = keyed = false; }
 
         // ------------------------------------------------------------ Austausch mit dem Gerät
 
@@ -100,10 +103,10 @@ namespace Ft991aBackup
             port.DiscardInput();
             LastSent = cmd + ";";
             if (!port.Write(cmd + ";")) return null;
-            DateTime end = DateTime.Now.AddMilliseconds(TimeoutMs);
+            var end = Deadline.After(TimeoutMs);
             while (true)
             {
-                int left = (int)(end - DateTime.Now).TotalMilliseconds;
+                int left = end.LeftMs;
                 if (left <= 0) return null;
                 string a = port.Read(left);
                 if (a == null) { if (port.IsSimulation) return null; continue; }
@@ -125,10 +128,10 @@ namespace Ft991aBackup
             LastSent = cmd + ";";
             if (!port.Write(cmd + ";")) return false;
             if (!port.Write("ID;")) return false;
-            DateTime end = DateTime.Now.AddMilliseconds(TimeoutMs);
+            var end = Deadline.After(TimeoutMs);
             while (true)
             {
-                int left = (int)(end - DateTime.Now).TotalMilliseconds;
+                int left = end.LeftMs;
                 if (left <= 0) return false;
                 string a = port.Read(left);
                 if (a == null) { if (port.IsSimulation) return false; continue; }
@@ -197,10 +200,10 @@ namespace Ft991aBackup
 
             // Senden (nur mit Rufzeichen, siehe TxGuard). Achtung: Beim Kenwood schaltet jede Form von „TX“ auf Senden, auch „TX;“ und
             // „TX0;“. Zurück auf Empfang geht es nur mit „RX;“. TX1 = Senden mit dem Ton vom Dateneingang (USB) statt vom Mikrofon.
-            if (c == "TX1") { transmitting = true; return Set("TX1") ? null : "?;"; }
+            if (c == "TX1") { transmitting = keyed = true; return Set("TX1") ? null : "?;"; }
             // TX2 (nur vom Knopf „TX“) = Senden mit dem Mikrofon: beim Kenwood „TX0;“. // ungeprüft am Gerät
-            if (c == "TX2") { transmitting = true; return Set("TX0") ? null : "?;"; }
-            if (c == "TX0") { if (!Set("RX")) return "?;"; transmitting = false; return null; }
+            if (c == "TX2") { transmitting = keyed = true; return Set("TX0") ? null : "?;"; }
+            if (c == "TX0") { if (!Set("RX")) return "?;"; transmitting = keyed = false; return null; }
             if (c == "TX")
             {
                 string s = Query("IF", "IF");
@@ -271,10 +274,10 @@ namespace Ft991aBackup
         {
             port.DiscardInput();
             if (!port.Write("RM;")) return -1;
-            DateTime end = DateTime.Now.AddMilliseconds(TimeoutMs);
+            var end = Deadline.After(TimeoutMs);
             for (int n = 0; n < 3; )
             {
-                int left = (int)(end - DateTime.Now).TotalMilliseconds;
+                int left = end.LeftMs;
                 if (left <= 0) return -1;
                 string a = port.Read(left);
                 if (a == null) { if (port.IsSimulation) return -1; continue; }
@@ -306,7 +309,7 @@ namespace Ft991aBackup
             return a != null && a.Length >= 14 && long.TryParse(a.Substring(2, 11), NumberStyles.None, CultureInfo.InvariantCulture, out hz) ? hz : -1;
         }
 
-        /// <summary>Betriebsart aus MD und DA (Datenmodus); '\0' = keine Antwort.</summary>
+        /// <summary>Betriebsart aus MD und DA (Datenmodus); '\0' = keine Antwort. Lehnt das Gerät DA ab, gilt „ohne Datenmodus“; bleibt die Antwort aus, ist die Betriebsart unbekannt.</summary>
         private char ReadMode()
         {
             string a = Query("MD", "MD");
@@ -316,17 +319,18 @@ namespace Ft991aBackup
             if (KenwoodMode.HasDataMode(md))
             {
                 string d = Query("DA", "DA");
+                if (d == null && !LastRefused) return '\0';
                 data = d != null && d.Length >= 4 && d[2] == '1';
             }
             mode = KenwoodMode.FromKenwood(md, data);
-            modeTime = DateTime.Now;
+            modeValid = Deadline.After(1000);
             return mode;
         }
 
         /// <summary>Aktuelle Betriebsart für Filterbefehle (höchstens 1 s alt, sonst neu lesen).</summary>
         private char CurrentMode()
         {
-            if (mode != '\0' && (DateTime.Now - modeTime).TotalMilliseconds < 1000) return mode;
+            if (mode != '\0' && !modeValid.Passed) return mode;
             return ReadMode();
         }
 
@@ -338,7 +342,7 @@ namespace Ft991aBackup
             if (!Set("MD" + md)) return false;
             if (KenwoodMode.HasDataMode(md) && !Set(data ? "DA1" : "DA0")) return false;
             mode = KenwoodMode.FromKenwood(md, data);
-            modeTime = DateTime.Now;
+            modeValid = Deadline.After(1000);
             return true;
         }
 
@@ -365,10 +369,10 @@ namespace Ft991aBackup
                 if (hz < 0) return null;
                 string fr = Query("FR", "FR");
                 if (fr != null && fr.Length >= 4) memoryMode = fr[2] == '2';
-                transmitting = false;
+                transmitting = keyed;
             }
             char m;
-            if (md != '\0' && !KenwoodMode.HasDataMode(md)) { m = KenwoodMode.FromKenwood(md, false); mode = m; modeTime = DateTime.Now; }
+            if (md != '\0' && !KenwoodMode.HasDataMode(md)) { m = KenwoodMode.FromKenwood(md, false); mode = m; modeValid = Deadline.After(1000); }
             else m = ReadMode(); // LSB/USB/FM: Datenmodus steht nicht im IF
             if (m == '\0') m = '0';
             return "IF" + memoryChannel.ToString("D3") + hz.ToString("D9") + "+000000" + m + (memoryMode ? "1" : "0") + "0000;";

@@ -35,6 +35,7 @@ namespace Ft991aBackup
             new(2, "Speicherliste", LiveMemorySelfTest.Run),
             new(1, "Normalfrequenz", FrequencyCheckSelfTest.Run),
             new(4, "Robustheit", RobustSelfTest.Run),
+            new(4, "Verbindung und Senden", ConnectionSelfTest.Run),
             new(3, "Zeichnen", RedrawSelfTest.Run),
             new(2, "Statuszeile digital", Digital.StatusTextSelfTest.Run),
             new(2, "Live-Reiter", LiveAudioSelfTest.Run),

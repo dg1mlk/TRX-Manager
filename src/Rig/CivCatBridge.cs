@@ -99,10 +99,10 @@ namespace Ft991aBackup
             var frame = CivFrame.Build(profile.Address, CivFrame.Controller, payload);
             LastSent = frame;
             if (!port.Write(frame)) return Result.Blocked;
-            DateTime end = DateTime.Now.AddMilliseconds(TimeoutMs);
+            var end = Deadline.After(TimeoutMs);
             while (true)
             {
-                int left = (int)(end - DateTime.Now).TotalMilliseconds;
+                int left = end.LeftMs;
                 if (left <= 0) return Result.NoAnswer;
                 int n = port.Read(rx, left);
                 if (n <= 0) { if (port.IsSimulation) return Result.NoAnswer; continue; }
@@ -401,7 +401,8 @@ namespace Ft991aBackup
             byte mode; bool data;
             if (!CivMode.ToCiv(code, out mode, out data)) return false;
             var cur = ReadModeRaw();
-            byte fil = cur != null && cur.Length >= 2 && cur[1] >= 1 && cur[1] <= 3 ? cur[1] : (byte)0x01;
+            if (cur == null) return false; // Filter unbekannt: lieber nichts umstellen, als FIL2 oder FIL3 auf FIL1 zu verstellen
+            byte fil = cur.Length >= 2 && cur[1] >= 1 && cur[1] <= 3 ? cur[1] : (byte)0x01;
             if (!SetTwice(0x06, mode, fil)) return false;
             if (!CivMode.HasDataMode(mode)) return true;
             return SetTwice(0x1A, 0x06, data ? (byte)0x01 : (byte)0x00, data ? fil : (byte)0x00);
