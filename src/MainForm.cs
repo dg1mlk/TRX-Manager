@@ -56,6 +56,8 @@ namespace Ft991aBackup
         private TuningPanel tuning;
         /// <summary>Band-Scope des Geräts (nur Icom, CI-V 27 00); null bei FT-991A und Kenwood.</summary>
         private BandScopePanel bandScope;
+        /// <summary>Ton am PC und PTT im Live-Reiter; nur Geräte mit WLAN-Ton (IC-705, IC-7110).</summary>
+        private LiveAudioPanel liveAudio;
         private bool scopeConnected;
         private FilterPanel filter;
         private readonly ModernButton btnInfo = new ModernButton(L.T("ⓘ  Info"), ButtonKind.Ghost);
@@ -214,6 +216,12 @@ namespace Ft991aBackup
                 bandScope.MenuChangesRequested += () => MenuChangesDialog.Open(this, rig);
                 livePage.AddScope(bandScope); // rechts neben dem Speicher über den Funktionen
                 bandScope.SetConnected(false);
+            }
+            if (RigProfiles.Current is IcomProfile { IsIc7110: true } or IcomProfile { IsIc705: true })
+            {
+                liveAudio = new LiveAudioPanel();
+                liveAudio.Info += s => Log(s);
+                livePage.AddAudio(liveAudio);
             }
             rig.FrequencyPreview += hz => { display.PreviewHz = hz; display.Invalidate(); };
             display.FrequencyEntered += hz => rig.Tune(hz, null, L.T("Eingabe"));
@@ -672,7 +680,7 @@ namespace Ft991aBackup
             {
                 if (e.Control && e.KeyCode == Keys.S) { Save(false); e.Handled = true; }
                 else if (e.Control && e.KeyCode == Keys.O) { OpenFileDialogAndLoad(); e.Handled = true; }
-                else if (e.KeyCode == Keys.Escape && (digitalPage.StopTransmission() | receiverBar.StopTransmission())) { e.Handled = e.SuppressKeyPress = true; }
+                else if (e.KeyCode == Keys.Escape && (digitalPage.StopTransmission() | receiverBar.StopTransmission() | (liveAudio != null && liveAudio.StopTransmission()))) { e.Handled = e.SuppressKeyPress = true; }
                 else if (e.KeyCode == Keys.F1) { HelpDialog.ShowAt(this, HelpDialog.ChapterForTab[currentPage]); e.Handled = true; }
             };
             DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
@@ -834,6 +842,7 @@ namespace Ft991aBackup
             if (rigView != null) { StyleGrid(rigView.Menus, t); StyleGrid(rigView.Memories, t); rigView.ApplyTheme(t); }
             livePage.ApplyTheme();
             if (bandScope != null) bandScope.ApplyTheme();
+            if (liveAudio != null) liveAudio.ApplyTheme();
             tuning.ApplyTheme();
             filter.ApplyTheme();
             dxPage.ApplyTheme();
@@ -2035,7 +2044,8 @@ namespace Ft991aBackup
             ShowRadioStatus(st); livePage.ShowStatus(st); rig.OnStatus(st); tuning.ShowStatus(st); filter.ShowStatus(st);
             // „nicht verbunden“ passt nicht zu einem Gerät, das gerade antwortet; einen Ausfall (false) hebt nur OnLiveState auf
             if (st.Valid && lastConnOk == null) SetConn(true, chkSim.Checked ? L.T("Simulation live") : liveConnText ?? RigProfiles.Brand("FT-991A live"));
-            if (bandScope != null && st.Valid) bandScope.MarkerHz = st.FrequencyHz;
+            if (bandScope != null && st.Valid) { bandScope.MarkerHz = st.FrequencyHz; bandScope.Transmitting = st.Transmitting; }
+            if (liveAudio != null) liveAudio.ShowStatus(st);
             meter.SetValues(true, st.SMeter, st.PoRaw, st.SwrRaw, st.AlcRaw, st.FrequencyHz, st.Transmitting);
             meterBars.SetValues(true, st.PoRaw, st.SwrRaw, st.AlcRaw, st.Transmitting);
         }
@@ -2050,6 +2060,7 @@ namespace Ft991aBackup
         {
             livePage.SetLive(ok, ok ? null : (text == "pausiert" ? null : L.T("Live-Betrieb: ") + L.T(text)));
             LiveFuncStrip.SetConnected(ok);
+            if (liveAudio != null) liveAudio.SetConnected(ok);
             if (bandScope != null && ok != scopeConnected)
             {
                 scopeConnected = ok;
@@ -2521,6 +2532,7 @@ namespace Ft991aBackup
             var pi = cbPort.SelectedItem as PortItem;
             IcomNetAudio.Selected = pi != null && pi.IsNetwork && !chkSim.Checked; // Wasserfall, Scope, Decoder: Ton über WLAN
             receiverBar.RefreshPcAudio();
+            if (liveAudio != null) liveAudio.RefreshPort();
             if (pi != null && (pi.IsNetwork || pi.IsTcp)) cbBaud.Enabled = cbStop.Enabled = false;
             else if (!busy && !chkSim.Checked) cbBaud.Enabled = cbStop.Enabled = true;
         }

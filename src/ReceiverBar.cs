@@ -331,7 +331,7 @@ namespace Ft991aBackup
             UpdateTx();
         }
 
-        private static string LockedText { get { return L.T("Senden gesperrt: Bitte zuerst im Reiter DX-Cluster das eigene Rufzeichen eingeben."); } }
+        internal static string LockedText { get { return L.T("Senden gesperrt: Bitte zuerst im Reiter DX-Cluster das eigene Rufzeichen eingeben."); } }
 
         /// <summary>Knopf TX: Senden ein, nochmal: zurück auf Empfang. Prüfungen, Zeitgrenze und Rückkehr auf Empfang macht der LiveController.</summary>
         private async void ToggleTx()

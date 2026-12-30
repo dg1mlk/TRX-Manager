@@ -558,11 +558,11 @@ namespace Ft991aBackup
                     if (plan.Mode != st.Mode || plan.DialHz != st.FrequencyHz)
                     {
                         changed = true;
-                        if (!SetAndCheck(radio, plan.Mode, plan.DialHz))
+                        if (!Prepare(radio, job, plan.Mode, plan.DialHz))
                             throw new TxMissedException(L.F("Nicht gesendet: Das Gerät hat {0} nicht übernommen.", MemoryFields.ModeText(plan.Mode) + " " + RigControl.FormatMHz(plan.DialHz) + " MHz"));
                     }
                     reading.Restart();
-                    var mod = job.Manual ? null : ReadDataMod(radio);
+                    var mod = job.Manual && !job.PcMicrophone ? null : ReadDataMod(radio);
                     readMs += reading.ElapsedMilliseconds;
                     string wrongInput = mod != null && job.NetworkAudio ? mod.Problem(true) : null;
                     if (wrongInput != null) throw new InvalidOperationException(L.F("Nicht gesendet: {0}", wrongInput));
@@ -669,7 +669,11 @@ namespace Ft991aBackup
                     }
                 }
                 if (changed && !result.MayStillTransmit)
-                    try { SetAndCheck(radio, before.Mode, before.FrequencyHz); }
+                    try
+                    {
+                        if (!Prepare(radio, job, before.Mode, before.FrequencyHz) && job.PcMicrophone && result.Error == null)
+                            result.Error = L.F("Das Gerät ist nicht auf {0} zurückgegangen. Bitte die Betriebsart prüfen.", MemoryFields.ModeText(before.Mode));
+                    }
                     catch (Exception ex) { if (result.Error == null) result.Error = ex.Message; }
             }
             catch (Exception ex) { if (result.Error == null) result.Error = ex.Message; } // z. B. Fehler im Protokoll
@@ -858,6 +862,23 @@ namespace Ft991aBackup
             for (int i = 0; i < 2; i++)
             {
                 SetModeAndFrequency(radio, mode, hz);
+                var now = ReadIfSure(radio);
+                if (now.Valid && now.Mode == mode && now.FrequencyHz == hz) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Betriebsart für den Durchgang einstellen bzw. danach zurück. Taste PTT: nur die Betriebsart, die Frequenz ändert sich durch den Datenmodus
+        /// nicht; so bleibt auch ein aufgerufener Speicherkanal, wie er ist.
+        /// </summary>
+        private static bool Prepare(Ft991a radio, TxJob job, char mode, long hz)
+        {
+            if (!job.PcMicrophone) return SetAndCheck(radio, mode, hz);
+            for (int i = 0; i < 2; i++)
+            {
+                radio.SendCommand("MD0" + mode + ";");
+                Thread.Sleep(50);
                 var now = ReadIfSure(radio);
                 if (now.Valid && now.Mode == mode && now.FrequencyHz == hz) return true;
             }

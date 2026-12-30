@@ -22,12 +22,20 @@ namespace Ft991aBackup
 
         /// <summary>Von Hand getastet: Betriebsart und Frequenz bleiben, der Ton kommt vom Mikrofon bzw. dem am Gerät gewählten Eingang.</summary>
         public bool Manual;
+        /// <summary>
+        /// Taste PTT: wie Manual, aber der Ton kommt vom Mikrofon am PC über WLAN. Dafür geht das Gerät während des Sendens in den Datenmodus derselben
+        /// Betriebsart (USB → USB-D), denn nur dort hört es auf DATA MOD. Das Gerätemenü bleibt unverändert, das Handmikrofon auch.
+        /// </summary>
+        public bool PcMicrophone;
         /// <summary>SSTV-Bild: etwas längere Zeitgrenze.</summary>
         public bool Picture;
         internal double MaxSeconds { get { return Manual ? VoiceLimitSeconds : Picture ? PictureLimitSeconds : HardLimitSeconds; } }
 
         /// <summary>Durchgang für den Knopf „TX“: sendet bis Release, höchstens VoiceLimitSeconds.</summary>
         public static TxJob Voice() { return new TxJob { Name = "TX", Manual = true, Prepare = _ => VoiceLimitSeconds }; }
+
+        /// <summary>Durchgang für die Taste „PTT“ im Live-Reiter.</summary>
+        public static TxJob PcVoice() { return new TxJob { Name = "PTT", Manual = true, PcMicrophone = true, NetworkAudio = true, Prepare = _ => VoiceLimitSeconds }; }
 
         /// <summary>Kurzname für das Protokoll, z. B. „FT8“.</summary>
         public string Name = "";
@@ -138,10 +146,27 @@ namespace Ft991aBackup
             return p;
         }
 
+        /// <summary>Taste PTT: zur Betriebsart den passenden Datenmodus; nur in SSB und FM.</summary>
+        private static TxPlan WithDataMode(TxPlan p)
+        {
+            switch (p.Mode)
+            {
+                case '1': case '8': p.Mode = '8'; p.Lsb = true; break;
+                case '2': case 'C': p.Mode = 'C'; break;
+                case '4': case 'A': p.Mode = 'A'; break;
+                default: p.Error = L.F("Nicht gesendet: Mit dem Mikrofon am PC geht das nur in SSB und FM, nicht in {0}.", MemoryFields.ModeText(p.Mode)); break;
+            }
+            return p;
+        }
+
         /// <summary>Aus dem Stand des Geräts (Betriebsart, Frequenz) den Sendezustand bestimmen.</summary>
         public static TxPlan For(RadioStatus st, TxJob job, TxShift? shift = null)
         {
-            if (job.Manual) return ForManual(st, shift);
+            if (job.Manual)
+            {
+                var manual = ForManual(st, shift);
+                return job.PcMicrophone && manual.Error == null ? WithDataMode(manual) : manual;
+            }
             var p = new TxPlan { DialHz = st.FrequencyHz };
             if (st.State != '0') { p.Error = L.T("Zum Senden bitte in den VFO-Betrieb wechseln (das Gerät steht auf einem Speicherkanal)."); return p; }
             if (shift?.Problem is { } moved) { p.Error = L.F("Nicht gesendet: {0}", moved); return p; }
