@@ -58,9 +58,8 @@ internal static class TransmitSelfTest
             Cycle();
             Power();
             // Signale und Geräteabläufe sind unabhängig voneinander: gleichzeitig prüfen
-            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio), Task.Run(Shifted), Task.Run(LevelWhileSending), Task.Run(PowerWhileSending)];
-            Task.WaitAll(tests);
-            Task.WaitAll(Task.Run(SlowRadio), Task.Run(SlowKeying), Task.Run(KnownKeyingBeforeSlot), Task.Run(IcomMemoryWhileSending), Task.Run(LostAnswers));
+            Together(RoundTrips, Rigs, Failures, ReleaseRetries, Network, Voice, ModInput, Calibrate, KeyedAtRadio, Shifted, LevelWhileSending, PowerWhileSending);
+            Together(SlowRadio, SlowKeying, KnownKeyingBeforeSlot, IcomMemoryWhileSending, LostAnswers);
             SilenceWhileSending(); // rechnet lange auf allen Kernen und würde die Zeitprüfungen stören
             SpectrumTempo();
             Pairs();
@@ -85,6 +84,13 @@ internal static class TransmitSelfTest
     {
         return All(output, "Senden: WSPR-Serie ", () => { if (OperatingSystem.IsWindows()) WsprSeries(); });
     }
+
+    /// <summary>
+    /// Gleichzeitig, jede Prüfung in einem eigenen Thread. Sie warten viel; aus dem Thread-Pool genommen, fehlten dessen Threads auf Rechnern mit wenigen
+    /// Kernen dem Sendeablauf selbst: Der Ton begann Sekunden zu spät.
+    /// </summary>
+    private static void Together(params Action[] tests)
+        => Task.WaitAll(tests.Select(test => Task.Factory.StartNew(test, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray());
 
     private static bool All(TextWriter output, string what, Action tests)
     {
@@ -852,7 +858,8 @@ internal static class TransmitSelfTest
         {
             var tx = new DigitalTransmitter(live.TransmitAsync, _ => new FakeSink { OnPlay = c => { playing.Set(); c.WaitHandle.WaitOne(20000); } });
             var task = tx.SendAsync(psk, Device, 0.5);
-            Check(playing.Wait(5000) && sim.Transmitting && live.Transmitting, "Stopp: vorher auf Senden");
+            bool heard = playing.Wait(5000);
+            Check(heard && sim.Transmitting && live.Transmitting, $"Stopp: vorher auf Senden (Ton {heard}, Gerät {sim.Transmitting}, Live {live.Transmitting}, {(task.IsCompleted ? "beendet: " + task.Result.Error : "läuft noch")}, Pool-Threads {ThreadPool.ThreadCount}, wartend {ThreadPool.PendingWorkItemCount})");
             Check(tx.SendAsync(psk, Device, 0.5).GetAwaiter().GetResult().Error != null, "zweiter Durchgang gleichzeitig");
             live.Enqueue("FA007000000;", "Test"); // Befehle während des Sendens werden verworfen
             var clock = Stopwatch.StartNew();
