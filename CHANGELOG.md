@@ -4,6 +4,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+## [0.23] – 2026-12-30
+
 ### Neu
 - Digital, FT8 und FT4: Arbeitet die angerufene Station gerade mit jemand anderem, heißt die Schaltfläche jetzt „Warten, bis Station wieder frei ist“. Bisher rief das Programm nach dem Klick sofort weiter. Jetzt sendet es nichts, bis die Station ihren Kontakt beendet (RR73, RRR, 73) oder CQ ruft, und ruft sie dann von selbst an, höchstens dreimal. Nimmt sie gleich den Nächsten, wartet es weiter. Nach 10 Minuten, oder wenn die Station drei Minuten (FT4: anderthalb) nicht mehr zu lesen ist, fragt es nach. „Abbrechen“, Esc, ein anderer Kontakt, ein Wechsel von Frequenz oder Betriebsart und eine getrennte Verbindung beenden das Warten. Mit simuliertem Gerät geprüft, noch nicht am Funkgerät.
 
