@@ -209,8 +209,7 @@ namespace Ft991aBackup
         public IcomNetStream(string name, string host, int port, CancellationToken cancel = default)
         {
             Name = name; this.host = host + ":" + port; this.cancel = cancel;
-            udp = new UdpClient(0);
-            udp.Client.ReceiveTimeout = 200;
+            udp = new UdpClient(0); // ohne ReceiveTimeout: Läuft er genau beim Eintreffen eines Pakets ab, kann es unter Windows verloren gehen. Close beendet das Warten.
             // Windows: ICMP „Port nicht erreichbar“ nicht als Fehler beim nächsten Empfang melden
             try { udp.Client.IOControl(unchecked((int)0x9800000C), new byte[4], null); } catch { }
             try { udp.Connect(host, port); } catch { udp.Dispose(); throw; }
@@ -297,7 +296,7 @@ namespace Ft991aBackup
         }
 
         /// <summary>Paket mit fortlaufender Folgenummer senden; es bleibt kurz gespeichert, falls die Gegenseite es neu anfordert.</summary>
-        public void SendTracked(byte[] p, bool isData = true)
+        public void SendTracked(byte[] p, bool isData = true, bool twice = false)
         {
             lock (sendLock)
             {
@@ -308,6 +307,7 @@ namespace Ft991aBackup
                 while (sentOrder.Count > 400) sent.Remove(sentOrder.Dequeue());
                 if (isData) Volatile.Write(ref lastTracked, Environment.TickCount64);
                 Send(p);
+                if (twice) Send(p); // gleiche Folgenummer: Das Gerät wertet es nur einmal aus
             }
         }
 
@@ -330,10 +330,10 @@ namespace Ft991aBackup
             {
                 byte[] r;
                 try { r = udp.Receive(ref any); }
-                catch (SocketException ex)
+                catch (SocketException)
                 {
-                    // Zeitüberschreitung bzw. ICMP „nicht erreichbar“; bei abgeschaltetem Netz kommt der Fehler sofort: nicht im Kreis laufen
-                    if (ex.SocketErrorCode != SocketError.TimedOut && ex.SocketErrorCode != SocketError.WouldBlock) Thread.Sleep(20);
+                    // ICMP „nicht erreichbar“ oder Netz abgeschaltet: Der Fehler kommt sofort wieder, nicht im Kreis laufen
+                    if (!closing) Thread.Sleep(20);
                     continue;
                 }
                 catch (ObjectDisposedException) { return; }
@@ -496,8 +496,11 @@ namespace Ft991aBackup
             p[19] = 0x30; p[20] = 0x01; p[21] = magic;
             lock (stateLock) { p[23] = (byte)innerSeq; p[24] = (byte)(innerSeq >> 8); innerSeq++; }
             lock (stateLock) Array.Copy(authId, 0, p, 26, 6);
-            control.SendTracked(p);
+            control.SendTracked(p, twice: magic == Logout);
         }
+
+        /// <summary>Abmelden: zweimal, weil danach niemand mehr nachfordern kann. Geht es verloren, bleibt das Gerät für die nächste Verbindung belegt.</summary>
+        private const byte Logout = 0x01;
 
         /// <summary>CI-V-Kanal anfordern. Ton: 48 kHz; Senden von Ton nur, wenn beim Verbinden ein Rufzeichen eingetragen ist.</summary>
         private void SendStreamRequest()
@@ -655,7 +658,7 @@ namespace Ft991aBackup
             p[16] = 0xC0; p[17] = 0x01; p[18] = 0x00;
             lock (stateLock) { p[19] = (byte)(civSeq >> 8); p[20] = (byte)civSeq; civSeq++; }
             p[21] = open ? (byte)0x05 : (byte)0x00;
-            serial.SendTracked(p);
+            serial.SendTracked(p, twice: !open);
         }
 
         private readonly IcomGaps gaps;
@@ -737,7 +740,7 @@ namespace Ft991aBackup
             disposed = true;
             if (reauth != null) reauth.Dispose();
             try { if (serial != null) { SendOpenClose(false); Thread.Sleep(50); } } catch { }
-            try { if (control != null && loginState > 0) { SendToken(0x01); Thread.Sleep(100); } } catch { }
+            try { if (control != null && loginState > 0) { SendToken(Logout); Thread.Sleep(100); } } catch { }
             IcomNetAudio.Detach(this);
             if (audio != null) audio.Dispose();
             if (serial != null) serial.Dispose();

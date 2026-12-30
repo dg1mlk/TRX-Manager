@@ -53,6 +53,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - WLAN: Ein kurzer Netzausfall beendet die Verbindung nicht mehr und kann das Programm nicht mehr abstürzen lassen.
 - Live-Betrieb: Reißt die Verbindung ab (Kabel gezogen, WLAN weg, Rechner war im Ruhezustand), verbindet sich das Programm von selbst wieder, bis der Live-Betrieb angehalten wird. Bisher musste man ihn neu starten.
 - Live-Betrieb: Ein einzelner Aussetzer schaltet „Ton am PC“ nicht mehr ab und leert den Wasserfall nicht mehr.
+- WLAN: Die Abmeldung beim Trennen geht doppelt hinaus. Ging sie verloren, konnte das Gerät für die nächste Verbindung noch belegt sein.
 - WLAN: Das Fenster schließt sofort, auch wenn das Programm gerade noch eine Verbindung aufbaut.
 - Senden: Reißt die Verbindung ab, während das Gerät sendet, blieb es womöglich auf Sendung, denn nach sechs vergeblichen Versuchen kam kein Befehl mehr. Jetzt merkt sich das Programm das und schickt das Gerät beim nächsten Kontakt als Erstes zurück auf Empfang, auch nach einem neuen Verbinden. Bis zur Bestätigung bleibt der Knopf TX rot, und es wird nichts Neues gesendet.
 - Senden: Ein Klick auf „Senden“ oder TX, während das Gerät ausgeschaltet ist oder gerade gelesen wird, wird sofort abgelehnt. Bisher konnte der Durchgang erst viel später losgehen, sobald das Gerät wieder da oder das Lesen fertig war.
