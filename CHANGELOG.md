@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Behoben
+- Digital: Nach dem Wechsel der Betriebsart blieb die Meldung der vorherigen stehen, etwa „WSPR: Zyklus … hat schon begonnen“ über dem SSTV-Bild. Jetzt steht dort immer nur, was zur gewählten Betriebsart gehört. Das gilt auch für den Filterhinweis in der Sendezeile und den Hinweis auf eine falsch gehende PC-Uhr.
+
 ## [0.22] – 2026-12-30
 
 ### Hinweis
