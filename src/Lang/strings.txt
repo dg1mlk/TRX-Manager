@@ -124,7 +124,15 @@ MENÜPUNKT¦MENU ITEM¦ÉLÉMENT DE MENU¦OPCIÓN DE MENÚ¦VOCE DI MENU
 WERT¦VALUE¦VALEUR¦VALOR¦VALORE
 BEDEUTUNG¦MEANING¦SIGNIFICATION¦SIGNIFICADO¦SIGNIFICATO
 URSPRÜNGLICH¦ORIGINAL¦D'ORIGINE¦ORIGINAL¦ORIGINALE
-WERTEBEREICH LAUT HANDBUCH¦RANGE ACCORDING TO MANUAL¦PLAGE SELON LE MANUEL¦RANGO SEGÚN EL MANUAL¦INTERVALLO SECONDO IL MANUALE
+BESCHREIBUNG¦DESCRIPTION¦DESCRIPTION¦DESCRIPCIÓN¦DESCRIZIONE
+WERKSEINSTELLUNG¦FACTORY SETTING¦RÉGLAGE D'USINE¦AJUSTE DE FÁBRICA¦IMPOSTAZIONE DI FABBRICA
+nicht belegt¦not documented¦non documenté¦no documentado¦non documentato
+Nur vom Werk abweichende¦Only different from factory¦Seulement différents de l'usine¦Solo distintos de fábrica¦Solo diversi dalla fabbrica
+Rohwert {0}¦Raw value {0}¦Valeur brute {0}¦Valor bruto {0}¦Valore grezzo {0}
+Mögliche Werte: {0}¦Possible values: {0}¦Valeurs possibles : {0}¦Valores posibles: {0}¦Valori possibili: {0}
+CAT-Werte: {0}¦CAT values: {0}¦Valeurs CAT : {0}¦Valores CAT: {0}¦Valori CAT: {0}
+Zeile anklicken: Hier stehen die ganze Beschreibung und die möglichen Werte.¦Click a row: the full description and the possible values appear here.¦Cliquez sur une ligne : la description complète et les valeurs possibles s'affichent ici.¦Haga clic en una fila: aquí aparecen la descripción completa y los valores posibles.¦Fare clic su una riga: qui compaiono la descrizione completa e i valori possibili.
+Werkseinstellung laut Handbuch, je nach Länderausführung kann sie abweichen.¦Factory setting according to the manual; it may differ depending on the regional version.¦Réglage d'usine selon le manuel ; il peut varier selon la version régionale.¦Ajuste de fábrica según el manual; puede variar según la versión regional.¦Impostazione di fabbrica secondo il manuale; può variare secondo la versione regionale.
 MENÜ¦MENU¦MENU¦MENÚ¦MENU
 ROHWERT¦RAW VALUE¦VALEUR BRUTE¦VALOR BRUTO¦VALORE GREZZO
 (im Handbuch nicht genannt)¦(not listed in the manual)¦(non mentionné dans le manuel)¦(no figura en el manual)¦(non indicato nel manuale)
