@@ -4,6 +4,16 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Neu
+- Baken: Nach einem Klick auf eine Dauerbake (10 m, 2 m, 70 cm) liest das Programm ihr CW-Signal mit. Der Text läuft rechts neben der Tabelle, in schmalen Fenstern darunter. Das Rufzeichen der Bake wird grün, sobald es vollständig im Text steht. Bei reinen FSK-Baken steht dort, dass nicht mitgelesen wird. Der Empfang im Reiter Digital läuft dabei weiter.
+
+### Geändert
+- Baken: Das Mithören benutzt denselben Toneingang wie der Reiter Digital, auch wenn zwei Funkgeräte angeschlossen sind.
+
+### Behoben
+- CW-Decoder: Nach einem langen Dauerstrich, wie ihn Baken zwischen den Rufzeichen senden, fehlten oft die ersten Buchstaben.
+- Baken: Fällt der Toneingang während des Mithörens aus, etwa durch ein gezogenes USB-Kabel, beendet das nicht mehr das Programm.
+
 ## [0.20] – 2026-12-30
 
 ### Hinweis

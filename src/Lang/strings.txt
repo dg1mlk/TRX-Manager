@@ -840,6 +840,19 @@ WSPR-Aufzeichnung · Zyklus {0:HH:mm} UTC · Auswertung um {1:HH:mm} UTC¦WSPR r
 WSPR: Zyklus {0:HH:mm} UTC hat schon begonnen – erste Auswertung um {1:HH:mm} UTC¦WSPR: cycle {0:HH:mm} UTC already started – first decode at {1:HH:mm} UTC¦WSPR : cycle {0:HH:mm} UTC déjà commencé – premier décodage à {1:HH:mm} UTC¦WSPR: el ciclo {0:HH:mm} UTC ya ha empezado – primera decodificación a las {1:HH:mm} UTC¦WSPR: ciclo {0:HH:mm} UTC già iniziato – prima decodifica alle {1:HH:mm} UTC
 Gehört¦Heard¦Entendu¦Oído¦Ascoltato
 hört mit¦listening¦à l'écoute¦escuchando¦in ascolto
+CW mitlesen¦Read CW¦Lire la CW¦Leer CW¦Leggi il CW
+Bake anklicken, dann steht hier der mitgelesene CW-Text.¦Click a beacon and its decoded CW text appears here.¦Cliquez sur une balise : son texte CW décodé s'affiche ici.¦Haga clic en una baliza: aquí aparece su texto CW descodificado.¦Fare clic su un radiofaro: qui appare il testo CW decodificato.
+Diese Bake sendet FSK. Mitgelesen wird nur CW.¦This beacon transmits FSK. Only CW is decoded.¦Cette balise émet en FSK. Seule la CW est décodée.¦Esta baliza emite en FSK. Solo se descodifica CW.¦Questo radiofaro trasmette in FSK. Viene decodificato solo il CW.
+Rufzeichen {0}-mal gelesen, zuletzt {1:HH:mm} UTC¦Callsign read {0} times, last at {1:HH:mm} UTC¦Indicatif lu {0} fois, en dernier à {1:HH:mm} UTC¦Indicativo leído {0} veces, la última a las {1:HH:mm} UTC¦Nominativo letto {0} volte, l'ultima alle {1:HH:mm} UTC
+Gerät nicht verbunden¦Radio not connected¦Radio non connectée¦Radio no conectada¦Radio non collegata
+Frequenz wird eingestellt …¦Setting frequency …¦Réglage de la fréquence …¦Ajustando la frecuencia …¦Impostazione della frequenza …
+Gerät steht auf einer anderen Frequenz¦Radio is on another frequency¦La radio est sur une autre fréquence¦La radio está en otra frecuencia¦La radio è su un'altra frequenza
+kein Toneingang, bitte im Reiter Digital wählen¦no audio input, please select it in the Digital tab¦aucune entrée audio, à choisir dans l'onglet Numérique¦sin entrada de audio, selecciónela en la pestaña Digital¦nessun ingresso audio, selezionarlo nella scheda Digitale
+Toneingang wird geöffnet …¦Opening audio input …¦Ouverture de l'entrée audio …¦Abriendo la entrada de audio …¦Apertura dell'ingresso audio …
+kein Ton vom Gerät¦no sound from the radio¦pas de son de la radio¦sin sonido de la radio¦nessun suono dalla radio
+hört zu, kein CW erkannt¦listening, no CW detected¦à l'écoute, pas de CW détectée¦escuchando, no se detecta CW¦in ascolto, nessun CW rilevato
+CW mit {0} WpM, Ton {1} Hz¦CW at {0} WPM, tone {1} Hz¦CW à {0} mots/min, tonalité {1} Hz¦CW a {0} PPM, tono {1} Hz¦CW a {0} PPM, tono {1} Hz
+Rufzeichen noch nicht erkannt¦callsign not recognised yet¦indicatif pas encore reconnu¦indicativo aún no reconocido¦nominativo non ancora riconosciuto
 Betriebsart¦Mode¦Mode¦Modo¦Modo
 nichts gehört¦nothing heard¦rien entendu¦nada oído¦niente ascoltato
 Gehört: Auswertung des USB-Audios, Kästchen = hörbare Striche 100 W … 0,1 W¦Heard: analysis of the USB audio, boxes = audible dashes 100 W … 0.1 W¦Entendu : analyse de l’audio USB, cases = traits audibles 100 W … 0,1 W¦Oído: análisis del audio USB, casillas = rayas audibles 100 W … 0,1 W¦Ascoltato: analisi dell’audio USB, caselle = linee udibili 100 W … 0,1 W
