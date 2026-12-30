@@ -175,6 +175,7 @@ namespace Ft991aBackup
             VisibleChanged += (s, e) =>
             {
                 if (!Visible) check.Stop(); // nur messen, solange man es sieht
+                if (Visible) { string own = ShortwaveInfo.MyLocator; if (own != locator.Text && !locator.Focused) locator.Text = own; } // anderswo geändert
                 if (!Visible || autoChecked) return;
                 autoChecked = true;
                 if (AutoUpdate && ShortwaveSchedule.CacheOutdated()) Download();

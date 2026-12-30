@@ -83,7 +83,7 @@ namespace Ft991aBackup
             {
                 voxButton.TabStop = false;
                 tip.SetToolTip(voxButton, L.T("VOX: Das Gerät sendet von selbst, sobald es Ton hört, auch Lautsprecher und PC-Ton. Ohne Zeitbegrenzung durch das Programm."));
-                voxButton.Click += (s, e) => { if (!TxGuard.TxEnabled) Hint(voxButton, LockedText); };
+                voxButton.Click += (s, e) => { if (!TxGuard.TxEnabled) AskCallsign(voxButton); };
             }
             foreach (var slider in strip.Controls.OfType<MiniSlider>().Concat(txStrip.Controls.OfType<MiniSlider>())) tip.SetToolTip(slider, MiniSlider.KeyHint);
             foreach (var c in txStrip.ControlsOf("PWR")) tip.SetToolTip(c, WithKeys(c, L.T("Sendeleistung")));
@@ -331,7 +331,13 @@ namespace Ft991aBackup
             UpdateTx();
         }
 
-        internal static string LockedText { get { return L.T("Senden gesperrt: Bitte zuerst im Reiter DX-Cluster das eigene Rufzeichen eingeben."); } }
+        internal static string LockedText { get { return L.T("Senden gesperrt: Bitte zuerst das eigene Rufzeichen eingeben."); } }
+
+        /// <summary>Rufzeichen gleich hier abfragen. Gesendet wird danach nicht von selbst, erst mit dem nächsten Druck.</summary>
+        private void AskCallsign(Control at)
+        {
+            if (!OwnStation.Edit() || !TxGuard.TxEnabled) Hint(at, LockedText);
+        }
 
         /// <summary>Knopf TX: Senden ein, nochmal: zurück auf Empfang. Prüfungen, Zeitgrenze und Rückkehr auf Empfang macht der LiveController.</summary>
         private async void ToggleTx()
@@ -339,7 +345,7 @@ namespace Ft991aBackup
             if (StopTransmission()) return;
             var c = LiveFuncStrip.Controller();
             if (c == null || !c.Running) return;
-            if (!TxGuard.TxEnabled) { Hint(tx, LockedText); return; }
+            if (!TxGuard.TxEnabled) { AskCallsign(tx); return; }
             var job = txJob = TxJob.Voice();
             UpdateTx();
             var r = await c.TransmitAsync(job);
