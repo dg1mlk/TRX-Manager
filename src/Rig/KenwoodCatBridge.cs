@@ -227,6 +227,7 @@ namespace Ft991aBackup
                 if (ch > 99) ch = 0; else if (ch < 0) ch = 99;
                 return SelectMemory(ch) ? null : "?;";
             }
+            if (c.StartsWith(MenuSwitch.Prefix, StringComparison.Ordinal)) return MenuValue(c.Substring(2));
             // Menü- und Speicherbefehle des FT-991A gibt es beim Kenwood nicht (Sicherung über KenwoodBackup)
             if (c.StartsWith("EX") || c.StartsWith("MT")) return "?;";
 
@@ -237,6 +238,25 @@ namespace Ft991aBackup
                 return map.Write(this, c.Substring(map.Prefix.Length)) ? null : "?;";
             }
             return "?;";
+        }
+
+        /// <summary>
+        /// Sendefilter für SSB-DATA lesen „nnnn“ oder schreiben „nnnnww“ (Menü 27/28, EXnnn0000w). Geschrieben werden nur Einstellungen aus
+        /// RigProfile.MenuSwitches und nur Werte, die das Handbuch nennt.
+        /// </summary>
+        private string MenuValue(string s)
+        {
+            int menu;
+            if (s.Length < 4 || !int.TryParse(s.Substring(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out menu)) return "?;";
+            string key = s.Substring(0, 4), raw = s.Substring(4), cmd = "EX" + menu.ToString("000", CultureInfo.InvariantCulture) + "0000";
+            if (key != profile.TxBandKey && key != profile.TxBandHighKey) return "?;";
+            if (raw.Length == 0)
+            {
+                string a = Query(cmd, cmd);
+                return a != null && a.Length == cmd.Length + 2 ? MenuSwitch.SetCommand(key, "0" + a[cmd.Length]) : "?;";
+            }
+            if (!MenuSwitch.Valid(profile, key, raw)) return "?;";
+            return TxGuard.WithMenuWrite(menu, (byte)(raw[1] - '0'), () => Set(cmd + raw[1])) ? null : "?;";
         }
 
         /// <summary>Messwert aus einer Antwort wie „SM00012;“ oder „RM10003;“ (Punkte 0–30), ab Position start; -1 = keiner.</summary>

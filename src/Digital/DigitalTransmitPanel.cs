@@ -233,6 +233,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         send.SendClicked += Send;
         send.StopClicked += () => StopTransmission();
         template.Click += (_, _) => InsertTemplate();
+        tone.ValueChanged += (_, _) => ToneChanged?.Invoke();
         tune.Click += (_, _) => Run(TxSignal.LevelTone((double)tone.Value), -1);
         calibrate.Click += (_, _) => Run(TxSignal.LevelSweep((double)tone.Value), -1, new LevelCalibration());
         formatLabel.Visible = textLabel.Visible = false;
@@ -485,6 +486,16 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     /// <summary>FT8/FT4: auf der Frequenz der Gegenstation senden; das ganze Signal bleibt im Sendebereich.</summary>
     internal void SetFtxTone(double hz) => SetTone(Math.Min(hz, selection.Mode == "FT4" ? 2800 : 2840));
 
+    /// <summary>Anruf bei einer DXpedition: Frequenzhinweis und CQ-Sperre danach richten.</summary>
+    internal bool Dxpedition { get => dxpedition; set { dxpedition = value; SetToneFloor(200); if (!transmitter.Active) ShowIdle(); } }
+    private bool dxpedition;
+    /// <summary>Tiefster einstellbarer Ton; beim Anruf einer DXpedition 1000 Hz, darunter hört sie nicht.</summary>
+    internal void SetToneFloor(int hz) { decimal now = tone.Value; tone.Minimum = hz; tone.Value = now; }
+    internal event Action? ToneChanged;
+
+    /// <summary>Vom Programm eingesetzten Text entfernen, selbst Geschriebenes bleibt.</summary>
+    internal void ClearPrepared() { if (text.Text == lastTemplate) text.Text = lastTemplate = ""; }
+
     /// <summary>Hinweis in der Statuszeile.</summary>
     internal void Say(string value) => ShowStatus(value);
     /// <summary>Warnung in der Statuszeile; gesendet werden kann trotzdem.</summary>
@@ -550,6 +561,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
             selection.RttyBaudX100 > 0 ? selection.RttyBaudX100 : 4545, selection.RttyShiftHz > 0 ? selection.RttyShiftHz : 170, selection.Variant), TxGuard.Callsign, out error);
         if (signal is null) { ShowStatus(LocatorMissing && text.Text.Trim().Length == 0 ? MissingLocatorText : error, true); return; }
         if (shift?.Problem is not null) { Run(signal, -1); return; } // sendet nicht, sagt nur warum
+        if (dxpedition && signal.Text.StartsWith("CQ ", StringComparison.Ordinal)) { ShowStatus(L.T("Im DXpedition-Modus ruft nur die DXpedition CQ. Klick eine ihrer Meldungen an."), true); return; }
         // Falsche Frequenz: erst nachfragen. Der zweite Klick gilt für diese Frequenz und Betriebsart; ein Doppelklick zählt nicht
         if (FrequencyHint is { } hint && confirmed != (selection.Mode, dialHz))
         {
@@ -771,7 +783,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private static bool IsNetwork(AudioOutputDevice device) => device.Id == TxAudioOutput.NetworkDevice.Id;
     /// <summary>Was vor dem Senden eine Nachfrage braucht: ungewöhnliche Frequenz oder SSTV-Bild ohne Rufzeichen.</summary>
     private string? FrequencyHint => Sstv ? Picture.HasPicture && !text.Text.Contains(TxGuard.Callsign, StringComparison.OrdinalIgnoreCase) ? L.T("Im Text im Bild fehlt das eigene Rufzeichen.") : null
-        : DigitalPresets.TxHint(selection.Mode, dialHz, (double)tone.Value);
+        : DigitalPresets.TxHint(selection.Mode, dialHz, (double)tone.Value, dxpedition);
 
     /// <summary>Passt der Modulationseingang zur gewählten Tonausgabe? Über USB nur beim Codec des Geräts, eine eigene Soundkarte kann an MIC oder ACC hängen.</summary>
     private string? InputProblem => output.SelectedItem is not AudioOutputDevice d || dataMod is null ? null

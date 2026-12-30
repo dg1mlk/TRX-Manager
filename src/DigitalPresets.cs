@@ -67,9 +67,18 @@ namespace Ft991aBackup
 
         public static readonly List<DigitalPreset> All = Build();
 
+        /// <summary>
+        /// Häufig benutzte Dial-Frequenzen von DXpeditionen mit Fox/Hound (nach den Ankündigungen von 3D2V 2024 und TX9W 2026).
+        /// Verbindlich ist immer, was die DXpedition selbst ankündigt.
+        /// </summary>
+        public static readonly List<DigitalPreset> Dxpedition = new[] { 3567, 7056, 10131, 14090, 18095, 21091, 24911, 28091 }
+            .Select(k => new DigitalPreset { Mode = "FT8", Band = HamBand(k * 1000L), DialHz = k * 1000L, RigMode = "DATA-USB", Note = "DXpedition", AudioCenterHz = 1500, Decodable = true }).ToList();
+        public const string DxpeditionInfo = "Übliche Frequenzen für DXpeditionen.\nEs gilt, was die DXpedition ankündigt.";
+
         /// <summary>Vorschläge zur Betriebsart; bei "AUTO" eine Auswahl aus allen dekodierbaren Betriebsarten.</summary>
-        public static List<DigitalPreset> For(string mode)
+        public static List<DigitalPreset> For(string mode, bool dxpedition = false)
         {
+            if (dxpedition && mode == "FT8") return Dxpedition;
             if (mode == "AUTO")
                 return All.Where(p => p.Decodable && (p.DialHz == 7030000 || p.DialHz == 3590000 || p.DialHz == 7648000 || p.DialHz == 7878100
                                                     || p.DialHz == 14230000 || p.DialHz == 7038600 || p.DialHz == 14095600)).ToList();
@@ -80,8 +89,12 @@ namespace Ft991aBackup
         /// WSPR, FT8, FT4: Hinweis, wenn der Sendeton außerhalb der üblichen Bereiche der Frequenzliste läge (dort hört kaum jemand zu); null = passt.
         /// WSPR: 1400–1600 Hz über der Dial-Frequenz, FT8/FT4: 200–3000 Hz.
         /// </summary>
-        public static string TxHint(string mode, long dialHz, double toneHz)
+        public static string TxHint(string mode, long dialHz, double toneHz, bool dxpedition = false)
         {
+            // Fox/Hound: jede angekündigte Frequenz im Band, nur nicht die normalen FT8-Frequenzen (60 m hat nur einen Kanal)
+            if (dxpedition && mode == "FT8" && dialHz > 0 && HamBand(dialHz) is { Length: > 0 } dxBand)
+                return dxBand != "60 m" && For(mode).Any(p => Math.Abs(p.DialHz - dialHz) < 1000)
+                    ? L.F("{0} MHz ist eine normale FT8-Frequenz, dort ist Fox/Hound nicht vorgesehen.", Mhz(dialHz)) : null;
             if (dialHz <= 0 || (mode != "WSPR" && mode != "FT8" && mode != "FT4")) return null;
             double low = mode == "WSPR" ? 1395 : 195, high = mode == "WSPR" ? 1605 : 3005, rf = dialHz + toneHz;
             var list = For(mode);
