@@ -25,6 +25,12 @@ internal sealed class LevelCalibration
     private const double SettleSeconds = 0.45;
     /// <summary>Bis zu diesem Ausschlag gilt: Die ALC greift (fast) nicht ein.</summary>
     private const int MaxAlcPercent = 10;
+    /// <summary>
+    /// So viele Messwerte in Folge müssen die ALC zeigen. Bis 5 % Pegel mehr, das ist dort unbedenklich leise: Am IC-7110 meldete das zweite
+    /// Einmessen gleich am Anfang ALC, das erste nicht (DG1MLK 2026-12-30). Ein echter Ausschlag bleibt, denn der Pegel steigt nur.
+    /// </summary>
+    private const int HighAlcReadings = 2, HighAlcReadingsLow = 6, LowPercent = 5;
+    private int alcHighs, alcStep, alcFirst, poFirst;
     /// <summary>Kleinster Pegel, der noch diesen Anteil der höchsten sauberen Leistung bringt.</summary>
     private const double PowerShare = 0.9;
 
@@ -71,12 +77,27 @@ internal sealed class LevelCalibration
         if (step < 0) return false;
         // in jeder Stufe von Anfang an prüfen, nicht erst nach dem Einschwingen der ALC
         if (HighSwr((now - tx.Start!.Value).TotalSeconds, poRaw, swrRaw)) return swrTooHigh = Done = true;
-        if (inside < SettleSeconds) return false;
-        current = step;
-        if (poRaw < 0 || alcRaw < 0) return false;
+        bool high = poRaw >= 0 && MeterCal.AlcPercent(alcRaw) > MaxAlcPercent, settled = inside >= SettleSeconds;
+        if (settled) current = step;
+        // Zum Bestätigen zählt auch die nächste, lautere Stufe schon vor dem Einschwingen: So bleibt nur kurz übersteuert
+        if (high && (settled || alcHighs > 0))
+        {
+            if (++alcHighs == 1) (alcStep, alcFirst, poFirst) = (step, alcRaw, poRaw);
+            if (alcHighs < (Steps[alcStep] <= LowPercent ? HighAlcReadingsLow : HighAlcReadings)) return false;
+            KeepHighAlc();
+            return Done = true;
+        }
+        if (!settled || poRaw < 0 || alcRaw < 0) return false;
+        alcHighs = 0; // der hohe Messwert davor war ein Ausreißer
         po[step] = Math.Max(po[step], poRaw);
         alc[step] = Math.Max(alc[step], alcRaw);
-        return Done = MeterCal.AlcPercent(alcRaw) > MaxAlcPercent;
+        return false;
+    }
+
+    private void KeepHighAlc()
+    {
+        po[alcStep] = Math.Max(po[alcStep], poFirst);
+        alc[alcStep] = Math.Max(alc[alcStep], alcFirst);
     }
 
     private bool HighSwr(double seconds, int poRaw, int swrRaw)
@@ -98,6 +119,7 @@ internal sealed class LevelCalibration
         if (swrTooHigh || Done && highCount > 0 && lastSure) return new(CalibrationOutcome.HighSwr);
         // Ton vorzeitig zu Ende (Verbindung weg, Zeitgrenze, Rufzeichen gelöscht): nichts übernehmen
         if (!Done && current < Steps.Length - 2) return new(CalibrationOutcome.Aborted);
+        if (!Done && alcHighs > 0) KeepHighAlc(); // Ton zu Ende, bevor es bestätigt war: vorsichtshalber werten
         double best = -1;
         int measured = 0, highestPo = 0;
         for (int i = 0; i < Steps.Length; i++)

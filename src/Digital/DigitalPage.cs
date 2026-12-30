@@ -180,7 +180,13 @@ internal sealed class DigitalPage : Panel
         qso.CancelClicked += () => StopRunner(L.T("Kontakt abgebrochen."));
         transmit.SendPressed += () => { runner.Arm(); ShowRunner(); };
         transmit.StopPressed += () => StopRunner();
-        transmit.Finished += ok => { NotePower(); runner.Ended(ok, TimeSync.UtcNow); ShowRunner(); };
+        transmit.Finished += ok =>
+        {
+            NotePower();
+            if (transmit.Missed is { } m) runner.Missed(m.Text, flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), m.Start, TimeSync.UtcNow);
+            else runner.Ended(ok, TimeSync.UtcNow);
+            ShowRunner(transmit.Missed is not null && runner.Active ? DigitalTransmitPanel.MissedText : null);
+        };
         heard = new WsprReportsPanel(() => Automatic) { Dock = DockStyle.Fill };
         WsprBelow.Controls.Add(heard);
         transmit.Finished += ok => { if (ok && wsprOnAir) heard.Sent(TimeSync.UtcNow); wsprOnAir = false; };
@@ -733,6 +739,7 @@ internal sealed class DigitalPage : Panel
         long hz = rig.CurrentFrequencyHz;
         if (signal.Mode is "FT8" or "FT4") Contacts.Ftx(signal.Mode, signal.Text, true, now.UtcDateTime, hz > 0 ? hz + (long)signal.LowHz : 0, TxGuard.Callsign);
         else if (signal.Mode != "WSPR") Contacts.Text(signal.Mode, signal.Text, flow.Partner, now.UtcDateTime, hz);
+        if (flow.AdoptReport(signal.Text, TxGuard.Callsign)) PrepareStep(false);
         // Der Ablauf kann inzwischen einen Schritt weiter sein als die eben begonnene Sendung
         runner.Sent(signal.Text, flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), transmit.SendStart ?? now);
         flow.Sent(signal.Text, TxGuard.Callsign, ShortwaveInfo.MyLocator);

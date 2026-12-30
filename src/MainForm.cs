@@ -1004,6 +1004,7 @@ namespace Ft991aBackup
             display.SetStatus(s, modeText);
             if (s != null && s.Valid) receiverBar.SetFrequency(s.FrequencyHz);
             // AM und FM haben mehr NF-Bandbreite: Spektrum, Kurve und Equalizer bis 5 kHz
+            waterfall.Transmitting = s != null && s.Transmitting;
             waterfall.MaxHz = modeText.StartsWith("AM") || modeText.StartsWith("FM") || modeText.Contains("C4FM") || modeText == "WFM" ? 5000 : 3000;
             if (s != null && s.DisplayColor >= 0 && s.DisplayColor != displayColor)
             {
@@ -1987,6 +1988,8 @@ namespace Ft991aBackup
         private void OnLiveStatus(RadioStatus st)
         {
             ShowRadioStatus(st); livePage.ShowStatus(st); rig.OnStatus(st); tuning.ShowStatus(st); filter.ShowStatus(st);
+            // „nicht verbunden“ passt nicht zu einem Gerät, das gerade antwortet; einen Ausfall (false) hebt nur OnLiveState auf
+            if (st.Valid && lastConnOk == null) SetConn(true, chkSim.Checked ? L.T("Simulation live") : liveConnText ?? RigProfiles.Brand("FT-991A live"));
             if (bandScope != null && st.Valid) bandScope.MarkerHz = st.FrequencyHz;
             meter.SetValues(true, st.SMeter, st.PoRaw, st.SwrRaw, st.AlcRaw, st.FrequencyHz, st.Transmitting);
             meterBars.SetValues(true, st.PoRaw, st.SwrRaw, st.AlcRaw, st.Transmitting);
@@ -2397,6 +2400,12 @@ namespace Ft991aBackup
             return st.Port.Length > 0 ? st.Port : old != null && old.IsTcp ? "" : null;
         }
 
+        /// <summary>
+        /// Verbindungsanzeige nach dem Einlesen der Ports. Läuft der Live-Betrieb, meldet er selbst, ob das Gerät antwortet: Windows meldet auch fremde
+        /// Geräteänderungen (Kopfhörer, USB-Stick), danach stand „nicht verbunden“ da, obwohl die Verbindung lief.
+        /// </summary>
+        private void PortConn(bool? ok, string text) { if (live == null || !live.Running) SetConn(ok, text); }
+
         /// <summary>Portliste neu einlesen; den „Enhanced COM Port“ des FT-991A automatisch wählen.</summary>
         private void RefreshPorts(bool preferEnhanced, string preferred = null)
         {
@@ -2412,7 +2421,7 @@ namespace Ft991aBackup
                 var ns = IcomNetSettings.Load();
                 var ni = new PortItem { Name = PortItem.NetworkName, IsNetwork = true, Description = ns.IsComplete ? ns.Host : "" };
                 cbPort.Items.Add(ni);
-                if (keep == PortItem.NetworkName) { cbPort.SelectedItem = ni; SetConn(null, null); return; }
+                if (keep == PortItem.NetworkName) { cbPort.SelectedItem = ni; PortConn(null, null); return; }
             }
             if (icom != null && icom.SupportsSerialTcp)
             {
@@ -2422,15 +2431,15 @@ namespace Ft991aBackup
                 {
                     var ti = new PortItem { Name = tcp };
                     cbPort.Items.Add(ti);
-                    if (keep == tcp) { cbPort.SelectedItem = ti; SetConn(null, null); return; }
+                    if (keep == tcp) { cbPort.SelectedItem = ti; PortConn(null, null); return; }
                 }
             }
             if (ports.Count == 0)
             {
                 if (cbPort.Items.Count > 0) cbPort.SelectedIndex = 0;
                 var sel = cbPort.SelectedItem as PortItem;
-                if (sel != null && (sel.IsNetwork || sel.IsTcp)) SetConn(null, null); // nur WLAN: kein Fehler
-                else SetConn(false, L.T("kein COM-Port gefunden"));
+                if (sel != null && (sel.IsNetwork || sel.IsTcp)) PortConn(null, null); // nur WLAN: kein Fehler
+                else PortConn(false, L.T("kein COM-Port gefunden"));
                 return;
             }
 

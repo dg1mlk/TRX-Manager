@@ -123,11 +123,11 @@ internal sealed class QsoFlow
         return true;
     }
 
-    /// <summary>Neue Meldung der Gegenstation an das eigene Rufzeichen führt den Ablauf weiter. true = Schritt geändert, Sendetext erneuern.</summary>
+    /// <summary>Neue Meldung der Gegenstation an das eigene Rufzeichen führt den Ablauf weiter. true = Schritt oder eigener Rapport geändert, Sendetext erneuern.</summary>
     internal bool Receive(FtxSpot spot, string myCall)
     {
         if (Partner.Length == 0 || spot.Mode != Mode || Parse(Mine(spot.Message, myCall)) is not { } m || m.From != Partner || m.To != myCall) return false;
-        var before = Step;
+        var (before, report) = (Step, SentReport);
         Take(spot, m.Last);
         if (Dxpedition && Next(m.Last) is QsoStep.Bye or QsoStep.Report)
         {
@@ -141,7 +141,7 @@ internal sealed class QsoFlow
         if (m.Last == "73") { Done = true; return false; }
         Step = Next(m.Last);
         if (Step != QsoStep.Bye) Done = false;
-        return Step != before;
+        return Step != before || Step is QsoStep.Report or QsoStep.RogerReport && SentReport != report;
     }
 
     private void Take(FtxSpot spot, string last)
@@ -174,6 +174,21 @@ internal sealed class QsoFlow
 
     /// <summary>Nach RR73 kam nichts mehr: Kontakt gilt als beendet.</summary>
     internal void Finish() => Done = Partner.Length > 0;
+
+    /// <summary>
+    /// Eine Meldung des aktuellen Schritts geht mit einem anderen Rapport hinaus (vorgemerkt, bevor die Gegenstation neu gemessen wurde, oder von
+    /// Hand geändert): Dieser gilt dann für den Kontakt. true = übernommen.
+    /// </summary>
+    internal bool AdoptReport(string text, string myCall)
+    {
+        if (reportSent || !Ftx || Partner.Length == 0 || Step is not (QsoStep.Report or QsoStep.RogerReport)) return false;
+        string head = $"{Partner} {myCall} " + (Step == QsoStep.RogerReport ? "R" : "");
+        if (!text.StartsWith(head, StringComparison.OrdinalIgnoreCase) || !Regex.IsMatch(text[head.Length..], "^[+-][0-9]{2}$")) return false;
+        int value = int.Parse(text[head.Length..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        if (value == snr) return false;
+        snr = value;
+        return true;
+    }
 
     /// <summary>Eigene Sendung: CQ beendet den Bezug zur bisherigen Gegenstation, 73 den Kontakt.</summary>
     internal void Sent(string text, string myCall, string? locator)
