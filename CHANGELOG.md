@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Geändert
+- Gerätemenüs im Kopf: Heißt ein Gerät wie sein Modell, steht der Name nur noch einmal da, etwa „IC-705 · WLAN 192.168.1.20“. Bei einem eigenen Namen bleibt die Zeile wie bisher.
+
 ## [0.21] – 2026-12-30
 
 ### Hinweis

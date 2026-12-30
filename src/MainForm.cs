@@ -2626,7 +2626,7 @@ namespace Ft991aBackup
             {
                 var st = s;
                 bool own = st.Id == Stations.ActiveId;
-                string text = st.Title + "    " + st.Rig.Name + " · " + st.ConnectionText;
+                string text = st.MenuText;
                 if (!own && RadioLock.Own.InUseElsewhere(st)) text += "    " + L.T("(in anderem Fenster geöffnet)");
                 var it = new ToolStripMenuItem(text) { Checked = own, ForeColor = t.Text };
                 it.Click += (o, e) => click(st);

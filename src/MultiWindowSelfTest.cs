@@ -45,6 +45,9 @@ namespace Ft991aBackup
             Check(a.TryClaimMain() && a.TryClaimMain() && !b.TryClaimMain(), "erstes Fenster");
             Check(!a.OtherWindows() && a.TryClaim(s1) && a.TryClaim(s1) && !a.InUseElsewhere(s1) && b.InUseElsewhere(s1) && !b.TryClaim(s1), "Gerät zweimal belegt");
             Check(!b.TryClaim(same) && !b.InUseElsewhere(new Station { Id = "kopie" }), "gleiche WLAN-Adresse unter anderem Namen");
+            Station plain = Wlan("IC-705", "10.0.0.1"), unnamed = Wlan("", "10.0.0.1"), named = Wlan("Shack", "10.0.0.1");
+            Check(plain.MenuText == "IC-705 · " + plain.ConnectionText && unnamed.MenuText == plain.MenuText
+                && named.MenuText == "Shack    IC-705 · " + named.ConnectionText, "Gerätemenü: Modell nur einmal, wenn der Name gleich ist");
             Check(b.TryClaim(s2) && a.OtherWindows() && b.OtherWindows() && !a.TryClaim(s2) && b.InUseElsewhere(s1), "zweites Gerät");
             Check(a.TryClaim(usb) && !b.InUseElsewhere(s1) && !b.TryClaim(usb2) && a.InUseElsewhere(s2), "Wechsel gibt das alte Gerät frei, misslungener behält das eigene");
             a.ReleaseAll();
