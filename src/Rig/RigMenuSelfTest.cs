@@ -93,7 +93,7 @@ namespace Ft991aBackup
         {
             var row = RigDataView.MenuRow(RigProfiles.Ic7110, "0128", "01");
             Check(row.Length == 5 && row[1].EndsWith("MOD Input") && row[2] == "DATA MOD" && row[3] == "USB" && row[4] == "01", "Menüzeile");
-            Check(RigDataView.MenuRow(RigProfiles.Ic7110, "0439", "01")[2] == "(im Handbuch nicht genannt)", "unbekannte Nummer");
+            Check(RigDataView.MenuRow(RigProfiles.Ic7110, "0439", "01")[1] == "(im Handbuch nicht genannt)", "unbekannte Nummer");
             Check(RigDataView.Matches(string.Join(" ", row), "mod usb") && !RigDataView.Matches(string.Join(" ", row), "mod lan"), "Suche");
         }
     }

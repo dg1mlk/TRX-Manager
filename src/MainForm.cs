@@ -507,7 +507,8 @@ namespace Ft991aBackup
             var menuTop = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, WrapContents = false, Padding = new Padding(0, 2, 0, 6) };
             menuTop.Controls.Add(Muted(L.T("Suchen"), new Padding(0, 7, 8, 0)));
             menuTop.Controls.Add(txtMenuSearch);
-            if (rigView == null) menuTop.Controls.Add(chkOnlyChanged);
+            if (rigView != null) chkOnlyChanged.Text = L.T("Nur vom Werk abweichende");
+            menuTop.Controls.Add(chkOnlyChanged);
             lblMenuHint = Muted(rigView != null ? L.T("Nur Anzeige   ·   Zurückschreiben über eine gespeicherte Sicherung") : L.T("Werte im CAT-Format (Befehl EX)   ·   Länge bleibt gleich   ·   031–033 werden nie geschrieben"),
                 new Padding(20, 7, 0, 0));
             menuTop.Controls.Add(lblMenuHint);
@@ -519,7 +520,7 @@ namespace Ft991aBackup
                 menuTop.Controls.Add(reset);
             }
             bool noMenus = rigView != null && rigView.MenusUnavailable != null;
-            menuPage.Controls.Add(Card(noMenus ? rigView.MenusUnavailable : rigView != null ? rigView.Menus : (Control)gridMenu));
+            menuPage.Controls.Add(Card(noMenus ? rigView.MenusUnavailable : rigView != null ? rigView.MenuPanel : (Control)gridMenu));
             if (!noMenus) menuPage.Controls.Add(menuTop);
 
             content.Controls.Add(livePage);
@@ -1512,7 +1513,7 @@ namespace Ft991aBackup
 
         private void ApplyMenuFilter()
         {
-            if (rigView != null) { rigView.FilterMenus(txtMenuSearch.Text); return; }
+            if (rigView != null) { rigView.FilterChanged(chkOnlyChanged.Checked); rigView.FilterMenus(txtMenuSearch.Text); return; }
             string q = txtMenuSearch.Text.Trim().ToLowerInvariant();
             gridMenu.CurrentCell = null;
             foreach (DataGridViewRow row in gridMenu.Rows)
@@ -2239,7 +2240,14 @@ namespace Ft991aBackup
         // ================================================================ UI-Hilfen
 
         public static bool NoAutoConnect;
-        public void SelectTab(int i) { ShowPage(i); }
+        public void SelectTab(int i)
+        {
+            ShowPage(i);
+            string menu = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_MENUE"); // Nummer des Menüpunkts, „ABWEICHEND“ = nur vom Werk abweichende
+            if (menu == null || rigView == null) return;
+            if (menu == "ABWEICHEND") { chkOnlyChanged.Checked = true; menu = "0128"; }
+            rigView.Select(menu);
+        }
         public void ForceClose() { dirty = false; Close(); }
 
         /// <summary>Nur für Entwickler-Schnappschüsse: ein paar Änderungen vornehmen.</summary>
