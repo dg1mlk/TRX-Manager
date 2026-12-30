@@ -350,7 +350,10 @@ internal sealed class FtxDecoder
             var results = candidates.AsParallel().AsOrdered().WithDegreeOfParallelism(Workers)
                 .Select(c => DecodeCandidate(spectrum, c)).ToList();
             var fresh = false;
-            for (var i = 0; i < results.Count; i++)
+            // JS8 ist hart umgetastet: Starke Signale lassen sich auch aus ihren Nebenausläufern lesen. Der stärkste Fund hat die richtige Tonhöhe
+            var order = Enumerable.Range(0, results.Count);
+            if (_p.IsJs8) order = order.Where(i => results[i] is not null).OrderByDescending(i => Energy(mag, candidates[i], _p.TonesFor(results[i]!.Payload)).Sum);
+            foreach (var i in order.ToArray())
             {
                 if (results[i] is not { } result || !seen.Add(Convert.ToHexString(result.Payload))) continue;
                 var js8 = _p.IsJs8 ? Js8Text.Read(result.Payload) : null;
@@ -708,8 +711,8 @@ internal sealed class FtxDecoder
         return Math.Pow(10, sample[sample.Count / 2] / 10.0) / Math.Log(2);
     }
 
-    /// <summary>Signal-Rausch-Abstand in 2,5 kHz Bandbreite wie in WSJT-X üblich (Näherung).</summary>
-    private int Snr(float[] mag, Candidate c, byte[] tones, double noise)
+    /// <summary>Summe der Leistung in den gesendeten Tönen und Zahl der Symbole dazu.</summary>
+    private (double Sum, int Count) Energy(float[] mag, Candidate c, byte[] tones)
     {
         var baseIndex = BaseIndex(c);
         double signal = 0;
@@ -722,6 +725,14 @@ internal sealed class FtxDecoder
             signal += Math.Pow(10, mag[baseIndex + sym * _blockStride + tones[sym]] / 10.0);
             count++;
         }
+        return (signal, count);
+    }
+
+    /// <summary>Signal-Rausch-Abstand in 2,5 kHz Bandbreite wie in WSJT-X üblich (Näherung).</summary>
+    private int Snr(float[] mag, Candidate c, byte[] tones, double noise)
+    {
+        var baseIndex = BaseIndex(c);
+        var (signal, count) = Energy(mag, c, tones);
         // Rauschen örtlich schätzen (±40 Ton-Bins um das Signal, ohne dessen 8 Töne): Ein globaler Median über 200–3000 Hz
         // liegt bei schmalem Empfangsfilter im stummen Bereich und ergab viel zu hohe Werte (+30 dB).
         var local = new List<float>();

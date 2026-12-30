@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Neu
+- Digital: neue Betriebsart JS8 mit Empfang und Senden. Der Decoder liest alle Geschwindigkeiten gleichzeitig und setzt Meldungen aus mehreren Teilen zusammen. Dazu gibt es Kacheln der gehörten Stationen und ein Gespräch mit Knöpfen für die üblichen Texte. Gesendet wird nur mit „Senden“, lange Texte gehen in mehreren Teilen hintereinander hinaus; vorher steht im Feld, wie lange das dauert. Selbsttätige Antworten und Lebenszeichen sendet das Programm nicht. Vollständige Kontakte stehen im Logbuch. Bisher nur mit erzeugten Signalen und simuliertem Gerät geprüft.
+
 ## [0.21] – 2026-12-30
 
 ### Hinweis

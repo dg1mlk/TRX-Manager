@@ -35,7 +35,7 @@ internal sealed class UiContext : IDisposable
 internal static class TransmitSelfTest
 {
     private const string Call = "W9XYZ";
-    private static readonly AudioOutputDevice Device = new(0, "Test");
+    internal static readonly AudioOutputDevice Device = new(0, "Test");
     private static readonly object gate = new();
     private static TextWriter log = TextWriter.Null;
     private static bool ok;
@@ -82,7 +82,7 @@ internal static class TransmitSelfTest
     // ---------------------------------------------------------------- Hilfen
 
     /// <summary>Tonausgabe, die nur mitschreibt.</summary>
-    private sealed class FakeSink : ITxAudioSink
+    internal sealed class FakeSink : ITxAudioSink
     {
         public Func<bool>? Keyed;
         public Action<CancellationToken>? OnPlay;
@@ -105,7 +105,7 @@ internal static class TransmitSelfTest
         public void Dispose() { }
     }
 
-    private static LiveController Live(ICatTransport transport, RigProfile rig, Action<string>? messages = null)
+    internal static LiveController Live(ICatTransport transport, RigProfile rig, Action<string>? messages = null)
     {
         var live = new LiveController(() => transport, messages ?? (_ => { }), rig);
         using var ready = new ManualResetEventSlim();
@@ -496,19 +496,21 @@ internal static class TransmitSelfTest
             }
         }
         // Betriebsart, Band und Haken: immer oben fest (nicht im rollenden Bereich) und auch in schmalen Fenstern nicht abgeschnitten
-        foreach (var (width, height) in new[] { (1140, 560), (860, 300) })
+        foreach (var (width, height, speeds) in new[] { (1140, 560, false), (860, 300, false), (1140, 560, true), (860, 300, true) }) // speeds: JS8 mit Wahl der Geschwindigkeit
         {
             using var page = new DigitalPage(new RigControl(() => null)) { Dock = System.Windows.Forms.DockStyle.None, Width = width, Height = height };
             page.ApplyTheme();
             page.PerformLayout();
             var top = page.TopRow;
-            Check(top.Parent == page && top.Top == 0 && top.Controls.Count == 2 && top.Controls[0].Controls.Count == DigitalPresets.Modes.Length, $"Digital {width}×{height}: Betriebsartwahl nicht fest oben");
-            foreach (System.Windows.Forms.Control c in top.Controls)
+            ((ModeRow)top).ExtraShown = speeds;
+            var shown = top.Controls.Cast<System.Windows.Forms.Control>().Take(speeds ? 3 : 2).ToList();
+            Check(top.Parent == page && top.Top == 0 && top.Controls.Count == 3 && top.Controls[0].Controls.Count == DigitalPresets.Modes.Length, $"Digital {width}×{height}: Betriebsartwahl nicht fest oben");
+            foreach (var c in shown)
                 Check(c.Left >= 0 && c.Right <= top.Width && c.Bottom <= top.Height, $"Digital {width}×{height}: „{c.Text}“ abgeschnitten");
-            foreach (System.Windows.Forms.Control part in top.Controls)
+            foreach (var part in shown)
                 foreach (System.Windows.Forms.Control c in part.Controls)
                     Check(c.Left >= 0 && c.Right <= part.Width && c.Bottom <= part.Height, $"Digital {width}×{height}: „{c.Text}“ abgeschnitten");
-            Check(!top.Controls[0].Bounds.IntersectsWith(top.Controls[1].Bounds), $"Digital {width}×{height}: Betriebsarten und Band überdecken sich");
+            Check(!shown.Any(a => shown.Any(b => a != b && a.Bounds.IntersectsWith(b.Bounds))), $"Digital {width}×{height}: Betriebsarten und Band überdecken sich");
             foreach (System.Windows.Forms.Control c in page.Controls)
                 Check(c == top || c.Top >= top.Bottom, $"Digital {width}×{height}: Betriebsartwahl überdeckt");
         }

@@ -7,29 +7,39 @@ using System.Linq;
 namespace Ft991aBackup.Digital;
 
 /// <summary>Angaben aus der Bedienung. AudioHz: Tonlage (CW/PSK31 Träger, RTTY Mitte, WSPR Mitte, FT8/FT4 tiefster Ton).</summary>
-internal sealed record TxRequest(string Mode, string Text, double AudioHz, int Wpm = 20, int RttyBaudX100 = 4545, int RttyShiftHz = 170);
+internal sealed record TxRequest(string Mode, string Text, double AudioHz, int Wpm = 20, int RttyBaudX100 = 4545, int RttyShiftHz = 170, FtxProtocol? Js8 = null);
 
 /// <summary>Fertig geprüftes Sendesignal. Render(Abtastrate, unteres Seitenband) liefert den Ton mit Amplitude 1.</summary>
 internal sealed record TxSignal(string Mode, string Text, double LowHz, double HighHz, Func<int, bool, float[]> Render)
 {
-    internal bool UsbOnly => Mode is "FT8" or "FT4" or "WSPR";
+    internal bool UsbOnly => Mode is "FT8" or "FT4" or "JS8" or "WSPR";
     internal int CwToneHz { get; init; }
+    /// <summary>JS8: Geschwindigkeit; lange Meldungen bestehen aus mehreren Durchgängen, jeder ein eigenes Signal.</summary>
+    internal FtxProtocol? Js8 { get; init; }
+    internal int Part { get; init; } = 1;
+    internal int Parts { get; init; } = 1;
+    /// <summary>JS8: Text bis zum Ende dieses Teils im Verhältnis zur ganzen Meldung (0 … 1).</summary>
+    internal double Share { get; init; } = 1;
+    /// <summary>Folgender Teil, null = der letzte.</summary>
+    internal TxSignal? Next { get; init; }
+    /// <summary>JS8: längste Meldung; danach muss man neu auf „Senden“ drücken.</summary>
+    internal const int Js8MaxSeconds = 300;
     /// <summary>Schwankende Hüllkurve: Die ALC würde das Signal verzerren und verbreitern. Alle anderen Verfahren senden immer nur einen Ton.</summary>
     internal static bool IsLinear(string mode) => mode == "PSK31";
 
     /// <summary>Takt in Sekunden (FT8 15, FT4 7,5, WSPR 120); 0 = Beginn jederzeit.</summary>
-    internal double Period => PeriodOf(Mode);
+    internal double Period => Js8?.SlotSeconds ?? PeriodOf(Mode);
     /// <summary>Beginn des Tons nach dem Taktanfang.</summary>
-    internal double StartOffset => Mode == "WSPR" ? 1.0 : Period > 0 ? 0.5 : 0;
+    internal double StartOffset => Js8?.StartDelay ?? (Mode == "WSPR" ? 1.0 : Period > 0 ? 0.5 : 0);
 
     /// <summary>
     /// FT8/FT4: So viel später als geplant darf der Ton noch einsetzen. Der Anfang fehlt dann, der Rest liegt genau im Takt;
     /// die Fehlerkorrektur der Gegenstation gleicht das aus. 0 = nur pünktlich.
     /// </summary>
-    internal double MaxLateSeconds => Mode switch { "FT8" => 2.5, "FT4" => 1.0, _ => 0 };
+    internal double MaxLateSeconds => Mode switch { "FT8" => 2.5, "FT4" => 1.0, "JS8" => Js8 is { SlotSeconds: >= 15 } ? 1.5 : 1.0, _ => 0 };
 
-    internal static double PeriodOf(string mode) => mode switch { "FT8" => 15, "FT4" => 7.5, "WSPR" => 120, _ => 0 };
-    internal static bool CanSend(string mode) => mode is "CW" or "RTTY" or "PSK31" or "FT8" or "FT4" or "WSPR";
+    internal static double PeriodOf(string mode) => mode switch { "FT8" or "JS8" => 15, "FT4" => 7.5, "WSPR" => 120, _ => 0 };
+    internal static bool CanSend(string mode) => mode is "CW" or "RTTY" or "PSK31" or "FT8" or "FT4" or "JS8" or "WSPR";
 
     /// <summary>Nummer des Takts seit 1970 (gerade/ungerade wie bei WSJT-X: FT8 gerade = Sekunde 0 und 30).</summary>
     internal static long SlotIndex(DateTimeOffset time, double period) => (long)Math.Floor(time.ToUnixTimeMilliseconds() / (period * 1000));
@@ -87,6 +97,8 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
                 }
                 signal = new(r.Mode, text, f, f + (r.Mode == "FT8" ? 50 : 84), (rate, _) => FtxEncoder.Audio(protocol, tones, rate, f));
                 break;
+            case "JS8":
+                return CreateJs8(text, f, r.Js8 ?? FtxProtocol.Js8Normal, myCall, out error);
             case "WSPR":
                 var p = text.ToUpperInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 byte[]? symbols = p.Length == 3 && int.TryParse(p[2], NumberStyles.None, CultureInfo.InvariantCulture, out int dbm) ? WsprEncoder.Symbols(p[0], p[1], dbm) : null;
@@ -96,17 +108,58 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
                 signal = new("WSPR", string.Join(' ', p), f - 5, f + 5, (rate, _) => WsprEncoder.Audio(symbols, rate, f));
                 break;
             default:
-                error = L.T("Senden geht in CW, RTTY, PSK31, FT8, FT4 und WSPR – bitte oben eine dieser Betriebsarten wählen.");
+                error = L.T("Senden geht in CW, RTTY, PSK31, FT8, FT4, JS8 und WSPR – bitte oben eine dieser Betriebsarten wählen.");
                 return null;
         }
-        if (signal.LowHz < 200 || signal.HighHz > 2900) { error = L.T("Der Ton liegt außerhalb des Sendebereichs (200–2900 Hz)."); return null; }
+        if (OutOfRange(signal.LowHz, signal.HighHz, out error)) return null;
         return signal;
 
-        static bool Reject(string bad, out string message)
+    }
+
+    private static bool Reject(string bad, out string message)
+    {
+        message = bad.Length == 0 ? "" : L.F("Diese Zeichen lassen sich nicht senden: {0}", bad);
+        return bad.Length > 0;
+    }
+
+    private static bool OutOfRange(double low, double high, out string message)
+    {
+        bool outside = low < 200 || high > 2900;
+        message = outside ? L.T("Der Ton liegt außerhalb des Sendebereichs (200–2900 Hz).") : "";
+        return outside;
+    }
+
+    /// <summary>JS8: Meldung in Teile zerlegen, je Teil ein Durchgang.</summary>
+    private static TxSignal? CreateJs8(string text, double f, FtxProtocol speed, string myCall, out string error)
+    {
+        if (Reject(Js8Text.Unsupported(text), out error)) return null;
+        text = Js8Text.Clean(text);
+        double high = f + 8 * speed.ToneSpacing;
+        if (OutOfRange(f, high, out error)) return null;
+        // Nur ein Rufzeichen: Der Klick auf eine Station setzt es schon ein, die Meldung fehlt noch
+        var parts = Js8Text.IsCall(text) ? [] : Js8Text.Frames(myCall, Grid4(ShortwaveInfo.MyLocator), text, speed != FtxProtocol.Js8Normal);
+        if (parts.Count == 0) { error = L.T("Kein Sendetext: „Vorlage“ setzt einen fertigen Text ein, oder selbst etwas eintippen."); return null; }
+        if (parts.Count * speed.SlotSeconds > Js8MaxSeconds)
         {
-            message = bad.Length == 0 ? "" : L.F("Diese Zeichen lassen sich nicht senden: {0}", bad);
-            return bad.Length > 0;
+            error = L.F("Die Meldung ist zu lang: {0}. Erlaubt sind höchstens {1} Minuten.", Js8Length(parts.Count, speed), Js8MaxSeconds / 60);
+            return null;
         }
+        double all = parts.Sum(x => x.Text.Length), done = all;
+        TxSignal? next = null;
+        for (int i = parts.Count - 1; i >= 0; i--)
+        {
+            var tones = speed.TonesFor(parts[i].Payload);
+            next = new("JS8", text, f, high, (rate, _) => FtxEncoder.Audio(speed, tones, rate, f)) { Js8 = speed, Part = i + 1, Parts = parts.Count, Share = done / all, Next = next };
+            done -= parts[i].Text.Length;
+        }
+        return next;
+    }
+
+    /// <summary>Umfang einer JS8-Meldung, z. B. „4 Teile · 1:00“.</summary>
+    internal static string Js8Length(int parts, FtxProtocol speed)
+    {
+        int seconds = (int)(parts * speed.SlotSeconds);
+        return (parts == 1 ? L.T("1 Teil") : L.F("{0} Teile", parts)) + $" · {seconds / 60}:{seconds % 60:00}";
     }
 
     /// <summary>Dauerton zum Einstellen des Pegels (ALC), höchstens 10 s.</summary>
@@ -186,6 +239,7 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
         return mode switch
         {
             "FT8" or "FT4" => $"CQ {myCall} {(myCall.Length == 0 || Ftx.IsStandard(myCall) ? grid : "")}".Trim(), // sonst ist für den Locator kein Platz
+            "JS8" => $"CQ CQ CQ {grid}".Trim(), // das eigene Rufzeichen steckt im Rahmen
             "WSPR" => $"{myCall} {(grid.Length > 0 ? grid : "????")} {(watts > 0 ? Dbm(watts) : "")}".TrimEnd(),
             _ => $"CQ CQ CQ DE {myCall} {myCall} {myCall} PSE K"
         };
@@ -199,6 +253,7 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
         {
             "WSPR" => L.T("Rufzeichen Locator dBm"),
             "FT8" or "FT4" => L.F("z. B. {0}", $"CQ {call} {(myCall.Length > 0 ? Grid4(locator) : "FN42")}".Trim()),
+            "JS8" => L.F("z. B. {0}", "K1ABC SNR?"),
             "CW" or "RTTY" or "PSK31" => L.F("z. B. {0}", $"CQ CQ DE {call} {call} PSE K"),
             _ => ""
         };

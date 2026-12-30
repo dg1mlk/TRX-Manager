@@ -85,6 +85,7 @@ internal sealed class DigitalPage : Panel
     /// <summary>Letzter Kontakt mit einem Rufzeichen auf einem Band in den vergangenen Tagen (aus dem Logbuch), sonst null.</summary>
     internal Func<string, string, Logbook.QsoRecord?> WorkedBefore = (_, _) => null;
     private readonly QsoRunner runner;
+    private readonly Js8View js8 = new();
     private long receiveHz;
     private readonly System.Windows.Forms.Timer runnerTimer = new() { Interval = 1000 };
     // Ergebnisse links, eigener Funkverkehr rechts; Trennlinie mit der Maus verschiebbar
@@ -176,9 +177,12 @@ internal sealed class DigitalPage : Panel
         qso.CancelClicked += () => StopRunner(L.T("Kontakt abgebrochen."));
         transmit.SendPressed += () => { runner.Arm(); ShowRunner(); };
         transmit.StopPressed += () => StopRunner();
+        WireJs8();
         transmit.Finished += ok =>
         {
             NotePower();
+            if (js8.Log.Sent(ok) is { } own) { Js8Sent(own); return; }
+            if (selection.Mode == "JS8") return;
             if (transmit.Missed is { } m) runner.Missed(m.Text, flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), m.Start, TimeSync.UtcNow);
             else runner.Ended(ok, TimeSync.UtcNow);
             ShowRunner(transmit.Missed is not null && runner.Active ? DigitalTransmitPanel.MissedText : null);
@@ -229,8 +233,10 @@ internal sealed class DigitalPage : Panel
         split.SizeChanged += (_, _) => FitSplit();
         split.Panel1.SizeChanged += (_, _) => ArrangeFtx();
         split.MouseUp += (_, _) => { if (split.Width > 0) splitShares[ShareIndex] = split.SplitterDistance / (double)split.Width; };
-        split.Panel1.Controls.AddRange([ftxView, wsprView, image, text, resultTabs, statusRow, mode, clockBar]);
-        statusRow.Controls.AddRange([status, viewSwitch]);
+        split.Panel1.Controls.AddRange([js8.List, ftxView, wsprView, image, text, resultTabs, statusRow, mode, clockBar]);
+        statusRow.Controls.AddRange([status, viewSwitch, js8.Heartbeats]);
+        split.Panel2.Controls.Add(js8.Talk);
+        underTable.Controls.Add(js8.Stations);
         split.Panel1.Paint += (_, e) => Areas.Paint(e.Graphics, split.Panel1.DisplayRectangle);
         split.Panel1.SizeChanged += (_, _) => split.Panel1.Invalidate();
         underTable.Paint += (_, e) => Areas.Paint(e.Graphics, underTable.DisplayRectangle);
@@ -329,7 +335,7 @@ internal sealed class DigitalPage : Panel
             layout.SuspendLayout();
             top.SuspendLayout();
             int bars = transmit.Arrange(viewport.ClientSize.Width);
-            bool wide = QsoFlow.IsFtx(selection.Mode) && room >= modeBar.ContentWidth + MinSpectrumWidth + MinFtxList + 2 * ColumnGap
+            bool wide = (QsoFlow.IsFtx(selection.Mode) || selection.Mode == "JS8") && room >= modeBar.ContentWidth + MinSpectrumWidth + MinFtxList + 2 * ColumnGap
                 && viewport.Height - bars >= MinTopHeight + MinUnderTable;
             if (wide != ftxWide)
             {
@@ -343,15 +349,18 @@ internal sealed class DigitalPage : Panel
                     top.SetColumn(right, 1);
                     underTable.Controls.Add(tiles);
                     underSpectrum.Controls.Add(qso);
+                    underSpectrum.Controls.Add(js8.Talk);
                 }
                 else
                 {
                     split.Panel2.Controls.Add(qso);
+                    split.Panel2.Controls.Add(js8.Talk);
                     ftxView.Controls.Add(tiles); // hinten = nimmt sich seinen Rand vor der Liste
                     top.SetColumn(right, 2);
                 }
                 tiles.Dock = wide ? DockStyle.Fill : DockStyle.Left;
                 qso.CardHost = wide ? underTable : null;
+                js8.Talk.Apart = wide;
                 underTable.Visible = underSpectrum.Visible = wide;
                 split.Panel2Collapsed = wide;
             }
@@ -672,7 +681,7 @@ internal sealed class DigitalPage : Panel
 
         engine.AutoStatusChanged += Status;
         engine.WsprStatusChanged += Status;
-        engine.FtxStatusChanged += Status;
+        if (configuration.Mode != "JS8") engine.FtxStatusChanged += Status; // JS8 zeigt dort die Zahl der Stationen
         engine.FtxClockSuspect += _ => Report(() => CheckClock(true));
         engine.WsprSpotDecoded += spot => Report(() => AddWsprSpot(spot));
         engine.FtxSpotDecoded += spot => Report(() => AddFtxSpot(spot));
@@ -723,6 +732,12 @@ internal sealed class DigitalPage : Panel
     {
         wsprOnAir = signal.Mode == "WSPR";
         var now = TimeSync.UtcNow;
+        if (signal.Mode == "JS8")
+        {
+            if (signal.Part == 1 || sentPower is null) sentPower = new TxPowerNote();
+            js8.Log.Sending(signal, transmit.SendStart?.AddSeconds(-signal.StartOffset) ?? now, sentPower);
+            return;
+        }
         var spot = new FtxSpot(signal.Mode, now, 0, 0, signal.LowHz, SentMark + signal.Text) { Power = sentPower = new TxPowerNote() };
         if (signal.Mode is "FT8" or "FT4") AddFtxSpot(spot);
         else if (signal.Mode != "WSPR")
@@ -756,6 +771,7 @@ internal sealed class DigitalPage : Panel
 
     private void OnSlotDecoded(DateTimeOffset time)
     {
+        if (selection.Mode == "JS8") { js8.Log.Expire(time); return; }
         if (transmit.Active) return;
         switch (runner.SlotDecoded(time))
         {
@@ -1014,6 +1030,7 @@ internal sealed class DigitalPage : Panel
 
     private void ResetRecognition(bool clearSpectrum = true)
     {
+        js8.Log.Interrupt();
         detection = null;
         UpdateModeLabel();
         if (capture is not { } running || running.Stop.IsCancellationRequested) return;
@@ -1048,7 +1065,7 @@ internal sealed class DigitalPage : Panel
     /// </summary>
     private async void CheckClock(bool force = false)
     {
-        if (selection.Mode is not ("WSPR" or "FT8" or "FT4"))
+        if (selection.Mode is not ("WSPR" or "FT8" or "FT4" or "JS8"))
         {
             if (!clockHide.Enabled) clockBar.Visible = false;
             return;
@@ -1176,7 +1193,7 @@ internal sealed class DigitalPage : Panel
     private void ShowTools()
     {
         string m = selection.Mode;
-        bool restart = m is not ("WSPR" or "FT8" or "FT4"), save = m is "FAX" or "SSTV" || m == "AUTO" && saveImage.Enabled;
+        bool restart = m is not ("WSPR" or "FT8" or "FT4" or "JS8"), save = m is "FAX" or "SSTV" || m == "AUTO" && saveImage.Enabled;
         if (restart == showsRestart && save == showsSave) return;
         reset.Visible = showsRestart = restart;
         saveImage.Visible = showsSave = save;
@@ -1207,7 +1224,10 @@ internal sealed class DigitalPage : Panel
         ArrangeFtx();
         FitSplit();
         resultText.Visible = txt; resultImage.Visible = img; resultWspr.Visible = wspr; resultFtx.Visible = ftx;
-        if (ftx && !auto) ShowView(3);
+        js8.Visible = m == "JS8";
+        qso.Visible = m != "JS8";
+        if (m == "JS8") { ShowView(4); js8.ShowSummary(); }
+        else if (ftx && !auto) ShowView(3);
         else if (wspr && !auto) ShowView(2);
         else if (img && !auto) ShowView(1);
         else if (!auto) ShowView(0);
@@ -1223,7 +1243,7 @@ internal sealed class DigitalPage : Panel
         ShowView(showImage ? 1 : 0);
     }
 
-    /// <summary>0 = Text, 1 = Bild, 2 = WSPR-Liste, 3 = FT8/FT4-Meldungen.</summary>
+    /// <summary>0 = Text, 1 = Bild, 2 = WSPR-Liste, 3 = FT8/FT4-Meldungen, 4 = JS8.</summary>
     private void ShowView(int view)
     {
         text.Visible = resultText.Checked = view == 0;
@@ -1278,6 +1298,7 @@ internal sealed class DigitalPage : Panel
 
     private void AddFtxSpot(FtxSpot spot)
     {
+        if (spot.Js8 is not null) { js8.Log.Add(spot); return; }
         bool sent = spot.Message.StartsWith(SentMark, StringComparison.Ordinal);
         if (sent || QsoFlow.IsFor(spot.Message, TxGuard.Callsign) || flow.Partner.Length > 0 && QsoFlow.Parse(spot.Message)?.From == flow.Partner) qso.Add(spot);
         if (!sent)
@@ -1295,6 +1316,72 @@ internal sealed class DigitalPage : Panel
         ftxHead.Invalidate();
         resultFtx.Text = L.F("Meldungen ({0})", ftxList.Items.Count);
         resultFtx.Width = TextRenderer.MeasureText(resultFtx.Text, resultFtx.Font).Width + 24;
+    }
+
+    // ---------------------------------------------------------------- JS8
+
+    private void WireJs8()
+    {
+        transmit.Js8Speed = js8.Speed;
+        modeBar.SetJs8Speed(js8.Speed);
+        modeBar.Js8SpeedChanged += speed => transmit.Js8Speed = js8.Speed = speed;
+        js8.Summary += value => { if (selection.Mode == "JS8") status.Text = value; };
+        js8.Prepare += value => { if (transmit.CheckReady()) transmit.Prepare(value, true); };
+        js8.Completed += m =>
+        {
+            if (m.Own ? m.To.Length == 0 || Js8Text.IsGroup(m.To) : !Js8Log.IsMine(m)) return;
+            long hz = rig.CurrentFrequencyHz;
+            string report = m.Own ? OwnReport.Match(m.Text) is { Success: true } r ? r.Groups[1].Value : "" : m.Report;
+            Contacts.Js8(m.Own ? m.To : m.From, m.Text, report, m.Own ? "" : js8.Log.Stations.FirstOrDefault(s => s.Call == m.From)?.Grid ?? "", m.Own, m.Time.UtcDateTime, hz > 0 && m.Own ? hz + (long)m.AudioHz : hz);
+        };
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex OwnReport = new(@"^SNR ([+-]\d{2})\b");
+
+    /// <summary>Eigene Meldung ganz hinaus: Feld für die nächste an dieselbe Station leeren; ein CQ-Ruf und inzwischen Geändertes bleiben.</summary>
+    private void Js8Sent(Js8Message own)
+    {
+        string text = own.To.Length > 0 ? own.To + " " + own.Text : own.Text;
+        if (own.Gap || own.To.Length == 0 || Js8Text.Clean(transmit.Prepared.Text) != text) return;
+        transmit.SetText(own.To + " ");
+    }
+
+    /// <summary>Für den Selbsttest.</summary>
+    internal Js8View Js8 => js8;
+
+    /// <summary>Für Bildschirmfotos: erfundene Stationen; sending = mitten in einer eigenen Meldung aus vier Teilen.</summary>
+    internal void DemoJs8(bool sending)
+    {
+        TxGuard.SetCallsign("W9XYZ");
+        clockBar.Visible = false;
+        js8.Volatile = true;
+        modeBar.Mode = "JS8";
+        TestSelect("JS8");
+        var t0 = DateTimeOffset.FromUnixTimeSeconds(TimeSync.UtcNow.ToUnixTimeSeconds() / 15 * 15 - 600);
+        int slot = 0;
+        foreach (var (call, grid, line, snr, hz) in new[]
+        {
+            ("EA3XYZ", "JN11", "CQ CQ CQ JN11", -9, 1480), ("OH2XYZ", "KP20", "HB KP20", -17, 410), ("EA3XYZ", "JN11", "SP5XYZ TNX FER QSO ES 73", -9, 1480),
+            ("SP5XYZ", "KO02", "EA3XYZ QSL", -14, 1520), ("SP5XYZ", "KO02", "HB KO02", -14, 1520), ("OE3XYZ", "JN88", "CQ CQ CQ JN88", 2, 1240), ("SM0XYZ", "JO99", "CQ DX JO99", -8, 2110),
+            ("OE3XYZ", "JN88", "W9XYZ SNR -04", 2, 1240), ("OE3XYZ", "JN88", "W9XYZ GUTEN TAG, NAME IST HANS, QTH WIEN", 2, 1240), ("K1XYZ", "FN42", "G4XYZ SNR -12", -19, 930),
+            ("G4XYZ", "IO91", "K1XYZ UR 579 IN LONDON, WX RAIN AND WIND", -11, 640), ("IK2XYZ", "JN45", "CQ CQ CQ JN45", -6, 1810)
+        })
+        {
+            foreach (var part in Js8Text.Frames(call, grid, line, false))
+                AddFtxSpot(new FtxSpot("JS8", t0.AddSeconds(15 * slot++), snr, 0.1, hz, "") { Js8 = Js8Text.Read(part.Payload), Js8Speed = FtxProtocol.Js8Normal });
+            if (line == "CQ DX JO99") Own("OE3XYZ SNR +02", 1);
+        }
+        js8.Answer("OE3XYZ");
+        transmit.Prepare("OE3XYZ HIER ALEX AUS CHICAGO, RIG IC-7110 MIT 10 W", true);
+        if (sending) Own(transmit.Prepared.Text, 2);
+
+        void Own(string message, int parts)
+        {
+            var signal = TxSignal.Create(new TxRequest("JS8", message, 1250, Js8: FtxProtocol.Js8Normal), TxGuard.Callsign, out _);
+            var start = t0.AddSeconds(15 * slot);
+            for (int i = 0; i < parts && signal is not null; i++, signal = signal.Next, slot++) js8.Log.Sending(signal, start, new TxPowerNote());
+            if (signal is null) js8.Log.Sent(true);
+        }
     }
 
     private void ClearFtx()
@@ -1381,7 +1468,7 @@ internal sealed class DigitalPage : Panel
         viewContact.Invalidate();
         viewTiles.Invalidate();
         viewSwitch.Visible = ftx;
-        resultTabs.Visible = !ftx; // nur ein Unterreiter, seine Anzahl steht im Tabellenkopf
+        resultTabs.Visible = !ftx && selection.Mode != "JS8"; // nur ein Unterreiter, seine Anzahl steht im Tabellenkopf
         int columns = !tiled ? 0 : ftxWide ? CqTiles.ColumnsIn(underTable.ClientSize.Width - 12) : CqTiles.ColumnsFor(split.Panel1.ClientSize.Width);
         if (columns > 0) { if (!ftxWide) tiles.Width = CqTiles.WidthFor(columns); tiles.SetColumns(columns); }
         tiles.Visible = columns > 0;
@@ -1597,6 +1684,7 @@ internal sealed class DigitalPage : Panel
         modeBar.ApplyTheme();
         transmit.ApplyTheme();
         qso.ApplyTheme();
+        js8.ApplyTheme();
         heard.ApplyTheme();
         split.BackColor = Areas.Ground;
         spectrum.ApplyTheme();

@@ -33,9 +33,13 @@ internal sealed class Js8Message
     /// <summary>Nur bei eigenen Sendungen.</summary>
     internal bool Own { get; init; }
     internal TxPowerNote? Power { get; init; }
+    /// <summary>Eigene Sendung: laufender Teil, Zahl der Teile und Anteil des Textes, der damit draußen ist (0 … 1).</summary>
+    internal int Part { get; set; } = 1;
+    internal int Parts { get; set; } = 1;
+    internal double Share { get; set; } = 1;
 
     /// <summary>Wie sie in der Liste steht: Empfänger, Befehl und Text.</summary>
-    internal string Line => (To.Length > 0 ? To + " " : "") + Text + (Complete ? "" : " …");
+    internal string Line => (To.Length > 0 ? To + " " : "") + Text + (Complete || Own ? "" : " …");
 }
 
 /// <summary>

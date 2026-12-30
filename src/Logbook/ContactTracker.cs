@@ -11,6 +11,7 @@ namespace Ft991aBackup.Logbook;
 
 /// <summary>
 /// FT8/FT4: vollständig, sobald beide Rapporte ausgetauscht sind und RR73, RRR oder 73 gesendet oder empfangen wurde.
+/// JS8: siehe <see cref="Js8"/>.
 /// CW, RTTY, PSK31: vollständig mit dem eigenen 73 an die Gegenstation; der erhaltene Rapport ist dort nicht bekannt.
 /// Jeder Kontakt wird genau einmal gemeldet, Wiederholungen danach zählen nicht. Unabhängig vom Ablauf in QsoFlow, damit auch von Hand
 /// Geschriebenes zählt.
@@ -26,7 +27,7 @@ internal sealed class ContactTracker
         internal DateTime Start, Last;
         internal string Band = "", Sent = "", Received = "";
         internal long Hz;
-        internal bool WeSent, Confirmed, Logged;
+        internal bool WeSent, Confirmed, Ended, Logged;
     }
 
     private readonly Dictionary<(string Mode, string Call), Contact> contacts = [];
@@ -59,6 +60,23 @@ internal sealed class ContactTracker
         else if (report && !c.Logged) c.Received = m.Last.TrimStart('R');
         if (end && c.Sent.Length > 0 && c.Received.Length > 0) c.Confirmed = true;
         if (c.Confirmed) Finish(mode, call, c);
+    }
+
+    /// <summary>
+    /// JS8: vollständige Meldung, gesendet oder empfangen. Fertig mit einem 73 (von wem auch immer), wenn beide Seiten einander etwas geschickt haben.
+    /// call = Gegenstation, hz wie bei FT8.
+    /// </summary>
+    internal void Js8(string call, string text, string report, string grid, bool sent, DateTime utc, long hz)
+    {
+        if (call.Length == 0) return;
+        bool end = Regex.IsMatch(text, @"(?<![\w+-])73(?!\w)", RegexOptions.CultureInvariant);
+        var c = Find("JS8", call, utc, Adif.BandOf(hz), !end);
+        if (grid.Length >= 4) locators[call] = grid;
+        if (sent) { c.WeSent = true; if (hz > 0) c.Hz = hz; }
+        else c.Confirmed = true; // sie hat an mich gerichtet gesendet
+        if (!c.Logged && report.Length > 0) { if (sent) c.Sent = report; else c.Received = report; }
+        c.Ended |= end;
+        if (c is { Ended: true, WeSent: true, Confirmed: true }) Finish("JS8", call, c);
     }
 
     /// <summary>Eigene Sendung in CW, RTTY oder PSK31 an die gewählte Gegenstation.</summary>

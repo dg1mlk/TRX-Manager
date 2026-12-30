@@ -84,7 +84,7 @@ namespace Ft991aBackup
             bool upper = rigMode == '2' || rigMode == 'C', ssb = upper || rigMode == '1' || rigMode == '8';
             switch (decoder)
             {
-                case "FT8": case "FT4": return upper ? 3000 : 0;             // ausgewertet werden 200–3000 Hz
+                case "FT8": case "FT4": case "JS8": return upper ? 3000 : 0;             // ausgewertet werden 200–3000 Hz
                 case "AUTO": return ssb ? 3000 : 0;                          // Betriebsart noch unbekannt
                 case "WSPR": return upper ? 2400 : 0;                        // 1400–1600 Hz, der Rest hilft beim Einordnen im Spektrum
                 case "PSK31": case "RTTY": case "SSTV": case "FAX": return ssb ? 2400 : 0; // Töne zwischen 500 und 2300 Hz
