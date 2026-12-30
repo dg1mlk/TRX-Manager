@@ -68,7 +68,7 @@ internal static class TransmitSelfTest
             SpectrumTempo();
             Pairs();
             SliderSteps();
-            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); LevelSlider(); ShiftWarning(); ShiftDisplay(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
+            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); LevelSlider(); WsprSeries(); ShiftWarning(); ShiftDisplay(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
@@ -1684,6 +1684,7 @@ internal static class TransmitSelfTest
         var slider = All(bar).OfType<MiniSlider>().First();
         var sink = new FakeSink { Blockwise = true, OnPlay = cancel => cancel.WaitHandle.WaitOne(15000) };
         bar.OpenSink = _ => sink;
+        bar.TestDevices = [Device];
         bar.TestOutput(Device);
         int before = slider.Value;
         bar.Transmit(TxSignal.LevelTone(1500));
@@ -1700,6 +1701,104 @@ internal static class TransmitSelfTest
         Check(Until(() => !bar.Active) && Until(() => slider.Enabled) && slider.Value == before, "Pegel nach dem Einmessen");
         live.Stop();
         form.Close();
+    }
+
+    /// <summary>
+    /// WSPR: Ein Klick sendet fünfmal, dazwischen Empfang, dann ist Schluss. Der Zyklus ist wählbar. Frequenz- oder Moduswechsel, DUP, Stopp und hohes SWR
+    /// beenden die Serie. Hier mit einem kurzen Signal und Zyklen von 2 s statt 120 s.
+    /// </summary>
+    private static void WsprSeries()
+    {
+        using var context = new UiContext();
+        var keep = RigProfiles.Current;
+        string locator = ShortwaveInfo.MyLocator;
+        RigProfiles.Current = RigProfiles.Ic7110;
+        ShortwaveInfo.MyLocator = "JO31";
+        var sim = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 14095600 };
+        LiveController? live = null;
+        try
+        {
+            var rig = new RigControl(() => live);
+            using var form = new System.Windows.Forms.Form { ClientSize = new System.Drawing.Size(1400, 700), ShowInTaskbar = false };
+            using var page = new DigitalPage(rig) { Visible = true };
+            form.Controls.Add(page);
+            form.Show();
+            live = Live(new CivCatBridge(sim, RigProfiles.Ic7110), RigProfiles.Ic7110);
+            live.StatusChanged += st => { try { form.BeginInvoke(() => rig.OnStatus(st)); } catch (InvalidOperationException) { } };
+            bool Until(Func<bool> done, int ms = 8000) { var clock = Stopwatch.StartNew(); while (!done() && clock.ElapsedMilliseconds < ms) { System.Windows.Forms.Application.DoEvents(); Thread.Sleep(5); } return done(); }
+            int Keyed() => sim.Written.ToArray().Count(w => w == "1C 00 01");
+            var bar = page.TransmitBar;
+            bar.SetSelection(new DecoderSelection("WSPR"));
+            bar.SeriesCycleSeconds = 2;
+            bar.TestDevices = [Device];
+            bar.TestOutput(Device);
+            bar.TestPace(0); // unabhängig von der gespeicherten Wahl
+            string sent = "";
+            bar.SeriesSignal = s => { sent = s.Text; return new TxSignal("Test", s.Text, s.LowHz, s.HighHz, (rate, _) => new float[rate / 4]); };
+            bar.OpenSink = _ => new FakeSink();
+            Check(Until(() => rig.LastStatus?.FrequencyHz == 14095600), "WSPR-Serie: kein Gerätestand");
+
+            void Start(string text = "W9XYZ JO31 37") { bar.TestType(text); bar.TestSend(Device); }
+            Start();
+            Check(bar.SeriesOn && bar.SendButton.Stops, "WSPR-Serie beginnt nicht: " + bar.StatusText);
+            Check(Until(() => bar.SeriesSentCount == 1) && !bar.Active && !sim.Transmitting && bar.SendButton.Stops && bar.SendButton.Enabled && bar.StatusText.Contains(L.F("Sendung {0} von {1}", 2, 5)), "WSPR-Serie: Empfang nach der ersten Sendung: " + bar.StatusText);
+            var pause = Stopwatch.StartNew();
+            Check(Until(() => Keyed() == 2) && pause.Elapsed.TotalSeconds > 2, $"WSPR-Serie: Empfangszyklus nur {pause.Elapsed.TotalSeconds:0.0} s");
+            bar.TestType("W9XYZ JO31 30"); // neue Leistung für die nächste Sendung
+            Check(Until(() => !bar.SeriesOn, 30000) && Keyed() == 5 && sent == "W9XYZ JO31 30" && bar.StatusText == L.F("WSPR: Alle {0} Sendungen sind fertig, das Programm sendet nicht weiter.", 5), $"WSPR-Serie: {Keyed()} Sendungen, „{sent}“, {bar.StatusText}");
+            Until(() => false, 1200);
+            Check(Keyed() == 5 && !bar.SendButton.Stops, "WSPR-Serie sendet weiter");
+
+            // Auswahl des Zyklus: nie zwei Sendungen direkt hintereinander, Minuten passen, zufällig im Mittel jeder 4.
+            var random = new Random(1);
+            var begin = new DateTimeOffset(2026, 12, 30, 23, 50, 1, TimeSpan.Zero);
+            int Gap(int choice, int minute) => DigitalTransmitPanel.SeriesGap(choice, begin.AddMinutes(minute).ToUnixTimeSeconds() / 120, random);
+            for (int m = 0; m < 40; m += 2)
+                Check(Gap(0, m) == 2 && Gap(1, m) >= 2 && Gap(2, m) >= 2 && begin.AddMinutes(m + 2 * Gap(1, m)).Minute % 4 == 0 && begin.AddMinutes(m + 2 * Gap(2, m)).Minute % 4 == 2, "WSPR-Serie: Zyklus nach Minute " + m);
+            var gaps = Enumerable.Range(0, 4000).Select(_ => Gap(3, 0)).ToArray();
+            Check(gaps.Min() == 2 && gaps.Max() == 6 && Math.Abs(gaps.Average() - 4) < 0.1, "WSPR-Serie: zufällige Abstände");
+            Check(TxSignal.NextStart(begin.AddSeconds(5), 120, 1, 0, 2).Minute % 4 == 0 && TxSignal.NextStart(begin.AddSeconds(5), 120, 1, 1, 2).Minute % 4 == 2, "WSPR-Serie: erster Zyklus");
+
+            void Ends(string what, Action change, string? message)
+            {
+                Until(() => false, 1100); // Sperre gegen Doppelklick nach dem Ende
+                int before = Keyed();
+                Start();
+                Check(Until(() => bar.SeriesSentCount == 1), what + ": Serie beginnt nicht: " + bar.StatusText);
+                change();
+                Check(Until(() => !bar.SeriesOn, 3000) && (message is null || bar.StatusText.Contains(message)), $"WSPR-Serie, {what}: {bar.StatusText}");
+                Until(() => false, 1500);
+                Check(Keyed() == before + 1 && !sim.Transmitting, "WSPR-Serie sendet weiter, " + what);
+            }
+            Ends("Stopp im Empfangszyklus", () => bar.StopTransmission(), L.T("WSPR-Serie beendet."));
+            Ends("DUP", () => sim.Shift = 0x11, "DUP−");
+            sim.Shift = 0;
+            Check(Until(() => rig.LastStatus?.Shift is { Active: false }), "WSPR-Serie: DUP bleibt");
+            // Zyklus während der Serie wechseln: gilt für die nächste, die Serie läuft weiter
+            Until(() => false, 1100);
+            int keyedBefore = Keyed();
+            Start();
+            Check(Until(() => bar.SeriesSentCount == 1), "WSPR-Serie vor dem Wechsel des Zyklus");
+            int other = bar.TestPace(null) == 1 ? 2 : 1;
+            foreach (int choice in new[] { other, 3 - other }) bar.TestPace(choice);
+            Check(bar.SeriesOn && Until(() => bar.SeriesSentCount == 2) && Keyed() == keyedBefore + 2 && ((long)Math.Floor(bar.LastSeriesStart.ToUnixTimeMilliseconds() / 2000.0) & 1) == 2 - other, "WSPR-Serie: Wechsel des Zyklus: " + bar.StatusText);
+            bar.StopTransmission();
+            // schon vorgemerkt: neu einplanen statt abbrechen
+            bar.SeriesSignal = s => s;
+            Until(() => false, 1100);
+            Start();
+            Check(bar.Active && bar.SeriesOn, "WSPR-Serie nicht vorgemerkt");
+            bar.TestPace(other); bar.TestPace(3 - other);
+            Check(Until(() => bar.Active && bar.SendStart is { } at && at.Minute % 4 == (other == 1 ? 2 : 0)) && bar.SeriesOn, "WSPR-Serie: vorgemerkte Sendung nicht umgeplant: " + bar.SendStart);
+            bar.StopTransmission();
+            Check(Until(() => !bar.Active) && !bar.SeriesOn && Keyed() == keyedBefore + 2, "WSPR-Serie: Stopp beim Warten");
+            bar.SeriesSignal = s => new TxSignal("Test", s.Text, s.LowHz, s.HighHz, (rate, _) => new float[rate / 4]);
+            bar.TestPace(0);
+            Ends("andere Frequenz", () => sim.FrequencyHz = 10138700, L.T("WSPR-Serie beendet: Die Frequenz wurde geändert."));
+            Ends("andere Betriebsart", () => bar.SetSelection(new DecoderSelection("FT8")), L.T("WSPR-Serie beendet: Die Betriebsart wurde gewechselt."));
+            form.Close();
+        }
+        finally { live?.Stop(); RigProfiles.Current = keep; ShortwaveInfo.MyLocator = locator; }
     }
 
     /// <summary>WLAN: Sendeton kommt vollständig und in der richtigen Reihenfolge beim simulierten Gerät an.</summary>

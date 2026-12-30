@@ -238,7 +238,10 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
 - **WSPR** ist Bakenbetrieb, dort gibt es keine Antworten.
 - **Live-Anzeige** unter den Sendeelementen: beim Empfang die Restzeit des laufenden Zyklus (WSPR, FT8, FT4), nach „Senden“ in Orange die Zeit bis zum Sendebeginn, beim Senden in Rot die Restzeit der Sendung und die gemessene Leistung. CW, RTTY, PSK31 und der Pegelton haben keinen Zyklus.
 - **Audio-Spektrum beim Senden:** Es zeigt in Rot unter „TX-Audio“ den Ton, den das Programm an das Gerät schickt, danach wieder das Bild von vorher, das der Empfang fortsetzt. Was das Gerät daraus macht und abstrahlt, zeigt es nicht. Der Decoder wertet während der eigenen Sendung nichts aus.
-- **WSPR:** beginnt mit der nächsten geraden Minute und dauert 111 Sekunden.
+- **WSPR:** Eine Sendung beginnt mit einer geraden Minute und dauert 111 Sekunden. Ein Klick auf „Senden“ gilt für fünf Sendungen, dazwischen wird empfangen, danach schaltet sich das Senden von selbst ab.
+  - **„Takt“** bestimmt den Zyklus: „nächster“ (ab der nächsten geraden Minute, dann jeder zweite Zyklus), Minute 00, 04, 08 …, Minute 02, 06, 10 … oder „zufällig“ (im Mittel jeder vierte Zyklus). Zwei Sendungen direkt hintereinander gibt es nie. Du kannst den Takt auch während der Serie ändern; eine laufende Sendung geht normal zu Ende, die nächste richtet sich nach der neuen Wahl.
+  - Die Statuszeile nennt, die wievielte Sendung als nächste kommt und wann sie beginnt (UTC).
+  - „Stopp (Esc)“ beendet die Serie jederzeit, auch beim Empfang. Sie endet ebenso, wenn du Frequenz oder Betriebsart wechselst, am Gerät Ablage oder Split eingeschaltet ist, das SWR während einer Sendung über 3 lag oder eine Sendung fehlschlägt.
 - **CW:** wird als Ton im Datenmodus gesendet, nicht über die Taste. Steht das Gerät in CW, liegt der Ton genau auf der angezeigten Frequenz.
 - Das Programm schaltet zum Senden selbst auf DATA-USB bzw. DATA-LSB und danach zurück. Außerhalb der Amateurfunkbänder und bei Durchgängen über 125 Sekunden (mit 3 Sekunden Reserve) sendet es nicht. Während des Sendens nimmt das Gerät keine anderen Befehle an.
 
