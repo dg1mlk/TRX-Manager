@@ -192,10 +192,10 @@ internal static class TransmitSelfTest
         Check(TxSignal.SetWatts(RigProfiles.Ic7110, 14095600, 5) == 5 && TxSignal.SetWatts(RigProfiles.Ic7110, 144489000, 50) == 50 && TxSignal.SetWatts(RigProfiles.Ic7110, 14095600, 0) == -1
             && TxSignal.SetWatts(RigProfiles.Ic705, 14095600, 5) == -1 && TxSignal.SetWatts(RigProfiles.Ic7300, 14095600, 20) == 20 && TxSignal.SetWatts(RigProfiles.Ic7300, 70091000, 20) == -1
             && TxSignal.SetWatts(RigProfiles.Ts590s, 14095600, 5) == 5 && TxSignal.SetWatts(RigProfiles.Ic7110, 0, 5) == -1, "Eingestellte Leistung sicher bekannt");
-        foreach (var mode in new[] { "CW", "RTTY", "PSK31", "FT8", "FT4", "WSPR" }) Check(TxSignal.Example(mode, Call, "JO31").Length > 0, "Beispieltext " + mode);
+        foreach (var mode in new[] { "CW", "RTTY", "PSK31", "MFSK", "OLIVIA", "FT8", "FT4", "WSPR" }) Check(TxSignal.Example(mode, Call, "JO31").Length > 0, "Beispieltext " + mode);
         Check(TxSignal.Example("FAX", Call, "JO31") == "", "Beispieltext ohne Senden");
         bool Bad(string mode, string text, double hz) => TxSignal.Create(new TxRequest(mode, text, hz), Call, out var e) == null && e.Length > 0;
-        Check(Bad("FT8", "DIES IST ZU LANG FUER FT8", 1500) && Bad("CW", "A#B", 700) && Bad("RTTY", "Ä", 2000) && Bad("PSK31", "Grüße", 1000) && Bad("CW", " ", 700)
+        Check(Bad("FT8", "DIES IST ZU LANG FUER FT8", 1500) && Bad("CW", "A#B", 700) && Bad("RTTY", "Ä", 2000) && Bad("PSK31", "Grüße", 1000) && Bad("MFSK", "Ω", 1500) && Bad("OLIVIA", new string('X', 400), 1500) && Bad("OLIVIA", "TEST", 260) && Bad("CW", " ", 700)
             && Bad("WSPR", "K1ABC FN42 37", 1500) && Bad("WSPR", "W9XYZ JO31 36", 1500) && Bad("WSPR", "W9XYZ JO31 37", 1000) && Bad("SSTV", "X", 1500)
             && Bad("FT8", "CQ W9XYZ", 2880) && Bad("CW", "E", 210), "ungültige Eingaben abgelehnt");
         AudioOutputDevice speaker = new(0, "Lautsprecher"), usb = new(1, "USB Audio CODEC"), usb2 = new(2, "2- USB Audio CODEC");
@@ -543,7 +543,7 @@ internal static class TransmitSelfTest
     {
         const int rate = 48000;
         const string line = "CQ CQ DE W9XYZ W9XYZ PSE K 599";
-        Parallel.ForEach(new[] { "CW", "RTTY", "PSK31", "FT8", "FT4", "WSPR", "LSB" }, item =>
+        Parallel.ForEach(new[] { "CW", "RTTY", "PSK31", "MFSK", "OLIVIA", "FT8", "FT4", "WSPR", "LSB" }, item =>
         {
             string mode = item == "LSB" ? "RTTY" : item;
             string text = mode switch { "FT8" or "FT4" => "K1ABC W9XYZ R-09", "WSPR" => "W9XYZ JO31 37", _ => line };
