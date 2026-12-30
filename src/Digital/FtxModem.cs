@@ -18,8 +18,39 @@ internal sealed record FtxProtocol(string Name, char Marker, double SymbolPeriod
     internal static readonly FtxProtocol Ft4 = new("FT4", '+', 0.048, 7.5, 4, 1.0, 32000.0 / 3, 512, 105);
 
     internal double ToneSpacing => 1 / SymbolPeriod;
+    // JS8: Aufbau wie FT8, aber eigene Sync-Folgen, eigener Fehlerschutz, kein Gray-Code, harte Umtastung und vier Geschwindigkeiten
+    internal static readonly FtxProtocol Js8Normal = new("JS8", '~', 0.16, 15, 8, 50, 12800, 2048, 79) { Js8Costas = Js8Code.CostasNormal };
+    internal static readonly FtxProtocol Js8Fast = new("JS8", '~', 0.1, 10, 8, 50, 10240, 1024, 79) { Js8Costas = Js8Code.CostasOther, StartDelay = .2 };
+    internal static readonly FtxProtocol Js8Turbo = new("JS8", '~', 0.05, 6, 8, 50, 10240, 512, 79) { Js8Costas = Js8Code.CostasOther, StartDelay = .1 };
+    internal static readonly FtxProtocol Js8Slow = new("JS8", '~', 0.32, 30, 8, 50, 12800, 4096, 79) { Js8Costas = Js8Code.CostasOther };
+    internal static readonly FtxProtocol[] Js8All = [Js8Normal, Js8Fast, Js8Turbo, Js8Slow];
+
+    /// <summary>Regulärer Beginn des Tons nach dem Taktanfang (s).</summary>
+    internal double StartDelay { get; init; } = .5;
+    /// <summary>Nur JS8: Sync-Folge je Gruppe.</summary>
+    internal byte[][]? Js8Costas { get; init; }
+
+    internal double SignalSeconds => TotalSymbols * SymbolPeriod;
+    internal bool IsJs8 => Js8Costas is not null;
     internal bool IsFt4 => Tones == 4;
-    internal byte[] TonesFor(byte[] payload) => IsFt4 ? Ftx.Ft4Tones(payload) : Ftx.Ft8Tones(payload);
+    internal byte[] Gray => IsJs8 ? Js8Code.Direct : IsFt4 ? Ftx.Gray4 : Ftx.Gray;
+    internal byte[] TonesFor(byte[] payload) => Js8Costas is { } costas ? Js8Code.Tones(payload, costas) : IsFt4 ? Ftx.Ft4Tones(payload) : Ftx.Ft8Tones(payload);
+    /// <summary>Sync-Symbol k der Gruppe: Platz im Signal und Ton.</summary>
+    internal (int Symbol, int Tone) SyncSymbol(int group, int k) => IsFt4 ? (1 + 33 * group + k, Ftx.Costas4[group, k]) : (36 * group + k, Js8Costas is { } costas ? costas[group][k] : Ftx.Costas[k]);
+
+    /// <summary>LDPC-Iteration; Nutzdaten, wenn Prüfgleichungen und CRC stimmen.</summary>
+    internal byte[]? Decode(float[] llr, int iterations, byte[] plain) => IsJs8
+        ? Js8Code.DecodeLdpc(llr, iterations, plain) ? Js8Code.CheckCrc(plain) : null
+        : Ftx.DecodeLdpc((float[])llr.Clone(), iterations, plain) == 0 ? Ftx.CheckCrc(plain) : null;
+
+    /// <summary>Nachdekodierung; Nutzdaten nur, wenn das Codewort nahe genug liegt.</summary>
+    internal byte[]? DecodeOsd(float[] llr, byte[] plain, double maximumDistance)
+    {
+        double distance;
+        if (IsJs8) Js8Code.DecodeOsd(llr, plain, out distance);
+        else Ftx.DecodeOsd(llr, plain, out distance);
+        return distance > maximumDistance ? null : IsJs8 ? Js8Code.CheckCrc(plain) : Ftx.CheckCrc(plain);
+    }
 }
 
 /// <summary>Leistung einer eigenen Sendung als fertiger Text; steht erst nach ihrem Ende fest, bis dahin leer.</summary>
@@ -39,6 +70,9 @@ internal sealed record FtxSpot(string Mode, DateTimeOffset Time, int Snr, double
 {
     /// <summary>Nur bei eigenen Sendungen.</summary>
     internal TxPowerNote? Power { get; init; }
+    /// <summary>Nur JS8: Inhalt des Rahmens und Geschwindigkeit.</summary>
+    internal Js8Frame? Js8 { get; init; }
+    internal FtxProtocol? Js8Speed { get; init; }
     internal string Line => string.Create(CultureInfo.InvariantCulture,
         $"{Time:HHmmss} {Snr,4} {Dt,5:0.0;-0.0;0.0} {AudioHz,5:0} {(Mode == "FT4" ? '+' : '~')}  {Message}\n");
 }
@@ -128,7 +162,7 @@ internal static class FtxEncoder
 internal sealed class FtxDecoder
 {
     private const int TimeOsr = 2, FreqOsr = 2;
-    private const int MaxCandidates = 250, LdpcIterations = 30;
+    private const int MaxCandidates = 250, MaxCandidatesJs8 = 100, LdpcIterations = 30;
     private const float MinScore = 6;
 
     private readonly FtxProtocol _p;
@@ -180,7 +214,7 @@ internal sealed class FtxDecoder
         _blockStride = TimeOsr * FreqOsr * _numBins;
         _slot = new float[_slotSamples];
         _minPosition = _slotSamples;
-        _earlyPosition = (int)(protocol.Rate * (0.5 + protocol.TotalSymbols * protocol.SymbolPeriod + EarlyMargin));
+        _earlyPosition = (int)(protocol.Rate * (protocol.StartDelay + protocol.SignalSeconds + EarlyMargin));
         _window = Enumerable.Range(0, _nfft).Select(i => 2.0 / _nfft * Math.Pow(Math.Sin(Math.PI * i / _nfft), 2)).ToArray();
         _transform = new Transform(_nfft);
         var slotSize = 1;
@@ -243,7 +277,7 @@ internal sealed class FtxDecoder
 
     /// <summary>Takt brauchbar: Anfang bis 1 s und Ende bis kurz vor Sendeschluss (0,5 s + Signaldauer) vorhanden.</summary>
     private bool Complete() =>
-        _minPosition < _p.Rate * 1.0 && _maxPosition > _p.Rate * (0.5 + _p.TotalSymbols * _p.SymbolPeriod - 0.3);
+        _minPosition < _p.Rate * 1.0 && _maxPosition > _p.Rate * (_p.StartDelay + _p.SignalSeconds - 0.3);
 
     private void Store(float value, double unixSeconds)
     {
@@ -262,7 +296,8 @@ internal sealed class FtxDecoder
         _slot[position] = value;
         _minPosition = Math.Min(_minPosition, position);
         _maxPosition = Math.Max(_maxPosition, position);
-        if (!_earlyDone && position >= _earlyPosition)
+        // JS8 antwortet nicht im nächsten Takt und wertet vier Geschwindigkeiten aus: einmal am Taktende genügt
+        if (!_p.IsJs8 && !_earlyDone && position >= _earlyPosition)
         {
             _earlyDone = true;
             if (Complete()) StartDecode(false);
@@ -315,14 +350,18 @@ internal sealed class FtxDecoder
             var results = candidates.AsParallel().AsOrdered().WithDegreeOfParallelism(Workers)
                 .Select(c => DecodeCandidate(spectrum, c)).ToList();
             var fresh = false;
-            for (var i = 0; i < results.Count; i++)
+            // JS8 ist hart umgetastet: Starke Signale lassen sich auch aus ihren Nebenausläufern lesen. Der stärkste Fund hat die richtige Tonhöhe
+            var order = Enumerable.Range(0, results.Count);
+            if (_p.IsJs8) order = order.Where(i => results[i] is not null).OrderByDescending(i => Energy(mag, candidates[i], _p.TonesFor(results[i]!.Payload)).Sum);
+            foreach (var i in order.ToArray())
             {
                 if (results[i] is not { } result || !seen.Add(Convert.ToHexString(result.Payload))) continue;
-                if (Ftx.Unpack(result.Payload, _calls) is not { } text || text.Length == 0) continue;
+                var js8 = _p.IsJs8 ? Js8Text.Read(result.Payload) : null;
+                if ((_p.IsJs8 ? js8 is null ? null : js8.ToString() : Ftx.Unpack(result.Payload, _calls)) is not { } text || text.Length == 0) continue;
                 var tones = _p.TonesFor(result.Payload);
-                var dt = Math.Round(result.Start - 0.5, 1);
+                var dt = Math.Round(result.Start - _p.StartDelay, 1);
                 if (dt == 0) dt = 0; // kein "-0.0"
-                if (_reported.Add(Convert.ToHexString(result.Payload))) found.Add(new FtxSpot(_p.Name, time, Snr(mag, candidates[i], tones, noise), dt, Math.Round(result.Hz), text));
+                if (_reported.Add(Convert.ToHexString(result.Payload))) found.Add(new FtxSpot(_p.Name, time, Snr(mag, candidates[i], tones, noise), dt, Math.Round(result.Hz), text) { Js8 = js8, Js8Speed = _p.IsJs8 ? _p : null });
                 Subtract(audio, tones, result.Hz, result.Start);
                 fresh = true;
             }
@@ -411,7 +450,7 @@ internal sealed class FtxDecoder
         for (var g = 0; g < groups; g++)
             for (var k = 0; k < length; k++)
             {
-                var (symbol, expected) = SyncSymbol(g, k);
+                var (symbol, expected) = _p.SyncSymbol(g, k);
                 double top = -1;
                 var at = 0;
                 for (var t = 0; t < tones; t++)
@@ -433,17 +472,13 @@ internal sealed class FtxDecoder
             GroupLikelihood(cr, ci, span, llr);
             Normalize(llr);
             for (var i = 0; i < llr.Length; i++) combined[i] += llr[i];
-            if (Ftx.DecodeLdpc((float[])llr.Clone(), LdpcIterations, plain) == 0 && (payload = Ftx.CheckCrc(plain)) is not null) break;
+            if ((payload = _p.Decode(llr, LdpcIterations, plain)) is not null) break;
         }
         if (payload is null)
         {
             Normalize(combined);
-            if (Ftx.DecodeLdpc((float[])combined.Clone(), LdpcIterations, plain) == 0) payload = Ftx.CheckCrc(plain);
-            if (payload is null && hits >= OsdMinimumHits)
-            {
-                Ftx.DecodeOsd(combined, plain, out var distance);
-                if (distance <= OsdMaximumDistance) payload = Ftx.CheckCrc(plain);
-            }
+            payload = _p.Decode(combined, LdpcIterations, plain);
+            if (payload is null && hits >= (_p.IsJs8 ? Js8OsdMinimumHits : OsdMinimumHits)) payload = _p.DecodeOsd(combined, plain, _p.IsJs8 ? Js8OsdMaximumDistance : OsdMaximumDistance);
         }
         if (payload is null || payload.All(b => b == 0)) return null;
         if (_p.IsFt4) Ftx.Ft4Scramble(payload);
@@ -453,10 +488,9 @@ internal sealed class FtxDecoder
     // Schwellen der Nachdekodierung: Rauschen allein ergab damit im Prüfstand in 400 Takten keine Meldung
     private const double OsdMaximumDistance = .11;
     private const int OsdMinimumHits = 9;
-
-    private (int Symbol, int Tone) SyncSymbol(int group, int k) => _p.IsFt4
-        ? (1 + 33 * group + k, Ftx.Costas4[group, k])
-        : (36 * group + k, Ftx.Costas[k]);
+    // JS8 hat nur eine CRC mit 12 Bit, daher strenger
+    private const double Js8OsdMaximumDistance = .08;
+    private const int Js8OsdMinimumHits = 10;
 
     private double SyncPower(double[] re, double[] im, int start, double shift)
     {
@@ -467,7 +501,7 @@ internal sealed class FtxDecoder
             double sr = 0, si = 0;
             for (var k = 0; k < length; k++)
             {
-                var (symbol, tone) = SyncSymbol(g, k);
+                var (symbol, tone) = _p.SyncSymbol(g, k);
                 var (r, i) = Correlate(re, im, start, symbol, tone + shift);
                 sr += r;
                 si += i;
@@ -503,7 +537,7 @@ internal sealed class FtxDecoder
     private void GroupLikelihood(double[,] cr, double[,] ci, int span, float[] llr)
     {
         var bitsPerSymbol = _p.IsFt4 ? 2 : 3;
-        var gray = _p.IsFt4 ? Ftx.Gray4 : Ftx.Gray;
+        var gray = _p.Gray;
         const int block = 29;
         var blocks = _p.IsFt4 ? 3 : 2;
         var one = new double[bitsPerSymbol * span];
@@ -620,7 +654,7 @@ internal sealed class FtxDecoder
         var list = new List<Candidate>();
         for (var tsub = 0; tsub < TimeOsr; tsub++)
             for (var fsub = 0; fsub < FreqOsr; fsub++)
-                for (var toff = -(int)(1.6 / _p.SymbolPeriod); toff < (int)((_p.IsFt4 ? 2.3 : 3.2) / _p.SymbolPeriod); toff++)
+                for (var toff = -(int)(1.6 / _p.SymbolPeriod); toff < (int)((_p.IsFt4 ? 2.3 : _p.IsJs8 ? _p.SlotSeconds - _p.SignalSeconds + .5 : 3.2) / _p.SymbolPeriod); toff++)
                     for (var foff = 0; foff + _p.Tones - 1 < _numBins; foff++)
                     {
                         var c = new Candidate(0, toff, tsub, foff, fsub);
@@ -628,7 +662,8 @@ internal sealed class FtxDecoder
                         if (score >= MinScore) list.Add(c with { Score = score });
                     }
         list.Sort((a, b) => b.Score.CompareTo(a.Score));
-        if (list.Count > MaxCandidates) list.RemoveRange(MaxCandidates, list.Count - MaxCandidates);
+        var most = _p.IsJs8 ? MaxCandidatesJs8 : MaxCandidates;
+        if (list.Count > most) list.RemoveRange(most, list.Count - most);
         return list;
     }
 
@@ -642,12 +677,11 @@ internal sealed class FtxDecoder
         for (var m = 0; m < groups; m++)
             for (var k = 0; k < length; k++)
             {
-                var block = _p.IsFt4 ? 1 + 33 * m + k : 36 * m + k;
+                var (block, sm) = _p.SyncSymbol(m, k);
                 var abs = c.TimeOffset + block;
                 if (abs < 0) continue;
                 if (abs >= _blocks) break;
                 var p = baseIndex + block * _blockStride;
-                int sm = _p.IsFt4 ? Ftx.Costas4[m, k] : Ftx.Costas[k];
                 var v = mag[p + sm];
                 if (sm > 0) { score += v - mag[p + sm - 1]; count++; }
                 if (sm < _p.Tones - 1) { score += v - mag[p + sm + 1]; count++; }
@@ -677,8 +711,8 @@ internal sealed class FtxDecoder
         return Math.Pow(10, sample[sample.Count / 2] / 10.0) / Math.Log(2);
     }
 
-    /// <summary>Signal-Rausch-Abstand in 2,5 kHz Bandbreite wie in WSJT-X üblich (Näherung).</summary>
-    private int Snr(float[] mag, Candidate c, byte[] tones, double noise)
+    /// <summary>Summe der Leistung in den gesendeten Tönen und Zahl der Symbole dazu.</summary>
+    private (double Sum, int Count) Energy(float[] mag, Candidate c, byte[] tones)
     {
         var baseIndex = BaseIndex(c);
         double signal = 0;
@@ -691,6 +725,14 @@ internal sealed class FtxDecoder
             signal += Math.Pow(10, mag[baseIndex + sym * _blockStride + tones[sym]] / 10.0);
             count++;
         }
+        return (signal, count);
+    }
+
+    /// <summary>Signal-Rausch-Abstand in 2,5 kHz Bandbreite wie in WSJT-X üblich (Näherung).</summary>
+    private int Snr(float[] mag, Candidate c, byte[] tones, double noise)
+    {
+        var baseIndex = BaseIndex(c);
+        var (signal, count) = Energy(mag, c, tones);
         // Rauschen örtlich schätzen (±40 Ton-Bins um das Signal, ohne dessen 8 Töne): Ein globaler Median über 200–3000 Hz
         // liegt bei schmalem Empfangsfilter im stummen Bereich und ergab viel zu hohe Werte (+30 dB).
         var local = new List<float>();

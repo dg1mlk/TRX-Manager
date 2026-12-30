@@ -25,6 +25,8 @@ namespace Ft991aBackup
         private readonly Label info = new Label { AutoSize = true, Margin = new Padding(8, 8, 0, 0) };
         // Darstellung wie am Gerät: Referenzpegel, Geschwindigkeit, VBW, HOLD (werden vom Gerät gelesen)
         private readonly Label refLabel = new Label { AutoSize = true, Margin = new Padding(12, 8, 4, 0), Text = "REF –" };
+        /// <summary>REF folgt dem Rauschen (ab Werk an). Verstellt wird das Gerät, siehe <see cref="ScopeReference"/>.</summary>
+        private readonly ModernButton btnRefAuto = new ModernButton("Auto") { Width = 54, Height = 28, Margin = new Padding(0, 2, 4, 0) };
         private readonly ModernButton btnRefDown = new ModernButton("−") { Width = 30, Height = 28, Margin = new Padding(0, 2, 2, 0) };
         private readonly ModernButton btnRefUp = new ModernButton("+") { Width = 30, Height = 28, Margin = new Padding(0, 2, 10, 0) };
         private readonly ModernButton btnSpeed = new ModernButton("MID") { Width = 58, Height = 28, Margin = new Padding(0, 2, 4, 0) };
@@ -35,6 +37,13 @@ namespace Ft991aBackup
         private readonly ModernButton btnReset = new ModernButton("↺") { Width = 30, Height = 28, Margin = new Padding(0, 2, 4, 0) };
         private int refHalfDb = int.MinValue, speed = -1, vbw = -1, hold = -1;
         private string averaging;
+        private readonly ScopeReference reference = new ScopeReference();
+        private readonly ScopeReferenceStore store;
+        private readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+        /// <summary>Von der Automatik gesendeter Wert, den das Gerät noch nicht bestätigt hat.</summary>
+        private int refSent = int.MinValue;
+        private int refRefused;
+        private bool transmitting;
         private readonly ConcurrentQueue<ScopeLine> lines = new ConcurrentQueue<ScopeLine>();
         private readonly Func<LiveController> live;
         private readonly Timer repaint = new Timer { Interval = 30 };
@@ -48,9 +57,13 @@ namespace Ft991aBackup
         /// <summary>„↺“: vom Programm geänderte Menüeinstellungen zeigen und zurücksetzen.</summary>
         public event Action MenuChangesRequested;
 
-        public BandScopePanel(Func<LiveController> live)
+        public BandScopePanel(Func<LiveController> live) : this(live, new ScopeReferenceStore(AppPaths.WindowFile("scope-referenz.txt"), RigProfiles.Current.Id)) { }
+
+        internal BandScopePanel(Func<LiveController> live, ScopeReferenceStore store)
         {
             this.live = live;
+            this.store = store;
+            store.Load();
             Dock = DockStyle.Top;
             Height = 250;
             DoubleBuffered = ResizeRedraw = true;
@@ -66,11 +79,12 @@ namespace Ft991aBackup
                 spanButtons[i] = b;
                 bar.Controls.Add(b);
             }
-            bar.Controls.AddRange(new Control[] { refLabel, btnRefDown, btnRefUp, btnSpeed, btnVbw, btnAvg, btnReset, btnHold });
+            bar.Controls.AddRange(new Control[] { refLabel, btnRefAuto, btnRefDown, btnRefUp, btnSpeed, btnVbw, btnAvg, btnReset, btnHold });
             btnAvg.Visible = btnReset.Visible = LiveFuncs.ByKey("SAVG") != null;
             bar.Controls.Add(info);
-            btnRefDown.Click += (o, e) => SetFunc("SREF", (refHalfDb == int.MinValue ? 0 : Math.Max(-40, refHalfDb - 1)).ToString("+0;-0;+0"));
-            btnRefUp.Click += (o, e) => SetFunc("SREF", (refHalfDb == int.MinValue ? 0 : Math.Min(40, refHalfDb + 1)).ToString("+0;-0;+0"));
+            btnRefAuto.Click += (o, e) => SetAuto(!store.Auto);
+            btnRefDown.Click += (o, e) => StepReference(-1);
+            btnRefUp.Click += (o, e) => StepReference(1);
             btnSpeed.Click += (o, e) => SetFunc("SSPD", ((Math.Max(0, speed) + 1) % 3).ToString());
             btnVbw.Click += (o, e) => SetFunc("SVBW", vbw == 1 ? "0" : "1");
             btnAvg.Click += (o, e) =>
@@ -84,6 +98,7 @@ namespace Ft991aBackup
             var tip = new ModernTip();
             tip.SetToolTip(btnRefDown, L.T("Referenzpegel des Band-Scopes"));
             tip.SetToolTip(btnRefUp, L.T("Referenzpegel des Band-Scopes"));
+            tip.SetToolTip(btnRefAuto, L.T("Referenzpegel automatisch: Das Programm stellt REF am Gerät so nach, dass das Rauschen gerade sichtbar ist. Beim Ausschalten kommt der vorher eingestellte Wert zurück. − und + schalten die Automatik aus."));
             tip.SetToolTip(btnSpeed, L.T("Geschwindigkeit des Band-Scopes"));
             tip.SetToolTip(btnVbw, L.T("Videobandbreite des Band-Scopes"));
             tip.SetToolTip(btnAvg, L.T("Averaging: Das Gerät mittelt das Spektrum über 2 bis 4 Durchläufe. OFF zeigt die meisten Einzelheiten. Ändert die Menüeinstellung am Gerät."));
@@ -116,6 +131,9 @@ namespace Ft991aBackup
             while (lines.Count > 40) { ScopeLine x; lines.TryDequeue(out x); } // Anzeige kam nicht nach: Rückstau verwerfen
         }
 
+        /// <summary>Für den Selbsttest: eine Zeile wie vom Gerät.</summary>
+        internal void Add(ScopeLine line) { OnLine(line); }
+
         private void Pull()
         {
             ScopeLine l, last = null;
@@ -123,6 +141,7 @@ namespace Ft991aBackup
             while (n < 8 && lines.TryDequeue(out l)) { view.AddLine(l); last = l; n++; }
             if (last == null) return;
             view.Commit();
+            Follow(last);
             bool fx = !(last.Mode == 0 || last.Mode == 2);
             int sp = !fx && last.SpanHz > 0 ? (int)last.SpanHz : span;
             string text = last.OutOfRange ? L.T("außerhalb des Scope-Bereichs") : Mhz(last.LowHz) + " – " + Mhz(last.HighHz) + " MHz";
@@ -136,13 +155,76 @@ namespace Ft991aBackup
             int v;
             if (key == "SAVG") { averaging = value; UpdateButtons(); return; }
             if (value == null || !int.TryParse(value.TrimStart('+'), System.Globalization.NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out v)) return;
-            if (key == "SREF") refHalfDb = v;
+            if (key == "SREF") { refHalfDb = v; Confirm(v); RestoreManual(); }
             else if (key == "SSPD") speed = v;
             else if (key == "SVBW") vbw = v;
             else if (key == "SHLD") hold = v;
             else return;
             UpdateButtons();
         }
+
+        /// <summary>Das Gerät sendet: Dann zeigt das Scope kein Empfangsrauschen, REF bleibt stehen.</summary>
+        public bool Transmitting
+        {
+            set { if (transmitting == value) return; transmitting = value; reference.Restart(clock.Elapsed.TotalSeconds); }
+        }
+
+        /// <summary>Automatik: REF am Gerät nachführen. Höchstens alle zwei Sekunden ein Schritt, ohne Eintrag im Protokoll.</summary>
+        private void Follow(ScopeLine line)
+        {
+            double now = clock.Elapsed.TotalSeconds;
+            var c = live();
+            if (!store.Auto || transmitting || hold == 1 || refHalfDb == int.MinValue || refRefused >= 3 || c == null || !c.AcceptsCommands || c.Transmitting) { reference.Restart(now); return; }
+            int? next = reference.Next(line, refHalfDb, now);
+            var f = LiveFuncs.ByKey("SREF");
+            if (next == null || f == null) return;
+            if (store.Manual == null) store.Save(true, refHalfDb); // erster Eingriff: eigenen Wert merken
+            refHalfDb = refSent = next.Value;
+            c.SetLive(f, Signed(next.Value));
+            UpdateButtons();
+        }
+
+        /// <summary>Zurückgelesener Wert: Nimmt das Gerät ihn dreimal nicht an, gibt die Automatik bis zur nächsten Verbindung auf.</summary>
+        private void Confirm(int value)
+        {
+            if (refSent == int.MinValue) return;
+            refRefused = value == refSent ? 0 : refRefused + 1;
+            refSent = int.MinValue;
+        }
+
+        /// <summary>Automatik ein oder aus; beim Ausschalten kommt der Wert von Hand zurück ans Gerät.</summary>
+        private void SetAuto(bool on)
+        {
+            store.Save(on, on ? null : store.Manual);
+            if (!on) RestoreManual();
+            refRefused = 0;
+            reference.Restart(clock.Elapsed.TotalSeconds);
+            UpdateButtons();
+        }
+
+        /// <summary>Gemerkten Wert von Hand zurückstellen. Ohne Verbindung bleibt er gemerkt und kommt nach dem nächsten Verbinden ans Gerät.</summary>
+        private void RestoreManual()
+        {
+            var c = live();
+            if (store.Auto || store.Manual == null || refHalfDb == int.MinValue || c == null || !c.AcceptsCommands) return;
+            int back = store.Manual.Value;
+            store.Save(false, null);
+            refSent = int.MinValue;
+            if (back != refHalfDb) SetFunc("SREF", Signed(back));
+        }
+
+        /// <summary>− und +: von Hand weiter, ausgehend vom jetzigen Wert.</summary>
+        private void StepReference(int step)
+        {
+            var c = live();
+            if (c == null || !c.AcceptsCommands) return;
+            store.Save(false, null);
+            refSent = int.MinValue;
+            SetFunc("SREF", Signed(refHalfDb == int.MinValue ? 0 : Math.Max(ScopeReference.Min, Math.Min(ScopeReference.Max, refHalfDb + step))));
+            UpdateButtons();
+        }
+
+        private static string Signed(int halfDb) { return halfDb.ToString("+0;-0;+0", CultureInfo.InvariantCulture); }
 
         private void SetFunc(string key, string value)
         {
@@ -181,7 +263,8 @@ namespace Ft991aBackup
         /// <summary>Verbindung weg: Anzeige leeren.</summary>
         public void SetConnected(bool on)
         {
-            if (!on) { averaging = null; view.Clear(); info.Text = ""; ScopeLine x; while (lines.TryDequeue(out x)) { } if (WlanAudioPlayer.Running) WlanAudioPlayer.Stop(); }
+            refSent = int.MinValue; refRefused = 0; transmitting = false;
+            if (!on) { refHalfDb = int.MinValue; averaging = null; view.Clear(); info.Text = ""; ScopeLine x; while (lines.TryDequeue(out x)) { } if (WlanAudioPlayer.Running) WlanAudioPlayer.Stop(); }
             UpdateButtons();
             view.Message = on ? (UserOn ? L.T("warte auf Scope-Daten …") : L.T("Band-Scope aus"))
                               : L.T("„Live starten“ – dann zeigt das Gerät hier sein Band-Scope.");
@@ -197,6 +280,8 @@ namespace Ft991aBackup
             btnAvg.Text = "AVG " + (avg == null || averaging == null ? "–" : avg.Display(averaging));
             btnHold.Kind = hold == 1 ? ButtonKind.Primary : ButtonKind.Normal;
             foreach (var b in new[] { btnSpeed, btnVbw, btnHold }) b.Invalidate();
+            btnRefAuto.Kind = store.Auto ? ButtonKind.Primary : ButtonKind.Normal;
+            btnRefAuto.Invalidate();
             btnOn.Kind = UserOn ? ButtonKind.Primary : ButtonKind.Normal;
             btnMode.Text = fixedMode ? "FIX" : "CENT";
             for (int i = 0; i < spanButtons.Length; i++)

@@ -25,7 +25,7 @@ namespace Ft991aBackup
         private readonly ModernButton btnGear = new ModernButton("⚙", ButtonKind.Ghost);
         /// <summary>Gespeichertes Gerät wählen (auch im laufenden Betrieb), oben rechts neben der Verbindungsanzeige.</summary>
         private readonly ModernButton btnStation = new ModernButton("", ButtonKind.Ghost);
-        /// <summary>Rechts neben dem Gerätenamen: weiteres Gerät in einem neuen Fenster öffnen.</summary>
+        /// <summary>Rechts vom Gerätenamen, über dem ⚙: weiteres Gerät in einem neuen Fenster öffnen.</summary>
         private readonly WindowButton btnNewWindow = new WindowButton();
         /// <summary>Live-Betrieb starten/pausieren, oben rechts neben ⏻ (früher im Live-Reiter).</summary>
         private readonly ModernButton btnLive = new ModernButton("");
@@ -56,6 +56,8 @@ namespace Ft991aBackup
         private TuningPanel tuning;
         /// <summary>Band-Scope des Geräts (nur Icom, CI-V 27 00); null bei FT-991A und Kenwood.</summary>
         private BandScopePanel bandScope;
+        /// <summary>Ton am PC und PTT im Live-Reiter; nur Geräte mit WLAN-Ton (IC-705, IC-7110).</summary>
+        private LiveAudioPanel liveAudio;
         private bool scopeConnected;
         private FilterPanel filter;
         private readonly ModernButton btnInfo = new ModernButton(L.T("ⓘ  Info"), ButtonKind.Ghost);
@@ -141,7 +143,9 @@ namespace Ft991aBackup
         private DataGridViewComboBoxColumn cMode, cShift, cTone;
         private DataGridViewCheckBoxColumn cRxClar, cTxClar;
         // Spalten Menü
-        private DataGridViewTextBoxColumn mNr, mName, mValue, mMeaning, mOrig, mRange;
+        private DataGridViewTextBoxColumn mNr, mName, mHelp, mValue, mMeaning, mFactory, mOrig;
+        /// <summary>FT-991A: Menütabelle mit dem Feld für die Einzelheiten.</summary>
+        private MenuDetailPanel menuPanel;
 
         // ================================================================ Zustand
         private class MemRowInfo { public string BaseRaw; public char VfoMem = '1'; public string Reserved = "00"; public char Fixed = '0'; public string Error; }
@@ -212,6 +216,12 @@ namespace Ft991aBackup
                 bandScope.MenuChangesRequested += () => MenuChangesDialog.Open(this, rig);
                 livePage.AddScope(bandScope); // rechts neben dem Speicher über den Funktionen
                 bandScope.SetConnected(false);
+            }
+            if (RigProfiles.Current is IcomProfile { IsIc7110: true } or IcomProfile { IsIc705: true })
+            {
+                liveAudio = new LiveAudioPanel();
+                liveAudio.Info += s => Log(s);
+                livePage.AddAudio(liveAudio);
             }
             rig.FrequencyPreview += hz => { display.PreviewHz = hz; display.Invalidate(); };
             display.FrequencyEntered += hz => rig.Tune(hz, null, L.T("Eingabe"));
@@ -466,14 +476,29 @@ namespace Ft991aBackup
         {
             mNr = new DataGridViewTextBoxColumn { HeaderText = L.T("NR."), ReadOnly = true, Width = 65 };
             mNr.DefaultCellStyle.Font = new Font("Segoe UI Semibold", 9.5f);
-            mName = new DataGridViewTextBoxColumn { HeaderText = L.T("MENÜPUNKT"), ReadOnly = true, Width = 280 };
-            mValue = new DataGridViewTextBoxColumn { HeaderText = L.T("WERT"), Width = 120 };
+            mName = MenuDetailPanel.Column(L.T("MENÜPUNKT"), 250);
+            mName.DefaultCellStyle.Font = new Font("Segoe UI Semibold", 9.5f);
+            mHelp = MenuDetailPanel.Column(L.T("BESCHREIBUNG"), 400, true);
+            mValue = new DataGridViewTextBoxColumn { HeaderText = L.T("WERT"), Width = 100 };
             mValue.DefaultCellStyle.Font = new Font("Cascadia Mono", 10f);
-            mMeaning = new DataGridViewTextBoxColumn { HeaderText = L.T("BEDEUTUNG"), ReadOnly = true, Width = 150 };
+            mMeaning = MenuDetailPanel.Column(L.T("BEDEUTUNG"), 140);
+            mFactory = MenuDetailPanel.Column(L.T("WERKSEINSTELLUNG"), 150);
             mOrig = new DataGridViewTextBoxColumn { HeaderText = L.T("URSPRÜNGLICH"), ReadOnly = true, Width = 120 };
             mOrig.DefaultCellStyle.Font = new Font("Cascadia Mono", 10f);
-            mRange = new DataGridViewTextBoxColumn { HeaderText = L.T("WERTEBEREICH LAUT HANDBUCH"), ReadOnly = true, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill };
-            gridMenu.Columns.AddRange(new DataGridViewColumn[] { mNr, mName, mValue, mMeaning, mOrig, mRange });
+            gridMenu.Columns.AddRange(new DataGridViewColumn[] { mNr, mName, mHelp, mValue, mMeaning, mFactory, mOrig });
+            menuPanel = new MenuDetailPanel(gridMenu);
+            gridMenu.SelectionChanged += (s, e) => ShowMenuDetail();
+        }
+
+        /// <summary>FT-991A: ganze Erklärung und Wertebereich zum gewählten Menüpunkt.</summary>
+        private void ShowMenuDetail()
+        {
+            var r = gridMenu.SelectedRows.Count > 0 ? gridMenu.SelectedRows[0] : null; // zuletzt gewählte zuerst
+            var info = r != null && r.Visible ? r.Tag as MenuRowInfo : null;
+            if (info == null) { menuPanel.Clear(); return; }
+            string range = MenuNames.Range(info.Key);
+            menuPanel.Show(info.Key + "   " + MenuNames.Get(info.Key),
+                MenuHelp.Get(info.Key) + (range.Length > 0 ? "\n" + L.F("CAT-Werte: {0}", range) : ""));
         }
 
         private static CardPanel Card(Control inner)
@@ -507,7 +532,8 @@ namespace Ft991aBackup
             var menuTop = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, WrapContents = false, Padding = new Padding(0, 2, 0, 6) };
             menuTop.Controls.Add(Muted(L.T("Suchen"), new Padding(0, 7, 8, 0)));
             menuTop.Controls.Add(txtMenuSearch);
-            if (rigView == null) menuTop.Controls.Add(chkOnlyChanged);
+            if (rigView != null) chkOnlyChanged.Text = L.T("Nur vom Werk abweichende");
+            menuTop.Controls.Add(chkOnlyChanged);
             lblMenuHint = Muted(rigView != null ? L.T("Nur Anzeige   ·   Zurückschreiben über eine gespeicherte Sicherung") : L.T("Werte im CAT-Format (Befehl EX)   ·   Länge bleibt gleich   ·   031–033 werden nie geschrieben"),
                 new Padding(20, 7, 0, 0));
             menuTop.Controls.Add(lblMenuHint);
@@ -519,7 +545,7 @@ namespace Ft991aBackup
                 menuTop.Controls.Add(reset);
             }
             bool noMenus = rigView != null && rigView.MenusUnavailable != null;
-            menuPage.Controls.Add(Card(noMenus ? rigView.MenusUnavailable : rigView != null ? rigView.Menus : (Control)gridMenu));
+            menuPage.Controls.Add(Card(noMenus ? rigView.MenusUnavailable : rigView != null ? rigView.MenuPanel : menuPanel));
             if (!noMenus) menuPage.Controls.Add(menuTop);
 
             content.Controls.Add(livePage);
@@ -642,11 +668,7 @@ namespace Ft991aBackup
             {
                 if (e.RowIndex < 0) return;
                 var info = gridMenu.Rows[e.RowIndex].Tag as MenuRowInfo;
-                if (info == null) return;
-                if (info.Error != null) { e.ToolTipText = info.Error; return; }
-                // Erklärung zum Menüpunkt (eigene Kurzfassung nach dem Handbuch)
-                string help = MenuHelp.Get(info.Key);
-                if (help.Length > 0) e.ToolTipText = info.Key + "  " + MenuNames.Get(info.Key) + "\n" + help;
+                if (info != null && info.Error != null) e.ToolTipText = info.Error; // Erklärung: Spalte und Feld unter der Tabelle
             };
 
             txtMemSearch.TextChanged += (s, e) => ApplyMemFilter();
@@ -658,7 +680,7 @@ namespace Ft991aBackup
             {
                 if (e.Control && e.KeyCode == Keys.S) { Save(false); e.Handled = true; }
                 else if (e.Control && e.KeyCode == Keys.O) { OpenFileDialogAndLoad(); e.Handled = true; }
-                else if (e.KeyCode == Keys.Escape && (digitalPage.StopTransmission() | receiverBar.StopTransmission())) { e.Handled = e.SuppressKeyPress = true; }
+                else if (e.KeyCode == Keys.Escape && (digitalPage.StopTransmission() | receiverBar.StopTransmission() | (liveAudio != null && liveAudio.StopTransmission()))) { e.Handled = e.SuppressKeyPress = true; }
                 else if (e.KeyCode == Keys.F1) { HelpDialog.ShowAt(this, HelpDialog.ChapterForTab[currentPage]); e.Handled = true; }
             };
             DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
@@ -759,12 +781,19 @@ namespace Ft991aBackup
             }
             for (int k = 0; k < pages.Length; k++)
             {
-                pages[k].Visible = k == i;
                 tabs[k].Checked = k == i;
                 tabs[k].Invalidate();
             }
-            // Digital reicht bis an den Fensterrand wie Kopf und Reiterzeile und hält seine Abstände selbst (Wunsch DG1MLK 2026-12-29)
-            content.Padding = i == 2 ? Padding.Empty : PagePadding;
+            // Eine neue Seite richtet sich in mehreren Schritten ein (Größe, Rollbalken, Bedienzeilen); jeder davon war als Flackern zu sehen.
+            // Deshalb alles auf einmal anordnen und erst den fertigen Stand zeigen.
+            using (new RedrawPause(content))
+            {
+                content.SuspendLayout();
+                // Digital reicht bis an den Fensterrand wie Kopf und Reiterzeile und hält seine Abstände selbst (Wunsch DG1MLK 2026-12-29)
+                content.Padding = i == 2 ? Padding.Empty : PagePadding;
+                for (int k = 0; k < pages.Length; k++) pages[k].Visible = k == i;
+                content.ResumeLayout(true);
+            }
         }
 
         // ================================================================ Theme
@@ -813,6 +842,7 @@ namespace Ft991aBackup
             if (rigView != null) { StyleGrid(rigView.Menus, t); StyleGrid(rigView.Memories, t); rigView.ApplyTheme(t); }
             livePage.ApplyTheme();
             if (bandScope != null) bandScope.ApplyTheme();
+            if (liveAudio != null) liveAudio.ApplyTheme();
             tuning.ApplyTheme();
             filter.ApplyTheme();
             dxPage.ApplyTheme();
@@ -823,7 +853,8 @@ namespace Ft991aBackup
             foreach (DataGridViewRow r in gridMem.Rows) UpdateMemRowState(r);
             foreach (DataGridViewRow r in gridMenu.Rows) UpdateMenuRowState(r);
             mOrig.DefaultCellStyle.ForeColor = t.Muted;
-            mRange.DefaultCellStyle.ForeColor = t.Muted;
+            mFactory.DefaultCellStyle.ForeColor = mOrig.DefaultCellStyle.ForeColor = t.Muted;
+            menuPanel.ApplyTheme(t);
             mMeaning.DefaultCellStyle.ForeColor = t.Accent;
             foreach (ToolStripItem i in memMenu.Items) i.ForeColor = t.Text;
             memMenu.BackColor = t.Surface;
@@ -925,6 +956,18 @@ namespace Ft991aBackup
             tabBar.ResumeLayout(true);
         }
 
+        private int gearCut;
+
+        /// <summary>Das leere obere Stück des ⚙-Knopfs dem Fensterknopf darüber überlassen, sonst überdecken sie sich.</summary>
+        private void CutGear(int rows)
+        {
+            if (rows == gearCut) return;
+            gearCut = rows;
+            var old = btnGear.Region;
+            btnGear.Region = new Region(new Rectangle(0, rows, btnGear.Width, btnGear.Height - rows));
+            old?.Dispose();
+        }
+
         private void PlaceHeader()
         {
             // Raster im Kopf: Mitte der oberen und der unteren Tastenreihe, beide zusammen so hoch wie das Frequenzfeld
@@ -946,14 +989,24 @@ namespace Ft991aBackup
             int connLeft;
             if (btnStation.Visible)
             {
-                // Geräteauswahl genau zwischen den beiden Reihen, darunter einzeilig die Verbindung, mittig zur unteren Tastenreihe
+                // Drei Zeilen als Block: links beginnen Sprache, Gerät und Verbindung an derselben Kante, rechts enden Hilfe, Fensterknopf und ⚙ gemeinsam.
+                // Es zählt der sichtbare Rand der Zeichen, nicht der des Knopfs. Die breiteste Zeile bestimmt die linke Kante.
                 btnStation.Height = 20;
-                int colWidth = Math.Max(btnStation.Width - 12 + btnNewWindow.Width, lblConn.Width);
-                connLeft = connRight - colWidth;
-                btnStation.Location = new Point(connLeft - 12, (upperMid + lowerMid - btnStation.Height) / 2); // Schrift bündig mit der Zeile darunter
-                btnNewWindow.Height = btnStation.Height;
-                btnNewWindow.Location = new Point(btnStation.Right, btnStation.Top);
-                lblConn.Location = new Point(connLeft, lowerMid - lblConn.Height / 2);
+                btnNewWindow.Height = WindowButton.IconHeight + 3; // niedrig, damit er das ⚙ darunter nicht verdeckt
+                int right = btnGear.Left + btnGear.Ink.Right;
+                btnHelp.Left = right - btnHelp.Ink.Right;
+                btnNewWindow.Left = right - btnNewWindow.Ink.Right;
+                int langInk = btnLang.Ink.Left, stationInk = btnStation.Ink.Left, connInk = TextInk.Measure(lblConn.Text, lblConn.Font, lblConn.Size, TextFormatFlags.Default).Left;
+                connLeft = Math.Min(btnHelp.Left - 2 - btnInfo.Width - 2 - btnLang.Width + langInk,
+                    Math.Min(btnNewWindow.Left - btnStation.Width + stationInk, connRight - lblConn.Width + connInk));
+                btnLang.Left = topX = connLeft - langInk;
+                btnInfo.Left = (btnLang.Right + btnHelp.Left - btnInfo.Width) / 2;
+                // Geräteauswahl genau zwischen den beiden Reihen, darunter einzeilig die Verbindung, mittig zur unteren Tastenreihe
+                int stationMid = (upperMid + lowerMid) / 2;
+                btnStation.Location = new Point(connLeft - stationInk, stationMid - btnStation.Height / 2);
+                btnNewWindow.Top = stationMid - btnNewWindow.Height / 2;
+                lblConn.Location = new Point(connLeft - connInk, lowerMid - lblConn.Height / 2);
+                CutGear(btnNewWindow.Bottom - btnGear.Top);
             }
             else
             {
@@ -1115,7 +1168,8 @@ namespace Ft991aBackup
 
         private void AddMenuRow(string key, string value)
         {
-            var row = gridMenu.Rows[gridMenu.Rows.Add(key, MenuNames.Get(key), value, MenuNames.Meaning(key, value), value, MenuNames.Range(key))];
+            string factory = MenuHelp.Factory(key);
+            var row = gridMenu.Rows[gridMenu.Rows.Add(key, MenuNames.Get(key), MenuHelp.Short(key), value, MenuNames.Meaning(key, value), factory.Length > 0 ? factory : L.T("nicht belegt"), value)];
             row.Tag = new MenuRowInfo { Key = key, BaseValue = value };
             if (Ft991a.DefaultSkipMenus.Contains(key))
             {
@@ -1512,12 +1566,12 @@ namespace Ft991aBackup
 
         private void ApplyMenuFilter()
         {
-            if (rigView != null) { rigView.FilterMenus(txtMenuSearch.Text); return; }
+            if (rigView != null) { rigView.FilterChanged(chkOnlyChanged.Checked); rigView.FilterMenus(txtMenuSearch.Text); return; }
             string q = txtMenuSearch.Text.Trim().ToLowerInvariant();
             gridMenu.CurrentCell = null;
             foreach (DataGridViewRow row in gridMenu.Rows)
             {
-                string text = (Convert.ToString(row.Cells[mNr.Index].Value) + " " + Convert.ToString(row.Cells[mName.Index].Value)).ToLowerInvariant();
+                string text = (Convert.ToString(row.Cells[mNr.Index].Value) + " " + Convert.ToString(row.Cells[mName.Index].Value) + " " + Convert.ToString(row.Cells[mHelp.Index].Value)).ToLowerInvariant();
                 bool changed = row.DefaultCellStyle.BackColor != Color.Empty;
                 row.Visible = (!chkOnlyChanged.Checked || changed) && (q.Length == 0 || text.Contains(q));
             }
@@ -1958,6 +2012,7 @@ namespace Ft991aBackup
             if (!opts.Simulate) lc.MenuChanges = OpenMenuChanges(); // Simulation: nur im Speicher
             if (!opts.Simulate) lc.Filters = rig.SavedFilters = OpenFilters();
             lc.FilterChanged += r => Ui(() => { if (IsCurrentLive(lc)) rig.OnFilter(r); });
+            lc.TxBandChanged += r => Ui(() => { if (IsCurrentLive(lc)) rig.OnTxBand(r); });
             live = lc;
             if (liveSubscription != null) liveSubscription.Dispose(); // Handler der abgelösten Sitzung lösen
             liveSubscription = BindLive(live, simulate);
@@ -1989,7 +2044,8 @@ namespace Ft991aBackup
             ShowRadioStatus(st); livePage.ShowStatus(st); rig.OnStatus(st); tuning.ShowStatus(st); filter.ShowStatus(st);
             // „nicht verbunden“ passt nicht zu einem Gerät, das gerade antwortet; einen Ausfall (false) hebt nur OnLiveState auf
             if (st.Valid && lastConnOk == null) SetConn(true, chkSim.Checked ? L.T("Simulation live") : liveConnText ?? RigProfiles.Brand("FT-991A live"));
-            if (bandScope != null && st.Valid) bandScope.MarkerHz = st.FrequencyHz;
+            if (bandScope != null && st.Valid) { bandScope.MarkerHz = st.FrequencyHz; bandScope.Transmitting = st.Transmitting; }
+            if (liveAudio != null) liveAudio.ShowStatus(st);
             meter.SetValues(true, st.SMeter, st.PoRaw, st.SwrRaw, st.AlcRaw, st.FrequencyHz, st.Transmitting);
             meterBars.SetValues(true, st.PoRaw, st.SwrRaw, st.AlcRaw, st.Transmitting);
         }
@@ -2004,6 +2060,7 @@ namespace Ft991aBackup
         {
             livePage.SetLive(ok, ok ? null : (text == "pausiert" ? null : L.T("Live-Betrieb: ") + L.T(text)));
             LiveFuncStrip.SetConnected(ok);
+            if (liveAudio != null) liveAudio.SetConnected(ok);
             if (bandScope != null && ok != scopeConnected)
             {
                 scopeConnected = ok;
@@ -2239,7 +2296,20 @@ namespace Ft991aBackup
         // ================================================================ UI-Hilfen
 
         public static bool NoAutoConnect;
-        public void SelectTab(int i) { ShowPage(i); }
+        public void SelectTab(int i)
+        {
+            ShowPage(i);
+            string menu = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_MENUE"); // Nummer des Menüpunkts, „ABWEICHEND“ = nur vom Werk abweichende
+            if (menu == null) return;
+            if (rigView == null)
+            {
+                var row = gridMenu.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => Equals(r.Cells[mNr.Index].Value, menu));
+                if (row != null) { gridMenu.ClearSelection(); gridMenu.CurrentCell = row.Cells[mNr.Index]; }
+                return;
+            }
+            if (menu == "ABWEICHEND") { chkOnlyChanged.Checked = true; menu = "0128"; }
+            rigView.Select(menu);
+        }
         public void ForceClose() { dirty = false; Close(); }
 
         /// <summary>Nur für Entwickler-Schnappschüsse: ein paar Änderungen vornehmen.</summary>
@@ -2271,7 +2341,7 @@ namespace Ft991aBackup
             beaconPage.Demo();
             logbookPage.Demo();
             digitalPage.Demo();
-            var contact = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_DIGITAL"); if (contact == "FT8" || contact == "FT4" || contact == "PSK31") digitalPage.DemoContact(contact); else if (contact == "WSPR") digitalPage.DemoReports(); else if (contact == "FT8FRAGE" || contact == "FT4FRAGE") digitalPage.DemoContact(contact.Substring(0, 3), true); else if (contact == "FT8LAUF" || contact == "FT4LAUF") digitalPage.DemoContact(contact.Substring(0, 3), running: true);
+            var contact = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_DIGITAL"); if (contact == "FT8" || contact == "FT4" || contact == "PSK31") digitalPage.DemoContact(contact); else if (contact == "WSPR") digitalPage.DemoReports(); else if (contact == "FT8FRAGE" || contact == "FT4FRAGE") digitalPage.DemoContact(contact.Substring(0, 3), true); else if (contact == "FT8LAUF" || contact == "FT4LAUF") digitalPage.DemoContact(contact.Substring(0, 3), running: true); else if (contact == "JS8" || contact == "JS8TX") digitalPage.DemoJs8(contact == "JS8TX"); else if (contact == "FT8DX" || contact == "FT8DXRAPPORT") digitalPage.DemoDxpedition(contact == "FT8DXRAPPORT");
             receiverBar.Demo();
             tuning.Demo(145600000, "FM");
             filter.Demo();
@@ -2293,7 +2363,7 @@ namespace Ft991aBackup
             if (!b)
             {
                 cCh.ReadOnly = mNr.ReadOnly = mName.ReadOnly = mOrig.ReadOnly = true;
-                mMeaning.ReadOnly = mRange.ReadOnly = true;
+                mHelp.ReadOnly = mMeaning.ReadOnly = mFactory.ReadOnly = true;
                 foreach (DataGridViewRow r in gridMenu.Rows)
                     if (Ft991a.DefaultSkipMenus.Contains(((MenuRowInfo)r.Tag).Key)) r.Cells[mValue.Index].ReadOnly = true;
             }
@@ -2462,6 +2532,7 @@ namespace Ft991aBackup
             var pi = cbPort.SelectedItem as PortItem;
             IcomNetAudio.Selected = pi != null && pi.IsNetwork && !chkSim.Checked; // Wasserfall, Scope, Decoder: Ton über WLAN
             receiverBar.RefreshPcAudio();
+            if (liveAudio != null) liveAudio.RefreshPort();
             if (pi != null && (pi.IsNetwork || pi.IsTcp)) cbBaud.Enabled = cbStop.Enabled = false;
             else if (!busy && !chkSim.Checked) cbBaud.Enabled = cbStop.Enabled = true;
         }
@@ -2626,7 +2697,7 @@ namespace Ft991aBackup
             {
                 var st = s;
                 bool own = st.Id == Stations.ActiveId;
-                string text = st.Title + "    " + st.Rig.Name + " · " + st.ConnectionText;
+                string text = st.MenuText;
                 if (!own && RadioLock.Own.InUseElsewhere(st)) text += "    " + L.T("(in anderem Fenster geöffnet)");
                 var it = new ToolStripMenuItem(text) { Checked = own, ForeColor = t.Text };
                 it.Click += (o, e) => click(st);

@@ -31,8 +31,11 @@ internal static partial class Ftx
     /// richtig, dazu werden ein und zwei falsche davon durchprobiert. distance: Summe |llr| der abweichenden Bits
     /// geteilt durch die Summe aller |llr| (0 = alles passt).
     /// </summary>
-    internal static void DecodeOsd(float[] llr, byte[] plain, out double distance)
+    /// <param name="generator">Codewörter der einzelnen Nutzbits; ohne Angabe die von FT8/FT4 (JS8 hat einen eigenen Code mit 87 Nutzbits).</param>
+    internal static void DecodeOsd(float[] llr, byte[] plain, out double distance, ulong[][]? generator = null)
     {
+        generator ??= GeneratorRows.Value;
+        var K = generator.Length;
         var order = new int[N];
         var weight = new float[N];
         double total = 0;
@@ -40,7 +43,6 @@ internal static partial class Ftx
         Array.Sort(weight, order);
 
         // Spalten nach Zuverlässigkeit umordnen, dann auf Einheitsform bringen
-        var generator = GeneratorRows.Value;
         var rows = new ulong[K][];
         var position = new int[N];
         for (var i = 0; i < N; i++) position[order[i]] = i;

@@ -5,7 +5,7 @@ using System.Windows.Forms;
 
 namespace Ft991aBackup
 {
-    /// <summary>Knopf neben dem Gerätenamen: kleines Fenster mit Pluszeichen (weiteres Gerät in neuem Fenster öffnen).</summary>
+    /// <summary>Knopf rechts vom Gerätenamen, über dem ⚙: kleines Fenster mit Pluszeichen (weiteres Gerät in neuem Fenster öffnen).</summary>
     public sealed class WindowButton : ModernButton
     {
         public WindowButton() : base("", ButtonKind.Ghost)
@@ -13,13 +13,17 @@ namespace Ft991aBackup
             Size = new Size(30, 26);
         }
 
+        /// <summary>Höhe des Zeichens; seine Breite steht in <see cref="Ink"/>.</summary>
+        internal const int IconHeight = 15;
+        internal override (int Left, int Right) Ink { get { int x = (Width - 17) / 2; return (x, x + 18); } }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
             var t = Theme.Current;
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.None; // gerade Linien, scharf
-            int x = (Width - 17) / 2, y = (Height - 15) / 2;
+            int x = Ink.Left, y = (Height - IconHeight) / 2;
             using (var p = new Pen(Enabled ? t.Text : t.Muted))
             {
                 // Fensterrahmen mit Titelleiste, unten rechts offen für das Plus

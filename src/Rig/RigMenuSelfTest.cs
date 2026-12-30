@@ -26,6 +26,7 @@ namespace Ft991aBackup
                 Lists();
                 Values();
                 Rows();
+                Help();
             }
             catch (Exception ex) { ok = false; o.WriteLine("  Menülisten FEHLER: " + ex); }
             finally { L.Set(lang); }
@@ -92,9 +93,49 @@ namespace Ft991aBackup
         private static void Rows()
         {
             var row = RigDataView.MenuRow(RigProfiles.Ic7110, "0128", "01");
-            Check(row.Length == 5 && row[1].EndsWith("MOD Input") && row[2] == "DATA MOD" && row[3] == "USB" && row[4] == "01", "Menüzeile");
-            Check(RigDataView.MenuRow(RigProfiles.Ic7110, "0439", "01")[2] == "(im Handbuch nicht genannt)", "unbekannte Nummer");
-            Check(RigDataView.Matches(string.Join(" ", row), "mod usb") && !RigDataView.Matches(string.Join(" ", row), "mod lan"), "Suche");
+            Check(row.Length == 7 && row[1] == "DATA MOD" && row[2].Contains("FT8") && row[3] == "USB" && row[4] == "USB" && row[5].EndsWith("MOD Input") && row[6] == "01", "Menüzeile");
+            Check(RigDataView.MenuRow(RigProfiles.Ic7110, "0439", "01")[1] == "(im Handbuch nicht genannt)", "unbekannte Nummer");
+            Check(RigDataView.MenuRow(RigProfiles.Ic7110, "0439", "01")[4] == "nicht belegt", "Werkseinstellung einer unbekannten Nummer");
+            Check(RigDataView.Matches(string.Join(" ", row), "mod usb") && !RigDataView.Matches(string.Join(" ", row), "mod drucker"), "Suche");
+        }
+
+        /// <summary>Beschreibungen und Werkseinstellungen (src\Data\menues\&lt;Id&gt;.hilfe.txt): vollständig, kurz und zur Menüliste passend.</summary>
+        private static void Help()
+        {
+            foreach (var rig in RigProfiles.All.Where(r => r.Menus.Count > 0))
+            {
+                var help = RigMenuHelp.For(rig.Id);
+                foreach (var k in help.Keys) Check(rig.Menus.Find(k) != null, rig.Id + " " + k + ": Beschreibung ohne Menüpunkt");
+                foreach (var i in rig.Menus.Items)
+                {
+                    // Regel für neue Geräte: zu jedem Menüpunkt eine Beschreibung; ein unbekannter Werkswert bleibt leer
+                    if (!help.TryGetValue(i.Key, out var h)) { Check(false, rig.Id + " " + i.Key + ": Beschreibung fehlt"); continue; }
+                    foreach (var t in new[] { h.German, h.English }) Check(t.Length > 10 && t.Length <= 170 && t == t.Trim() && t.EndsWith("."), rig.Id + " " + i.Key + ": Beschreibung leer, zu lang oder ohne Punkt");
+                    Check(h.Default == h.Default.Trim(), rig.Id + " " + i.Key + ": Werkseinstellung mit Leerzeichen");
+                    if (i.Kind == "wahl") Check(h.Default.Length == 0 || i.Args.Split('|').Any(p => p.Substring(p.IndexOf('=') + 1) == h.Default), rig.Id + " " + i.Key + ": Werkseinstellung „" + h.Default + "“ steht nicht zur Wahl");
+                }
+            }
+            Factory(RigProfiles.Ic7110, "0128", "01", false); Factory(RigProfiles.Ic7110, "0128", "03", true);
+            Factory(RigProfiles.Ic7110, "0126", "0128", false); Factory(RigProfiles.Ic7110, "0126", "0140", true);
+            Factory(RigProfiles.Ic7110, "0419", "0128", false); // 51 statt 50, kein Unterschied
+            Factory(RigProfiles.Ic7110, "0046", "00000000", false); Factory(RigProfiles.Ic7110, "0186", "000000", false); Factory(RigProfiles.Ic7110, "0186", "010000", true);
+            Factory(RigProfiles.Ic7110, "0206", "0050000000500100", false); Factory(RigProfiles.Ic7110, "0294", "30", false); Factory(RigProfiles.Ic7110, "0425", "02", false);
+            Factory(RigProfiles.Ic7110, "0198", "017201910191", false); Factory(RigProfiles.Ic7110, "0408", "002500", false); Factory(RigProfiles.Ic7110, "0204", "07", false);
+            Factory(RigProfiles.Ic7110, "0350", "4150493731312C44535441522A", false); Factory(RigProfiles.Ic7110, "0019", "30", false);
+            Factory(RigProfiles.Ic705, "0247", "02", false); Factory(RigProfiles.Ic705, "0119", "03", true); Factory(RigProfiles.Ic705, "0356", "0128", false);
+            Factory(RigProfiles.Ic7300, "0032", "00500001", false); Factory(RigProfiles.Ic7300, "0067", "03", true); Factory(RigProfiles.Ic7300, "0002", "05", false);
+            Factory(RigProfiles.Ts590s, "034", "10", false); Factory(RigProfiles.Ts590s, "079", "200", false); Factory(RigProfiles.Ts590s, "070", "10", false); Factory(RigProfiles.Ts590s, "057", "10", false);
+            Factory(RigProfiles.Ic7110, "0151", "0128", null); Factory(RigProfiles.Ts590s, "001", "1", null); // Werkswert bzw. Wert nicht belegt
+            foreach (var rig in RigProfiles.All)
+                foreach (var s in rig.MenuSwitches.Where(s => s.Factory != null))
+                    Check(RigMenuHelp.For(rig.Id)[MenuSwitch.Item(rig, s.Key).Key].Default == MenuSwitch.Text(rig, s.Key, s.Factory), rig.Id + " " + s.Key + ": Werkswert im Geräteprofil und in der Beschreibung verschieden");
+        }
+
+        private static void Factory(RigProfile rig, string key, string raw, bool? differs)
+        {
+            var i = rig.Menus.Find(key);
+            string text = RigMenuCatalog.Text(i, raw);
+            Check(RigMenuHelp.For(rig.Id)[key].Differs(i, text) == differs, rig.Id + " " + key + ": „" + text + "“ gegen Werkseinstellung „" + RigMenuHelp.For(rig.Id)[key].Default + "“");
         }
     }
 }

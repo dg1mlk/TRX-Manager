@@ -14,7 +14,7 @@ namespace Ft991aBackup
     /// </summary>
     public sealed class MenuSwitch
     {
-        /// <summary>Nummer wie in der Menüliste, vierstellig (Icom 1A 05 nnnn).</summary>
+        /// <summary>Nummer, vierstellig (Icom 1A 05 nnnn, Kenwood EX mit führender 0).</summary>
         public readonly string Key;
         /// <summary>Werkseinstellung als Rohwert; null = steht in keinem vorliegenden Handbuch (dann nur „vorher“ anbieten, nicht raten).</summary>
         public readonly string? Factory;
@@ -29,16 +29,26 @@ namespace Ft991aBackup
         /// <summary>Freigegebene Einstellung des Geräts; null = darf das Programm nicht ändern.</summary>
         public static MenuSwitch? Find(RigProfile rig, string key) { return rig.MenuSwitches.FirstOrDefault(s => s.Key == key); }
 
+        /// <summary>Eintrag in der Menüliste; dort hat der Kenwood dreistellige Nummern.</summary>
+        internal static RigMenuItem? Item(RigProfile rig, string key) { return rig.Menus.Find(rig.Protocol == RigProtocol.KenwoodCat && key.Length == 4 ? key.Substring(1) : key); }
+        /// <summary>Rohwert wie in der Menüliste: beim Kenwood einstellig.</summary>
+        private static string Raw(RigProfile rig, string raw) { return rig.Protocol == RigProtocol.KenwoodCat && raw.Length == 2 && raw[0] == '0' ? raw.Substring(1) : raw; }
+
         /// <summary>Der Rohwert steht für diese Einstellung im Handbuch.</summary>
-        public static bool Valid(RigProfile rig, string key, string raw) { return raw.Length == 2 && Find(rig, key) != null && RigMenuCatalog.Text(rig.Menus.Find(key), raw).Length > 0; }
+        public static bool Valid(RigProfile rig, string key, string raw) { return raw.Length == 2 && Find(rig, key) != null && RigMenuCatalog.Text(Item(rig, key), Raw(rig, raw)).Length > 0; }
 
         /// <summary>„DATA MOD“</summary>
-        public static string Name(RigProfile rig, string key) { return rig.Menus.Find(key)?.Name ?? key; }
+        public static string Name(RigProfile rig, string key) 
+        {
+            var i = Item(rig, key);
+            // „TX bandwidth“ gibt es je Betriebsart
+            return i == null ? key : i.Kind == "tbw" && i.Path.EndsWith("SSB-D", StringComparison.Ordinal) ? "SSB-D " + i.Name : i.Name;
+        }
 
         /// <summary>Klartext des Werts, sonst der Rohwert.</summary>
         public static string Text(RigProfile rig, string key, string raw)
         {
-            string t = RigMenuCatalog.Text(rig.Menus.Find(key), raw);
+            string t = RigMenuCatalog.Text(Item(rig, key), Raw(rig, raw));
             return t.Length > 0 ? t : raw;
         }
     }

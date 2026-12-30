@@ -238,7 +238,7 @@ internal static class QsoSelfTest
             bar.TestSend(new AudioOutputDevice(0, "Test"));
             Check(Pump(() => page.Runner.Attempts == 1 && !bar.Active, 20000) && page.Runner.Active && Keyed() == 1, "Automatik im Reiter: erste Meldung, " + bar.StatusText);
             // Antwort kurz vor dem Ende des nächsten Takts der Gegenstation
-            Check(page.Contact.LastPower.Length > 0, "Automatik im Reiter: Leistung der Sendung fehlt");
+            Check(Pump(() => page.Contact.LastPower.Length > 0, 2000), "Automatik im Reiter: Leistung der Sendung fehlt");
             theirs = TxSignal.SlotIndex(TimeSync.UtcNow, period) + 1;
             Check(Math.Abs(theirs % 2) != page.Runner.Parity, "Automatik im Reiter: Takt");
             Pump(() => TimeSync.UtcNow > SlotStart(theirs).AddSeconds(6), 20000);
@@ -247,18 +247,19 @@ internal static class QsoSelfTest
             page.TestSlot(SlotStart(theirs));
             Check(Pump(() => Keyed() == 2 && !bar.Active, 6000) && page.Runner is { Active: true, Attempts: 1 }, "Automatik im Reiter: zweite Meldung geht nicht von selbst hinaus, " + bar.StatusText);
             Check(bar.SendButton is { Stops: true, Enabled: true }, "Automatik im Reiter: zwischen den Sendungen kein „Stopp“");
+            // „Active“ endet einen Moment vor der Meldung in der Statuszeile (anderer Thread), deshalb auf die Meldung selbst warten.
             // Aussetzer der Verbindung genau vor der nächsten Sendung: nichts gesendet, im nächsten Takt geht es weiter
             theirs += 2;
             Pump(() => TimeSync.UtcNow > SlotStart(theirs).AddSeconds(6), 20000);
             page.TestReceive(new FtxSpot("FT4", SlotStart(theirs), -3, 0, 1200, "W9XYZ K1ABC -12"));
             line.Mute = true;
             page.TestSlot(SlotStart(theirs));
-            Check(bar.Active && Pump(() => !bar.Active, 8000) && Keyed() == 2 && page.Runner is { Active: true, Attempts: 1 } && bar.StatusText == DigitalTransmitPanel.MissedText, "Automatik im Reiter: Aussetzer beendet den Kontakt, " + bar.StatusText);
+            Check(bar.Active && Pump(() => !bar.Active && bar.StatusText == DigitalTransmitPanel.MissedText, 8000) && Keyed() == 2 && page.Runner is { Active: true, Attempts: 1 }, "Automatik im Reiter: Aussetzer beendet den Kontakt, " + bar.StatusText);
             line.Mute = false;
             theirs += 2;
             Pump(() => TimeSync.UtcNow > SlotStart(theirs).AddSeconds(6), 20000);
             page.TestSlot(SlotStart(theirs));
-            Check(Pump(() => Keyed() == 3 && !bar.Active, 6000) && page.Runner is { Active: true, Attempts: 2 }, "Automatik im Reiter: nach dem Aussetzer geht es nicht weiter, " + bar.StatusText);
+            Check(Pump(() => Keyed() == 3 && !bar.Active && page.Runner.Attempts == 2, 6000) && page.Runner.Active, "Automatik im Reiter: nach dem Aussetzer geht es nicht weiter, " + bar.StatusText);
             Check(page.StopTransmission() && !bar.SendButton.Stops && !page.Runner.Active && !page.StopTransmission(), "Automatik im Reiter: Stopp zwischen den Sendungen");
             page.TestSlot(SlotStart(theirs + 2));
             Check(!Pump(() => bar.Active, 300) && Keyed() == 3, "Automatik im Reiter: sendet nach Stopp");
@@ -348,6 +349,7 @@ internal static class QsoSelfTest
         page.TestClick(cq with { Mode = "FT4" });
         Check(bar.Prepared.Text == "G4ABC W9XYZ +02", "Meldung einer anderen Betriebsart");
         Views(page);
+        CqFilter(page);
         page.TestSelect("WSPR");
         Check(page.Results.Panel2Collapsed, "WSPR: volle Breite");
         WideView(page);
@@ -479,6 +481,38 @@ internal static class QsoSelfTest
         page.Size = new System.Drawing.Size(1200, 700);
         Of(typeof(DigitalPage)).GetMethod("ApplyTheme")!.Invoke(page, null);
         page.PerformLayout();
+    }
+
+    /// <summary>Filter „CQ only“: zeigt CQ-Rufe und Meldungen an mich, verliert nichts und gilt nur bei FT8/FT4.</summary>
+    private static void CqFilter(DigitalPage page)
+    {
+        var list = page.Messages;
+        string[] Shown() => [.. list.Items.OfType<FtxSpot>().Select(s => s.Message)];
+        void Hear(string message) => page.TestReceive(new FtxSpot("FT8", TimeSync.UtcNow, -5, 0, 1000, message));
+        page.TestSelect("FT8");
+        page.CqOnly.Checked = false;
+        var before = Shown();
+        page.CqOnly.Checked = true;
+        Check(Shown().All(m => m.StartsWith("CQ ", StringComparison.Ordinal) || QsoFlow.IsFor(m, TxGuard.Callsign)), "CQ only: vorhandene Meldungen gefiltert");
+        int kept = list.Items.Count;
+        string[] heard = ["CQ OH8XYZ KP34", "CQ POTA K1ABC FN42", "CQ DX SP2WMU JO92", "VK2XYZ F5ABC RR73", TxGuard.Callsign + " I2XYZ -12", "CQF5A DL1XYZ JO31", QsoPanel.SentMark + "I2XYZ " + TxGuard.Callsign + " R-05"];
+        foreach (var m in heard) Hear(m);
+        Check(Shown()[..^kept].SequenceEqual([heard[4], heard[2], heard[1], heard[0]]), "CQ only: " + string.Join(" | ", Shown()[..^kept]));
+        Check(page.MessagesTitle == L.F("Meldungen ({0} von {1})", kept + 4, before.Length + 7), "CQ only: " + page.MessagesTitle);
+        string[] all = [.. heard.Reverse(), .. before];
+        page.TestSelect("AUTO");
+        Check(Shown().SequenceEqual(all), "Automatik: ohne Filter");
+        page.TestSelect("FT4");
+        Check(list.Items.Count == kept + 4, "CQ only gilt auch bei FT4");
+        page.TestSelect("FT8");
+        page.CqOnly.Checked = false;
+        Check(Shown().SequenceEqual(all) && page.MessagesTitle == L.F("Meldungen ({0})", all.Length), "CQ only aus: alle Meldungen wieder da");
+        // Obergrenze: Die ältesten fallen auch bei eingeschaltetem Filter heraus
+        page.CqOnly.Checked = true;
+        for (int i = 0; i < 1100; i++) Hear(i % 2 == 0 ? "CQ K1ABC FN42" : "VK2XYZ F5ABC RR73");
+        Check(list.Items.Count == 500 && page.MessagesTitle == L.F("Meldungen ({0} von {1})", 500, 1000), "CQ only: Obergrenze, " + page.MessagesTitle);
+        page.CqOnly.Checked = false;
+        Check(list.Items.Count == 1000, "Obergrenze ohne Filter");
     }
 
     /// <summary>Ansichten „Kontakt“ und „CQ-Kacheln“: Umschalten, Klick auf einen Schritt, schmales Fenster, andere Betriebsarten.</summary>

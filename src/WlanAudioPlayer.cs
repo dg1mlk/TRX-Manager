@@ -6,7 +6,7 @@ using System.Threading;
 namespace Ft991aBackup
 {
     /// <summary>
-    /// Gibt den Empfangston, der über WLAN vom IC-705/IC-7110 kommt, auf dem Standard-Wiedergabegerät des PCs aus
+    /// Gibt den Empfangston, der über WLAN vom IC-705/IC-7110 kommt, auf dem gewählten Wiedergabegerät des PCs aus
     /// (waveOut, 48 kHz, 16 Bit mono). Nur Wiedergabe – es wird nichts zum Gerät gesendet.
     /// </summary>
     public static class WlanAudioPlayer
@@ -21,6 +21,30 @@ namespace Ft991aBackup
         public static event System.Action StateChanged;
         /// <summary>Lautstärke 0–100 % (nur im Programm, ändert nichts am Gerät).</summary>
         public static volatile int Volume = 80;
+        /// <summary>Während mit dem Mikrofon am PC gesendet wird: kein Ton aus den Lautsprechern, sonst ginge er mit auf Sendung.</summary>
+        public static volatile bool Muted;
+        /// <summary>Name des Wiedergabegeräts wie in Windows, "" = Standardgerät. Fehlt es gerade, gilt das Standardgerät.</summary>
+        public static string Output { get { return output; } }
+        private static volatile string output = "";
+        private static readonly Digital.PeakMeter meter = new Digital.PeakMeter();
+        /// <summary>Spitzenpegel der Wiedergabe in dBFS, −∞ = Stille oder aus.</summary>
+        internal static double LevelDb { get { return running ? meter.Read() : double.NegativeInfinity; } }
+
+        /// <summary>Wiedergabegerät wechseln, auch während der Wiedergabe.</summary>
+        public static void SetOutput(string name)
+        {
+            name = name ?? "";
+            if (name == output) return;
+            output = name;
+            if (running) { Stop(); Start(); }
+        }
+
+        private static int DeviceNumber()
+        {
+            if (output.Length == 0) return WaveMapper;
+            var found = Array.Find(Digital.TxAudioOutput.ListDevices(), d => d.Name == output && d.Id != IcomNetAudio.DeviceId);
+            return found == null ? WaveMapper : (int)found.Id;
+        }
 
         public static void Start()
         {
@@ -74,7 +98,9 @@ namespace Ft991aBackup
         {
             var fmt = new WaveFormat { Tag = 1, Channels = 1, Rate = IcomNetAudio.SampleRate, BytesPerSec = IcomNetAudio.SampleRate * 2, Align = 2, Bits = 16 };
             IntPtr h;
-            if (waveOutOpen(out h, WaveMapper, ref fmt, IntPtr.Zero, IntPtr.Zero, CallbackNull) != 0) { running = false; IcomNetAudio.Samples -= OnSamples; return; }
+            int device = DeviceNumber();
+            if (waveOutOpen(out h, device, ref fmt, IntPtr.Zero, IntPtr.Zero, CallbackNull) != 0
+                && (device == WaveMapper || waveOutOpen(out h, WaveMapper, ref fmt, IntPtr.Zero, IntPtr.Zero, CallbackNull) != 0)) { running = false; IcomNetAudio.Samples -= OnSamples; return; }
             int hdrSize = Marshal.SizeOf<WaveHeader>();
             var hdrs = new IntPtr[Buffers];
             var datas = new IntPtr[Buffers];
@@ -103,8 +129,9 @@ namespace Ft991aBackup
                         if (free < 0) break;
                         pending.CopyTo(0, chunk, 0, BufferSamples);
                         pending.RemoveRange(0, BufferSamples);
-                        int vol = Math.Max(0, Math.Min(100, Volume));
+                        int vol = Muted ? 0 : Math.Max(0, Math.Min(100, Volume));
                         if (vol != 100) for (int k = 0; k < chunk.Length; k++) chunk[k] = (short)(chunk[k] * vol / 100);
+                        meter.Add(chunk, IcomNetAudio.SampleRate);
                         Marshal.Copy(chunk, 0, datas[free], BufferSamples);
                         var hd = Marshal.PtrToStructure<WaveHeader>(hdrs[free]);
                         hd.Flags &= ~(uint)WhdrDone;

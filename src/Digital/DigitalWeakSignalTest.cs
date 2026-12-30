@@ -248,7 +248,7 @@ internal static class DigitalWeakSignalTest
         {
             lines++;
             for (var x = 0; x < 320; x++, count++)
-                sum += Math.Pow((rgb[x * 3] + rgb[x * 3 + 1] + rgb[x * 3 + 2]) / 3.0 - Gray(x), 2);
+                sum += Math.Pow((rgb[x * 3] + rgb[x * 3 + 1] + rgb[x * 3 + 2]) / 3.0 - (Gray(x) - 16) * 255 / 219.0, 2); // Schwarz liegt bei 16, Weiß bei 235
         };
         var audio = AddNoise(writer.Samples.ToArray(), 8, 6);
         for (var i = 0; i < audio.Length; i += 1024) decoder.Process(audio[i..Math.Min(audio.Length, i + 1024)]);

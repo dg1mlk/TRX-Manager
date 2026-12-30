@@ -59,7 +59,8 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
 - Testbuild: `dotnet build TRX-Manager.csproj -c Release -p:OutputType=Exe -o bin\test`
 - Selbsttest: `bin\test\TRX-Manager.exe --selftest` muss mit `SELFTEST OK` enden. Vor jeder Freigabe ausführen.
 - **Neues Gerät = auch Menü-Einstellungen** (Dauerregel DG1MLK 2026-12-29): Menüliste `src\Data\menues\<Geräte-Id>.txt` nur aus dem Handbuch
-  anlegen, nichts raten; gibt das Gerät keine Menüs heraus, `RigProfile.MenusUnavailableText` setzen. Der Selbsttest prüft das.
+  anlegen, nichts raten; gibt das Gerät keine Menüs heraus, `RigProfile.MenusUnavailableText` setzen. Dazu `<Geräte-Id>.hilfe.txt` mit kurzer
+  Beschreibung (de/en, eigene Worte) und Werkseinstellung je Punkt; ein nicht belegter Werkswert bleibt leer. Der Selbsttest prüft das.
 - **Der COM-Port gehört allein dem `LiveController`.** Gerätebefehle immer über `RigControl` bzw.
   `LiveController.Enqueue(befehl, text)`, nie selbst einen Port öffnen.
 - **Mehrere Fenster** (Programmaufruf `--geraet <Id>`): Vor jedem Verbinden belegt das Fenster sein Funkgerät (`RadioLock.Own`), vor jedem Neustart
@@ -71,6 +72,8 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
   Keine Speicher-Schreibbefehle (`MW`, `AM`, `VM`, CI-V 09/0B/1A 00/1A 05, Kenwood MW/EX/QI/SV/SR) beim Abstimmen;
   Icom-/Kenwood-Speicher und -Menüs nur beim Wiederherstellen. Ausnahmen (Entscheidungen DG1MLK 2026-12-29):
   - Einstellungen aus `RigProfile.MenuSwitches` (Icom DATA MOD, Averaging), nur nach Klick auf einen Knopf (`TxGuard.WithMenuWrite`).
+  - Sendebandbreite im Datenbetrieb (`TxBand`): automatisch mit dem Knopf „DXpedition“ (untere Grenze auf 300 Hz, falls höher) und danach zurück,
+    nie beim Senden (Entscheidung DG1MLK 2026-12-30).
   - Kanäle von einem anderen Gerät übernehmen (`MemoryTransfer`), nur nach Bestätigung im Assistenten, nie Menüs.
   - Speicherkanal löschen: nur bei der Rücknahme einer solchen Übertragung, nur vorher leere Plätze, die der Nutzer dafür auswählt
     (`TxGuard.WithMemoryClear`). Sonst wird nie gelöscht.
@@ -78,6 +81,10 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
   Keine oder eine unverständliche Antwort heißt „unbekannt“, nie „aus“: dann nicht tasten und VOX nicht einschalten.
   Das Programm schaltet beides nie ein. Aus nur nach einem Klick: mit dem Knopf im Reiter Digital oder beim Einstellen einer Frequenz (`RigControl.Tune`, nur Icom,
   nie in FM wegen der Relais), weil die Ablage eines Speicherkanals sonst eingeschaltet bleibt.
+- **REF des Band-Scopes (`ScopeReference`):** „Auto“ verstellt REF am Gerät (CI-V 27 19), ab Werk an (Entscheidung DG1MLK 2026-12-30). Nie beim Senden; der Wert von Hand wird
+  gemerkt und beim Ausschalten zurückgestellt.
+- **PTT mit dem Mikrofon am PC (`VoiceTransmitter`):** nur über `TxJob.PcVoice` und den `LiveController`. Statt des Menüpunkts DATA OFF MOD zu ändern, geht das Gerät für
+  die Dauer in den Datenmodus und danach zurück. Kein Mikrofon von selbst wählen.
 - **Menüänderung per Knopf = rücksetzbar** (Dauerregel DG1MLK 2026-12-29): neue Knöpfe dafür immer in `RigProfile.MenuSwitches` eintragen,
   Werkswert nur aus dem Handbuch, sonst `null`. Merken und Zurücksetzen laufen dann von selbst (`MenuChanges`, `MenuChangesDialog`).
 - Sichtbare Texte immer über `L.T("deutscher Text")` bzw. `L.F("… {0} …", wert)` und eine Zeile in

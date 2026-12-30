@@ -99,6 +99,9 @@ internal sealed class WlanTxSink : ITxAudioSink
         if (rest > 0) cancel.WaitHandle.WaitOne((int)(rest * 1000));
     }
 
+    /// <summary>Ein Block von 20 ms, der gerade erst entsteht (Mikrofon am PC). Den Takt gibt die Aufnahme vor.</summary>
+    internal void Send(short[] block) => port.SendAudio(block);
+
     public void Dispose() { }
 }
 

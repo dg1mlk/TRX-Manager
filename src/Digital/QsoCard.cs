@@ -19,7 +19,7 @@ internal sealed class QsoCard : Control
 
     private readonly QsoFlow flow;
     private readonly QsoRunner runner;
-    private readonly QsoStep[] steps = QsoFlow.StepsFor("FT8");
+    private QsoStep[] steps => flow.Dxpedition ? flow.Steps : QsoFlow.StepsFor("FT8");
     private readonly ToolTip tip = new ModernTip();
     private bool ladder = true;
     private int hover = -1, cursor;
@@ -40,11 +40,13 @@ internal sealed class QsoCard : Control
 
     internal bool Ladder { get => ladder; set { ladder = value; Invalidate(); } }
 
-    private bool Usable(QsoStep step) => step == QsoStep.Cq || flow.Partner.Length > 0;
+    private bool Usable(QsoStep step) => step == QsoStep.Cq || flow.Partner.Length > 0 && !Theirs(step);
+    /// <summary>Das RR73 kommt von der DXpedition, hier gibt es nichts einzusetzen.</summary>
+    private bool Theirs(QsoStep step) => flow.Dxpedition && step == QsoStep.Rr73 && (flow.Step != step || flow.Done);
     private bool Current(QsoStep step) => step == flow.Step && !flow.Done;
     /// <summary>Schon gesendete Versuche der aktuellen Meldung; 0 = nur vorbereitet.</summary>
     internal int Attempts => (runner.Active || runner.Pause is not null) && runner.Step == flow.Step ? runner.Attempts : 0;
-    private string TextOf(QsoStep step) => TxGuard.Callsign.Length > 0 && Usable(step) ? flow.Text(step, TxGuard.Callsign, ShortwaveInfo.MyLocator) : "";
+    private string TextOf(QsoStep step) => Theirs(step) && flow.Partner.Length > 0 ? L.T("kommt von der DXpedition") : TxGuard.Callsign.Length > 0 && Usable(step) ? flow.Text(step, TxGuard.Callsign, ShortwaveInfo.MyLocator) : "";
 
     private int RowHeight => Math.Clamp((Height - 58) / steps.Length, 20, 32);
 
@@ -86,13 +88,15 @@ internal sealed class QsoCard : Control
         base.OnKeyDown(e);
         int move = e.KeyCode is Keys.Down or Keys.Right ? 1 : e.KeyCode is Keys.Up or Keys.Left ? -1 : 0;
         if (move != 0) { cursor = (cursor + move + steps.Length) % steps.Length; Invalidate(); }
-        else if (e.KeyCode is Keys.Enter or Keys.Space && Usable(steps[cursor])) StepChosen?.Invoke(steps[cursor]);
+        else if (e.KeyCode is Keys.Enter or Keys.Space && cursor < steps.Length && Usable(steps[cursor])) StepChosen?.Invoke(steps[cursor]);
         else return;
         e.Handled = true;
     }
 
     protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); cursor = Math.Max(0, Array.IndexOf(steps, flow.Step)); Invalidate(); }
     protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+
+    internal QsoStep[] TestSteps => steps;
 
     /// <summary>Für den Selbsttest: Klick in die Mitte eines Schritts.</summary>
     internal void TestClick(QsoStep step)
@@ -108,7 +112,7 @@ internal sealed class QsoCard : Control
         g.Clear(Areas.Field);
         DrawHead(g);
         if (ladder) DrawLadder(g); else DrawChain(g);
-        if (Focused && ShowFocusCues)
+        if (Focused && ShowFocusCues && cursor < steps.Length)
         {
             var r = StepBounds(cursor);
             r.Inflate(-1, -1);
@@ -172,14 +176,14 @@ internal sealed class QsoCard : Control
     private int DrawAttempts(Graphics g, Rectangle r, bool wide)
     {
         var t = Theme.Current;
-        int count = Attempts;
-        string text = count == 0 ? (flow.Partner.Length > 0 ? L.T("bereit") : "") : wide ? L.F("Versuch {0} von {1}", count, QsoRunner.MaxAttempts) : L.F("{0} von {1}", count, QsoRunner.MaxAttempts);
+        int count = Attempts, limit = runner.LimitFor(flow.Step);
+        string text = count == 0 ? (flow.Partner.Length > 0 ? L.T("bereit") : "") : wide ? L.F("Versuch {0} von {1}", count, limit) : L.F("{0} von {1}", count, limit);
         int width = FtxLook.Width(g, text, FtxLook.Normal), x = r.Right - 10 - width;
         FtxLook.Text(g, text, FtxLook.Normal, new Rectangle(x, r.Y, width + 2, r.Height), t.Text);
         if (count == 0) return x;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        x -= 4 + QsoRunner.MaxAttempts * 14;
-        for (int i = 0; i < QsoRunner.MaxAttempts; i++)
+        x -= 4 + limit * 14;
+        for (int i = 0; i < limit; i++)
         {
             var dot = new Rectangle(x + i * 14, r.Y + r.Height / 2 - 4, 9, 9);
             if (i < count) { using var brush = new SolidBrush(FtxLook.Own); g.FillEllipse(brush, dot); }
