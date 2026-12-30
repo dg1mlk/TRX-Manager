@@ -585,8 +585,12 @@ namespace Ft991aBackup
                             if (txShift is { Problem: { } moved }) throw new InvalidOperationException(L.F("Nicht gesendet: {0}", moved));
                             mod = ReadDataMod(radio) ?? mod;
                             if (mod != null && job.NetworkAudio && mod.Problem(true) is { } input) throw new InvalidOperationException(L.F("Nicht gesendet: {0}", input));
-                            // Auch das Tasten selbst braucht Antworten vom Gerät, rund halb so lange wie diese Abfragen
-                            if (DateTime.UtcNow.AddMilliseconds(reading.ElapsedMilliseconds / 2.0) > job.LatestKeyUtc) throw new InvalidOperationException(TxJob.TooLateText);
+                            // Auch das Umschalten selbst dauert: so lange wie beim letzten Mal gemessen, mindestens rund halb so lange wie diese Abfragen
+                            if (DateTime.UtcNow.AddMilliseconds(Math.Max(keyingMs, reading.ElapsedMilliseconds / 2.0)) > job.LatestKeyUtc)
+                            {
+                                keyingMs = 0; // ein einzelner Ausreißer soll nicht jede weitere Sendung sperren: nächstes Mal neu messen
+                                throw new InvalidOperationException(TxJob.TooLateText);
+                            }
                             continue;
                         }
                         if (ms <= 0) break;
@@ -599,6 +603,7 @@ namespace Ft991aBackup
                         radio.SendCommand(job.Manual ? rig.ManualKeyCommand : "TX1;");
                         if (QueryKeyed(radio) == false) throw new InvalidOperationException(L.T("Das Gerät hat nicht auf Senden geschaltet (Sendesperre am Gerät?)."));
                         if (!job.Manual && rig.Protocol == RigProtocol.IcomCiv) CheckSentFrequency(radio, plan.DialHz);
+                        keyingMs = clock.ElapsedMilliseconds;
                         log("▲ " + L.F("Senden: {0}", job.Name + "  " + RigControl.FormatMHz(plan.DialHz) + " MHz" + (txShift is { Active: true } ? "  ·  " + txShift.Name + " " + RigControl.FormatMHz(txShift.TxHz) + " MHz" : "")) + (mod == null ? "" : "  ·  " + mod.Text));
                         if (job.Keyed != null) job.Keyed();
                         report(true, false);
@@ -702,21 +707,19 @@ namespace Ft991aBackup
         /// <summary>
         /// Beim digitalen Senden: Weicht das Gerät sicher vom Durchgang ab? Ohne Antwort false. 0 und 1: Frequenz (ab 1 kHz), Betriebsart und
         /// VFO-Betrieb, 2: Ablage und Split. Immer die Antwort IF nehmen, FA meldet auf einem Speicherkanal weiter den VFO. Nur Icom braucht für IF
-        /// mehrere Abfragen, daher dort 0: Frequenz, 1: Betriebsart (Frequenz und Betriebsart gelten bei Icom auch auf einem Speicherkanal).
+        /// mehrere Abfragen, daher dort bei 0 nur die Frequenz (sie gilt bei Icom auch auf einem Speicherkanal). Den Speicherbetrieb kann Icom nicht
+        /// melden: Bekannt ist nur, ob das Programm selbst zuletzt einen Kanal aufgerufen hat.
         /// </summary>
         private bool Moved(Ft991a radio, TxPlan plan, int what)
         {
             if (what == 2) return TxShift.Read(rig, radio) is { Active: true };
-            if (rig.Protocol != RigProtocol.IcomCiv)
+            if (what == 0 && rig.Protocol == RigProtocol.IcomCiv)
             {
-                var now = radio.ReadIf();
-                return now.Valid && (Math.Abs(now.FrequencyHz - plan.DialHz) >= 1000 || now.Mode != '0' && now.Mode != plan.Mode || now.State != '0');
+                string a = radio.QueryFast("FA;", "FA");
+                return a != null && a != "?;" && long.TryParse(a.Substring(2).TrimEnd(';'), NumberStyles.None, CultureInfo.InvariantCulture, out long hz) && Math.Abs(hz - plan.DialHz) >= 1000;
             }
-            string a = what == 0 ? radio.QueryFast("FA;", "FA") : radio.QueryFast("MD0;", "MD0");
-            if (a == null || a == "?;") return false;
-            long hz;
-            return what == 0 ? long.TryParse(a.Substring(2).TrimEnd(';'), NumberStyles.None, CultureInfo.InvariantCulture, out hz) && Math.Abs(hz - plan.DialHz) >= 1000
-                : a.Length >= 4 && a[3] != '0' && a[3] != plan.Mode;
+            var now = radio.ReadIf();
+            return now.Valid && (Math.Abs(now.FrequencyHz - plan.DialHz) >= 1000 || now.Mode != '0' && now.Mode != plan.Mode || now.State != '0');
         }
 
         /// <summary>
@@ -744,6 +747,8 @@ namespace Ft991aBackup
             if (shiftMisses == 0 || shiftMisses >= 3) txShift = got;
         }
         private bool shiftAnswered;
+        /// <summary>Dauer des letzten Umschaltens auf Senden samt Bestätigung in ms, 0 = noch nicht gemessen.</summary>
+        private double keyingMs;
         private int shiftMisses;
 
         /// <summary>Ablage bzw. Split ausschalten (Knopf im Reiter Digital) und zurücklesen.</summary>

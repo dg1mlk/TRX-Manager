@@ -63,7 +63,7 @@ internal static class TransmitSelfTest
             Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio), Task.Run(Shifted), Task.Run(LevelWhileSending), Task.Run(PowerWhileSending)];
             Task.WaitAll(tests);
             Timed(); // misst Echtzeit: nicht neben den rechenintensiven Prüfungen (auf GitHub nur wenige Kerne)
-            SlowRadio();
+            Task.WaitAll(Task.Run(SlowRadio), Task.Run(SlowKeying), Task.Run(IcomMemoryWhileSending));
             MovedWhileWaiting(); // misst ebenfalls den Takt
             ChannelShift(); // wechselt das gemeinsame Gerät: allein
             SilenceWhileSending(); // rechnet lange auf allen Kernen und würde die Zeitprüfungen stören
@@ -1191,9 +1191,9 @@ internal static class TransmitSelfTest
     /// <summary>Verbindung mit langsamem Gerät: Jede Antwort braucht Delay Millisekunden.</summary>
     private sealed class SlowTransport(ICatTransport inner) : ICatTransport
     {
-        public volatile int Delay;
+        public volatile int Delay, KeyDelay;
         public bool IsSimulation => inner.IsSimulation;
-        public void Send(string command) => inner.Send(command);
+        public void Send(string command) { inner.Send(command); if (command == "TX1;") Thread.Sleep(KeyDelay); }
         public void DiscardInput() => inner.DiscardInput();
         public string? ReadAnswer(int timeoutMs) { if (Delay > 0) Thread.Sleep(Delay); return inner.ReadAnswer(timeoutMs); }
         public void Dispose() => inner.Dispose();
@@ -1215,11 +1215,54 @@ internal static class TransmitSelfTest
             var sink = new FakeSink();
             var r = new DigitalTransmitter(live.TransmitAsync, _ => sink).SendAsync(signal, Device, 0.5).GetAwaiter().GetResult();
             double late = sink.Played == null ? -1 : Offset(sink.PlayedAt);
-            Check(sink.Played == null ? r.Error == TxJob.TooLateText && !radio.Transmitting : late <= signal.MaxLateSeconds + 0.1 || late > signal.Period - 0.5, $"FT4 bei {delay} ms je Antwort: Beginn {late:0.00} s nach dem Takt, {r.Error}");
+            Check(sink.Played == null ? r.Error == (r.WasKeyed ? TxJob.SlowKeyingText : TxJob.TooLateText) && !radio.Transmitting : late <= signal.MaxLateSeconds + 0.1 || late > signal.Period - 0.5, $"FT4 bei {delay} ms je Antwort: Beginn {late:0.00} s nach dem Takt, {r.Error}");
             Check(delay > 0 || sink.Played != null, "FT4 mit schnellem Gerät nicht gesendet: " + r.Error);
             Check(delay < 350 || sink.Played == null, "FT4 mit sehr langsamem Gerät gesendet");
             live.Stop();
         })).ToArray());
+    }
+
+    /// <summary>
+    /// Schnelle Antworten, aber langsames Umschalten: Beim ersten Mal steht das Gerät kurz ohne Ton auf Senden, das sagt der Text auch. Beim nächsten
+    /// Mal ist die Dauer bekannt, es wird nicht getastet. Danach wird neu gemessen, ein Ausreißer sperrt also nicht dauerhaft.
+    /// </summary>
+    private static void SlowKeying()
+    {
+        var radio = new SimulatedRadio { SimVfo = true, SimFrequencyHz = 14080000 };
+        var slow = new SlowTransport(radio) { KeyDelay = 1700 };
+        var live = Live(slow, RigProfiles.Ft991a);
+        (TxResult Result, bool Played) Once()
+        {
+            var sink = new FakeSink();
+            var r = new DigitalTransmitter(live.TransmitAsync, _ => sink).SendAsync(Signal("FT4", "CQ W9XYZ JO31", 1500), Device, 0.5).GetAwaiter().GetResult();
+            Check(!radio.Transmitting, "nach langsamem Umschalten noch auf Senden");
+            return (r, sink.Played != null);
+        }
+        var (first, played) = Once();
+        Check(first.WasKeyed && !played && first.Error == TxJob.SlowKeyingText, "langsames Umschalten: " + first.Error);
+        (first, played) = Once();
+        Check(!first.WasKeyed && !played && first.Error == TxJob.TooLateText, "langsames Umschalten bekannt, trotzdem getastet: " + first.Error);
+        slow.KeyDelay = 0;
+        (first, played) = Once();
+        Check(first.WasKeyed && played && first.Error == null, "nach langsamem Umschalten gesperrt geblieben: " + first.Error);
+        live.Stop();
+    }
+
+    /// <summary>Icom: Speicherbetrieb beim Senden auch dann erkennen, wenn Frequenz und Betriebsart des Kanals gleich sind.</summary>
+    private static void IcomMemoryWhileSending()
+    {
+        var civ = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 14070000, Mode = CivMode.Usb, Data = true };
+        civ.Menus[128] = [5];
+        var bridge = new CivCatBridge(civ, RigProfiles.Ic7110);
+        var live = Live(bridge, RigProfiles.Ic7110);
+        foreach (bool recall in new[] { false, true })
+        {
+            // Keyed läuft auf dem Thread der Verbindung, darf den Befehl also geben
+            var job = new TxJob { Name = "Test", LowHz = 1500, HighHz = 1510, Prepare = _ => 4, Keyed = () => { if (recall) bridge.Send("MC001;"); civ.FrequencyHz = 14070000; civ.Mode = CivMode.Usb; civ.Data = true; } };
+            var r = live.TransmitAsync(job).GetAwaiter().GetResult();
+            Check(r.WasKeyed && !r.MayStillTransmit && r.TimedOut == !recall && (r.Error != null) == recall, $"Icom, Speicherkanal beim Senden ({recall}): {r.Error}");
+        }
+        live.Stop();
     }
 
     /// <summary>
