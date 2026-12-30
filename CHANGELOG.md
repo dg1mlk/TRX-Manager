@@ -9,8 +9,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Tastenkürzel: Strg+1 bis Strg+8 wechseln den Reiter, Strg+F springt ins Suchfeld des Reiters, Strg+L öffnet die Eingabe der Frequenz im Kopf.
 - Eigenes Rufzeichen und Locator stehen jetzt an einer Stelle: Zahnrad oben rechts, „Eigene Station“. Fehlt das Rufzeichen beim Druck auf TX, VOX, PTT oder „Senden“, fragt das Programm gleich dort danach, statt in den Reiter DX-Cluster zu verweisen. Auch ein Klick auf den Hinweis in der Sendezeile öffnet die Eingabe. Gesendet wird danach nicht von selbst, erst mit dem nächsten Druck.
 - Bei Verbindung über WLAN verbindet sich das Programm nach der ersten Eingabe des Rufzeichens einmal neu, weil das Gerät den Sendeweg nur beim Verbinden freigibt.
+- Leere Listen (Speicher, Menü-Einstellungen, DX-Cluster, Logbuch) sagen jetzt, was dort erscheint, und bieten den nächsten Schritt als Schaltfläche an. Ohne verbundenes Gerät stehen im Live-Betrieb „Gerät einrichten“ und „Simulation ausprobieren“.
 
 ### Geändert
+- Hinweise wie „Gerät nicht verbunden“ nennen die richtige Taste („Live“ oben rechts). Wird kein COM-Port gefunden, steht das jetzt im Live-Betrieb und nicht nur im zugeklappten Protokoll.
 - FT8/FT4: Nach einem Bandwechsel verschwinden die CQ-Kacheln und die vorbereitete Antwort des alten Bandes, nach dem Drehen um mehr als 1 kHz die Kacheln. Bisher ließ sich damit eine Station anrufen, die auf der neuen Frequenz gar nicht zu erreichen ist. Ältere Meldungen in der Liste bleiben zum Nachlesen, ein Klick darauf bereitet nichts mehr vor.
 
 ### Behoben

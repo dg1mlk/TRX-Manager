@@ -469,7 +469,7 @@ namespace Ft991aBackup
         public Task<TxResult> TransmitAsync(TxJob job)
         {
             var s = Active;
-            string error = s == null ? L.T("Gerät nicht verbunden – bitte im Reiter Live-Betrieb „Live starten“.")
+            string error = s == null ? L.T("Gerät nicht verbunden – bitte oben rechts „Live“ drücken.")
                 : !rig.CanTransmit ? L.T("Dieses Gerät ist ein reiner Empfänger.")
                 : !TxGuard.TxEnabled ? L.T("Senden gesperrt – kein gültiges Rufzeichen eingegeben.")
                 : Interlocked.CompareExchange(ref s.Tx, job, null) != null ? L.T("Es wird bereits gesendet.") : null;

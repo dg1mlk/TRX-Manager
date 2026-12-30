@@ -57,7 +57,7 @@ namespace Ft991aBackup
         {
             (this.microphone, listInputs, listOutputs, this.settings) = (microphone, inputs, outputs, settings);
             settings.Load();
-            voice = new VoiceTransmitter(job => LiveFuncStrip.Controller() is { } c ? c.TransmitAsync(job) : Task.FromResult(new TxResult { Error = L.T("Gerät nicht verbunden – bitte im Reiter Live-Betrieb „Live starten“.") }), openLink);
+            voice = new VoiceTransmitter(job => LiveFuncStrip.Controller() is { } c ? c.TransmitAsync(job) : Task.FromResult(new TxResult { Error = L.T("Gerät nicht verbunden – bitte oben rechts „Live“ drücken.") }), openLink);
             microphone.Samples += voice.Feed;
             microphone.Failed += text => Ui(() => { Microphone.SelectedIndex = 0; Show(text); });
 

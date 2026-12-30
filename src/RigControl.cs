@@ -37,7 +37,7 @@ namespace Ft991aBackup
         {
             var l = live();
             if (l != null) return l.TransmitAsync(job);
-            job.Complete(new TxResult { Error = L.T("Gerät nicht verbunden – bitte im Reiter Live-Betrieb „Live starten“.") });
+            job.Complete(new TxResult { Error = L.T("Gerät nicht verbunden – bitte oben rechts „Live“ drücken.") });
             return job.Completion;
         }
 
@@ -139,7 +139,7 @@ namespace Ft991aBackup
             var l = live();
             if (l == null || !l.Running)
             {
-                Say(L.T("Gerät nicht verbunden – bitte im Reiter Live-Betrieb „Live starten“."));
+                Say(L.T("Gerät nicht verbunden – bitte oben rechts „Live“ drücken."));
                 return false;
             }
             if (l.Transmitting) { Say(L.T("Während des Sendens lässt sich das Gerät nicht umstellen.")); return false; }
@@ -184,7 +184,7 @@ namespace Ft991aBackup
         public bool SetFrequencyQuick(long hz)
         {
             var l = live();
-            if (l == null || !l.Running) { Say(L.T("Gerät nicht verbunden – bitte im Reiter Live-Betrieb „Live starten“.")); return false; }
+            if (l == null || !l.Running) { Say(L.T("Gerät nicht verbunden – bitte oben rechts „Live“ drücken.")); return false; }
             if (l.Transmitting || !InRxRange(hz)) return false;
             if (last != null && last.Valid && last.State != '0') return Tune(hz, null, L.T("Abstimmen"));
             pendingHz = hz; pendingAt = DateTime.Now;
@@ -214,7 +214,7 @@ namespace Ft991aBackup
         public bool SetMode(string mode)
         {
             long f = DisplayFrequencyHz;
-            if (f <= 0) { Say(L.T("Gerät nicht verbunden – bitte im Reiter Live-Betrieb „Live starten“.")); return false; }
+            if (f <= 0) { Say(L.T("Gerät nicht verbunden – bitte oben rechts „Live“ drücken.")); return false; }
             return Tune(f, mode, L.T("Betriebsart"));
         }
 
