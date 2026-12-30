@@ -208,8 +208,12 @@ namespace Ft991aBackup
             var h = ContentWidthChanged; if (h != null) h();
         }
 
+        /// <summary>Seite, zu der die Leiste gehört: Ein Wechsel der Betriebsart ordnet sie ganz neu an und erscheint in einem Zug.</summary>
+        internal Control Page;
+
         private void Refresh(bool raise)
         {
+            using var pause = new RedrawPause(Page ?? this);
             foreach (var c in chips) { c.Checked = (string)c.Tag == mode; c.Invalidate(); }
             bool dec = DigitalPresets.IsDecodable(mode);
             badge.Text = dec ? L.T("Decoder im Programm") : L.T("nur Abstimmen");
