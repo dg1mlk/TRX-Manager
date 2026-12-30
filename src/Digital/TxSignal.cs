@@ -139,25 +139,31 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
     /// <summary>Signal auf 16 Bit mit Pegel (0 … 1); 5 ms weiche Flanken an Anfang und Ende gegen Knackser.</summary>
     internal static short[] ToPcm(float[] signal, int rate, double level)
     {
-        level = Math.Clamp(level, 0, 1);
-        int ramp = Math.Min(rate / 200, signal.Length / 2);
         var pcm = new short[signal.Length];
-        for (int i = 0; i < pcm.Length; i++)
-        {
-            int edge = Math.Min(i, signal.Length - 1 - i);
-            double env = edge >= ramp ? 1 : (1 - Math.Cos(Math.PI * edge / ramp)) / 2;
-            pcm[i] = (short)Math.Round(Math.Clamp(signal[i] * level * env, -1, 1) * 32767);
-        }
+        new TxStream(SoftEdges(signal, rate), rate, level).Read(pcm);
         return pcm;
     }
 
+    /// <summary>5 ms weiche Flanken an Anfang und Ende gegen Knackser (ändert das Signal selbst).</summary>
+    internal static float[] SoftEdges(float[] signal, int rate)
+    {
+        int ramp = Math.Min(rate / 200, signal.Length / 2);
+        for (int i = 0; i < ramp; i++)
+        {
+            double env = (1 - Math.Cos(Math.PI * i / ramp)) / 2;
+            signal[i] = (float)(signal[i] * env);
+            signal[^(i + 1)] = (float)(signal[^(i + 1)] * env);
+        }
+        return signal;
+    }
+
     /// <summary>Verspäteter Beginn: die ersten Sekunden weglassen, mit weicher Flanke.</summary>
-    internal static short[] CutStart(short[] pcm, int rate, double seconds)
+    internal static float[] CutStart(float[] pcm, int rate, double seconds)
     {
         int skip = Math.Clamp((int)Math.Round(seconds * rate), 0, pcm.Length);
         var rest = pcm[skip..];
         int ramp = Math.Min(rate / 200, rest.Length);
-        for (int i = 0; i < ramp; i++) rest[i] = (short)(rest[i] * (1 - Math.Cos(Math.PI * i / ramp)) / 2);
+        for (int i = 0; i < ramp; i++) rest[i] = (float)(rest[i] * (1 - Math.Cos(Math.PI * i / ramp)) / 2);
         return rest;
     }
 

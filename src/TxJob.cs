@@ -33,6 +33,8 @@ namespace Ft991aBackup
         public bool UsbOnly;
         /// <summary>Der Ton kommt über WLAN: Meldet das Gerät einen anderen Modulationseingang, wird nicht getastet.</summary>
         public bool NetworkAudio;
+        /// <summary>Einmessen: Leistung und Mic Gain bleiben bis zum Ende gleich, sonst passt der gefundene Pegel nicht.</summary>
+        public bool FixedPower;
         /// <summary>CW: Tonhöhe. Steht das Gerät in CW, wird so umgestellt, dass der Ton genau auf der angezeigten Frequenz liegt.</summary>
         public int CwToneHz;
         /// <summary>Frühester Zeitpunkt zum Tasten (PC-Uhr, UTC); DateTime.MinValue = sofort.</summary>
@@ -92,9 +94,9 @@ namespace Ft991aBackup
 
         /// <summary>
         /// Knopf „TX“: nichts umstellen, nur prüfen, ob das Signal in dieser Betriebsart ganz in einem Amateurfunkband liegt.
-        /// Geprüft wird die angezeigte Frequenz; Ablage und Split meldet das Gerät hier nicht. Speicherkanäle (Relais) sind erlaubt.
+        /// Geprüft wird die angezeigte Frequenz; bei Ablage oder Split die wirkliche Sendefrequenz. Speicherkanäle (Relais) sind erlaubt.
         /// </summary>
-        private static TxPlan ForManual(RadioStatus st)
+        private static TxPlan ForManual(RadioStatus st, TxShift? shift)
         {
             var p = new TxPlan { DialHz = st.FrequencyHz, Mode = st.Mode };
             double below, above;
@@ -110,17 +112,21 @@ namespace Ft991aBackup
                     p.Error = L.F("Nicht gesendet: Betriebsart {0}.", MemoryFields.ModeText(st.Mode));
                     return p;
             }
-            if (!InHamBand(st.FrequencyHz - below, st.FrequencyHz + above))
-                p.Error = L.F("Nicht gesendet: {0} MHz liegt nicht vollständig in einem Amateurfunkband.", RigControl.FormatMHz(st.FrequencyHz));
+            bool shifted = shift is { Active: true };
+            long hz = shifted ? shift!.TxHz : st.FrequencyHz;
+            if (hz <= 0) p.Error = L.F("Nicht gesendet: {0} ist am Gerät eingeschaltet, und die Sendefrequenz lässt sich nicht lesen.", shift!.Name);
+            else if (!InHamBand(hz - below, hz + above))
+                p.Error = L.F("Nicht gesendet: {0} MHz liegt nicht vollständig in einem Amateurfunkband.", RigControl.FormatMHz(hz)) + (shifted ? " (" + shift!.Name + ")" : "");
             return p;
         }
 
         /// <summary>Aus dem Stand des Geräts (Betriebsart, Frequenz) den Sendezustand bestimmen.</summary>
-        public static TxPlan For(RadioStatus st, TxJob job)
+        public static TxPlan For(RadioStatus st, TxJob job, TxShift? shift = null)
         {
-            if (job.Manual) return ForManual(st);
+            if (job.Manual) return ForManual(st, shift);
             var p = new TxPlan { DialHz = st.FrequencyHz };
             if (st.State != '0') { p.Error = L.T("Zum Senden bitte in den VFO-Betrieb wechseln (das Gerät steht auf einem Speicherkanal)."); return p; }
+            if (shift?.Problem is { } moved) { p.Error = L.F("Nicht gesendet: {0}", moved); return p; }
             switch (st.Mode)
             {
                 case '2': case 'C': p.Mode = 'C'; break;                 // USB, DATA-USB

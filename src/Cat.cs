@@ -110,6 +110,9 @@ namespace Ft991aBackup
         public bool SimVfo;
         public long SimFrequencyHz = 14074000;
         public char SimMode = 'C';
+        /// <summary>Split: Sendefrequenz auf VFO-B, 0 = aus. Ablage wie IF P10: 1 = plus, 2 = minus.</summary>
+        public long SimSplitHz;
+        public char SimShift = '0';
         /// <summary>Simuliertes Gerät ist per CAT auf Senden (TX1).</summary>
         public volatile bool Transmitting;
         /// <summary>Am Gerät getastet (PTT, VOX): Antwort TX2.</summary>
@@ -162,7 +165,7 @@ namespace Ft991aBackup
             {
                 if (SimVfo)
                 {
-                    answers.Enqueue("IF" + simChannel + SimFrequencyHz.ToString("D9") + "+000000" + SimMode + "00000;");
+                    answers.Enqueue("IF" + simChannel + SimFrequencyHz.ToString("D9") + "+000000" + SimMode + "0000" + SimShift + ";");
                     return;
                 }
                 string v;
@@ -178,6 +181,8 @@ namespace Ft991aBackup
                 if (Memories.TryGetValue(simChannel, out v)) { SimFrequencyHz = long.Parse(v.Substring(5, 9)); SimMode = v[21]; }
                 SimVfo = true; WrittenCommands.Add(command); return;
             }
+            if (c == "FT") { answers.Enqueue(SimSplitHz > 0 ? "FT1;" : "FT0;"); return; }
+            if (c == "FB") { answers.Enqueue("FB" + (SimSplitHz > 0 ? SimSplitHz : SimFrequencyHz).ToString("D9") + ";"); return; }
             if (c == "FA") { answers.Enqueue("FA" + SimFrequencyHz.ToString("D9") + ";"); return; }
             if (c.StartsWith("FA") && c.Length == 11)
             {

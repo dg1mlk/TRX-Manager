@@ -161,6 +161,7 @@ namespace Ft991aBackup
                 if (!long.TryParse(c.Substring(2), NumberStyles.None, CultureInfo.InvariantCulture, out hz)) return "?;";
                 return Set("FA" + hz.ToString("D11")) ? null : "?;";
             }
+            if (c == TxShift.Command) return ReadShift();
             if (c == "MD0") { char m = ReadMode(); return m != '\0' ? "MD0" + m + ";" : null; }
             if (c.StartsWith("MD0") && c.Length == 4) return SetMode(c[3]) ? null : "?;";
 
@@ -255,6 +256,20 @@ namespace Ft991aBackup
                 if (a.Length >= 8 && a[2] == which) return Dots(a, 3);
             }
             return -1;
+        }
+
+        /// <summary>Split lesen: IF P12, im Datenmodus evtl. ohne Status, dann FR und FT vergleichen. Sendefrequenz: der andere VFO bzw. die Sendeseite des Kanals.</summary>
+        private string ReadShift()
+        {
+            string a = Query("IF", "IF"), fr = Query("FR", "FR"), ft = Query("FT", "FT");
+            bool memory = fr != null && fr.Length >= 4 && fr[2] == '2', full = a != null && a.Length >= 38;
+            bool vfos = !memory && fr != null && ft != null && fr.Length >= 4 && ft.Length >= 4;
+            if (!full && !vfos) return LastRefused ? "?;" : null;
+            if (!(full && a[32] == '1') && !(vfos && fr[2] != ft[2])) return TxShift.Answer(TxShift.Kind.None, -1);
+            long tx = -1;
+            if (memory && full) tx = KenwoodBackup.RecordHz(KenwoodBackup.Record(Query("MR1" + a.Substring(25, 3), "MR1")));
+            else if (vfos) { string f = ft[2] == '1' ? "FB" : "FA", v = Query(f, f); if (v == null || v.Length < 14 || !long.TryParse(v.Substring(2, 11), NumberStyles.None, CultureInfo.InvariantCulture, out tx)) tx = -1; }
+            return TxShift.Answer(TxShift.Kind.Split, tx);
         }
 
         private long ReadFrequency()

@@ -263,7 +263,7 @@ internal static class QsoSelfTest
     {
         public int SampleRate => 48000;
         public double LatencySeconds => 0;
-        public void Play(short[] pcm, CancellationToken cancel) => cancel.WaitHandle.WaitOne(400);
+        public void Play(TxStream audio, CancellationToken cancel) => cancel.WaitHandle.WaitOne(400);
         public void Dispose() { }
     }
 

@@ -28,6 +28,9 @@ internal sealed class TxPowerWatch
     /// <summary>linear: Signal mit schwankender Hüllkurve (PSK31), dort soll die ALC gar nicht eingreifen.</summary>
     internal void Reset(bool linear = false) { this.linear = linear; readings = alcCount = 0; judged = HighAlc = HadHighAlc = false; Last = Max = -1; }
 
+    /// <summary>Pegel oder Sendeleistung mitten im Durchgang geändert: neu urteilen.</summary>
+    internal void Changed() { readings = alcCount = 0; judged = HighAlc = HadHighAlc = false; Max = Last; }
+
     internal void Feed(DateTimeOffset now, TxTiming? tx, int poRaw, int alcRaw = -1)
     {
         if (poRaw < 0 || tx is not { Start: { } start, End: { } end, Stopping: false } || now > end) return;
