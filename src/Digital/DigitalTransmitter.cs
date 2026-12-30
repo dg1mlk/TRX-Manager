@@ -176,7 +176,7 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
             await player.ConfigureAwait(false);
         }
         var result = await completion.ConfigureAwait(false);
-        if (missed) result.Error ??= TxJob.TooLateText;
+        if (missed && result.Error is null) (result.Error, result.Missed) = (TxJob.TooLateText, true);
         result.Error ??= audioError ?? (result.TimedOut ? L.T("Senden durch die Zeitbegrenzung beendet.") : null);
         return result;
     }

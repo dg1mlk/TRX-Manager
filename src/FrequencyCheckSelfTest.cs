@@ -46,6 +46,18 @@ namespace Ft991aBackup
             void Expect(bool cond, string what) { if (!cond) { ok = false; log.WriteLine("  Normalfrequenz FEHLER: " + what); } }
             try
             {
+                // Jeder Lauf gibt seine Abbruchquelle frei, aber erst am Ende; nochmaliges Beenden schadet nicht
+                var carrier = new CarrierListener();
+                for (int i = 0; i < 10; i++)
+                {
+                    carrier.Start(DigitalAudioInput.NetworkDevice);
+                    var held = carrier.Source!;
+                    if (i % 2 == 0) System.Threading.Thread.Sleep(20);
+                    carrier.Stop();
+                    carrier.Stop();
+                    bool Freed() { try { _ = held.Token; return false; } catch (ObjectDisposedException) { return true; } }
+                    Expect(System.Threading.SpinWait.SpinUntil(Freed, 3000) && !carrier.Running && carrier.Problem == null, "Abbruchquelle nicht freigegeben: " + carrier.Problem);
+                }
                 // Senderliste
                 var all = StandardStations.All;
                 Expect(all.Count == 21 && all.Select(b => b.Key).Distinct().Count() == all.Count && all.All(b => b.IsStandard && b.Mode == "USB" && b.DialHz == b.Hz - 1000), "Senderliste");

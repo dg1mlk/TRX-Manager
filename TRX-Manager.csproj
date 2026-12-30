@@ -38,6 +38,7 @@
     <EmbeddedResource Include="src\Data\kw-eibi-info.txt" LogicalName="Ft991aBackup.kw-eibi-info.txt" />
     <EmbeddedResource Include="src\Data\laender.txt" LogicalName="Ft991aBackup.laender.txt" />
     <EmbeddedResource Include="src\Data\flaggen.png" LogicalName="Ft991aBackup.flaggen.png" />
+    <EmbeddedResource Include="assets\app.ico" LogicalName="Ft991aBackup.app.ico" />
     <EmbeddedResource Include="src\Data\zeitzonen.txt" LogicalName="Ft991aBackup.zeitzonen.txt" />
     <EmbeddedResource Include="src\Data\menu-hilfe.txt" LogicalName="Ft991aBackup.menu-hilfe.txt" />
     <!-- Menülisten je Gerät (Dateiname = Geräte-Id), siehe src\Rig\RigMenus.cs -->

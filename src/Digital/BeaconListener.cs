@@ -169,12 +169,14 @@ internal sealed class BeaconListener
     public event Action<DateTime, BeaconHearing>? Heard;
     public bool Running => cts != null;
     public string? Problem { get; private set; }
+    public AudioInputDevice? Device { get; private set; }
 
     public void Start(AudioInputDevice? dev)
     {
         if (cts != null) return;
         if (dev == null) { Problem = L.T("kein USB-Audio"); return; }
         Problem = null;
+        Device = dev;
         var c = cts = new CancellationTokenSource();
         new Thread(() => Guarded(dev, c)) { IsBackground = true, Name = "Baken-Auswertung" }.Start();
     }

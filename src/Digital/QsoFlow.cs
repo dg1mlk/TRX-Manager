@@ -72,10 +72,10 @@ internal sealed class QsoFlow
         if (p[0] == "CQ")
         {
             // „CQ DX CALL LOC“ und „CQ CALL“: Rufzeichen ist das erste gültige nach CQ
-            int i = Array.FindIndex(p, 1, TxGuard.IsValidTxCall);
+            int i = Array.FindIndex(p, 1, Digital.Ftx.IsCall);
             return i < 0 ? null : (p[i], "CQ", i + 1 < p.Length ? p[i + 1] : "");
         }
-        return TxGuard.IsValidTxCall(p[0]) && TxGuard.IsValidTxCall(p[1]) ? (p[1], p[0], p.Length > 2 ? p[2] : "") : null;
+        return Digital.Ftx.IsCall(p[0]) && Digital.Ftx.IsCall(p[1]) ? (p[1], p[0], p.Length > 2 ? p[2] : "") : null;
     }
 
     internal static bool IsFor(string message, string myCall) => myCall.Length > 0 && Parse(message) is { } m && m.To == myCall && m.From != myCall;
@@ -94,16 +94,16 @@ internal sealed class QsoFlow
         return true;
     }
 
-    /// <summary>Neue Meldung der Gegenstation an das eigene Rufzeichen führt den Ablauf weiter. true = Schritt geändert, Sendetext erneuern.</summary>
+    /// <summary>Neue Meldung der Gegenstation an das eigene Rufzeichen führt den Ablauf weiter. true = Schritt oder eigener Rapport geändert, Sendetext erneuern.</summary>
     internal bool Receive(FtxSpot spot, string myCall)
     {
         if (Partner.Length == 0 || spot.Mode != Mode || Parse(spot.Message) is not { } m || m.From != Partner || m.To != myCall) return false;
-        var before = Step;
+        var (before, report) = (Step, SentReport);
         Take(spot, m.Last);
         if (m.Last == "73") { Done = true; return false; }
         Step = Next(m.Last);
         if (Step != QsoStep.Bye) Done = false;
-        return Step != before;
+        return Step != before || Step is QsoStep.Report or QsoStep.RogerReport && SentReport != report;
     }
 
     private void Take(FtxSpot spot, string last)
@@ -136,6 +136,21 @@ internal sealed class QsoFlow
     /// <summary>Nach RR73 kam nichts mehr: Kontakt gilt als beendet.</summary>
     internal void Finish() => Done = Partner.Length > 0;
 
+    /// <summary>
+    /// Eine Meldung des aktuellen Schritts geht mit einem anderen Rapport hinaus (vorgemerkt, bevor die Gegenstation neu gemessen wurde, oder von
+    /// Hand geändert): Dieser gilt dann für den Kontakt. true = übernommen.
+    /// </summary>
+    internal bool AdoptReport(string text, string myCall)
+    {
+        if (reportSent || !Ftx || Partner.Length == 0 || Step is not (QsoStep.Report or QsoStep.RogerReport)) return false;
+        string head = $"{Partner} {myCall} " + (Step == QsoStep.RogerReport ? "R" : "");
+        if (!text.StartsWith(head, StringComparison.OrdinalIgnoreCase) || !Regex.IsMatch(text[head.Length..], "^[+-][0-9]{2}$")) return false;
+        int value = int.Parse(text[head.Length..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        if (value == snr) return false;
+        snr = value;
+        return true;
+    }
+
     /// <summary>Eigene Sendung: CQ beendet den Bezug zur bisherigen Gegenstation, 73 den Kontakt.</summary>
     internal void Sent(string text, string myCall, string? locator)
     {
@@ -154,14 +169,14 @@ internal sealed class QsoFlow
         string grid = TxSignal.Grid4(locator);
         if (step == QsoStep.Cq) return TxSignal.Template(Mode, myCall, locator, -1);
         if (Ftx)
-            return $"{Partner} {myCall} " + step switch
+            return Digital.Ftx.Compose(Partner, myCall, step switch
             {
                 QsoStep.Call => grid,
                 QsoStep.Report => SentReport,
                 QsoStep.RogerReport => "R" + SentReport,
                 QsoStep.Rr73 => "RR73",
                 _ => "73"
-            } is var text ? text.Trim() : "";
+            });
         string head = $"{Partner} DE {myCall} ";
         return head + step switch
         {

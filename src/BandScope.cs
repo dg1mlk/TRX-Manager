@@ -278,7 +278,7 @@ namespace Ft991aBackup
             public void Clear()
             {
                 line = null;
-                if (pixels != null) for (int i = 0; i < pixels.Length; i++) pixels[i] = ColorOf(0);
+                if (pixels != null) for (int i = 0; i < pixels.Length; i++) pixels[i] = SpectrumColors.Waterfall(0);
                 Blit();
                 Invalidate();
             }
@@ -295,10 +295,10 @@ namespace Ft991aBackup
                     if (fall != null) fall.Dispose();
                     fall = new Bitmap(w, h, PixelFormat.Format32bppRgb);
                     pixels = new int[w * h];
-                    for (int i = 0; i < pixels.Length; i++) pixels[i] = ColorOf(0);
+                    for (int i = 0; i < pixels.Length; i++) pixels[i] = SpectrumColors.Waterfall(0);
                 }
                 Array.Copy(pixels, 0, pixels, w, w * (h - 1));
-                for (int x = 0; x < w; x++) pixels[x] = ColorOf(Level(l.Data, x, w) / 160.0 * 1.15 - 0.05);
+                for (int x = 0; x < w; x++) pixels[x] = SpectrumColors.Waterfall(Level(l.Data, x, w) / 160.0 * 1.15 - 0.05);
                 dirty = true;
             }
 
@@ -327,19 +327,6 @@ namespace Ft991aBackup
                 var data = fall.LockBits(new Rectangle(0, 0, fall.Width, fall.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppRgb);
                 try { for (int y = 0; y < fall.Height; y++) Marshal.Copy(pixels, y * fall.Width, data.Scan0 + y * data.Stride, fall.Width); }
                 finally { fall.UnlockBits(data); }
-            }
-
-            private static readonly int[][] Palette = { new[] { 0, 0, 40 }, new[] { 0, 40, 200 }, new[] { 0, 200, 255 }, new[] { 255, 235, 0 }, new[] { 255, 40, 0 } };
-
-            private static int ColorOf(double v)
-            {
-                v = Math.Max(0, Math.Min(1, v)) * (Palette.Length - 1);
-                int i = Math.Min(Palette.Length - 2, (int)v);
-                double t = v - i;
-                int r = (int)(Palette[i][0] + (Palette[i + 1][0] - Palette[i][0]) * t);
-                int g = (int)(Palette[i][1] + (Palette[i + 1][1] - Palette[i][1]) * t);
-                int b = (int)(Palette[i][2] + (Palette[i + 1][2] - Palette[i][2]) * t);
-                return unchecked((int)0xFF000000) | (r << 16) | (g << 8) | b;
             }
 
             private long HzAt(int x)
@@ -400,8 +387,7 @@ namespace Ft991aBackup
                     int w = Width - 2;
                     var pts = new PointF[w];
                     for (int x = 0; x < w; x++) pts[x] = new PointF(x + 1, (float)(specH - Level(d, x, w) / 160.0 * (specH - 3)));
-                    // Nur die Linie, keine Füllung; der Hintergrund ist in beiden Farbschemas schwarz
-                    using (var p = new Pen(Color.FromArgb(70, 230, 95), 1.2f)) g.DrawLines(p, pts);
+                    using (var p = new Pen(SpectrumColors.Line, 1.2f)) g.DrawLines(p, pts);
                 }
                 if (highHz > lowHz && MarkerHz >= lowHz && MarkerHz <= highHz)
                 {
