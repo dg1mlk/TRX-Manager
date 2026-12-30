@@ -544,6 +544,15 @@ namespace Ft991aBackup
                 var s1 = store.SaveSafetyCopy(o2, null); var s2 = store.SaveSafetyCopy(o2, "IC-705");
                 Check(Path.GetDirectoryName(s1) == Path.Combine(dir, "Automatisch") && Path.GetFileName(s1).StartsWith("vor-Schreiben_20") && Path.GetFileName(s2).StartsWith("vor-Schreiben_IC-705_20") && File.Exists(s2),
                     "Vorab-Sicherung: Ordner oder Dateiname geändert");
+                // mehrere Sicherungen in derselben Sekunde: jede bleibt erhalten, auch aus zwei Fenstern gleichzeitig
+                var second = new DateTime(2026, 12, 30, 1, 2, 3);
+                string Copy(string value) { var d = new BackupData { RadioId = RigProfiles.Ic705.Id }; d.Menus["001"] = value; return store.SaveSafetyCopy(d, "IC-705", second); }
+                var c1 = Copy("a"); var c2 = Copy("b");
+                Check(Path.GetFileName(c1) == "vor-Schreiben_IC-705_2026-12-30_010203.json" && Path.GetFileName(c2) == "vor-Schreiben_IC-705_2026-12-30_010203_2.json"
+                    && store.Load(c1).Menus["001"] == "a" && store.Load(c2).Menus["001"] == "b" && shown(RigProfiles.Ic705, Path.GetFileName(c2)), "zwei Vorab-Sicherungen in derselben Sekunde");
+                var many = new string[8];
+                System.Threading.Tasks.Parallel.For(0, many.Length, i => many[i] = Copy("n" + i));
+                Check(many.Distinct().Count() == many.Length && many.Select((p, i) => store.Load(p).Menus["001"] == "n" + i).All(x => x) && !Directory.GetFiles(Path.GetDirectoryName(c1), "*.tmp").Any(), "gleichzeitige Vorab-Sicherungen");
                 // CSV wie bisher (UTF-8 mit BOM)
                 string csv = Path.Combine(dir, "k.csv");
                 store.SaveCsv(new BackupData { Memories = { new MemoryEntry { Channel = "001", Label = "001", Frequency = "7,1000", Mode = "LSB", Name = "N", Shift = "" } } }, csv);

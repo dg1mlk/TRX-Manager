@@ -7,6 +7,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ### Behoben
 - Speicherkanäle übertragen, „Zurücknehmen …“: Riss beim Schreiben die Verbindung ab, konnte die Rücknahme eine spätere eigene Änderung an diesem Kanal überschreiben. Jetzt fasst sie einen solchen Kanal nur an, wenn dort noch genau der übertragene Inhalt steht. Sonst bleibt er, wie er ist, und das Programm nennt ihn.
 - Frequenzeingabe: Eine viel zu lange Zahl führte zu einer Fehlermeldung des Programms. Jetzt wird das Feld rot wie bei jeder ungültigen Frequenz.
+- Automatische Sicherung vor dem Schreiben: Zwei Sicherungen in derselben Sekunde bekamen denselben Namen, die erste ging verloren. Jetzt bleibt jede erhalten, die zweite heißt am Ende „_2“.
+- Logbuch: Wurde derselbe Kontakt in zwei Fenstern bearbeitet, überschrieb die zuletzt gespeicherte Fassung die andere ohne Hinweis. Jetzt zeigt das Programm beide Angaben und fragt, welche bleiben soll.
 
 ## [0.20] – 2026-12-30
 
