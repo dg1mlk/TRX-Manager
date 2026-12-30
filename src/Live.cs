@@ -573,6 +573,7 @@ namespace Ft991aBackup
                         if (again && ms <= early)
                         {
                             again = false;
+                            reading.Restart();
                             var now = radio.ReadIf();
                             if (!now.Valid) throw new InvalidOperationException(L.T("Nicht gesendet: Das Gerät meldet Frequenz und Betriebsart nicht."));
                             if (now.FrequencyHz != plan.DialHz || now.Mode != plan.Mode || now.State != '0')
@@ -584,6 +585,8 @@ namespace Ft991aBackup
                             if (txShift is { Problem: { } moved }) throw new InvalidOperationException(L.F("Nicht gesendet: {0}", moved));
                             mod = ReadDataMod(radio) ?? mod;
                             if (mod != null && job.NetworkAudio && mod.Problem(true) is { } input) throw new InvalidOperationException(L.F("Nicht gesendet: {0}", input));
+                            // Auch das Tasten selbst braucht Antworten vom Gerät, rund halb so lange wie diese Abfragen
+                            if (DateTime.UtcNow.AddMilliseconds(reading.ElapsedMilliseconds / 2.0) > job.LatestKeyUtc) throw new InvalidOperationException(TxJob.TooLateText);
                             continue;
                         }
                         if (ms <= 0) break;
@@ -696,15 +699,24 @@ namespace Ft991aBackup
             if (s == session) { var h = ValueChanged; if (h != null) h("VOX", "0"); }
         }
 
-        /// <summary>Beim digitalen Senden: Weichen Frequenz (0, ab 1 kHz), Betriebsart (1) oder Ablage und Split (2) sicher vom Durchgang ab? Ohne Antwort false.</summary>
+        /// <summary>
+        /// Beim digitalen Senden: Weicht das Gerät sicher vom Durchgang ab? Ohne Antwort false. 0 und 1: Frequenz (ab 1 kHz), Betriebsart und
+        /// VFO-Betrieb, 2: Ablage und Split. Immer die Antwort IF nehmen, FA meldet auf einem Speicherkanal weiter den VFO. Nur Icom braucht für IF
+        /// mehrere Abfragen, daher dort 0: Frequenz, 1: Betriebsart (Frequenz und Betriebsart gelten bei Icom auch auf einem Speicherkanal).
+        /// </summary>
         private bool Moved(Ft991a radio, TxPlan plan, int what)
         {
             if (what == 2) return TxShift.Read(rig, radio) is { Active: true };
+            if (rig.Protocol != RigProtocol.IcomCiv)
+            {
+                var now = radio.ReadIf();
+                return now.Valid && (Math.Abs(now.FrequencyHz - plan.DialHz) >= 1000 || now.Mode != '0' && now.Mode != plan.Mode || now.State != '0');
+            }
             string a = what == 0 ? radio.QueryFast("FA;", "FA") : radio.QueryFast("MD0;", "MD0");
             if (a == null || a == "?;") return false;
             long hz;
             return what == 0 ? long.TryParse(a.Substring(2).TrimEnd(';'), NumberStyles.None, CultureInfo.InvariantCulture, out hz) && Math.Abs(hz - plan.DialHz) >= 1000
-                : a.Length >= 4 && a[3] != plan.Mode;
+                : a.Length >= 4 && a[3] != '0' && a[3] != plan.Mode;
         }
 
         /// <summary>

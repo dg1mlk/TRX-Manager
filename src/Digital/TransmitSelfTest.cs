@@ -63,6 +63,7 @@ internal static class TransmitSelfTest
             Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio), Task.Run(Shifted), Task.Run(LevelWhileSending), Task.Run(PowerWhileSending)];
             Task.WaitAll(tests);
             Timed(); // misst Echtzeit: nicht neben den rechenintensiven Prüfungen (auf GitHub nur wenige Kerne)
+            SlowRadio();
             MovedWhileWaiting(); // misst ebenfalls den Takt
             ChannelShift(); // wechselt das gemeinsame Gerät: allein
             SilenceWhileSending(); // rechnet lange auf allen Kernen und würde die Zeitprüfungen stören
@@ -1137,20 +1138,23 @@ internal static class TransmitSelfTest
         var civ = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 14070000 };
         civ.Menus[128] = [5];
         var yaesu = new SimulatedRadio { SimVfo = true, SimFrequencyHz = 14070000 };
+        // Kanal auf derselben Frequenz: nur daran zu erkennen, dass das Gerät nicht mehr im VFO-Betrieb steht
+        yaesu.Memories["009"] = yaesu.Memories["003"].Replace("014074000", "014070000");
         var kenwood = new SimulatedKenwoodRadio { FrequencyHz = 14070000, Mode = '2', Data = true };
-        var rigs = new (RigProfile Rig, ICatTransport, Action, Action, Action, Action, Func<long>)[]
+        var rigs = new (RigProfile Rig, ICatTransport, Action, Action, Action, Action, Action, Func<long>)[]
         {
-            (RigProfiles.Ic7110, new CivCatBridge(civ, RigProfiles.Ic7110), () => { civ.FrequencyHz = 14070000; civ.Mode = CivMode.Usb; civ.Data = true; civ.Shift = 0; }, () => civ.FrequencyHz = 20000000, () => civ.Data = false, () => { civ.SplitHz = 14500000; civ.Shift = 0x01; }, () => civ.FrequencyHz),
-            (RigProfiles.Ft991a, yaesu, () => { yaesu.SimFrequencyHz = 14070000; yaesu.SimMode = 'C'; yaesu.SimSplitHz = 0; }, () => yaesu.SimFrequencyHz = 20000000, () => yaesu.SimMode = '2', () => yaesu.SimSplitHz = 14500000, () => yaesu.SimFrequencyHz),
-            (RigProfiles.Ts590s, new KenwoodCatBridge(kenwood, RigProfiles.Ts590s), () => { kenwood.FrequencyHz = 14070000; kenwood.Mode = '2'; kenwood.Data = true; kenwood.SplitHz = 0; }, () => kenwood.FrequencyHz = 20000000, () => kenwood.Data = false, () => kenwood.SplitHz = 14500000, () => kenwood.FrequencyHz)
+            (RigProfiles.Ic7110, new CivCatBridge(civ, RigProfiles.Ic7110), () => { civ.FrequencyHz = 14070000; civ.Mode = CivMode.Usb; civ.Data = true; civ.Shift = 0; civ.MemoryMode = false; }, () => civ.FrequencyHz = 20000000, () => civ.Data = false, () => { civ.SplitHz = 14500000; civ.Shift = 0x01; }, () => { civ.MemoryMode = true; civ.FrequencyHz = 14100000; }, () => civ.FrequencyHz),
+            (RigProfiles.Ft991a, yaesu, () => { yaesu.SimFrequencyHz = 14070000; yaesu.SimMode = 'C'; yaesu.SimSplitHz = 0; yaesu.SimVfo = true; }, () => yaesu.SimFrequencyHz = 20000000, () => yaesu.SimMode = '2', () => yaesu.SimSplitHz = 14500000, () => { yaesu.Send("MC009;"); }, () => yaesu.SimFrequencyHz),
+            (RigProfiles.Ts590s, new KenwoodCatBridge(kenwood, RigProfiles.Ts590s), () => { kenwood.FrequencyHz = 14070000; kenwood.Mode = '2'; kenwood.Data = true; kenwood.SplitHz = 0; kenwood.Function = 0; }, () => kenwood.FrequencyHz = 20000000, () => kenwood.Data = false, () => kenwood.SplitHz = 14500000, () => kenwood.Function = 2, () => kenwood.FrequencyHz)
         };
         Task.WaitAll(rigs.Select(r => Task.Run(() => Run(r))).ToArray());
 
-        static void Run((RigProfile, ICatTransport, Action, Action, Action, Action, Func<long>) of)
+        static void Run((RigProfile, ICatTransport, Action, Action, Action, Action, Action, Func<long>) of)
         {
-            var (rig, transport, reset, frequency, mode, split, hz) = of;
+            var (rig, transport, reset, frequency, mode, split, memory, hz) = of;
+            long Wanted(Action change) => change == frequency ? 20000000 : change == memory && rig.Protocol == RigProtocol.IcomCiv ? 14100000 : 14070000;
             var live = Live(transport, rig);
-            foreach (var (what, change) in new (string, Action?)[] { ("Frequenz", frequency), ("Betriebsart", mode), ("Split", split), ("nichts", null) })
+            foreach (var (what, change) in new (string, Action?)[] { ("Frequenz", frequency), ("Betriebsart", mode), ("Split", split), ("Speicherkanal", memory), ("nichts", null) })
             {
                 reset();
                 var at = DateTime.UtcNow.AddSeconds(1.5);
@@ -1159,19 +1163,19 @@ internal static class TransmitSelfTest
                 job.Keyed = () => keyed = DateTime.UtcNow;
                 var r = live.TransmitAsync(job).GetAwaiter().GetResult();
                 if (change is null) Check(r.WasKeyed && keyed is { } k && (k - at).TotalSeconds is > -0.05 and < 0.4, $"{rig.Name}: Takt durch die zweite Prüfung verschoben: {(keyed - at)?.TotalSeconds:0.00} s, {r.Error}");
-                else Check(!r.WasKeyed && keyed == null && r.Error != null && hz() == (change == frequency ? 20000000 : 14070000), $"{rig.Name}: {what} beim Warten verstellt, trotzdem getastet: {r.Error}, {hz()}");
+                else Check(!r.WasKeyed && keyed == null && r.Error != null && hz() == Wanted(change), $"{rig.Name}: {what} beim Warten verstellt, trotzdem getastet: {r.Error}, {hz()}");
             }
             // ohne Takt (CW, RTTY, PSK31, Pegelton, Einmessen), mit kurzem Vorlauf oder nach langer Berechnung: verstellt, während der Ton berechnet wird
-            foreach (var (what, change) in new (string, Action)[] { ("Frequenz", frequency), ("Betriebsart", mode), ("Split", split) })
+            foreach (var (what, change) in new (string, Action)[] { ("Frequenz", frequency), ("Betriebsart", mode), ("Split", split), ("Speicherkanal", memory) })
             foreach (var (sweep, lead, render) in new[] { (false, -1, 50), (true, -1, 50), (false, 0, 50), (false, 80, 10), (false, 300, 400) })
             {
                 reset();
                 bool keyed = false;
                 var job = new TxJob { Name = "Test", LowHz = 1500, HighHz = 1510, FixedPower = sweep, KeyAtUtc = lead < 0 ? DateTime.MinValue : DateTime.UtcNow.AddMilliseconds(lead), Prepare = _ => { Thread.Sleep(render); change(); return 0.3; }, Keyed = () => keyed = true };
                 var r = live.TransmitAsync(job).GetAwaiter().GetResult();
-                Check(!r.WasKeyed && !keyed && r.Error != null && hz() == (change == frequency ? 20000000 : 14070000), $"{rig.Name}: {what} beim Berechnen verstellt (Vorlauf {lead} ms), trotzdem getastet: {r.Error}, {hz()}");
+                Check(!r.WasKeyed && !keyed && r.Error != null && hz() == Wanted(change), $"{rig.Name}: {what} beim Berechnen verstellt (Vorlauf {lead} ms), trotzdem getastet: {r.Error}, {hz()}");
             }
-            foreach (var (what, change) in new (string, Action)[] { ("Frequenz", frequency), ("Betriebsart", mode), ("Split", split) })
+            foreach (var (what, change) in new (string, Action)[] { ("Frequenz", frequency), ("Betriebsart", mode), ("Split", split), ("Speicherkanal", memory) })
             foreach (bool sweep in new[] { false, true })
             {
                 reset();
@@ -1182,6 +1186,40 @@ internal static class TransmitSelfTest
             }
             live.Stop();
         }
+    }
+
+    /// <summary>Verbindung mit langsamem Gerät: Jede Antwort braucht Delay Millisekunden.</summary>
+    private sealed class SlowTransport(ICatTransport inner) : ICatTransport
+    {
+        public volatile int Delay;
+        public bool IsSimulation => inner.IsSimulation;
+        public void Send(string command) => inner.Send(command);
+        public void DiscardInput() => inner.DiscardInput();
+        public string? ReadAnswer(int timeoutMs) { if (Delay > 0) Thread.Sleep(Delay); return inner.ReadAnswer(timeoutMs); }
+        public void Dispose() => inner.Dispose();
+    }
+
+    /// <summary>FT8 und FT4 beginnen nie später als erlaubt, auch wenn das Gerät langsam antwortet: lieber gar nicht senden.</summary>
+    private static void SlowRadio()
+    {
+        Task.WaitAll(new[] { 0, 60, 150, 250, 350 }.Select(delay => Task.Run(() =>
+        {
+            var radio = new SimulatedRadio { SimVfo = true, SimFrequencyHz = 14080000 };
+            var slow = new SlowTransport(radio);
+            var live = Live(slow, RigProfiles.Ft991a);
+            var signal = Signal("FT4", "CQ W9XYZ JO31", 1500);
+            double Offset(DateTimeOffset at) => (at.ToUnixTimeMilliseconds() / 1000.0 - signal.StartOffset) % signal.Period;
+            // Klick kurz vor dem Takt: Die Abfragen dauern bis in den Takt hinein
+            while (Offset(TimeSync.UtcNow) is var o && (o < signal.Period - 0.3 || o > signal.Period - 0.1)) Thread.Sleep(20);
+            slow.Delay = delay;
+            var sink = new FakeSink();
+            var r = new DigitalTransmitter(live.TransmitAsync, _ => sink).SendAsync(signal, Device, 0.5).GetAwaiter().GetResult();
+            double late = sink.Played == null ? -1 : Offset(sink.PlayedAt);
+            Check(sink.Played == null ? r.Error == TxJob.TooLateText && !radio.Transmitting : late <= signal.MaxLateSeconds + 0.1 || late > signal.Period - 0.5, $"FT4 bei {delay} ms je Antwort: Beginn {late:0.00} s nach dem Takt, {r.Error}");
+            Check(delay > 0 || sink.Played != null, "FT4 mit schnellem Gerät nicht gesendet: " + r.Error);
+            Check(delay < 350 || sink.Played == null, "FT4 mit sehr langsamem Gerät gesendet");
+            live.Stop();
+        })).ToArray());
     }
 
     /// <summary>

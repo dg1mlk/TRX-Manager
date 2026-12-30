@@ -9,6 +9,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - VOX: Beim Senden mit dem Knopf TX eingeschaltet, ging VOX ohne Prüfung der Sendefrequenz ans Gerät. Jetzt wird VOX erst nach dem Senden eingeschaltet und nur, wenn die Sendefrequenz dann in einem Amateurfunkband liegt.
 - WSPR, FT8 und FT4: Eine vorgemerkte Sendung ging auch dann noch hinaus, wenn vorher die Frequenz oder die Betriebsart gewechselt wurde. Jetzt verfällt sie, eine WSPR-Serie endet. Die Serie endet auch, wenn die Verbindung zum Gerät getrennt wird.
 - Digital senden: Frequenz, Betriebsart und Ablage wurden nur geprüft, bevor der Ton berechnet und auf den Takt gewartet wurde. Wer in dieser Zeit am Gerät drehte, sendete auf der neuen, ungeprüften Frequenz. Jetzt liest das Programm alles direkt vor dem Tasten noch einmal und sendet bei einer Änderung nicht. Das gilt für jede digitale Sendung, auch wenn sie sofort beginnt. Während der Sendung und beim Einmessen wird laufend nachgesehen: Bei einer Änderung geht das Gerät zurück auf Empfang. Der Beginn im Takt verschiebt sich dadurch nicht.
+- FT8 und FT4: Antwortet das Gerät langsam, beginnt eine Sendung nicht mehr später als zulässig (FT8 2,5 Sekunden, FT4 1 Sekunde nach dem Takt). Sie entfällt dann mit einem Hinweis.
 
 ## [0.20] – 2026-12-30
 
