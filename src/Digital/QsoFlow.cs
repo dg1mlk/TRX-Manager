@@ -72,10 +72,10 @@ internal sealed class QsoFlow
         if (p[0] == "CQ")
         {
             // „CQ DX CALL LOC“ und „CQ CALL“: Rufzeichen ist das erste gültige nach CQ
-            int i = Array.FindIndex(p, 1, TxGuard.IsValidTxCall);
+            int i = Array.FindIndex(p, 1, Digital.Ftx.IsCall);
             return i < 0 ? null : (p[i], "CQ", i + 1 < p.Length ? p[i + 1] : "");
         }
-        return TxGuard.IsValidTxCall(p[0]) && TxGuard.IsValidTxCall(p[1]) ? (p[1], p[0], p.Length > 2 ? p[2] : "") : null;
+        return Digital.Ftx.IsCall(p[0]) && Digital.Ftx.IsCall(p[1]) ? (p[1], p[0], p.Length > 2 ? p[2] : "") : null;
     }
 
     internal static bool IsFor(string message, string myCall) => myCall.Length > 0 && Parse(message) is { } m && m.To == myCall && m.From != myCall;
@@ -154,14 +154,14 @@ internal sealed class QsoFlow
         string grid = TxSignal.Grid4(locator);
         if (step == QsoStep.Cq) return TxSignal.Template(Mode, myCall, locator, -1);
         if (Ftx)
-            return $"{Partner} {myCall} " + step switch
+            return Digital.Ftx.Compose(Partner, myCall, step switch
             {
                 QsoStep.Call => grid,
                 QsoStep.Report => SentReport,
                 QsoStep.RogerReport => "R" + SentReport,
                 QsoStep.Rr73 => "RR73",
                 _ => "73"
-            } is var text ? text.Trim() : "";
+            });
         string head = $"{Partner} DE {myCall} ";
         return head + step switch
         {

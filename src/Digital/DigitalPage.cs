@@ -77,6 +77,8 @@ internal sealed class DigitalPage : Panel
     private readonly FlowLayoutPanel viewSwitch = new() { Dock = DockStyle.Right, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Visible = false };
     private readonly ModernButton viewContact = new(L.T("Kontakt"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty }, viewTiles = new(L.T("CQ-Kacheln"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
     private readonly QsoFlow flow = new();
+    /// <summary>FT8/FT4: gehörte Rufzeichen; bleiben beim Wechsel von Betriebsart oder Toneingang erhalten.</summary>
+    private readonly FtxCallHash ftxCalls;
     private readonly QsoPanel qso;
     /// <summary>Meldet vollständige Kontakte für das Logbuch.</summary>
     internal readonly Logbook.ContactTracker Contacts = new();
@@ -154,6 +156,7 @@ internal sealed class DigitalPage : Panel
         transmit = new DigitalTransmitPanel(rig, pair, devices, refresh, reset, saveImage);
         runner = new QsoRunner(flow);
         qso = new QsoPanel(flow, runner) { View = FtxLook.LoadView() };
+        ftxCalls = new(() => [TxGuard.Callsign, flow.Partner]);
         tiles = new CqTiles(() => flow.Partner) { Dock = DockStyle.Left, Visible = false };
         tiles.SpotClicked += spot => tileCall = AnswerSpot(spot) ? flow.Partner : "";
         tiles.CallDoubleClicked += CallAtOnce;
@@ -648,7 +651,7 @@ internal sealed class DigitalPage : Panel
 
     private DecoderEngine CreateDecoder(int rate, ReceptionSession running, DecoderSelection configuration)
     {
-        var engine = new DecoderEngine(configuration.Settings(rate));
+        var engine = new DecoderEngine(configuration.Settings(rate)) { FtxCalls = ftxCalls };
         engine.SetAutoCwFrequency(configuration.SelectedAudioHz);
         int faxRow = 0;
         void Report(Action action)

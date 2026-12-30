@@ -9,10 +9,13 @@ using System.Text.RegularExpressions;
 
 namespace Ft991aBackup.Digital;
 
-/// <summary>Merkt sich Rufzeichen zu ihren Hash-Werten (für &lt;…&gt;-Rufzeichen in FT8-Meldungen).</summary>
-internal sealed class FtxCallHash
+/// <summary>
+/// Merkt sich Rufzeichen zu ihren Hash-Werten (für &lt;…&gt;-Rufzeichen in FT8-Meldungen). Mehrere Rufzeichen können denselben kurzen Hash haben:
+/// Es gilt zuerst own (eigenes Rufzeichen und Gegenstation, auch wenn sie noch nie gehört wurden), sonst das zuletzt gehörte.
+/// </summary>
+internal sealed class FtxCallHash(Func<string[]>? own = null)
 {
-    private readonly Dictionary<uint, string> _calls = new();
+    private readonly Dictionary<uint, string> _calls = new(), _short = new();
     private readonly object _gate = new();
 
     internal void Save(string call, uint n22)
@@ -21,16 +24,16 @@ internal sealed class FtxCallHash
         {
             if (_calls.Count > 5000) _calls.Clear();
             _calls[n22] = call;
+            _short[n22 >> 10] = call;
         }
     }
 
-    /// <summary>bits = 22, 12 oder 10.</summary>
+    /// <summary>bits = 22 oder 12.</summary>
     internal string? Lookup(int bits, uint hash)
     {
-        lock (_gate)
-            foreach (var pair in _calls)
-                if ((bits == 22 ? pair.Key : bits == 12 ? pair.Key >> 10 : pair.Key >> 12) == hash) return pair.Value;
-        return null;
+        foreach (var call in own?.Invoke() ?? [])
+            if (call.Length > 0 && Ftx.HashCall(call, null) >> (22 - bits) == hash) return call;
+        lock (_gate) return (bits == 22 ? _calls : _short).GetValueOrDefault(hash);
     }
 }
 
@@ -247,7 +250,7 @@ internal static partial class Ftx
     private static int Index(string table, char c) => table.IndexOf(c);
 
     /// <summary>Hash eines Rufzeichens (22 Bit) wie in der FT8-Spezifikation; speichert es in der Tabelle.</summary>
-    private static uint HashCall(string call, FtxCallHash? table)
+    internal static uint HashCall(string call, FtxCallHash? table)
     {
         ulong n58 = 0;
         for (var i = 0; i < 11; i++)
@@ -298,6 +301,11 @@ internal static partial class Ftx
     private static long Pack28(string call, FtxCallHash? table, out int ip)
     {
         ip = 0;
+        if (call.StartsWith('<'))
+        {
+            call = call.Trim('<', '>');
+            return call.Length is >= 3 and <= 11 && ValidCallChars(call) ? Ntokens + HashCall(call, table) : -1;
+        }
         if (call == "DE") return 0;
         if (call == "QRZ") return 1;
         if (call == "CQ") return 2;
@@ -335,7 +343,8 @@ internal static partial class Ftx
     }
 
     /// <summary>
-    /// Text → 77 Bit (10 Byte). Standardmeldung (Typ 1/2), Rufzeichen mit Zusatz (Typ 4) oder freier Text (bis 13 Zeichen).
+    /// Text → 77 Bit (10 Byte). Standardmeldung (Typ 1/2), langes oder zusammengesetztes Rufzeichen (Typ 4) oder freier Text (bis 13 Zeichen).
+    /// Rufzeichen in spitzen Klammern gehen als Hash hinaus. Fehlen die Klammern, obwohl ein Rufzeichen nur so passt, wird es trotzdem so gesendet.
     /// null, wenn der Text sich nicht kodieren lässt.
     /// </summary>
     internal static byte[]? Pack(string text, FtxCallHash? table = null)
@@ -351,12 +360,55 @@ internal static partial class Ftx
             {
                 var de = tokens[i];
                 var extra = tokens.Length - i == 2 ? tokens[i + 1] : "";
-                if (to.Length <= 11 && de.Length <= 13)
-                    if (PackStandard(to, de, extra, table) is { } std) return std;
-                    else if (PackNonStandard(to, de, extra, table) is { } nonstd) return nonstd;
+                if (to.Length <= 13 && de.Length <= 13)
+                {
+                    // Reihenfolge wie bei WSJT-X: Hash neben /P oder /R nur, wenn es nicht anders geht
+                    bool hashed = to.StartsWith('<') || de.StartsWith('<'), suffix = to.Contains('/') || de.Contains('/');
+                    if (!(hashed && suffix) && PackStandard(to, de, extra, table) is { } std) return std;
+                    if (PackNonStandard(to, de, extra, table) is { } nonstd) return nonstd;
+                    if (extra.Length > 0 && IsCall(to.Trim('<', '>')) && IsCall(de.Trim('<', '>'))
+                        && PackStandard(IsStandard(to) ? to : Hashed(to), IsStandard(de) ? de : Hashed(de), extra, table) is { } withHash) return withHash;
+                }
             }
         }
         return PackFree(string.Join(' ', tokens));
+    }
+
+    private static readonly Regex PlainCall = new("^(?=.*[A-Z])[A-Z0-9]{1,3}[0-9][A-Z0-9]{0,6}[A-Z]$", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Rufzeichen, wie es in einer Meldung stehen kann, höchstens 11 Zeichen: auch lange Sonderrufzeichen und Zusätze davor oder dahinter
+    /// (PJ4/K1ABC, K1ABC/3). Nur für Stationen, die man hört; das eigene prüft TxGuard.
+    /// </summary>
+    internal static bool IsCall(string call)
+    {
+        if (call.Length is < 3 or > 11) return false;
+        var parts = call.Split('/');
+        return parts.Length <= 3 && parts.Any(PlainCall.IsMatch) && parts.All(p => p.Length > 0 && p.All(char.IsAsciiLetterOrDigit));
+    }
+
+    /// <summary>Passt das Rufzeichen ausgeschrieben in eine Standardmeldung (auch mit /P und /R)?</summary>
+    internal static bool IsStandard(string call) => Pack28(call, null, out _) >= Ntokens + Max22;
+
+    private static string Hashed(string call) => call.StartsWith('<') ? call : $"<{call}>";
+
+    /// <summary>
+    /// Meldung mit den nötigen spitzen Klammern, wie WSJT-X sie bildet. Höchstens ein Rufzeichen darf nicht standardgemäß sein. Mit Locator oder
+    /// Rapport geht dieses als Hash hinaus; bei RR73 und 73 steht es ausgeschrieben und das andere als Hash. Mit einem solchen eigenen Rufzeichen entfällt der Locator.
+    /// </summary>
+    internal static string Compose(string to, string de, string extra)
+    {
+        bool toStd = IsStandard(to), deStd = IsStandard(de), report = ReportRegex.IsMatch(extra);
+        // /P und /R zusammen kennt keine Meldungsart
+        if (to.EndsWith("/P", StringComparison.Ordinal) && de.EndsWith("/R", StringComparison.Ordinal) || to.EndsWith("/R", StringComparison.Ordinal) && de.EndsWith("/P", StringComparison.Ordinal)) toStd = false;
+        if (!toStd && deStd) (to, de) = extra is "RRR" or "RR73" or "73" ? (to, Hashed(de)) : (Hashed(to), de);
+        else if (!deStd)
+        {
+            if (GridRegex.IsMatch(extra) && extra != "RR73") extra = "";
+            if (toStd && report) de = Hashed(de);
+            else if (!report) to = Hashed(to);
+        }
+        return $"{to} {de} {extra}".Trim();
     }
 
     private static byte[]? PackStandard(string to, string de, string extra, FtxCallHash? table)
@@ -364,8 +416,9 @@ internal static partial class Ftx
         var n28a = Pack28(to, table, out var ipa);
         var n28b = Pack28(de, table, out var ipb);
         if (n28a < 0 || n28b < 0) return null;
-        // Rufzeichen über Hash erscheinen beim Empfänger als <…>: dafür lieber Typ 4 verwenden
-        if (n28a >= Ntokens && n28a < Ntokens + Max22 || n28b >= Ntokens && n28b < Ntokens + Max22) return null;
+        // Als Hash nur, was in Klammern steht: Ausgeschrieben (Typ 4) kann es jeder lesen, auch wer das Rufzeichen noch nicht gehört hat
+        bool hashA = n28a >= Ntokens && n28a < Ntokens + Max22, hashB = n28b >= Ntokens && n28b < Ntokens + Max22;
+        if (hashA && !to.StartsWith('<') || hashB && !de.StartsWith('<') || hashA && hashB) return null;
         var i3 = 1;
         if (to.EndsWith("/P", StringComparison.Ordinal) || de.EndsWith("/P", StringComparison.Ordinal))
         {
