@@ -156,9 +156,9 @@ namespace Ft991aBackup
 
             LoadSettings();
             // Cluster-Adresse und Rufzeichen sofort merken (nicht erst beim Verbinden), damit sie nach einem Neustart wieder da sind
-            address.TextChanged += (s, e) => SaveSettings();
-            address.SelectedIndexChanged += (s, e) => SaveSettings();
-            callsign.TextChanged += (s, e) => { SaveSettings(); TxGuard.SetCallsign(callsign.Text); };
+            saveTimer.Tick += (s, e) => SaveSettings();
+            address.TextChanged += (s, e) => SaveSoon();
+            callsign.TextChanged += (s, e) => { SaveSoon(); TxGuard.SetCallsign(callsign.Text); };
             TxGuard.SetCallsign(callsign.Text); // gespeichertes Rufzeichen hebt die Sendesperre beim Start auf
             ShowState(false, L.T("Nicht verbunden"));
         }
@@ -206,6 +206,7 @@ namespace Ft991aBackup
 
         public void Shutdown()
         {
+            if (saveTimer.Enabled) SaveSettings();
             client.Stop();
         }
 
@@ -305,6 +306,8 @@ namespace Ft991aBackup
             return x;
         }
 
+        private static readonly Font FrequencyFont = new Font("Bahnschrift", 10f), CallFont = new Font("Segoe UI Semibold", 10f), ModeFont = new Font("Segoe UI Semibold", 8f);
+
         private void DrawSpot(object sender, DrawItemEventArgs e)
         {
             if (e.Index < 0) return;
@@ -327,10 +330,8 @@ namespace Ft991aBackup
                 TextRenderer.DrawText(e.Graphics, text, font ?? list.Font, new Rectangle(r.X + x[i], r.Y, (i + 1 < x.Length ? x[i + 1] : r.Width) - x[i] - 8, r.Height), color, flags);
 
             cell(0, s.TimeUtc.ToString("HH:mm", CultureInfo.InvariantCulture), timeColor, null);
-            using (var mono = new Font("Bahnschrift", 10f))
-                cell(1, (s.FrequencyHz / 1000.0).ToString("#,##0.0", CultureInfo.GetCultureInfo("de-DE")), t.Text, mono);
-            using (var bold = new Font("Segoe UI Semibold", 10f))
-                cell(2, s.Call, t.Accent, bold);
+            cell(1, (s.FrequencyHz / 1000.0).ToString("#,##0.0", CultureInfo.GetCultureInfo("de-DE")), t.Text, FrequencyFont);
+            cell(2, s.Call, t.Accent, CallFont);
             // Mode als kleine Marke
             var modeRect = new Rectangle(r.X + x[3], r.Y + 5, 46, r.Height - 10);
             using (var path = Theme.RoundRect(modeRect, 4))
@@ -339,8 +340,7 @@ namespace Ft991aBackup
                 e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 e.Graphics.FillPath(b, path);
             }
-            using (var small = new Font("Segoe UI Semibold", 8f))
-                TextRenderer.DrawText(e.Graphics, s.Mode, small, modeRect, t.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(e.Graphics, s.Mode, ModeFont, modeRect, t.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             cell(4, s.Band, t.Muted, null);
             cell(5, s.Comment, t.Text, null);
             cell(6, s.Spotter, t.Muted, null);
@@ -360,8 +360,7 @@ namespace Ft991aBackup
 
         private void AppendConsole(string line)
         {
-            if (console.TextLength > 60000) console.Text = console.Text.Substring(console.TextLength - 40000);
-            console.AppendText(line + "\r\n");
+            TextLog.Append(console, line, 60000);
         }
 
         private void BeginInvokeSafe(Action a)
@@ -431,8 +430,18 @@ namespace Ft991aBackup
 
         private bool loadingSettings;
 
+        /// <summary>Beim Tippen erst speichern, wenn kurz nichts mehr kommt, sonst schreibt jeder Buchstabe die Datei neu.</summary>
+        private readonly Timer saveTimer = new Timer { Interval = 600 };
+
+        private void SaveSoon()
+        {
+            if (loadingSettings) return;
+            saveTimer.Stop(); saveTimer.Start();
+        }
+
         private void SaveSettings()
         {
+            saveTimer.Stop();
             try
             {
                 if (loadingSettings) return; // beim Laden nicht mit halb gefüllten Feldern überschreiben
@@ -471,7 +480,7 @@ namespace Ft991aBackup
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { client.Dispose(); refreshTimer.Dispose(); spotTimer.Dispose(); }
+            if (disposing) { if (saveTimer.Enabled) SaveSettings(); saveTimer.Dispose(); client.Dispose(); refreshTimer.Dispose(); spotTimer.Dispose(); }
             base.Dispose(disposing);
         }
     }

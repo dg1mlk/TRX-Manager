@@ -115,6 +115,18 @@ namespace Ft991aBackup
                 Stations.All.RemoveAll(s => s.Id == "b");
                 Stations.Save(); Stations.Load(null!);
                 Check(string.Join(",", Stations.All.Select(s => s.Id + s.Name)) == "aA2,dD,eE" && Stations.ActiveId == "a", "Gerät löschen");
+                // Gerät aus einer neueren Programmfassung: hier nicht benutzbar, bleibt aber in der Datei
+                const string future = "[Gerät]\r\nId=z\r\nName=Z\r\nModell=IC-9999\r\nNeues Feld=1\r\n";
+                File.AppendAllText(file, future);
+                Stations.Load(null!); Stations.Find("e").Name = "E2"; Stations.Save();
+                Check(File.ReadAllText(file).Contains(future) && File.ReadAllText(file).Contains("Name=E2") && Stations.All.Count == 3, "unbekanntes Gerät beim Speichern verloren");
+                Stations.Find("e").Name = "E"; Stations.Save();
+                // Inhalt unlesbar: Kopie bleibt liegen
+                string saved = File.ReadAllText(file);
+                File.WriteAllText(file, new string('\0', 200)); Stations.Load(null!); Stations.Save();
+                var kept = Directory.GetFiles(Path.GetDirectoryName(file)!, "geraete-beschaedigt-*.txt");
+                Check(kept.Length == 1 && new FileInfo(kept[0]).Length == 200 && File.ReadAllText(file).Contains("Aktiv="), "unlesbare Geräteliste ohne Kopie überschrieben");
+                File.WriteAllText(file, saved); Stations.Load(null!);
                 File.WriteAllText(file, File.ReadAllText(file).Replace("Name=D", "Name=D2"));
                 Stations.Refresh();
                 Check(Stations.Find("d").Name == "D2", "Änderung eines anderen Fensters übernehmen");
