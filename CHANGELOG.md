@@ -4,6 +4,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Neu
+- Eigenes Rufzeichen und Locator stehen jetzt an einer Stelle: Zahnrad oben rechts, „Eigene Station“. Fehlt das Rufzeichen beim Druck auf TX, VOX, PTT oder „Senden“, fragt das Programm gleich dort danach, statt in den Reiter DX-Cluster zu verweisen. Auch ein Klick auf den Hinweis in der Sendezeile öffnet die Eingabe. Gesendet wird danach nicht von selbst, erst mit dem nächsten Druck.
+- Bei Verbindung über WLAN verbindet sich das Programm nach der ersten Eingabe des Rufzeichens einmal neu, weil das Gerät den Sendeweg nur beim Verbinden freigibt.
+
 ### Geändert
 - FT8/FT4: Nach einem Bandwechsel verschwinden die CQ-Kacheln und die vorbereitete Antwort des alten Bandes, nach dem Drehen um mehr als 1 kHz die Kacheln. Bisher ließ sich damit eine Station anrufen, die auf der neuen Frequenz gar nicht zu erreichen ist. Ältere Meldungen in der Liste bleiben zum Nachlesen, ein Klick darauf bereitet nichts mehr vor.
 

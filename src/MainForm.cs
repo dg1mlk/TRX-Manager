@@ -241,6 +241,7 @@ namespace Ft991aBackup
                 ui.Close();
                 TxGuard.Blocked -= txBlocked;
                 TxGuard.TxEnabledChanged -= txEnabledChanged;
+                OwnStation.Ask = null;
                 if (liveSubscription != null) { liveSubscription.Dispose(); liveSubscription = null; }
             };
             dxPage = new DxClusterPage(rig);
@@ -251,6 +252,7 @@ namespace Ft991aBackup
             logbookPage.Info += (text, problem) => { Log(text); if (problem) Refused(text); };
             digitalPage.Contacts.Completed += logbookPage.Record;
             digitalPage.WorkedBefore = logbookPage.WorkedBefore;
+            if (!NoAutoConnect) OwnStation.Ask = EditOwnStation; // nicht bei Bildschirmfotos
 
             BuildHeader();
             BuildBars();
@@ -2772,6 +2774,27 @@ namespace Ft991aBackup
             SetConn(false, L.T("in anderem Fenster geöffnet"));
             RadioInUse(st);
             return false;
+        }
+
+        /// <summary>Eigenes Rufzeichen und Locator abfragen; true = übernommen.</summary>
+        private bool EditOwnStation()
+        {
+            using (var d = new OwnStationDialog(dxPage.OwnCall, ShortwaveInfo.MyLocator))
+            {
+                if (d.ShowDialog(ActiveForm ?? this) != DialogResult.OK) return false;
+                bool locked = !TxGuard.TxEnabled;
+                dxPage.OwnCall = d.Call.Text.Trim();
+                if (d.Locator.Text.Trim() != ShortwaveInfo.MyLocator) ShortwaveInfo.MyLocator = d.Locator.Text;
+                if (locked && TxGuard.TxEnabled) ReconnectForTransmit();
+                return true;
+            }
+        }
+
+        /// <summary>Über WLAN gibt das Gerät den Sendeweg nur beim Verbinden frei: nach dem ersten Rufzeichen einmal neu verbinden.</summary>
+        private async void ReconnectForTransmit()
+        {
+            if (busy || liveStopping || live == null || !live.Running || !IcomNetAudio.Selected) return;
+            if (await StopLiveAsync()) StartLive();
         }
 
         private void ManageStations()

@@ -499,7 +499,7 @@ internal sealed class Js8Talk : Panel
         var tip = new ModernTip();
         report = Add(L.T("Rapport"), () => "SNR " + Js8Log.Report(log.PartnerStation?.Snr ?? 0), L.T("Wie stark du die Station hörst."));
         Add("SNR?", () => "SNR?", L.T("Fragt, wie stark die Station dich hört."));
-        Add("Locator", () => TxSignal.Grid4(ShortwaveInfo.MyLocator) is { Length: > 0 } ? "GRID " + ShortwaveInfo.MyLocator!.Trim().ToUpperInvariant() : "", L.T("Sendet deinen Locator (Reiter KW-Hörplan oder Baken, „Mein Locator“)."));
+        Add("Locator", () => TxSignal.Grid4(ShortwaveInfo.MyLocator) is { Length: > 0 } ? "GRID " + ShortwaveInfo.MyLocator!.Trim().ToUpperInvariant() : "", L.T("Sendet deinen Locator (Zahnrad oben rechts, „Eigene Station“)."));
         Add("QSL", () => "QSL", L.T("Bestätigt, dass alles angekommen ist."));
         Add("73", () => "73", L.T("Verabschiedung. Danach steht der Kontakt im Logbuch, wenn ihr euch gegenseitig gehört habt."));
         Add(L.T("Wiederholen?"), () => "AGN?", L.T("Bittet um Wiederholung der letzten Meldung."));
