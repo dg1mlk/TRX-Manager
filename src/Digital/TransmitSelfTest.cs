@@ -63,6 +63,8 @@ internal static class TransmitSelfTest
             Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio), Task.Run(Shifted), Task.Run(LevelWhileSending), Task.Run(PowerWhileSending)];
             Task.WaitAll(tests);
             Timed(); // misst Echtzeit: nicht neben den rechenintensiven Prüfungen (auf GitHub nur wenige Kerne)
+            SlowRadio();
+            MovedWhileWaiting(); // misst ebenfalls den Takt
             ChannelShift(); // wechselt das gemeinsame Gerät: allein
             SilenceWhileSending(); // rechnet lange auf allen Kernen und würde die Zeitprüfungen stören
             SpectrumTempo();
@@ -1060,7 +1062,7 @@ internal static class TransmitSelfTest
         Check(SpinWait.SpinUntil(() => sim.Shift == 0 && shown?.Shift is { Active: false }, 5000) && sim.Written.ToArray().Contains("0F 10"), "DUP nicht ausgeschaltet");
         sim.Shift = 0x01;
         live.Enqueue(TxShift.Command + "0;", "Test");
-        Check(SpinWait.SpinUntil(() => sim.Shift == 0, 5000) && sim.Written.ToArray().Count(w => w == "0F 00") == 1, "Split nicht ausgeschaltet");
+        Check(SpinWait.SpinUntil(() => sim.Shift == 0 && sim.Written.ToArray().Contains("0F 00"), 5000) && sim.Written.ToArray().Count(w => w == "0F 00") == 1, "Split nicht ausgeschaltet");
         sim.FrequencyHz = 7074000; sim.Mode = CivMode.Usb; sim.Data = true;
         Check(Sent(live, Signal("PSK31", "E", 1500), out var free) && free.Error == null, "ohne Ablage nicht gesendet: " + free.Error);
         // erst nach der Prüfung eingeschaltet: vor dem ersten Ton wieder auf Empfang
@@ -1068,30 +1070,51 @@ internal static class TransmitSelfTest
         var late = new TxJob { Name = "Test", LowHz = 1500, HighHz = 1510, Prepare = _ => { sim.OffsetHz = 500000; sim.Shift = 0x11; return 2.0; }, Keyed = () => toned = true };
         var cut = live.TransmitAsync(late).GetAwaiter().GetResult();
         Check(cut.Error?.Contains("6,574") == true && !toned && !sim.Transmitting, "DUP− nach der Prüfung eingeschaltet: " + cut.Error);
-        // Gerät kennt den Befehl nicht: kein Grund zum Sperren
+        // Keine, unverständliche oder abgelehnte Antwort: unbekannt ist nicht „aus“
+        foreach (int state in new[] { -1, -2, 0x13 })
+        {
+            sim.Shift = state;
+            int on = sim.Written.ToArray().Count(w => w is "16 46 01" or "1C 00 01");
+            Check(!Sent(live, TxSignal.LevelTone(1500), out var unknown) && unknown.Error?.Contains(TxShift.NoAnswer.Problem) == true && !Voiced(live), $"Ablage unbekannt ({state}), trotzdem getastet: {unknown.Error}");
+            live.Set(vox, "1");
+            Check(SpinWait.SpinUntil(() => shown?.Shift is { Known: false }, 9000) && sim.Written.ToArray().Count(w => w is "16 46 01" or "1C 00 01") == on, $"Ablage unbekannt ({state}): VOX eingeschaltet oder Anzeige meldet „aus“");
+            sim.Shift = 0;
+            Check(Sent(live, Signal("PSK31", "E", 1500), out var again), "Ablage wieder lesbar, trotzdem gesperrt: " + again.Error);
+            Check(SpinWait.SpinUntil(() => shown?.Shift is { State: TxShift.Kind.None }, 5000), "Ablage bleibt in der Anzeige unbekannt");
+        }
+        live.Stop();
+        // Gerät hat den Befehl noch nie beantwortet: Es kennt ihn nicht, kein Grund zum Sperren
         sim.Shift = -1;
-        Check(Sent(live, Signal("PSK31", "E", 1500), out var unknown), "ohne Auskunft über die Ablage gesperrt: " + unknown.Error);
+        live = Live(new CivCatBridge(sim, RigProfiles.Ic7110), RigProfiles.Ic7110);
+        Check(Sent(live, Signal("PSK31", "E", 1500), out var old), "Gerät ohne Abfrage der Ablage gesperrt: " + old.Error);
         live.Stop();
 
-        foreach (var (rig, transport, on, off) in new (RigProfile, ICatTransport, Action, Action)[] { Yaesu(), Kenwood() })
+        foreach (var (rig, transport, on, off, garble) in new (RigProfile, ICatTransport, Action, Action, Action<int>)[] { Yaesu(), Kenwood() })
         {
             var other = Live(transport, rig);
             on();
             Check(!Sent(other, TxSignal.LevelTone(1500), out var blocked) && blocked.Error?.Contains("Split") == true && !Voiced(other), rig.Name + ": Split: " + blocked.Error);
+            foreach (int kind in new[] { 1, 2 })
+            {
+                garble(kind);
+                Check(!Sent(other, TxSignal.LevelTone(1500), out var unread) && unread.Error?.Contains(TxShift.NoAnswer.Problem) == true && !Voiced(other), $"{rig.Name}: Split nicht lesbar ({kind}), trotzdem getastet: {unread.Error}");
+            }
+            garble(0);
             off();
             Check(Sent(other, Signal("PSK31", "E", 1500), out var fine), rig.Name + ": ohne Split gesperrt: " + fine.Error);
             other.Stop();
         }
-        static (RigProfile, ICatTransport, Action, Action) Yaesu()
+        static (RigProfile, ICatTransport, Action, Action, Action<int>) Yaesu()
         {
             var radio = new SimulatedRadio { SimVfo = true, SimFrequencyHz = 14070000 };
-            return (RigProfiles.Ft991a, radio, () => radio.SimSplitHz = 14500000, () => radio.SimSplitHz = 0);
+            return (RigProfiles.Ft991a, radio, () => radio.SimSplitHz = 14500000, () => radio.SimSplitHz = 0, kind => radio.SimSplitAnswer = kind == 0 ? null : kind == 1 ? "?;" : "");
         }
-        static (RigProfile, ICatTransport, Action, Action) Kenwood()
+        static (RigProfile, ICatTransport, Action, Action, Action<int>) Kenwood()
         {
             var radio = new SimulatedKenwoodRadio { FrequencyHz = 14070000, Mode = '2', Data = true };
-            return (RigProfiles.Ts590s, new KenwoodCatBridge(radio, RigProfiles.Ts590s), () => radio.SplitHz = 14500000, () => radio.SplitHz = 0);
+            return (RigProfiles.Ts590s, new KenwoodCatBridge(radio, RigProfiles.Ts590s), () => radio.SplitHz = 14500000, () => radio.SplitHz = 0, kind => radio.SplitUnreadable = kind != 0);
         }
+        VoxWhileSending();
         // FT-991A in FM: Ablage aus Menü 082, außerhalb von FM ohne Wirkung
         var fm = new SimulatedRadio { SimVfo = true, SimMode = '4', SimFrequencyHz = 145600000, SimShift = '2' };
         fm.Menus["082"] = "0600";
@@ -1104,6 +1127,134 @@ internal static class TransmitSelfTest
         bool Allowed(params byte[] p) => TxGuard.CivBlockReason(p) == null;
         Check(Allowed(0x0F) && Allowed(0x0C) && Allowed(0x1C, 0x03) && Allowed(0x0F, 0x00) && Allowed(0x0F, 0x10), "Ablage lesen und ausschalten");
         Check(!Allowed(0x0F, 0x01) && !Allowed(0x0F, 0x11) && !Allowed(0x0F, 0x12) && !Allowed(0x0D, 0, 0, 0) && !Allowed(0x0C, 0) && !Allowed(0x1C, 0x03, 0), "Ablage einschalten muss gesperrt sein");
+    }
+
+    /// <summary>
+    /// Am Gerät verstellt, während der Durchgang auf seinen Takt wartet: nicht tasten, die neue Einstellung bleibt. Beim Senden verstellt: sofort
+    /// Empfang. Unverändert: Das Tasten bleibt trotz der zweiten Prüfung im Takt.
+    /// </summary>
+    private static void MovedWhileWaiting()
+    {
+        var civ = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 14070000 };
+        civ.Menus[128] = [5];
+        var yaesu = new SimulatedRadio { SimVfo = true, SimFrequencyHz = 14070000 };
+        // Kanal auf derselben Frequenz: nur daran zu erkennen, dass das Gerät nicht mehr im VFO-Betrieb steht
+        yaesu.Memories["009"] = yaesu.Memories["003"].Replace("014074000", "014070000");
+        var kenwood = new SimulatedKenwoodRadio { FrequencyHz = 14070000, Mode = '2', Data = true };
+        var rigs = new (RigProfile Rig, ICatTransport, Action, Action, Action, Action, Action, Func<long>)[]
+        {
+            (RigProfiles.Ic7110, new CivCatBridge(civ, RigProfiles.Ic7110), () => { civ.FrequencyHz = 14070000; civ.Mode = CivMode.Usb; civ.Data = true; civ.Shift = 0; civ.MemoryMode = false; }, () => civ.FrequencyHz = 20000000, () => civ.Data = false, () => { civ.SplitHz = 14500000; civ.Shift = 0x01; }, () => { civ.MemoryMode = true; civ.FrequencyHz = 14100000; }, () => civ.FrequencyHz),
+            (RigProfiles.Ft991a, yaesu, () => { yaesu.SimFrequencyHz = 14070000; yaesu.SimMode = 'C'; yaesu.SimSplitHz = 0; yaesu.SimVfo = true; }, () => yaesu.SimFrequencyHz = 20000000, () => yaesu.SimMode = '2', () => yaesu.SimSplitHz = 14500000, () => { yaesu.Send("MC009;"); }, () => yaesu.SimFrequencyHz),
+            (RigProfiles.Ts590s, new KenwoodCatBridge(kenwood, RigProfiles.Ts590s), () => { kenwood.FrequencyHz = 14070000; kenwood.Mode = '2'; kenwood.Data = true; kenwood.SplitHz = 0; kenwood.Function = 0; }, () => kenwood.FrequencyHz = 20000000, () => kenwood.Data = false, () => kenwood.SplitHz = 14500000, () => kenwood.Function = 2, () => kenwood.FrequencyHz)
+        };
+        Task.WaitAll(rigs.Select(r => Task.Run(() => Run(r))).ToArray());
+
+        static void Run((RigProfile, ICatTransport, Action, Action, Action, Action, Action, Func<long>) of)
+        {
+            var (rig, transport, reset, frequency, mode, split, memory, hz) = of;
+            long Wanted(Action change) => change == frequency ? 20000000 : change == memory && rig.Protocol == RigProtocol.IcomCiv ? 14100000 : 14070000;
+            var live = Live(transport, rig);
+            foreach (var (what, change) in new (string, Action?)[] { ("Frequenz", frequency), ("Betriebsart", mode), ("Split", split), ("Speicherkanal", memory), ("nichts", null) })
+            {
+                reset();
+                var at = DateTime.UtcNow.AddSeconds(1.5);
+                DateTime? keyed = null;
+                var job = new TxJob { Name = "Test", LowHz = 1500, HighHz = 1510, KeyAtUtc = at, Prepare = _ => { Task.Delay(500).ContinueWith(_ => change?.Invoke()); return 0.3; } };
+                job.Keyed = () => keyed = DateTime.UtcNow;
+                var r = live.TransmitAsync(job).GetAwaiter().GetResult();
+                if (change is null) Check(r.WasKeyed && keyed is { } k && (k - at).TotalSeconds is > -0.05 and < 0.4, $"{rig.Name}: Takt durch die zweite Prüfung verschoben: {(keyed - at)?.TotalSeconds:0.00} s, {r.Error}");
+                else Check(!r.WasKeyed && keyed == null && r.Error != null && hz() == Wanted(change), $"{rig.Name}: {what} beim Warten verstellt, trotzdem getastet: {r.Error}, {hz()}");
+            }
+            // ohne Takt (CW, RTTY, PSK31, Pegelton, Einmessen), mit kurzem Vorlauf oder nach langer Berechnung: verstellt, während der Ton berechnet wird
+            foreach (var (what, change) in new (string, Action)[] { ("Frequenz", frequency), ("Betriebsart", mode), ("Split", split), ("Speicherkanal", memory) })
+            foreach (var (sweep, lead, render) in new[] { (false, -1, 50), (true, -1, 50), (false, 0, 50), (false, 80, 10), (false, 300, 400) })
+            {
+                reset();
+                bool keyed = false;
+                var job = new TxJob { Name = "Test", LowHz = 1500, HighHz = 1510, FixedPower = sweep, KeyAtUtc = lead < 0 ? DateTime.MinValue : DateTime.UtcNow.AddMilliseconds(lead), Prepare = _ => { Thread.Sleep(render); change(); return 0.3; }, Keyed = () => keyed = true };
+                var r = live.TransmitAsync(job).GetAwaiter().GetResult();
+                Check(!r.WasKeyed && !keyed && r.Error != null && hz() == Wanted(change), $"{rig.Name}: {what} beim Berechnen verstellt (Vorlauf {lead} ms), trotzdem getastet: {r.Error}, {hz()}");
+            }
+            foreach (var (what, change) in new (string, Action)[] { ("Frequenz", frequency), ("Betriebsart", mode), ("Split", split), ("Speicherkanal", memory) })
+            foreach (bool sweep in new[] { false, true })
+            {
+                reset();
+                var clock = Stopwatch.StartNew();
+                var job = new TxJob { Name = "Test", LowHz = 1500, HighHz = 1510, FixedPower = sweep, Prepare = _ => 12, Keyed = () => Task.Delay(300).ContinueWith(_ => change()) };
+                var r = live.TransmitAsync(job).GetAwaiter().GetResult();
+                Check(r.WasKeyed && !r.TimedOut && r.Error != null && !r.MayStillTransmit && clock.Elapsed.TotalSeconds < 6, $"{rig.Name}: {what} beim {(sweep ? "Einmessen" : "Senden")} verstellt, Durchgang läuft weiter: {r.Error}");
+            }
+            live.Stop();
+        }
+    }
+
+    /// <summary>Verbindung mit langsamem Gerät: Jede Antwort braucht Delay Millisekunden.</summary>
+    private sealed class SlowTransport(ICatTransport inner) : ICatTransport
+    {
+        public volatile int Delay;
+        public bool IsSimulation => inner.IsSimulation;
+        public void Send(string command) => inner.Send(command);
+        public void DiscardInput() => inner.DiscardInput();
+        public string? ReadAnswer(int timeoutMs) { if (Delay > 0) Thread.Sleep(Delay); return inner.ReadAnswer(timeoutMs); }
+        public void Dispose() => inner.Dispose();
+    }
+
+    /// <summary>FT8 und FT4 beginnen nie später als erlaubt, auch wenn das Gerät langsam antwortet: lieber gar nicht senden.</summary>
+    private static void SlowRadio()
+    {
+        Task.WaitAll(new[] { 0, 60, 150, 250, 350 }.Select(delay => Task.Run(() =>
+        {
+            var radio = new SimulatedRadio { SimVfo = true, SimFrequencyHz = 14080000 };
+            var slow = new SlowTransport(radio);
+            var live = Live(slow, RigProfiles.Ft991a);
+            var signal = Signal("FT4", "CQ W9XYZ JO31", 1500);
+            double Offset(DateTimeOffset at) => (at.ToUnixTimeMilliseconds() / 1000.0 - signal.StartOffset) % signal.Period;
+            // Klick kurz vor dem Takt: Die Abfragen dauern bis in den Takt hinein
+            while (Offset(TimeSync.UtcNow) is var o && (o < signal.Period - 0.3 || o > signal.Period - 0.1)) Thread.Sleep(20);
+            slow.Delay = delay;
+            var sink = new FakeSink();
+            var r = new DigitalTransmitter(live.TransmitAsync, _ => sink).SendAsync(signal, Device, 0.5).GetAwaiter().GetResult();
+            double late = sink.Played == null ? -1 : Offset(sink.PlayedAt);
+            Check(sink.Played == null ? r.Error == TxJob.TooLateText && !radio.Transmitting : late <= signal.MaxLateSeconds + 0.1 || late > signal.Period - 0.5, $"FT4 bei {delay} ms je Antwort: Beginn {late:0.00} s nach dem Takt, {r.Error}");
+            Check(delay > 0 || sink.Played != null, "FT4 mit schnellem Gerät nicht gesendet: " + r.Error);
+            Check(delay < 350 || sink.Played == null, "FT4 mit sehr langsamem Gerät gesendet");
+            live.Stop();
+        })).ToArray());
+    }
+
+    /// <summary>
+    /// VOX beim Senden mit Knopf TX eingeschaltet: geht erst nach dem Durchgang ans Gerät und nur, wenn die Sendefrequenz dann im Band liegt.
+    /// </summary>
+    private static void VoxWhileSending()
+    {
+        var sim = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 7074000 };
+        var live = Live(new CivCatBridge(sim, RigProfiles.Ic7110), RigProfiles.Ic7110);
+        string shown = "";
+        live.ValueChanged += (key, value) => { if (key == "VOX") shown = value; };
+        var vox = RigProfiles.Ic7110.LiveFuncs.First(f => f.Key == "VOX");
+        int On() => sim.Written.ToArray().Count(w => w == "16 46 01");
+        void Voice(Action inside, string what)
+        {
+            var job = TxJob.Voice();
+            var task = live.TransmitAsync(job);
+            Check(SpinWait.SpinUntil(() => sim.Transmitting, 5000), what + ": TX startet nicht");
+            Thread.Sleep(300);
+            int before = On();
+            inside();
+            Thread.Sleep(700);
+            Check(On() == before && sim.Transmitting, what + ": VOX ging beim Senden ungeprüft ans Gerät");
+            job.Release();
+            Check(task.Wait(5000) && !task.Result.MayStillTransmit, what + ": TX endet nicht");
+        }
+        Voice(() => { sim.Shift = 0x11; sim.OffsetHz = 500000; live.Set(vox, "1"); }, "VOX mit DUP− aus dem Band");
+        Check(SpinWait.SpinUntil(() => shown == "0", 4000) && On() == 0, "VOX nach dem Senden trotz Sendefrequenz außerhalb des Bands, Anzeige " + shown);
+        sim.Shift = 0;
+        Voice(() => { live.Set(vox, "1"); Thread.Sleep(400); live.Set(vox, "0"); }, "VOX ein und wieder aus");
+        Thread.Sleep(600);
+        Check(On() == 0, "VOX trotz Ausschaltens eingeschaltet");
+        Voice(() => live.Set(vox, "1"), "VOX im Band");
+        Check(SpinWait.SpinUntil(() => On() == 1, 4000), "VOX nach dem Senden nicht eingeschaltet");
+        live.Stop();
     }
 
     /// <summary>
@@ -1801,8 +1952,64 @@ internal static class TransmitSelfTest
             Check(Until(() => !bar.Active) && !bar.SeriesOn && Keyed() == keyedBefore + 2, "WSPR-Serie: Stopp beim Warten");
             bar.SeriesSignal = s => new TxSignal("Test", s.Text, s.LowHz, s.HighHz, (rate, _) => new float[rate / 4]);
             bar.TestPace(0);
+            // vor der ersten Sendung (wartet auf den Takt): jeder Wechsel verwirft sie
+            var quick = bar.SeriesSignal;
+            void Drops(string what, Action change, string message, Action back)
+            {
+                Until(() => false, 1100);
+                bar.SeriesSignal = s => s; // echter Takt, wartet bis zu zwei Minuten
+                while (DateTime.UtcNow is { Second: > 45 } at && at.Minute % 2 == 1) Until(() => false, 500);
+                int before = Keyed();
+                Start();
+                Check(bar.Active && bar.SeriesOn, what + ": erste Sendung nicht vorgemerkt: " + bar.StatusText);
+                change();
+                Check(Until(() => !bar.SeriesOn && !bar.Active, 5000) && Keyed() == before && bar.StatusText.Contains(message), $"WSPR vor der ersten Sendung, {what}: {bar.StatusText}");
+                back();
+                bar.SeriesSignal = quick;
+            }
+            Drops("andere Frequenz", () => sim.FrequencyHz = 10138700, L.T("WSPR-Serie beendet: Die Frequenz wurde geändert."), () => { sim.FrequencyHz = 14095600; Until(() => rig.LastStatus?.FrequencyHz == 14095600); });
+            Drops("andere Betriebsart", () => bar.SetSelection(new DecoderSelection("FT8")), L.T("WSPR-Serie beendet: Die Betriebsart wurde gewechselt."), () => bar.SetSelection(new DecoderSelection("WSPR")));
+            Drops("DUP", () => sim.Shift = 0x11, "DUP−", () => { sim.Shift = 0; Until(() => rig.LastStatus?.Shift is { State: TxShift.Kind.None }); });
+            Drops("Speicherkanal", () => { sim.MemoryMode = true; sim.FrequencyHz = 14100000; }, L.T("WSPR-Serie beendet: Die Frequenz wurde geändert."), () => { sim.MemoryMode = false; sim.FrequencyHz = 14095600; Until(() => rig.LastStatus is { State: '0', FrequencyHz: 14095600 }); });
+            // FT8: auch eine einzelne vorgemerkte Sendung verfällt
+            bar.SetSelection(new DecoderSelection("FT8"));
+            Until(() => false, 1100);
+            sim.FrequencyHz = 14074000;
+            Check(Until(() => rig.LastStatus?.FrequencyHz == 14074000), "FT8: Frequenz");
+            for (int i = 0; i < 2; i++)
+            {
+                while (DateTime.UtcNow.Second % 15 is < 2 or > 8) Until(() => false, 200);
+                int before = Keyed();
+                Start("CQ W9XYZ JO31");
+                Check(bar.Active, "FT8 nicht vorgemerkt: " + bar.StatusText);
+                if (i == 0) sim.FrequencyHz = 14076000; else bar.SetSelection(new DecoderSelection("FT4"));
+                Check(Until(() => !bar.Active, 3000) && Keyed() == before, "FT8: vorgemerkte Sendung geht nach dem Wechsel hinaus: " + bar.StatusText);
+                sim.FrequencyHz = 14074000;
+                Until(() => rig.LastStatus?.FrequencyHz == 14074000);
+                Until(() => false, 1100);
+            }
+            bar.SetSelection(new DecoderSelection("WSPR"));
+            sim.FrequencyHz = 14095600;
+            Check(Until(() => rig.LastStatus?.FrequencyHz == 14095600), "WSPR: Frequenz zurück");
+            // hohes SWR in einer Sendung: keine weitere
+            bar.SeriesSignal = s => new TxSignal("Test", s.Text, s.LowHz, s.HighHz, (rate, _) => new float[rate * 4]);
+            bar.OpenSink = _ => new FakeSink { OnPlay = cancel => cancel.WaitHandle.WaitOne(3500) };
+            sim.TxMeter = kind => kind == 0x12 ? 200 : kind == 0x11 ? 143 : 0;
+            Until(() => false, 1100);
+            int high = Keyed();
+            Start();
+            Check(Until(() => !bar.SeriesOn, 12000) && bar.StatusText.Contains("SWR"), "WSPR-Serie geht trotz hohem SWR weiter: " + bar.StatusText);
+            Until(() => false, 4500);
+            Check(Keyed() == high + 1, "WSPR-Serie sendet trotz hohem SWR noch einmal");
+            sim.TxMeter = null;
+            bar.OpenSink = _ => new FakeSink();
+            bar.SeriesSignal = quick;
             Ends("andere Frequenz", () => sim.FrequencyHz = 10138700, L.T("WSPR-Serie beendet: Die Frequenz wurde geändert."));
             Ends("andere Betriebsart", () => bar.SetSelection(new DecoderSelection("FT8")), L.T("WSPR-Serie beendet: Die Betriebsart wurde gewechselt."));
+            bar.SetSelection(new DecoderSelection("WSPR"));
+            sim.FrequencyHz = 14095600;
+            Check(Until(() => rig.LastStatus?.FrequencyHz == 14095600), "WSPR: Frequenz vor dem Trennen");
+            Ends("Verbindung getrennt", () => { live?.Stop(); }, L.T("WSPR-Serie beendet: Die Verbindung zum Gerät wurde getrennt."));
             form.Close();
         }
         finally { live?.Stop(); RigProfiles.Current = keep; ShortwaveInfo.MyLocator = locator; }

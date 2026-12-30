@@ -459,6 +459,13 @@ namespace Ft991aBackup
                     && HamBand.Of(14074000).Name == "20 m" && HamBand.Of(145500000).Name == "2 m" && HamBand.Of(9500000) == null
                     && HamBand.All.All(b => b.Contains(b.DefaultHz) && RigControl.ModeCode(b.DefaultMode, b.DefaultHz) != '\0')
                     && MemoryFields.ModeTexts.All(m => RigControl.ModeCode(m, 7000000) != '\0');
+                // überlange Eingaben und fremde Ziffern: ungültig statt Absturz oder Überlauf
+                foreach (string far in new[] { "99999999999999999999.000.00", "9999999999999.000.00", new string('9', 400), new string('9', 30) + " MHz", "1844674407370956.16 kHz", "18446744073709,55161 MHz", "\u0667.000.00" })
+                {
+                    long got;
+                    try { got = pf(far); } catch (Exception ex) { got = -1; Console.WriteLine("  Frequenzeingabe: " + ex.GetType().Name); }
+                    if (got != 0) { tOk = false; Console.WriteLine("  Frequenzeingabe FEHLER: „" + far + "“ ergibt " + got); }
+                }
                 Console.WriteLine("Frequenzeingabe und Bänder: " + (tOk ? "OK" : "FEHLER"));
                 ok &= tOk;
             }

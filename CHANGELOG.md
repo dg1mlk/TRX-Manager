@@ -4,6 +4,20 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+## [0.20.1] – 2026-12-30
+
+### Hinweis
+- Diese Version enthält nur Fehlerkorrekturen. Sie sind mit simulierten Geräten geprüft, nicht am Funkgerät.
+
+### Behoben
+- Senden bei unbekannter Ablage: Antwortete das Gerät auf die Frage nach Ablage (DUP) oder Split nicht oder unverständlich, galt beides als ausgeschaltet. Dann konnte auf einer ungeprüften Frequenz gesendet werden. Jetzt fragt das Programm mehrmals nach. Bleibt die Antwort aus, sendet es nicht und sagt das, auch beim Knopf TX und bei VOX. Das gilt für alle sendenden Geräte.
+- VOX: Beim Senden mit dem Knopf TX eingeschaltet, ging VOX ohne Prüfung der Sendefrequenz ans Gerät. Jetzt wird VOX erst nach dem Senden eingeschaltet und nur, wenn die Sendefrequenz dann in einem Amateurfunkband liegt.
+- WSPR, FT8 und FT4: Eine vorgemerkte Sendung ging auch dann noch hinaus, wenn vorher die Frequenz oder die Betriebsart gewechselt wurde. Jetzt verfällt sie, eine WSPR-Serie endet. Die Serie endet auch, wenn die Verbindung zum Gerät getrennt wird.
+- Digital senden: Frequenz, Betriebsart und Ablage wurden nur geprüft, bevor der Ton berechnet und auf den Takt gewartet wurde. Wer in dieser Zeit am Gerät drehte, sendete auf der neuen, ungeprüften Frequenz. Jetzt liest das Programm alles direkt vor dem Tasten noch einmal und sendet bei einer Änderung nicht. Das gilt für jede digitale Sendung, auch wenn sie sofort beginnt. Während der Sendung und beim Einmessen wird laufend nachgesehen: Bei einer Änderung geht das Gerät zurück auf Empfang. Der Beginn im Takt verschiebt sich dadurch nicht.
+- FT8 und FT4: Antwortet das Gerät langsam, beginnt eine Sendung nicht mehr später als zulässig (FT8 2,5 Sekunden, FT4 1 Sekunde nach dem Takt). Sie entfällt dann mit einem Hinweis.
+- Speicherkanäle übertragen, „Zurücknehmen …“: Riss beim Schreiben die Verbindung ab, konnte die Rücknahme eine spätere eigene Änderung an diesem Kanal überschreiben. Jetzt fasst sie einen solchen Kanal nur an, wenn dort noch genau der übertragene Inhalt steht. Sonst bleibt er, wie er ist, und das Programm nennt ihn.
+- Frequenzeingabe: Eine viel zu lange Zahl führte zu einer Fehlermeldung des Programms. Jetzt wird das Feld rot wie bei jeder ungültigen Frequenz.
+
 ## [0.20] – 2026-12-30
 
 ### Hinweis

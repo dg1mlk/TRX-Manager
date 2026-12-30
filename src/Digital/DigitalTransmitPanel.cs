@@ -158,7 +158,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         transmitter.Started += signal => OnUi(() =>
         {
             ShowStatus(L.F("Sendet: {0}", (signal.Mode == "TUNE" ? L.T("Pegelton") : signal.Mode + "  " + signal.Text).Replace('\n', ' ')) + (SeriesOn ? "  ·  " + SeriesPlace(seriesSent + 1) : ""), sending: true);
-            if (SeriesOn) (seriesHz, seriesStart) = (dialHz, transmitter.Timing?.Start ?? TimeSync.UtcNow);
+            if (SeriesOn) seriesStart = transmitter.Timing?.Start ?? TimeSync.UtcNow;
             Keyed?.Invoke();
             if (signal.Mode != "TUNE") Transmitted?.Invoke(signal);
         });
@@ -392,6 +392,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         if (modeChanged && text.Text == lastTemplate) text.Text = lastTemplate = "";
         RefreshText();
         UpdateButtons();
+        if (EndIfChanged()) return;
         if (!transmitter.Active) ShowIdle();
     }
 
@@ -478,7 +479,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         var signal = TxSignal.Create(new TxRequest(selection.Mode, text.Text, (double)tone.Value, (int)speed.Value,
             selection.RttyBaudX100 > 0 ? selection.RttyBaudX100 : 4545, selection.RttyShiftHz > 0 ? selection.RttyShiftHz : 170), TxGuard.Callsign, out var error);
         if (signal is null) { ShowStatus(LocatorMissing && text.Text.Trim().Length == 0 ? MissingLocatorText : error, true); return; }
-        if (shift is { Active: true }) { Run(signal, -1); return; } // sendet nicht, sagt nur warum
+        if (shift?.Problem is not null) { Run(signal, -1); return; } // sendet nicht, sagt nur warum
         // Falsche Frequenz: erst nachfragen. Der zweite Klick gilt für diese Frequenz und Betriebsart; ein Doppelklick zählt nicht
         if (FrequencyHint is { } hint && confirmed != (selection.Mode, dialHz))
         {
@@ -518,7 +519,9 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private readonly System.Windows.Forms.Timer seriesTimer = new() { Interval = 100 };
     private int seriesSent = -1, seriesHighSwr;
     private long seriesHz;
-    private string? seriesWhy;
+    private string? dropped;
+    /// <summary>Durchgang der Serie läuft oder wartet auf seinen Takt, bis Run das Ergebnis verarbeitet hat.</summary>
+    private bool seriesBusy;
     private DateTimeOffset seriesStart;
 
     /// <summary>Läuft eine WSPR-Serie, auch während des Empfangszyklus?</summary>
@@ -533,15 +536,20 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     {
         if (SeriesOn) return;
         seriesSent = 0;
+        seriesHz = dialHz; // gilt für alle Sendungen, auch solange die erste noch auf ihren Takt wartet
+        seriesTimer.Start();
         SeriesRun(signal);
     }
 
     private void SeriesRun(TxSignal signal)
     {
         seriesHighSwr = 0;
+        seriesBusy = true;
         // Die erste Sendung wartet auf den gewählten Zyklus, für die weiteren ist er schon berechnet
         Run(SeriesSignal(signal), seriesSent == 0 && pace.SelectedIndex is 1 or 2 ? pace.SelectedIndex - 1 : -1, series: true);
-        if (!transmitter.Active) EndSeries(null); // nicht angenommen, der Grund steht schon da
+        if (transmitter.Active) return;
+        seriesBusy = false;
+        EndSeries(null); // nicht angenommen, der Grund steht schon da
     }
 
     /// <summary>Durchgang zu Ende: Empfangszyklus abwarten oder Schluss. Die Meldung des Durchgangs steht schon in der Statuszeile.</summary>
@@ -566,7 +574,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     }
 
     /// <summary>Warum die Serie nicht weitergehen darf; null = alles unverändert.</summary>
-    private string? SeriesProblem() => selection.Mode != "WSPR" ? L.T("WSPR-Serie beendet: Die Betriebsart wurde gewechselt.")
+    private string? SeriesProblem() => !rig.Connected ? L.T("WSPR-Serie beendet: Die Verbindung zum Gerät wurde getrennt.")
+        : selection.Mode != "WSPR" ? L.T("WSPR-Serie beendet: Die Betriebsart wurde gewechselt.")
         : dialHz != seriesHz ? L.T("WSPR-Serie beendet: Die Frequenz wurde geändert.")
         : !TxGuard.TxEnabled ? L.T("Senden gesperrt – kein gültiges Rufzeichen eingegeben.")
         : shift?.Problem;
@@ -576,14 +585,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     {
         if (!SeriesOn || closed) { seriesTimer.Stop(); return; }
         if (transmitter.Timing is { Keyed: true }) return;
-        if (SeriesProblem() is { } problem)
-        {
-            seriesWhy = transmitter.Active ? problem : null; // Run meldet sonst nur „abgebrochen“
-            transmitter.Stop();
-            EndSeries(problem);
-            return;
-        }
-        if (transmitter.Active) return;
+        if (EndIfChanged() || seriesBusy) return;
         var next = SeriesNext;
         double left = (next - TimeSync.UtcNow).TotalSeconds;
         if (left > SeriesCycleSeconds / 10) return;
@@ -593,6 +595,29 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         if (signal is null) EndSeries(error);
         else SeriesRun(signal);
     }
+
+    /// <summary>
+    /// Betriebsart oder Frequenz gewechselt, bevor getastet wurde: Eine vorgemerkte Sendung (WSPR, FT8, FT4) verfällt, eine WSPR-Serie endet.
+    /// Eine laufende Sendung geht normal zu Ende. true = etwas beendet.
+    /// </summary>
+    private bool EndIfChanged()
+    {
+        if (closed || transmitter.Timing is { Keyed: true }) return false;
+        string? problem = SeriesOn ? SeriesProblem()
+            : !transmitter.Active || waiting is not { } w ? null
+            : w.Mode != selection.Mode ? L.T("Nicht gesendet: Die Betriebsart wurde inzwischen gewechselt.")
+            : w.Hz > 0 && w.Hz != dialHz ? L.T("Nicht gesendet: Die Frequenz wurde inzwischen geändert.") : null;
+        if (problem is null) return false;
+        waiting = null;
+        dropped = transmitter.Active ? problem : null; // Run meldet sonst nur „abgebrochen“
+        transmitter.Stop();
+        EndSeries(null);
+        ShowStatus(problem, true);
+        return true;
+    }
+
+    /// <summary>Wofür die Sendung im Takt vorgemerkt ist; null = nichts vorgemerkt.</summary>
+    private (string Mode, long Hz)? waiting;
 
     private void EndSeries(string? why)
     {
@@ -621,12 +646,15 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
             SetSweep(true);
         }
         sentSlot = LevelSlot;
-        var task = transmitter.SendAsync(signal, device, measure is null ? level.Value / 100.0 : 1, parity, measure is not null);
+        waiting = signal.Period > 0 ? (selection.Mode, series ? seriesHz : dialHz) : null;
+        var task = transmitter.SendAsync(signal, device, measure is null ? level.Value / 100.0 : 1, parity, measure is not null, waiting?.Hz ?? 0);
         unconfirmed = false;
         UpdateButtons();
         cycle.ShowNow();
         var result = await task;
         if (closed) return;
+        waiting = null;
+        seriesBusy = false;
         SetSweep(false);
         measure = calibration;
         calibration = null;
@@ -649,8 +677,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         else if (result.WasKeyed && power.HadHighAlc) ShowStatus(L.F("Senden beendet, Empfang. Gemessene Leistung: bis {0}.", MeterCal.WattsAbout(power.Max)) + " " + L.T("ALC hoch: Pegel senken"), true);
         else ShowStatus(result.WasKeyed && power.Max >= 0 ? L.F("Senden beendet, Empfang. Gemessene Leistung: bis {0}.", MeterCal.WattsAbout(power.Max))
             : result.WasKeyed ? L.T("Senden beendet, Empfang.") : L.T("Nicht gesendet (abgebrochen)."));
-        if (seriesWhy is { } why && !result.MayStillTransmit) ShowStatus(why, true);
-        seriesWhy = null;
+        if (dropped is { } why && !result.WasKeyed) ShowStatus(why, true);
+        dropped = null;
         bool sent = result is { WasKeyed: true, Error: null, MayStillTransmit: false } && !power.NoPower;
         if (signal.Mode != "TUNE") Finished?.Invoke(sent);
         if (series && SeriesOn) SeriesSent(sent);
@@ -700,13 +728,14 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         dataMod = state.DataMod;
         var last = shift;
         shift = state.Shift;
+        EndIfChanged();
         bool over = notice.Length > 0 && Environment.TickCount64 >= noticeUntil;
         if (over) notice = "";
         if (!changed) { if (over && idleShown && !transmitter.Active) ShowIdle(); return; }
         ShowInput();
         if (!transmitter.Active && !(text.Focused && text.TextLength == 0)) RefreshText(); // nicht mitten in eine Eingabe
         if (idleShown && !transmitter.Active) ShowIdle();
-        if (last is { Active: true } && shift is { Active: false }) Notice(TxShift.ClearedText(last));
+        if (last is { Active: true } && shift is { State: TxShift.Kind.None }) Notice(TxShift.ClearedText(last));
     }
 
     private string BandName => DigitalPresets.HamBand(dialHz) is { Length: > 0 } band ? band : dialHz / 1000000 + " MHz";

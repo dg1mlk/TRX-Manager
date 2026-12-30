@@ -37,7 +37,7 @@ namespace Ft991aBackup
         /// <summary>Empfangener Sendeton (nur Pakete in richtiger Reihenfolge); BadTxAudio zählt fehlerhafte Pakete.</summary>
         public readonly List<short> TxAudio = new List<short>();
         public int BadTxAudio, TxAudioPackets;
-        public bool SerialClosed, Deauth;
+        public volatile bool SerialClosed, Deauth;
 
         public IcomNetSimServer(SimulatedCivRadio radio, string user, string password, string name)
         {

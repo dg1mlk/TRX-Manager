@@ -12,7 +12,8 @@ namespace Ft991aBackup
     /// </summary>
     public sealed class TxShift
     {
-        public enum Kind { None, Split, Minus, Plus }
+        /// <summary>Unknown: Das Gerät hat nicht oder unverständlich geantwortet. Zählt nie als „aus“.</summary>
+        public enum Kind { None, Split, Minus, Plus, Unknown }
 
         public readonly Kind State;
         /// <summary>Wirkliche Sendefrequenz, -1 = unbekannt.</summary>
@@ -21,7 +22,11 @@ namespace Ft991aBackup
 
         public TxShift(Kind state, long txHz, bool icom) { State = state; TxHz = txHz > 0 ? txHz : -1; this.icom = icom; }
 
-        public bool Active { get { return State != Kind.None; } }
+        public static readonly TxShift NoAnswer = new TxShift(Kind.Unknown, -1, false);
+
+        /// <summary>Ablage oder Split ist sicher eingeschaltet. false heißt nicht „aus“, siehe Known.</summary>
+        public bool Active { get { return Known && State != Kind.None; } }
+        public bool Known { get { return State != Kind.Unknown; } }
 
         /// <summary>„Split“, „DUP−“ (Icom) bzw. „Ablage −“.</summary>
         public string Name
@@ -32,12 +37,13 @@ namespace Ft991aBackup
         /// <summary>Kurz für die Frequenzanzeige: „SPLIT“, „DUP−“, „DUP+“.</summary>
         public string Sign { get { return State == Kind.Split ? "SPLIT" : State == Kind.Minus ? "DUP−" : State == Kind.Plus ? "DUP+" : ""; } }
 
-        /// <summary>Warum so nicht digital gesendet wird; null = keine Ablage, kein Split.</summary>
+        /// <summary>Warum so nicht digital gesendet wird; null = sicher keine Ablage, kein Split.</summary>
         public string Problem
         {
             get
             {
-                return !Active ? null
+                return !Known ? L.T("Das Gerät meldet gerade nicht, ob Ablage (DUP) oder Split eingeschaltet ist. Die Sendefrequenz ist damit unbekannt, bitte gleich noch einmal versuchen.")
+                    : !Active ? null
                     : TxHz > 0 ? L.F("{0} ist am Gerät eingeschaltet, gesendet würde auf {1} MHz. Digital wird so nicht gesendet: bitte {0} ausschalten.", Name, RigControl.FormatMHz(TxHz))
                     : L.F("{0} ist am Gerät eingeschaltet, gesendet würde auf einer anderen Frequenz. Digital wird so nicht gesendet: bitte {0} ausschalten.", Name);
             }
@@ -47,7 +53,7 @@ namespace Ft991aBackup
         public static string ClearedText(TxShift was) { return L.F("{0} ist jetzt aus, gesendet wird auf der angezeigten Frequenz.", was.Name); }
 
         /// <summary>Zum Vergleichen und Anzeigen, "" = aus.</summary>
-        public static string Key(TxShift s) { return s != null && s.Active ? s.Name + s.TxHz : ""; }
+        public static string Key(TxShift s) { return s == null ? "" : !s.Known ? "?" : s.Active ? s.Name + s.TxHz : ""; }
 
         /// <summary>Zwischensprache: „ZD;“ = lesen, „ZD0;“ = ausschalten (nur auf Klick, siehe RigControl.ClearShift und Tune), „ZD1;“ = nur DUP, nicht Split (nur in LiveController).</summary>
         public const string Command = "ZD";
@@ -55,40 +61,49 @@ namespace Ft991aBackup
         /// <summary>Kann das Programm Ablage und Split auf Knopfdruck ausschalten? Nur bei Icom belegt (0F 00 bzw. 0F 10).</summary>
         public static bool CanClear(RigProfile rig) { return rig.Protocol == RigProtocol.IcomCiv && rig.CanTransmit; }
 
-        /// <summary>Antwort der Brücken: ZD + Zustand (0–3) + Sendefrequenz (9 Ziffern, --------- = unbekannt).</summary>
+        /// <summary>Antwort der Brücken: ZD + Zustand (0–4) + Sendefrequenz (9 Ziffern, --------- = unbekannt).</summary>
         public static string Answer(Kind state, long txHz) { return Command + (int)state + (txHz > 0 ? txHz.ToString("D9", CultureInfo.InvariantCulture) : "---------") + ";"; }
 
         public static TxShift Parse(RigProfile rig, string answer)
         {
-            var m = answer == null ? null : Regex.Match(answer, @"^ZD([0-3])(\d{9}|-{9});$");
+            var m = answer == null ? null : Regex.Match(answer, @"^ZD([0-4])(\d{9}|-{9});$");
             if (m == null || !m.Success) return null;
             long hz;
             return new TxShift((Kind)(m.Groups[1].Value[0] - '0'), long.TryParse(m.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out hz) ? hz : -1, rig.Protocol == RigProtocol.IcomCiv);
         }
 
-        /// <summary>Zustand lesen (nur Abfragen); null = das Gerät gibt keine Auskunft.</summary>
+        /// <summary>
+        /// Zustand lesen (nur Abfragen). Keine oder eine unverständliche Antwort ist Unknown. null = Empfänger, oder das Icom lehnt 0F ab: Ob es den
+        /// Befehl nicht kennt oder nur gerade nicht ausführt, entscheidet der LiveController.
+        /// </summary>
         public static TxShift Read(RigProfile rig, Ft991a radio)
         {
             if (!rig.CanTransmit) return null;
-            return rig.Protocol == RigProtocol.YaesuCat ? ReadYaesu(radio) : Parse(rig, radio.QueryFast(Command + ";", Command));
+            if (rig.Protocol == RigProtocol.YaesuCat) return ReadYaesu(radio);
+            string a = radio.QueryFast(Command + ";", Command);
+            return a == "?;" && rig.Protocol == RigProtocol.IcomCiv ? null : Parse(rig, a) ?? NoAnswer;
         }
 
         private static TxShift ReadYaesu(Ft991a radio)
         {
             string a = radio.QueryFast("IF;", "IF");
-            if (a == null || a.Length < 27) return null;
+            if (a == null || a.Length < 27) return NoAnswer;
             // von hinten: P10 Ablage, P9 (2 Stellen), P8, P7 Speicher/VFO, P6 Betriebsart
             char shift = a[a.Length - 2], state = a[a.Length - 6], mode = a[a.Length - 7];
             long hz;
-            if (!long.TryParse(a.Substring(5, 9), NumberStyles.None, CultureInfo.InvariantCulture, out hz)) return null;
-            if (state == '0' && radio.QueryFast("FT;", "FT") == "FT1;")
+            if (!long.TryParse(a.Substring(5, 9), NumberStyles.None, CultureInfo.InvariantCulture, out hz)) return NoAnswer;
+            string ft = state == '0' ? radio.QueryFast("FT;", "FT") : "FT0;";
+            if (ft != "FT0;" && ft != "FT1;") return NoAnswer;
+            if (ft == "FT1;")
             {
                 string b = radio.QueryFast("FB;", "FB");
                 long tx;
                 return new TxShift(Kind.Split, b != null && b.Length == 12 && long.TryParse(b.Substring(2, 9), NumberStyles.None, CultureInfo.InvariantCulture, out tx) ? tx : -1, false);
             }
             // Die Ablage wirkt nur in FM
-            if ((shift != '1' && shift != '2') || (mode != '4' && mode != 'A' && mode != 'B' && mode != 'E')) return new TxShift(Kind.None, hz, false);
+            bool fm = mode == '4' || mode == 'A' || mode == 'B' || mode == 'E';
+            if (fm && (shift < '0' || shift > '2')) return NoAnswer;
+            if (!fm || shift == '0') return new TxShift(Kind.None, hz, false);
             string menu = hz < 30000000 ? "EX080" : hz < 60000000 ? "EX081" : hz < 200000000 ? "EX082" : "EX083";
             string v = radio.QueryFast(menu + ";", menu);
             int khz;
