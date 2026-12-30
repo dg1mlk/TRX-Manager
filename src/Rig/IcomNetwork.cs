@@ -191,9 +191,11 @@ namespace Ft991aBackup
         private Thread reader;
         private Timer idleTimer, pingTimer;
         private volatile bool closing;
-        private DateTime lastTracked = DateTime.MinValue;
+        private long lastTracked = long.MinValue / 2;
         /// <summary>Zeitpunkt des letzten Pakets der Gegenseite (sie sendet laufend Ping- und Leerlaufpakete).</summary>
-        public DateTime LastSeen = DateTime.UtcNow;
+        private long lastSeen = Environment.TickCount64;
+        /// <summary>So lange hat sich die Gegenseite nicht gemeldet, in ms.</summary>
+        public long SilentMs { get { return Environment.TickCount64 - Volatile.Read(ref lastSeen); } }
         /// <summary>Alle übrigen Pakete (nicht Ping, nicht Wiederholungsanfrage) für den Steuer- bzw. CI-V-Teil.</summary>
         public Action<byte[]> Received;
         private readonly Queue<byte[]> handshake = new Queue<byte[]>();
@@ -223,9 +225,9 @@ namespace Ft991aBackup
         /// <summary>Kanal öffnen: „bist du da?“ bis „ich bin da“ kommt, dann „bereit?“ – „bereit“.</summary>
         public void Open(int timeoutMs)
         {
-            var end = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+            var end = Deadline.After(timeoutMs);
             byte[] r = null;
-            while (r == null && DateTime.UtcNow < end)
+            while (r == null && !end.Passed)
             {
                 SendTwice(IcomNet.Header(16, IcomNet.TAreYouThere, 0, MyId, PeerId));
                 r = WaitHandshake(IcomNet.TIAmHere, 500);
@@ -233,7 +235,7 @@ namespace Ft991aBackup
             if (r == null) throw new IcomNetException(L.F("WLAN: Keine Antwort von {0}. Stimmen IP-Adresse und Port, ist „Network Control“ am Gerät eingeschaltet?", host));
             Array.Copy(r, 8, PeerId, 0, 4);
             r = null;
-            while (r == null && DateTime.UtcNow < end)
+            while (r == null && !end.Passed)
             {
                 SendTwice(IcomNet.Header(16, IcomNet.TReady, 1, MyId, PeerId));
                 r = WaitHandshake(IcomNet.TReady, 500);
@@ -244,7 +246,7 @@ namespace Ft991aBackup
 
         private byte[] WaitHandshake(ushort type, int ms)
         {
-            var end = DateTime.UtcNow.AddMilliseconds(ms);
+            var end = Deadline.After(ms);
             lock (hsLock)
             {
                 while (true)
@@ -254,7 +256,7 @@ namespace Ft991aBackup
                         var p = handshake.Dequeue();
                         if (IcomNet.Type(p) == type) return p;
                     }
-                    int left = (int)(end - DateTime.UtcNow).TotalMilliseconds;
+                    int left = end.LeftMs;
                     if (left <= 0) return null;
                     Monitor.Wait(hsLock, left);
                 }
@@ -277,7 +279,7 @@ namespace Ft991aBackup
         private int idleDivider;
         private void SendIdle()
         {
-            bool busyRecently = (DateTime.UtcNow - lastTracked).TotalMilliseconds < 1000;
+            bool busyRecently = Environment.TickCount64 - Volatile.Read(ref lastTracked) < 1000;
             if (!busyRecently && ++idleDivider % 10 != 0) return; // ruhig: nur jede Sekunde
             SendTracked(IcomNet.Header(16, IcomNet.TData, 0, MyId, PeerId), false);
         }
@@ -301,7 +303,7 @@ namespace Ft991aBackup
                 sent[s] = p;
                 sentOrder.Enqueue(s);
                 while (sentOrder.Count > 400) sent.Remove(sentOrder.Dequeue());
-                if (isData) lastTracked = DateTime.UtcNow;
+                if (isData) Volatile.Write(ref lastTracked, Environment.TickCount64);
                 Send(p);
             }
         }
@@ -323,7 +325,7 @@ namespace Ft991aBackup
                 catch (SocketException) { continue; } // Zeitüberschreitung bzw. ICMP „nicht erreichbar“
                 catch (ObjectDisposedException) { return; }
                 if (r.Length < 16 || IcomNet.Len(r) != r.Length) continue;
-                LastSeen = DateTime.UtcNow;
+                Volatile.Write(ref lastSeen, Environment.TickCount64);
                 ushort type = IcomNet.Type(r);
                 if (r.Length == 16 && (type == IcomNet.TIAmHere || type == IcomNet.TReady || type == IcomNet.TAreYouThere))
                 {
@@ -534,12 +536,12 @@ namespace Ft991aBackup
 
         private bool WaitFor(Func<bool> cond, int ms)
         {
-            var end = DateTime.UtcNow.AddMilliseconds(ms);
+            var end = Deadline.After(ms);
             lock (stateLock)
             {
                 while (!cond())
                 {
-                    int left = (int)(end - DateTime.UtcNow).TotalMilliseconds;
+                    int left = end.LeftMs;
                     if (left <= 0) return false;
                     Monitor.Wait(stateLock, left);
                 }
@@ -659,7 +661,7 @@ namespace Ft991aBackup
             get
             {
                 return !disposed && !control.Disconnected && serial != null && !serial.Disconnected
-                    && (DateTime.UtcNow - serial.LastSeen).TotalSeconds < 6 && (DateTime.UtcNow - control.LastSeen).TotalSeconds < 6;
+                    && serial.SilentMs < 6000 && control.SilentMs < 6000;
             }
         }
 
@@ -680,12 +682,12 @@ namespace Ft991aBackup
 
         public int Read(byte[] buffer, int timeoutMs)
         {
-            var end = DateTime.UtcNow.AddMilliseconds(Math.Max(1, timeoutMs));
+            var end = Deadline.After(Math.Max(1, timeoutMs));
             lock (input)
             {
                 while (input.Count == 0)
                 {
-                    int left = (int)(end - DateTime.UtcNow).TotalMilliseconds;
+                    int left = end.LeftMs;
                     if (left <= 0) { if (!Alive) throw new IOException(L.T("WLAN-Verbindung zum Gerät unterbrochen.")); return 0; }
                     Monitor.Wait(input, Math.Min(left, 100));
                 }

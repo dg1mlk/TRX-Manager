@@ -4,6 +4,14 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Behoben
+- Senden: Reißt die Verbindung ab, während das Gerät sendet, blieb es womöglich auf Sendung, denn nach sechs vergeblichen Versuchen kam kein Befehl mehr. Jetzt merkt sich das Programm das und schickt das Gerät beim nächsten Kontakt als Erstes zurück auf Empfang, auch nach einem neuen Verbinden. Bis zur Bestätigung bleibt der Knopf TX rot, und es wird nichts Neues gesendet.
+- Senden: Ein Klick auf „Senden“ oder TX, während das Gerät ausgeschaltet ist oder gerade gelesen wird, wird sofort abgelehnt. Bisher konnte der Durchgang erst viel später losgehen, sobald das Gerät wieder da oder das Lesen fertig war.
+- Senden: Zeitgrenzen hängen nicht mehr an der Uhr des PCs. Wurde sie gestellt, etwa für den FT8-Takt oder bei der Zeitumstellung, konnte eine Abfrage hängen bleiben oder die WLAN-Verbindung als unterbrochen gelten.
+- Icom: Bleibt beim Umschalten der Betriebsart die Antwort auf den eingestellten Filter aus, ändert das Programm nichts mehr. Bisher stellte es dann FIL1 ein.
+- TS-590S: Bleibt eine Antwort zum Datenmodus aus, gilt die Betriebsart als unbekannt und nicht mehr als SSB ohne Datenmodus. Leistung, SWR und ALC werden beim Senden im Datenmodus angezeigt, auch wenn das Gerät dort keinen Sendestatus meldet.
+- FT-991A: Die Einstellung der Auto-Information kommt beim Trennen auch dann zurück, wenn es zwischendurch einen Aussetzer gab.
+
 ## [0.23] – 2026-12-30
 
 ### Neu

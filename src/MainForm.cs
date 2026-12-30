@@ -2009,6 +2009,7 @@ namespace Ft991aBackup
                 Ui(() => { if (IsCurrentLive(lc)) { liveConnText = text; SetConn(true, text); } });
                 return c.Transport;
             }, Log, opts.Rig);
+            if (!opts.Simulate) lc.Release = OpenRelease();
             if (!opts.Simulate) lc.MenuChanges = OpenMenuChanges(); // Simulation: nur im Speicher
             if (!opts.Simulate) lc.Filters = rig.SavedFilters = OpenFilters();
             lc.FilterChanged += r => Ui(() => { if (IsCurrentLive(lc)) rig.OnFilter(r); });
@@ -2073,6 +2074,16 @@ namespace Ft991aBackup
             if (!ok) { display.TxOff(); meter.SetValues(false, -1, -1, -1); meterBars.SetValues(false, -1, -1, -1); }
             if (simulate && ok) SetConn(true, L.T("Simulation live"));
         }
+
+        /// <summary>Hat das gewählte Gerät die letzte Rückkehr auf Empfang bestätigt? Überdauert jede Verbindung dieses Programmlaufs.</summary>
+        private PendingRelease OpenRelease()
+        {
+            string key = RigProfiles.Current.Id + "/" + (Stations.Loaded ? Stations.ActiveId : "");
+            PendingRelease r;
+            if (!releases.TryGetValue(key, out r)) releases[key] = r = new PendingRelease();
+            return r;
+        }
+        private readonly Dictionary<string, PendingRelease> releases = new Dictionary<string, PendingRelease>();
 
         /// <summary>Gemerkte Filterwerte (Reiter Digital) des gewählten Geräts in diesem Fenster.</summary>
         private static FilterMemory OpenFilters()
@@ -2238,6 +2249,7 @@ namespace Ft991aBackup
             if (!quiet) Log("── " + L.T(title) + (simulate ? L.T(" (Simulation)") : net != null ? L.T(" über ") + net : L.T(" über ") + port + ", " + baud + L.T(" Baud")) + " ──");
             int used = baud;
             var lc = inLive ? live : new LiveController(ct => { var c = connections.Open(opts, false, ct); used = c.UsedBaud; return c.Transport; }, Log, opts.Rig);
+            if (!inLive && !simulate) lc.Release = OpenRelease();
             opController = lc;
             Action<Ft991a> step = radio =>
             {
