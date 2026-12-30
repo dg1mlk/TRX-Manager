@@ -27,7 +27,20 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
     private readonly object gate = new();
     private CancellationTokenSource? running;
     private TxTiming? timing;
-    private (short[] Pcm, int Rate) playing = ([], 0);
+    private TxStream? playing;
+    private double level;
+    private bool fixedLevel;
+
+    /// <summary>Pegel (0 … 1) des laufenden Durchgangs ändern, auch mitten im Ton. Beim Einmessen wirkungslos, dort bestimmt ihn der Prüfton.</summary>
+    internal void SetLevel(double value)
+    {
+        lock (gate)
+        {
+            if (running is null || fixedLevel) return;
+            level = value;
+            if (playing is not null) playing.Level = value;
+        }
+    }
 
     /// <summary>Durchgang vorbereitet, wartend oder sendend.</summary>
     internal bool Active { get { lock (gate) return running is not null; } }
@@ -39,14 +52,11 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
     internal (short[] Samples, int Rate)? AudioAt(DateTimeOffset now, int count)
     {
         TxTiming? t;
-        (short[] Pcm, int Rate) p;
+        TxStream? p;
         lock (gate) { t = timing; p = playing; }
-        if (t is not { Start: { } start, End: not null, Stopping: false } || p.Rate == 0) return null;
+        if (t is not { Start: { } start, End: not null, Stopping: false } || p is null) return null;
         long end = (long)((now - start).TotalSeconds * p.Rate);
-        var part = new short[count]; // vor und nach dem Ton: Stille
-        long from = Math.Max(0, end - count), to = Math.Min(end, p.Pcm.Length);
-        if (to > from) Array.Copy(p.Pcm, from, part, from - (end - count), to - from);
-        return (part, p.Rate);
+        return (p.Sent(end, count), p.Rate);
     }
 
     /// <summary>Text für die Anzeige; kommt aus beliebigem Thread.</summary>
@@ -64,27 +74,28 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
         }
     }
 
-    /// <summary>Einen Durchgang senden. parity: 0/1 = nur gerade/ungerade Takte (FT8, FT4), sonst der nächste.</summary>
-    internal async Task<TxResult> SendAsync(TxSignal signal, AudioOutputDevice device, double level, int parity = -1)
+    /// <summary>Einen Durchgang senden. parity: 0/1 = nur gerade/ungerade Takte (FT8, FT4), sonst der nächste. sweep: Einmessen, Pegel und Leistung bleiben.</summary>
+    internal async Task<TxResult> SendAsync(TxSignal signal, AudioOutputDevice device, double level, int parity = -1, bool sweep = false)
     {
         var cancel = new CancellationTokenSource();
         lock (gate)
         {
             if (running is not null) return new TxResult { Error = L.T("Es wird bereits gesendet.") };
             running = cancel;
+            (this.level, fixedLevel, playing) = (level, sweep, null);
             timing = new TxTiming(TimeSync.UtcNow, null);
         }
-        try { return await Task.Run(() => RunAsync(signal, device, level, parity, cancel.Token)).ConfigureAwait(false); }
+        try { return await Task.Run(() => RunAsync(signal, device, parity, cancel.Token)).ConfigureAwait(false); }
         catch (OperationCanceledException) { return new TxResult(); }
         catch (Exception ex) { return new TxResult { Error = ex.Message }; }
-        finally { lock (gate) { running = null; timing = null; playing = ([], 0); } cancel.Dispose(); }
+        finally { lock (gate) { running = null; timing = null; playing = null; } cancel.Dispose(); }
     }
 
     /// <summary>Beginn des Tons, wenn jetzt gesendet würde (FT8, FT4, WSPR).</summary>
     internal static DateTimeOffset NextStart(TxSignal signal, DateTimeOffset now, int parity) => TxSignal.NextStart(now, signal.Period, signal.StartOffset, parity,
         signal.MaxLateSeconds > 0 ? LatePrepareSeconds - signal.MaxLateSeconds : PrepareSeconds);
 
-    private async Task<TxResult> RunAsync(TxSignal signal, AudioOutputDevice device, double level, int parity, CancellationToken cancel)
+    private async Task<TxResult> RunAsync(TxSignal signal, AudioOutputDevice device, int parity, CancellationToken cancel)
     {
         if (!TxGuard.TxEnabled) return new TxResult { Error = L.T("Senden gesperrt – kein gültiges Rufzeichen eingegeben.") };
         DateTimeOffset? start = null;
@@ -99,20 +110,20 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
         }
 
         using var sink = openSink(device); // Fehler hier: es wird gar nicht getastet
-        short[] pcm = [];
+        float[] tone = [];
         bool missed = false;
         var keyed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var job = new TxJob
         {
             Name = signal.Mode == "TUNE" ? L.T("Pegelton") : signal.Mode,
-            LowHz = signal.LowHz, HighHz = signal.HighHz, UsbOnly = signal.UsbOnly, NetworkAudio = device.Id == TxAudioOutput.NetworkDevice.Id, CwToneHz = signal.CwToneHz,
+            LowHz = signal.LowHz, HighHz = signal.HighHz, UsbOnly = signal.UsbOnly, NetworkAudio = device.Id == TxAudioOutput.NetworkDevice.Id, CwToneHz = signal.CwToneHz, FixedPower = fixedLevel,
             Keyed = () => keyed.TrySetResult(),
             Prepare = lsb =>
             {
                 // Vorbereitung hat zu lange gedauert: gar nicht erst tasten
                 if (start is { } planned && signal.MaxLateSeconds > 0 && (TimeSync.UtcNow - planned).TotalSeconds + sink.LatencySeconds > signal.MaxLateSeconds) { missed = true; return 0; }
-                pcm = TxSignal.ToPcm(signal.Render(sink.SampleRate, lsb), sink.SampleRate, level);
-                return pcm.Length == 0 ? 0 : pcm.Length / (double)sink.SampleRate + MarginSeconds;
+                tone = TxSignal.SoftEdges(signal.Render(sink.SampleRate, lsb), sink.SampleRate);
+                return tone.Length == 0 ? 0 : tone.Length / (double)sink.SampleRate + MarginSeconds;
             }
         };
         if (start is { } at)
@@ -127,9 +138,13 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
             // Beginn des hörbaren Tons: im Takt bzw. gleich nach dem Tasten. Bei Verspätung fehlt in FT8/FT4 der Anfang, sonst endet der Ton später
             var soonest = TimeSync.UtcNow.AddSeconds(sink.LatencySeconds + (start is null ? KeyLeadSeconds : 0));
             var begin = start is { } planned && planned > soonest ? planned : soonest;
-            if (start is { } onTime && signal.MaxLateSeconds > 0 && (begin - onTime).TotalSeconds is > CutFromSeconds and var late) pcm = TxSignal.CutStart(pcm, sink.SampleRate, late);
-            lock (gate) playing = (pcm, sink.SampleRate);
-            lock (gate) timing = timing! with { Start = begin, End = begin.AddSeconds(pcm.Length / (double)sink.SampleRate) };
+            if (start is { } onTime && signal.MaxLateSeconds > 0 && (begin - onTime).TotalSeconds is > CutFromSeconds and var late) tone = TxSignal.CutStart(tone, sink.SampleRate, late);
+            TxStream audio;
+            lock (gate)
+            {
+                playing = audio = new TxStream(tone, sink.SampleRate, level);
+                timing = timing! with { Start = begin, End = begin.AddSeconds(audio.Seconds) };
+            }
             Started?.Invoke(signal);
             var player = Task.Factory.StartNew(() =>
             {
@@ -137,7 +152,7 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
                 {
                     double lead = start is { } s ? (s - TimeSync.UtcNow).TotalSeconds - sink.LatencySeconds : KeyLeadSeconds;
                     if (lead > 0 && stopAudio.Token.WaitHandle.WaitOne((int)(Math.Min(lead, 1) * 1000))) return;
-                    sink.Play(pcm, stopAudio.Token);
+                    sink.Play(audio, stopAudio.Token);
                 }
                 catch (Exception ex) { audioError = ex.Message; }
                 finally { job.Release(); } // Ton zu Ende oder gescheitert: sofort zurück auf Empfang

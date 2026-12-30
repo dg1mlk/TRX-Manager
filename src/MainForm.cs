@@ -34,7 +34,7 @@ namespace Ft991aBackup
         private bool switchingRig;
         /// <summary>Erst nach LoadSettings das aktive Gerät aus der Oberfläche nachführen.</summary>
         private bool stationSync;
-        private readonly ToolTip powerTip = new ToolTip();
+        private readonly ToolTip powerTip = new ModernTip();
         private string liveConnText;
         private readonly RadioDisplay display = new RadioDisplay { Anchor = AnchorStyles.Top | AnchorStyles.Right };
         private readonly SMeterControl meter = new SMeterControl();
@@ -92,9 +92,9 @@ namespace Ft991aBackup
         private readonly ModernButton tabBeacon = new ModernButton(L.T("Baken"), ButtonKind.Tab);
         private readonly ModernButton tabMem = new ModernButton(L.T("Speicherkanäle"), ButtonKind.Tab);
         private readonly ModernButton tabMenu = new ModernButton(L.T("Menü-Einstellungen"), ButtonKind.Tab);
-        private readonly TabShadow tabShadow = new TabShadow { Dock = DockStyle.Top };
 
-        private readonly Panel content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(20, 10, 20, 10) };
+        private readonly Panel content = new Panel { Dock = DockStyle.Fill, Padding = PagePadding };
+        private static readonly Padding PagePadding = new Padding(Areas.Side, 8, Areas.Side, 8);
         private readonly LivePage livePage = new LivePage();
         private LiveController live;
         /// <summary>Gemeinsame Gerätesteuerung für DX-Cluster und Digital (Befehle laufen über den LiveController).</summary>
@@ -119,7 +119,7 @@ namespace Ft991aBackup
         private readonly TextBox txtMenuSearch = NewSearchBox();
         private readonly CheckBox chkOnlyChanged = new CheckBox { Text = L.T("Nur geänderte"), AutoSize = true, Margin = new Padding(16, 6, 3, 3), FlatStyle = FlatStyle.Flat };
 
-        private readonly Panel logPanel = new Panel { Dock = DockStyle.Bottom, Height = 130, Padding = new Padding(20, 0, 20, 8) };
+        private readonly Panel logPanel = new Panel { Dock = DockStyle.Bottom, Height = 130, Padding = new Padding(Areas.Side, 0, Areas.Side, 8) };
         private readonly LogHeader logHeader = new LogHeader { Dock = DockStyle.Top, Height = 26 };
         private readonly TextBox txtLog = new TextBox
         {
@@ -333,7 +333,7 @@ namespace Ft991aBackup
             lblBy.Click += (s, e) => Shell.Open(AppInfo.WebUrl);
             lblBy.MouseEnter += (s, e) => lblBy.Font = new Font(lblBy.Font, FontStyle.Underline);
             lblBy.MouseLeave += (s, e) => lblBy.Font = new Font(lblBy.Font, FontStyle.Regular);
-            new ToolTip().SetToolTip(lblBy, L.T("Programmseite auf dg1mlk.de öffnen"));
+            new ModernTip().SetToolTip(lblBy, L.T("Programmseite auf dg1mlk.de öffnen"));
             btnTheme.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             header.Controls.Add(lblTitle);
             header.Controls.Add(lblSubtitle);
@@ -476,10 +476,9 @@ namespace Ft991aBackup
             gridMenu.Columns.AddRange(new DataGridViewColumn[] { mNr, mName, mValue, mMeaning, mOrig, mRange });
         }
 
-        private Panel Card(Control inner)
+        private static CardPanel Card(Control inner)
         {
-            var card = new Panel { Dock = DockStyle.Fill, Padding = new Padding(1) };
-            card.Tag = "card";
+            var card = new CardPanel();
             card.Controls.Add(inner);
             return card;
         }
@@ -545,7 +544,6 @@ namespace Ft991aBackup
             Controls.Add(logPanel);
             Controls.Add(progress);
             Controls.Add(statusBar);
-            Controls.Add(tabShadow);
             Controls.Add(actionsRow);
             Controls.Add(receiverBar);
             Controls.Add(header);
@@ -765,6 +763,8 @@ namespace Ft991aBackup
                 tabs[k].Checked = k == i;
                 tabs[k].Invalidate();
             }
+            // Digital reicht bis an den Fensterrand wie Kopf und Reiterzeile und hält seine Abstände selbst (Wunsch DG1MLK 2026-12-29)
+            content.Padding = i == 2 ? Padding.Empty : PagePadding;
         }
 
         // ================================================================ Theme
@@ -775,20 +775,18 @@ namespace Ft991aBackup
             SuspendLayout();
             BackColor = t.Bg;
             ForeColor = t.Text;
-            header.BackColor = t.RadioStyle ? t.Bg : t.Surface;
+            header.BackColor = t.Bg;
             receiverBar.ApplyTheme(header.BackColor);
-            actionsRight.BackColor = actionsRow.BackColor = tabBar.BackColor = t.TabBar;
+            actionsRight.BackColor = actionsRow.BackColor = tabBar.BackColor = t.Bg;
             actions.BackColor = t.Bg;
-            connBar.BackColor = t.Surface;
-            tabBar.Invalidate(); actionsRight.Invalidate(); tabShadow.Invalidate();
+            connBar.BackColor = t.Bg;
+            tabBar.Invalidate(); actionsRight.Invalidate();
             content.BackColor = t.Bg;
             memPage.BackColor = menuPage.BackColor = t.Bg;
-            logPanel.BackColor = t.Bg;
-            logSplitter.BackColor = t.Bg;
-            statusBar.BackColor = t.Surface;
+            statusBar.BackColor = t.Bg;
+            logPanel.BackColor = logSplitter.BackColor = logHeader.BackColor = t.Bg;
             progress.BackColor = t.Bg;
             lblTitle.ForeColor = t.Text;
-            logHeader.BackColor = t.Bg; logHeader.Invalidate();
             lblStatus.ForeColor = t.Muted;
             lblChanges.ForeColor = t.Warn;
             foreach (var l in mutedLabels) l.ForeColor = t.Muted;
@@ -805,8 +803,6 @@ namespace Ft991aBackup
             }
             foreach (var c in new[] { cbRig, cbPort, cbBaud, cbStop }) { c.BackColor = t.Surface2; c.ForeColor = t.Text; c.Invalidate(); }
             txtCiv.BackColor = t.Surface2; txtCiv.ForeColor = t.Text; lblCiv.ForeColor = t.Muted;
-            foreach (Control c in Descendants(this))
-                if (c is Panel && Equals(c.Tag, "card")) c.BackColor = t.Border;
             foreach (var b in Descendants(this).OfType<ModernButton>()) b.Invalidate();
             btnTheme.Text = t.Name == "dark" ? "☀  Design: Dunkel" : t.Name == "light" ? "◐  Design: Hell" : "▣  Design: FT-991A";
             lblTitle.Font = new Font(t.RadioStyle ? "Bahnschrift SemiBold" : "Segoe UI Semibold", 17f);
@@ -2317,7 +2313,7 @@ namespace Ft991aBackup
             logPanel.SuspendLayout();
             logHeader.Open = open;
             txtLog.Parent.Visible = logSplitter.Visible = open;
-            logPanel.Padding = new Padding(20, 0, 20, open ? 8 : 0);
+            logPanel.Padding = new Padding(Areas.Side, 0, Areas.Side, open ? 8 : 0);
             logPanel.Height = open ? logOpenHeight : logHeader.Height;
             logPanel.ResumeLayout(true);
             if (open) { txtLog.SelectionStart = txtLog.TextLength; txtLog.ScrollToCaret(); }

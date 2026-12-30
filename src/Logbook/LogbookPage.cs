@@ -21,7 +21,7 @@ internal sealed class LogbookPage : Panel
     private readonly ModernButton add = new(L.T("Neuer Eintrag …")), edit = new(L.T("Bearbeiten …")), remove = new(L.T("Löschen")),
         exportNew = new(L.T("Neue als ADIF ausgeben …"), ButtonKind.Primary), exportAll = new(L.T("Alle ausgeben …")), import = new(L.T("ADIF einlesen …"));
     private readonly Label count = new() { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
-    private readonly Panel card = new() { Dock = DockStyle.Fill, Padding = new Padding(1), Tag = "card" };
+    private readonly CardPanel card = new();
     private readonly Timer poll = new() { Interval = 2000 };
     private readonly List<QsoRecord> pending = []; // noch nicht gespeichert, weil die Datei nicht erreichbar war
 
@@ -39,13 +39,13 @@ internal sealed class LogbookPage : Panel
         this.store = store ?? LogStore.Default();
         Dock = DockStyle.Fill;
         Visible = false;
-        Padding = new Padding(16, 10, 16, 6);
+        Padding = Padding.Empty; // Abstand zum Rand hält das Hauptfenster
 
         search.PlaceholderText = L.T("Rufzeichen, Band, Name …");
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(0, 0, 0, 4) };
         foreach (var b in new[] { add, edit, remove, exportNew, exportAll, import }) b.Margin = new Padding(0, 1, 8, 4);
         top.Controls.AddRange([search, add, edit, remove, exportNew, exportAll, import]);
-        var tip = new ToolTip();
+        var tip = new ModernTip();
         tip.SetToolTip(exportNew, L.T("Nur Kontakte, die noch nicht oder nach einer Änderung noch nicht wieder ausgegeben wurden."));
         tip.SetToolTip(import, L.T("Kontakte aus einem anderen Logprogramm übernehmen. Schon vorhandene werden übersprungen."));
 
@@ -171,7 +171,6 @@ internal sealed class LogbookPage : Panel
     {
         var t = Theme.Current;
         BackColor = t.Bg;
-        card.BackColor = t.Border;
         count.ForeColor = t.Muted;
         search.BackColor = t.Surface2; search.ForeColor = t.Text;
         MainForm.StyleGrid(grid, t);

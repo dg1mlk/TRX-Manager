@@ -13,37 +13,37 @@ namespace Ft991aBackup
         public bool IsDark;
         public Color Bg, Surface, Surface2, Hover, Border, Text, Muted, Accent, AccentHover, Warn, WarnHover,
                      Changed, Error, Selection, GridLine, Header, LogBg, Success, Danger;
+        /// <summary>Eingabefeld auf einer Fläche.</summary>
+        public Color Field;
 
         public static readonly Theme Dark = new Theme
         {
             IsDark = true,
-            Bg = Hex("#1B1D21"), Surface = Hex("#22252A"), Surface2 = Hex("#2C3036"), Hover = Hex("#383D45"),
-            Border = Hex("#3A3F47"), Text = Hex("#E8EAED"), Muted = Hex("#9AA0A6"),
+            Bg = Hex("#121417"), Surface = Hex("#1C1F24"), Surface2 = Hex("#2A2E35"), Hover = Hex("#383D46"), Field = Hex("#121417"),
+            Border = Hex("#30353D"), Text = Hex("#E8EAEE"), Muted = Hex("#959CA7"),
             Accent = Hex("#4C8DF6"), AccentHover = Hex("#6AA1F8"), Warn = Hex("#E0892B"), WarnHover = Hex("#EBA052"),
-            Changed = Hex("#4A4120"), Error = Hex("#5C2B2B"), Selection = Hex("#2D4A73"), GridLine = Hex("#2E3238"),
-            Header = Hex("#262A2F"), LogBg = Hex("#17191C"), Success = Hex("#3FB950"), Danger = Hex("#F85149")
+            Changed = Hex("#4A4120"), Error = Hex("#5C2B2B"), Selection = Hex("#253A5C"), GridLine = Hex("#282C33"),
+            Header = Hex("#1C1F24"), LogBg = Hex("#1C1F24"), Success = Hex("#4CC38A"), Danger = Hex("#F0564D")
         };
 
         public static readonly Theme Light = new Theme
         {
             IsDark = false,
-            Bg = Hex("#F3F4F6"), Surface = Hex("#FFFFFF"), Surface2 = Hex("#EEF0F3"), Hover = Hex("#E0E4EA"),
-            Border = Hex("#D5D9DF"), Text = Hex("#1F2328"), Muted = Hex("#6B7280"),
+            Bg = Hex("#ECEEF2"), Surface = Hex("#FFFFFF"), Surface2 = Hex("#DFE4EB"), Hover = Hex("#D0D7E0"), Field = Hex("#F3F5F8"),
+            Border = Hex("#D3D9E1"), Text = Hex("#1D2127"), Muted = Hex("#626A76"),
             Accent = Hex("#2563EB"), AccentHover = Hex("#1D4ED8"), Warn = Hex("#D97706"), WarnHover = Hex("#B45309"),
-            Changed = Hex("#FFF4C2"), Error = Hex("#FFD9D9"), Selection = Hex("#CFE3FB"), GridLine = Hex("#ECEEF1"),
-            Header = Hex("#F6F7F9"), LogBg = Hex("#FAFAFB"), Success = Hex("#1A7F37"), Danger = Hex("#CF222E")
+            Changed = Hex("#FFF4C2"), Error = Hex("#FFD9D9"), Selection = Hex("#D3E2FC"), GridLine = Hex("#ECEEF2"),
+            Header = Hex("#FFFFFF"), LogBg = Hex("#FFFFFF"), Success = Hex("#187A43"), Danger = Hex("#CF222E")
         };
 
         public static Theme Current = Dark;
 
-        /// <summary>Reiterzeile des Hauptfensters: hebt sich vom Kopf darüber und vom Inhalt darunter ab.</summary>
-        public Color TabBar { get { return IsDark ? Mix(Surface, Surface2, 0.8f) : Mix(Surface2, Border, 0.5f); } }
-
         /// <summary>"dark", "light" oder "radio".</summary>
         public string Name = "dark";
-        /// <summary>FT-991A-Stil: Tasten mit Verlauf, Display-Flächen schwarz.</summary>
+        /// <summary>FT-991A-Stil: Schrift und Akzentfarbe wie am Gerät, sonst wie das dunkle Design.</summary>
         public bool RadioStyle;
-        public Color Display = Color.Black;
+        /// <summary>Anzeigen im Kopf, in jedem Design dunkel.</summary>
+        public static readonly Color Display = Hex("#0B0E12");
 
         /// <summary>Farben laut Menü 006 DISPLAY COLOR: 0 BLUE … 6 SKY BLUE.</summary>
         public static readonly string[] DisplayColorNames = { "Blau", "Grau", "Grün", "Orange", "Lila", "Rot", "Himmelblau" };
@@ -51,7 +51,7 @@ namespace Ft991aBackup
 
         static Theme() { Dark.Name = "dark"; Light.Name = "light"; }
 
-        /// <summary>Design im Stil des FT-991A: Graphit-Gehäuse, schwarzes Display, Akzent in der Display-Farbe.</summary>
+        /// <summary>Design im Stil des FT-991A: wie das dunkle Design, Akzent in der Display-Farbe.</summary>
         public static Theme Radio(int displayColor)
         {
             if (displayColor < 0 || displayColor >= DisplayColorHex.Length) displayColor = 0;
@@ -59,14 +59,12 @@ namespace Ft991aBackup
             return new Theme
             {
                 Name = "radio", IsDark = true, RadioStyle = true,
-                Bg = Hex("#121315"), Surface = Hex("#1C1D20"), Surface2 = Hex("#2A2C30"), Hover = Hex("#3A3D42"),
-                Border = Hex("#34373C"), Text = Hex("#E6E9EE"), Muted = Hex("#8E949C"),
+                Bg = Dark.Bg, Surface = Dark.Surface, Surface2 = Dark.Surface2, Hover = Dark.Hover, Field = Dark.Field,
+                Border = Dark.Border, Text = Dark.Text, Muted = Dark.Muted,
                 Accent = acc, AccentHover = Mix(acc, Color.White, 0.2f),
                 Warn = Hex("#C8372D"), WarnHover = Hex("#DE4C41"),
-                Changed = Mix(Hex("#05070A"), Hex("#FFC84A"), 0.22f), Error = Hex("#4E1F1F"),
-                Selection = Mix(Hex("#05070A"), acc, 0.32f), GridLine = Mix(Hex("#05070A"), acc, 0.12f),
-                Header = Mix(Hex("#05070A"), acc, 0.18f), LogBg = Hex("#05070A"),
-                Success = Hex("#3DDC84"), Danger = Hex("#FF5A52"), Display = Hex("#05070A")
+                Changed = Dark.Changed, Error = Dark.Error, Selection = Mix(Dark.Surface, acc, 0.26f), GridLine = Dark.GridLine,
+                Header = Dark.Header, LogBg = Dark.LogBg, Success = Dark.Success, Danger = Dark.Danger
             };
         }
 
@@ -159,16 +157,16 @@ namespace Ft991aBackup
         public override Color SeparatorLight { get { return T.Border; } }
     }
 
-    public enum ButtonKind { Normal, Primary, Warn, Tab, Ghost }
+    public enum ButtonKind { Normal, Primary, Warn, Tab, Ghost, Segment }
 
     /// <summary>Flache Schaltfläche mit abgerundeten Ecken.</summary>
     public class ModernButton : Button
     {
         public ButtonKind Kind = ButtonKind.Normal;
-        public bool Checked; // für Tab-Schaltflächen
-        /// <summary>Liegt in der Reiterzeile des Hauptfensters: kräftigere Farben, damit Schrift und Knopf sich abheben.</summary>
-        private bool OnTabBar { get { return Parent is TabStrip; } }
+        public bool Checked; // für Tab-Schaltflächen und Umschaltleisten
         private bool hover, down;
+        /// <summary>Mit der Taste links bzw. rechts daneben zu einer Gruppe verbunden: dort keine runden Ecken.</summary>
+        public bool JoinLeft, JoinRight;
 
         public ModernButton(string text, ButtonKind kind = ButtonKind.Normal)
         {
@@ -185,6 +183,7 @@ namespace Ft991aBackup
 
         /// <summary>Platz links und rechts neben der Schrift eines Reiters, zusammen.</summary>
         public const int TabPadding = 24;
+        private const int TabInset = 4;
 
         public void FitWidth()
         {
@@ -203,57 +202,40 @@ namespace Ft991aBackup
             var t = Theme.Current;
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            if (OnTabBar) TabStrip.PaintBar(g, Width, Top, Parent.Height);
-            else BarSurface.PaintBehind(g, this);
+            BarSurface.PaintBehind(g, this);
 
             Color bg, fg;
             switch (Kind)
             {
                 case ButtonKind.Primary: bg = hover ? t.AccentHover : t.Accent; fg = Color.White; break;
                 case ButtonKind.Warn: bg = hover ? t.WarnHover : t.Warn; fg = Color.White; break;
-                case ButtonKind.Tab: bg = hover && !Checked ? (OnTabBar ? t.Hover : t.Surface2) : Color.Transparent; fg = Checked ? t.Text : OnTabBar ? Theme.Mix(t.Muted, t.Text, 0.4f) : t.Muted; break;
+                case ButtonKind.Tab: bg = Checked ? t.Selection : hover ? t.Surface2 : Color.Transparent; fg = Checked ? (t.IsDark ? Theme.Mix(t.Accent, Color.White, 0.55f) : t.Accent) : hover ? t.Text : t.Muted; break;
                 case ButtonKind.Ghost: bg = hover ? t.Surface2 : Color.Transparent; fg = Tag is Color tagColor ? tagColor : t.Text; break; // Tag = eigene Schriftfarbe (z. B. ⏻)
-                default: bg = OnTabBar ? (hover ? Theme.Mix(t.Hover, t.Text, 0.12f) : t.Hover) : BarSurface.On(this) ? BarSurface.Face(hover) : hover ? t.Hover : t.Surface2; fg = t.Text; break;
+                case ButtonKind.Segment: bg = Checked ? (hover ? t.AccentHover : t.Accent) : hover ? t.Surface2 : Color.Transparent; fg = Checked ? Color.White : Theme.Mix(t.Muted, t.Text, 0.75f); break;
+                default: bg = hover ? t.Hover : t.Surface2; fg = t.Text; break;
             }
-            if (!Enabled) { fg = t.Muted; if (Kind != ButtonKind.Tab && Kind != ButtonKind.Ghost) bg = Blend(bg, BarSurface.Behind(this), 0.55f); }
+            if (!Enabled) { fg = t.Muted; if (Kind != ButtonKind.Tab && Kind != ButtonKind.Ghost && bg.A > 0) bg = Blend(bg, BarSurface.Behind(this), 0.55f); }
             if (down && Enabled && bg.A > 0) bg = Blend(bg, Color.Black, 0.15f);
 
-            var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-            if (bg.A > 0 && Kind != ButtonKind.Tab) PaintFace(g, t, ClientRectangle, bg, 6);
-            else if (bg.A > 0)
-                using (var path = Theme.RoundRect(r, 6))
-                using (var b = new SolidBrush(bg)) g.FillPath(b, path);
+            // Der gewählte Reiter ist eine Pille, etwas niedriger als die Zeile
+            var face = Kind == ButtonKind.Tab ? Rectangle.Inflate(ClientRectangle, 0, -TabInset) : Rectangle.FromLTRB(JoinLeft ? -8 : 0, 0, Width + (JoinRight ? 8 : 0), Height);
+            if (bg.A > 0) PaintFace(g, face, bg, Kind == ButtonKind.Tab ? face.Height / 2 : 6);
 
-            var textRect = new Rectangle(0, 0, Width, Kind == ButtonKind.Tab ? Height - 4 : Height);
+            if (JoinLeft) using (var p = new Pen(BarSurface.Behind(this))) g.DrawLine(p, 0, 0, 0, Height);
+            var textRect = ClientRectangle;
             TextRenderer.DrawText(g, Text, Font, textRect, fg, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-
-            if (Kind == ButtonKind.Tab && Checked)
-                using (var b = new SolidBrush(t.Accent))
-                using (var path = Theme.RoundRect(new RectangleF(10, Height - 4, Width - 20, 3), 1.5f)) g.FillPath(b, path);
 
             if (Focused && ShowFocusCues && Kind != ButtonKind.Tab)
                 using (var p = new Pen(t.Accent, 1.5f))
                 using (var path = Theme.RoundRect(new RectangleF(1.5f, 1.5f, Width - 3.5f, Height - 3.5f), 5)) g.DrawPath(p, path);
         }
 
-        /// <summary>Fläche einer Taste malen (auch für die Tasten − und + der Regler). radius gilt für die flachen Designs.</summary>
-        internal static void PaintFace(Graphics g, Theme t, Rectangle area, Color face, int radius)
+        /// <summary>Fläche einer Taste malen (auch für die Tasten − und + der Regler).</summary>
+        internal static void PaintFace(Graphics g, Rectangle area, Color face, int radius)
         {
             var r = new RectangleF(area.X + 0.5f, area.Y + 0.5f, area.Width - 1.5f, area.Height - 1.5f);
-            if (!t.RadioStyle)
-            {
-                using (var path = Theme.RoundRect(r, radius))
-                using (var b = new SolidBrush(face)) g.FillPath(b, path);
-                return;
-            }
-            // Taste wie am Gerät: leichter Verlauf, dunkler Rand, heller Lichtrand oben
-            using (var path = Theme.RoundRect(r, 4))
-            {
-                using (var b = new LinearGradientBrush((RectangleF)area, Theme.Mix(face, Color.White, 0.10f), Theme.Mix(face, Color.Black, 0.25f), 90f))
-                    g.FillPath(b, path);
-                using (var p = new Pen(Theme.Mix(face, Color.Black, 0.45f))) g.DrawPath(p, path);
-            }
-            using (var p = new Pen(Color.FromArgb(45, 255, 255, 255))) g.DrawLine(p, area.X + 4, area.Y + 1.5f, area.Right - 5, area.Y + 1.5f);
+            using (var path = Theme.RoundRect(r, radius))
+            using (var b = new SolidBrush(face)) g.FillPath(b, path);
         }
 
         private static Color Blend(Color a, Color b, float amount)
@@ -276,15 +258,30 @@ namespace Ft991aBackup
             Margin = new Padding(0, 4, 14, 0);
         }
 
+        /// <summary>Lautsprecher vor dem gewählten Eintrag, statt einer Beschriftung daneben.</summary>
+        public bool SpeakerIcon;
+
         protected override void OnDrawItem(DrawItemEventArgs e)
         {
             var t = Theme.Current;
             bool edit = (e.State & DrawItemState.ComboBoxEdit) != 0;
             bool sel = (e.State & DrawItemState.Selected) != 0 && !edit;
             using (var b = new SolidBrush(sel ? t.Selection : BarSurface.On(this) ? BarSurface.Field : t.Surface2)) e.Graphics.FillRectangle(b, e.Bounds);
+            int left = 4;
+            if (edit && SpeakerIcon)
+            {
+                left = 27;
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                float x = e.Bounds.X + 6, y = e.Bounds.Y + e.Bounds.Height / 2f;
+                var color = Enabled ? BarSurface.Caption : t.Muted;
+                using (var b = new SolidBrush(color))
+                    e.Graphics.FillPolygon(b, new[] { new PointF(x, y - 2.5f), new PointF(x + 3, y - 2.5f), new PointF(x + 7.5f, y - 6), new PointF(x + 7.5f, y + 6), new PointF(x + 3, y + 2.5f), new PointF(x, y + 2.5f) });
+                using (var p = new Pen(color, 1.4f)) { e.Graphics.DrawArc(p, x + 5, y - 3.5f, 6, 7, -55, 110); e.Graphics.DrawArc(p, x + 4, y - 6.5f, 11, 13, -55, 110); }
+                e.Graphics.SmoothingMode = SmoothingMode.None;
+            }
             if (e.Index >= 0)
                 TextRenderer.DrawText(e.Graphics, Convert.ToString(Items[e.Index]), Font,
-                    new Rectangle(e.Bounds.X + 4, e.Bounds.Y, e.Bounds.Width - 4, e.Bounds.Height),
+                    new Rectangle(e.Bounds.X + left, e.Bounds.Y, e.Bounds.Width - left, e.Bounds.Height),
                     Enabled ? t.Text : t.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
         }
     }
@@ -361,7 +358,7 @@ namespace Ft991aBackup
         private int freqX, freqY;
         private TextBox editor;
         private readonly ContextMenuStrip modeMenu = new ContextMenuStrip();
-        private readonly ToolTip tip = new ToolTip();
+        private readonly ToolTip tip = new ModernTip();
 
         private bool On { get { return status != null && status.Valid; } }
         private long ShownHz { get { return PreviewHz > 0 ? PreviewHz : On ? status.FrequencyHz : 0; } }
@@ -488,12 +485,9 @@ namespace Ft991aBackup
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             g.Clear(Parent != null ? Parent.BackColor : t.Bg);
             var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-            Color panel = t.RadioStyle ? t.Display : (t.IsDark ? Color.FromArgb(12, 14, 17) : Color.FromArgb(24, 28, 34));
-            using (var path = Theme.RoundRect(r, 6))
-            {
-                using (var b = new SolidBrush(panel)) g.FillPath(b, path);
-                using (var p = new Pen(Theme.Mix(panel, t.Accent, 0.45f))) g.DrawPath(p, path);
-            }
+            Color panel = Theme.Display;
+            using (var path = Theme.RoundRect(r, 8))
+            using (var b = new SolidBrush(panel)) g.FillPath(b, path);
             bool on = status != null && status.Valid;
             Color fg = on ? Color.FromArgb(235, 242, 250) : Color.FromArgb(90, 96, 104);
             Color acc = on ? t.Accent : Color.FromArgb(70, 76, 84);
@@ -526,6 +520,18 @@ namespace Ft991aBackup
             shownFreq = on ? f : ""; freqX = fx; freqY = (Height - sz.Height) / 2;
             TextRenderer.DrawText(g, f, big, new Point(fx, (Height - sz.Height) / 2), fg, TextFormatFlags.NoPadding);
 
+            // klein darüber: Ablage oder Split mit der Sendefrequenz (Wunsch DG1MLK 2026-12-30). Beim Abstimmen gilt die alte Sendefrequenz nicht mehr
+            ShiftText = ShiftLine();
+            if (ShiftText.Length > 0)
+            {
+                int cut = ShiftText.IndexOf(' '), y = Math.Max(2, freqY - 9);
+                string sign = cut > 0 ? ShiftText.Substring(0, cut) : ShiftText;
+                TextRenderer.DrawText(g, sign, tag, new Point(fx + 2, y), Color.FromArgb(255, 178, 46), TextFormatFlags.NoPadding);
+                if (cut > 0)
+                    TextRenderer.DrawText(g, ShiftText.Substring(cut + 1), small, new Point(fx + 10 + TextRenderer.MeasureText(g, sign, tag, Size.Empty, TextFormatFlags.NoPadding).Width, y),
+                        Color.FromArgb(200, 206, 214), TextFormatFlags.NoPadding);
+            }
+
             // rechts: Mode
             bool meter = on && status.SMeter >= 0;
             string modeShown = on ? modeText + " ▾" : "";
@@ -536,6 +542,15 @@ namespace Ft991aBackup
             if (meter && status.PowerW > 0)
                 TextRenderer.DrawText(g, status.PowerW + " W", small, new Rectangle(Width - 58, 31 + dy, 52, 14), Color.FromArgb(150, 158, 168),
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
+        }
+
+        /// <summary>Gezeigter Hinweis über der Frequenz, z. B. „DUP− TX 6.574.00“; "" = keiner.</summary>
+        internal string ShiftText { get; private set; } = "";
+
+        private string ShiftLine()
+        {
+            var s = On ? status.Shift : null;
+            return s == null || !s.Active ? "" : s.TxHz > 0 && PreviewHz == 0 ? s.Sign + " TX " + FormatFreq(s.TxHz) : s.Sign;
         }
 
         private static string FormatFreq(long hz)

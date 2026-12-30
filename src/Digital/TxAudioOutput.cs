@@ -19,7 +19,7 @@ internal interface ITxAudioSink : IDisposable
     int SampleRate { get; }
     /// <summary>Verzögerung zwischen Play und dem Ton am Gerät (für den Sendebeginn im Takt).</summary>
     double LatencySeconds { get; }
-    void Play(short[] pcm, CancellationToken cancel);
+    void Play(TxStream audio, CancellationToken cancel);
 }
 
 internal static class TxAudioOutput
@@ -84,18 +84,18 @@ internal sealed class WlanTxSink : ITxAudioSink
     /// <summary>Puffer im Gerät (300 ms, bei der Anmeldung angefordert).</summary>
     public double LatencySeconds => 0.3;
 
-    public void Play(short[] pcm, CancellationToken cancel)
+    public void Play(TxStream audio, CancellationToken cancel)
     {
         var clock = Stopwatch.StartNew();
-        for (int at = 0; at < pcm.Length && !cancel.IsCancellationRequested; at += IcomNetCivPort.TxBlock)
+        for (int at = 0; at < audio.Length && !cancel.IsCancellationRequested; at += IcomNetCivPort.TxBlock)
         {
             double wait = at / (double)SampleRate - LeadSeconds - clock.Elapsed.TotalSeconds;
             if (wait > 0 && cancel.WaitHandle.WaitOne((int)Math.Ceiling(wait * 1000))) return;
             var block = new short[IcomNetCivPort.TxBlock];
-            Array.Copy(pcm, at, block, 0, Math.Min(block.Length, pcm.Length - at));
+            audio.Read(block);
             port.SendAudio(block);
         }
-        double rest = pcm.Length / (double)SampleRate + LatencySeconds - clock.Elapsed.TotalSeconds;
+        double rest = audio.Length / (double)SampleRate + LatencySeconds - clock.Elapsed.TotalSeconds;
         if (rest > 0) cancel.WaitHandle.WaitOne((int)(rest * 1000));
     }
 
@@ -133,7 +133,7 @@ internal sealed class WaveOutSink : ITxAudioSink
     public int SampleRate => 48000;
     public double LatencySeconds => 0.03;
 
-    public void Play(short[] pcm, CancellationToken cancel)
+    public void Play(TxStream audio, CancellationToken cancel)
     {
         WaitHandle[] wait = [cancel.WaitHandle, signal];
         int at = 0, next = 0;
@@ -149,12 +149,11 @@ internal sealed class WaveOutSink : ITxAudioSink
                         if ((Marshal.PtrToStructure<WaveHeader>(headers[i]).Flags & HeaderDone) != 0) { queued[i] = false; progress.Restart(); }
                         else busy = true;
                     }
-                if (at >= pcm.Length && !busy) { cancel.WaitHandle.WaitOne(50); return; } // alles abgespielt, Laufzeit im USB-Codec abwarten
-                while (at < pcm.Length && !queued[next])
+                if (at >= audio.Length && !busy) { cancel.WaitHandle.WaitOne(50); return; } // alles abgespielt, Laufzeit im USB-Codec abwarten
+                while (at < audio.Length && !queued[next])
                 {
                     var block = new short[BufferSamples];
-                    int n = Math.Min(BufferSamples, pcm.Length - at);
-                    Array.Copy(pcm, at, block, 0, n);
+                    int n = audio.Read(block);
                     Marshal.Copy(block, 0, data[next], BufferSamples);
                     Check(waveOutWrite(handle, headers[next], HeaderSize)); // setzt „fertig“ selbst zurück
                     queued[next] = true;
@@ -167,7 +166,7 @@ internal sealed class WaveOutSink : ITxAudioSink
         }
         finally
         {
-            if (at < pcm.Length || cancel.IsCancellationRequested) waveOutReset(handle); // Abbruch: Ton sofort weg
+            if (at < audio.Length || cancel.IsCancellationRequested) waveOutReset(handle); // Abbruch: Ton sofort weg
         }
     }
 

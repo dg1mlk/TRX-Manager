@@ -69,7 +69,7 @@ internal static class FtxLook
 
     internal static void Flag(Graphics g, Rectangle source, int x, int y) => g.DrawImage(flags.Value, new Rectangle(new Point(x, y), FlagSize), source, GraphicsUnit.Pixel);
 
-    internal static Color Tint(Color color, float share) => Theme.Mix(Relief.Field, color, share);
+    internal static Color Tint(Color color, float share) => Theme.Mix(Areas.Field, color, share);
 
     internal static void Text(Graphics g, string text, Font font, Rectangle r, Color color, TextFormatFlags align = TextFormatFlags.Left) =>
         TextRenderer.DrawText(g, text, font, r, color, Flat | align | TextFormatFlags.EndEllipsis);
@@ -81,7 +81,7 @@ internal static class FtxLook
     {
         var t = Theme.Current;
         var mark = Mark(s);
-        var back = IsMine(s) ? Tint(t.Danger, 0.35f) : IsSent(s) ? Tint(Own, 0.12f) : tintCq && IsCq(s) ? Tint(t.Success, 0.12f) : Relief.Field;
+        var back = IsMine(s) ? Tint(t.Danger, 0.35f) : IsSent(s) ? Tint(Own, 0.12f) : tintCq && IsCq(s) ? Tint(t.Success, 0.12f) : Areas.Field;
         if ((e.State & DrawItemState.Selected) != 0) back = Theme.Mix(back, t.Selection, IsMine(s) ? 0.3f : 0.8f);
         using (var brush = new SolidBrush(back)) e.Graphics.FillRectangle(brush, e.Bounds);
         if (mark is { } color) using (var brush = new SolidBrush(color)) e.Graphics.FillRectangle(brush, e.Bounds.X, e.Bounds.Y, 4, e.Bounds.Height);
@@ -264,7 +264,8 @@ internal sealed class CqTiles : Control
     private readonly CqCallers callers = new();
     private readonly Func<string> partner;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
-    private readonly ToolTip tip = new();
+    /// <summary>Kurz und erst, wenn die Maus stehen bleibt: Der Hinweis liegt sonst über der nächsten Kachelreihe (DG1MLK 2026-12-29).</summary>
+    private readonly ToolTip tip = new ModernTip { InitialDelay = 1500, ReshowDelay = 1500, AutoPopDelay = 4000 };
     private int columns = 2, hover = -1, page;
     private CqCallers.Caller[] browsing = [];
     private long left;
@@ -282,7 +283,7 @@ internal sealed class CqTiles : Control
         ResizeRedraw = true;
         TabStop = false; // mit der Tastatur geht dasselbe in der Liste daneben
         AccessibleName = L.T("Rufen CQ");
-        tip.SetToolTip(this, L.T("Klick bereitet die Antwort vor, Doppelklick ruft sofort an. Mausrad blättert durch alle Rufer."));
+        ShowTip(false);
         timer.Tick += (_, _) => Renew();
         VisibleChanged += (_, _) => { timer.Enabled = Visible; Renew(); };
         SizeChanged += (_, _) => Renew();
@@ -300,7 +301,7 @@ internal sealed class CqTiles : Control
     internal void Clear() { callers.Clear(); page = 0; browsing = []; Invalidate(); }
 
     /// <summary>Allein in einem Bereich mit Rahmen; neben der Liste stehen die Kacheln schon in deren Rahmen.</summary>
-    private bool Framed => !Relief.Flat && Dock == DockStyle.Fill;
+    private bool Framed => Dock == DockStyle.Fill;
     private int Inset => Framed ? 6 : 0;
     private int HeadHeight => Framed ? 25 : 22;
     private int Start => HeadHeight + (Framed ? 4 : 0);
@@ -365,8 +366,17 @@ internal sealed class CqTiles : Control
         if (at == hover && more == overMore) return;
         hover = at;
         overMore = more;
+        ShowTip(at >= 0);
         Cursor = at >= 0 || more ? Cursors.Hand : Cursors.Default;
         Invalidate();
+    }
+
+    /// <summary>Hinweis zur Stelle unter der Maus; ein schon sichtbarer verschwindet und die Wartezeit beginnt neu.</summary>
+    private void ShowTip(bool onTile)
+    {
+        tip.Active = false;
+        tip.SetToolTip(this, onTile ? L.T("Doppelklick ruft sofort an.") : L.T("Mausrad blättert durch alle Rufer."));
+        tip.Active = true;
     }
 
     protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = -1; overMore = false; left = Environment.TickCount64; Invalidate(); }
@@ -410,8 +420,7 @@ internal sealed class CqTiles : Control
     {
         var t = Theme.Current;
         var g = e.Graphics;
-        g.Clear(Relief.Inside);
-        if (Framed) Relief.Head(g, Width, HeadHeight);
+        g.Clear(Areas.Field);
         string head = L.T("Rufen CQ");
         FtxLook.Text(g, head, FtxLook.Bold, new Rectangle(2 + Inset, 0, Width - 8, HeadHeight - 2), t.Text);
         if (Pages > 1)
@@ -429,8 +438,7 @@ internal sealed class CqTiles : Control
         var t = Theme.Current;
         bool contact = caller.Call == partner();
         var color = contact ? FtxLook.Own : caller.With.Length > 0 ? t.Muted : t.Success;
-        FtxLook.Box(g, r, hot ? t.Surface2 : Relief.Tile, contact ? color : t.Border);
-        using (var brush = new SolidBrush(color)) g.FillRectangle(brush, r.X + 1, r.Y + 5, 4, r.Height - 10);
+        Areas.Fill(g, r, 8, contact ? FtxLook.Tint(color, 0.22f) : hot ? t.Surface2 : Areas.Tile);
         string snr = FtxLook.Snr(caller.Spot);
         int right = r.Right - 12, snrWidth = FtxLook.Width(g, snr, FtxLook.Bold);
         FtxLook.Text(g, snr, FtxLook.Bold, new Rectangle(right - snrWidth, r.Y + 5, snrWidth + 1, 22), t.Text);

@@ -53,6 +53,7 @@ namespace Ft991aBackup
             this.live = live;
             Dock = DockStyle.Top;
             Height = 250;
+            DoubleBuffered = ResizeRedraw = true;
             Padding = new Padding(10, 4, 10, 8);
             bar.Controls.Add(title);
             bar.Controls.Add(btnOn);
@@ -80,7 +81,7 @@ namespace Ft991aBackup
             };
             btnReset.Click += (o, e) => { var h = MenuChangesRequested; if (h != null) h(); };
             btnHold.Click += (o, e) => SetFunc("SHLD", hold == 1 ? "0" : "1");
-            var tip = new ToolTip();
+            var tip = new ModernTip();
             tip.SetToolTip(btnRefDown, L.T("Referenzpegel des Band-Scopes"));
             tip.SetToolTip(btnRefUp, L.T("Referenzpegel des Band-Scopes"));
             tip.SetToolTip(btnSpeed, L.T("Geschwindigkeit des Band-Scopes"));
@@ -204,6 +205,12 @@ namespace Ft991aBackup
                 spanButtons[i].Invalidate();
             }
             btnOn.Invalidate(); btnMode.Invalidate();
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            e.Graphics.Clear(Areas.Ground);
+            Areas.Fill(e.Graphics, ClientRectangle, Areas.Radius, Areas.Field);
         }
 
         public void ApplyTheme()

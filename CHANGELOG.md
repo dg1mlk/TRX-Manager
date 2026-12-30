@@ -4,6 +4,31 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+## [0.20] – 2026-12-30
+
+### Hinweis
+- Die Neuerungen dieser Version sind bisher nur mit simulierten Geräten geprüft, nicht am Funkgerät.
+
+### Neu
+- Frequenzanzeige oben: Ist am Gerät eine Ablage oder Split eingeschaltet, steht klein über der Frequenz DUP−, DUP+ oder SPLIT und dahinter die Sendefrequenz.
+- Während des Sendens lassen sich verstellen: „Pegel“ im Reiter Digital sowie RF PWR und MIC GAIN in der Leiste oben, auch bei digitalen Sendungen. Der Pegel wirkt sofort auf die laufende Sendung. Leistung und Mic Gain werden vom Gerät zurückgelesen; nimmt es einen Wert nicht an, steht das im Protokoll. Beim Einmessen bleiben alle drei gesperrt.
+- WSPR: Ein Klick auf „Senden“ gilt für fünf Sendungen, danach schaltet sich das Senden von selbst ab. Dazwischen wird empfangen, nie wird in zwei Zyklen direkt hintereinander gesendet. Unter „Takt“ wählst du den Zyklus: den nächsten (Voreinstellung), Minute 00, 04, 08 …, Minute 02, 06, 10 … oder zufällig (im Mittel jeder vierte). Die Wahl bleibt gespeichert und lässt sich während der Serie ändern, sie gilt dann ab der nächsten Sendung. Die Statuszeile nennt Nummer und Beginn der nächsten Sendung. „Stopp (Esc)“, ein Wechsel von Frequenz oder Betriebsart, eingeschaltete Ablage oder Split, ein SWR über 3 und eine fehlgeschlagene Sendung beenden die Serie.
+
+### Geändert
+- Neues, ruhigeres Aussehen im ganzen Fenster, dunkel und hell: Die Bereiche sind leicht hellere, runde Flächen auf einem Grundton, ohne Verläufe, Schatten und Rahmen. Der gewählte Reiter ist farbig hinterlegt, Tasten, Tabellenköpfe und CQ-Kacheln sind schlichter. Das Design „FT-991A“ behält seine Akzentfarbe und sieht sonst aus wie „Dunkel“.
+- Reiter Digital: Die Auswahl „Darstellung“ aus 0.19 entfällt, es gibt nur noch dieses Aussehen. Eine gespeicherte Auswahl wird nicht mehr beachtet.
+- Reiter Digital: Die beiden Bedienzeilen sind aufgeräumt. Die Betriebsarten stehen als eine zusammenhängende Umschaltleiste links, Band und Haken rechts. Alle Felder sind gleich hoch und haben runde Ecken, „Ton“ und Tempo haben eigene Tasten − und +, „Einmessen“ und „Pegelton 10 s“ gehören sichtbar zusammen, „Vorlage“ sitzt im Textfeld und „Senden“ ganz rechts.
+- Die Hinweise beim Darüberfahren haben im ganzen Programm die Farben des gewählten Designs statt Weiß, lange Texte brechen um.
+- Alle Reiter nutzen die Breite des Fensters mit demselben schmalen Rand.
+- FT8/FT4: Der Hinweis an den CQ-Kacheln ist kürzer und erscheint erst, wenn die Maus eineinhalb Sekunden auf einer Kachel steht. Bisher verdeckte er sofort die Reihe darunter.
+
+### Behoben
+- Icom: Nach dem Aufruf eines Speicherkanals mit DUP−, DUP+ oder Split blieb die Ablage eingeschaltet, wenn man danach in eine digitale Betriebsart oder auf eine Frequenz aus KW-Hörplan, DX-Cluster oder Baken wechselte. Das Programm schaltet sie dabei jetzt aus und meldet es. In FM bleibt die Ablage für den Relaisbetrieb, die gespeicherten Kanäle werden nicht verändert. Von Hand eingeschalteter Split bleibt außerhalb des Digitalbetriebs an.
+- Senden auf falscher Frequenz: War am Gerät eine Ablage (DUP−, DUP+) oder Split eingeschaltet, sendeten „Einmessen“, „Pegelton“ und „Senden“ im Reiter Digital um die Ablage versetzt, ohne Warnung. Jetzt liest das Programm Ablage und Split und sendet digital dann nicht. Eine rote Warnung nennt die Sendefrequenz. Am Icom steht daneben ein Knopf zum Ausschalten.
+- Knopf TX und VOX: Die Bandgrenzen gelten bei Ablage oder Split für die wirkliche Sendefrequenz statt für die angezeigte. Relaisbetrieb mit Ablage geht weiter. VOX lässt sich nur noch einschalten, wenn das Gerät in einem Amateurfunkband senden würde.
+- Reiter Digital: Nach dem Verkleinern des Fensters blieb rechts manchmal ein Rollbalken stehen, obwohl alles hineinpasste.
+- Baken: Das Feld „Mein Locator“ war unten abgeschnitten.
+
 ## [0.19.1] – 2026-12-29
 
 ### Hinweis

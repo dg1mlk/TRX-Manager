@@ -119,6 +119,7 @@ namespace Ft991aBackup
             // (1) Senden
             if (cmd == 0x1C && sub == 0x00 && len >= 3 && p[2] != 0x00) return "tx";        // 1C 00 01 = TX
             if (cmd == 0x1C && sub == 0x01 && len >= 3 && p[2] == 0x02) return "tx";        // 1C 01 02 = Tuner abstimmen (sendet)
+            if (cmd == 0x1C && sub == 0x03 && len == 2) return null;                        // Sendefrequenz lesen (nur Abfrage)
             if (cmd == 0x1C && sub != 0x00 && sub != 0x01) return "tx";                      // übrige 1C-Befehle (z. B. Sendefrequenz-Monitor) nicht freigegeben
             if (cmd == 0x17) return "tx";                                                    // CW-Text senden
             if (cmd == 0x28) return len == 3 && sub == 0x00 && p[2] == 0x00 ? null : "tx";   // Sprachspeicher senden; 28 00 00 = Stopp
@@ -152,6 +153,8 @@ namespace Ft991aBackup
                 case 0x06: return len == 2 || len == 3 ? null : "unbekannt";      // Mode (+ Filter) setzen
                 case 0x07: return len <= 2 ? null : "unbekannt";                  // VFO-Betrieb wählen (kein Speichern)
                 case 0x08: return len <= 3 || (len == 4 && sub == 0xA0) ? null : "unbekannt"; // Speicherkanal bzw. -gruppe (A0) aufrufen (kein Speichern)
+                case 0x0C: return len == 1 ? null : "unbekannt";                  // Ablage lesen (setzen: 0D, nie)
+                case 0x0F: return len == 1 || (len == 2 && (sub == 0x00 || sub == 0x10)) ? null : "unbekannt"; // Split/Ablage lesen oder ausschalten, nie einschalten
                 case 0x11: return len <= 2 ? null : "unbekannt";                  // Abschwächer
                 case 0x14: return sub >= 0x01 && sub <= 0x12 && (len == 2 || len == 4) ? null : "unbekannt"; // Pegel lesen/setzen
                 case 0x15: return len == 2 ? null : "unbekannt";                  // Messwerte nur lesen

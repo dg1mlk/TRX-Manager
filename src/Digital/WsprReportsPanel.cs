@@ -43,7 +43,7 @@ internal sealed class WsprReportsPanel : Panel
     private readonly Label title = new() { Dock = DockStyle.Left, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI Semibold", 9.5f) };
     private readonly Label state = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly ModernButton refresh = new(L.T("Aktualisieren")) { Dock = DockStyle.Right, Margin = Padding.Empty };
-    private readonly HeadPanel top = new() { Dock = DockStyle.Top, Height = 30, Padding = new Padding(4, 1, 0, 3) };
+    private readonly Panel top = new() { Dock = DockStyle.Top, Height = 30, Padding = new Padding(4, 1, 0, 3) };
     private readonly Panel head = new() { Dock = DockStyle.Top, Height = 22 };
     private readonly Label empty = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(16) };
     private readonly ListBox list = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 22, BorderStyle = BorderStyle.None, IntegralHeight = false, Visible = false };
@@ -70,7 +70,7 @@ internal sealed class WsprReportsPanel : Panel
         top.Controls.AddRange([state, refresh, title]);
         Controls.AddRange([list, empty, head, top]);
         list.AccessibleName = title.Text;
-        var tips = new ToolTip { AutoPopDelay = 20000 };
+        var tips = new ModernTip { AutoPopDelay = 20000 };
         tips.SetToolTip(refresh, L.T("Fragt wspr.live nach den Meldungen der letzten 24 Stunden. Übertragen wird nur das eigene Rufzeichen."));
         tips.SetToolTip(head, L.T("Land nach dem Rufzeichen. Ortszeit der Station zum Zeitpunkt der Sendung, mit Sommerzeit; „ca.“ nahe einer Zeitzonengrenze, (+1) am nächsten Tag.\nEntfernung und Richtung gelten vom gesendeten Locator aus.\nSNR: Signal-Rausch-Abstand beim Empfänger, bezogen auf 2500 Hz.\nDrift: Frequenzänderung in Hz vom Anfang bis zum Ende der Sendung (knapp 2 Minuten), + steigend, - fallend. Mehr als ±1 kommt meist vom Sender.\nDie Empfänger melden ganze Zahlen. 0 heißt meist weniger als 1 Hz, kann aber auch „nicht gemessen“ bedeuten."));
         tips.SetToolTip(state, L.T("Drift: Median aller Rapporte, damit einzelne driftende Empfänger nicht stören. Dahinter steht, wie viele Rapporte überhaupt eine Drift nennen.\nDie übrigen melden 0: meist weniger als 1 Hz, vielleicht auch nicht gemessen."));
@@ -86,7 +86,7 @@ internal sealed class WsprReportsPanel : Panel
         SizeChanged += (_, _) => Invalidate();
     }
 
-    protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); Relief.Paint(e.Graphics, DisplayRectangle); }
+    protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); Areas.Paint(e.Graphics, DisplayRectangle); }
 
     internal IReadOnlyList<WsprReport> Reports => reports;
     internal string StateText => state.Text;
@@ -223,7 +223,7 @@ internal sealed class WsprReportsPanel : Panel
 
     private void DrawHead(Graphics g)
     {
-        g.Clear(Theme.Current.Surface2);
+        g.Clear(Areas.Field);
         foreach (var (c, area) in Cells(new Rectangle(0, 0, head.Width, head.Height)))
             TextRenderer.DrawText(g, L.T(c.Head), small, area, Theme.Current.Muted, Flat | (c.Right ? TextFormatFlags.Right : 0));
     }
@@ -252,12 +252,12 @@ internal sealed class WsprReportsPanel : Panel
     internal void ApplyTheme()
     {
         var t = Theme.Current;
-        BackColor = Relief.Ground;
-        Padding = Relief.Around;
-        top.BackColor = Relief.Inside;
-        title.BackColor = state.BackColor = HeadPanel.On;
+        BackColor = Areas.Ground;
+        Padding = Areas.Around;
+        top.BackColor = Areas.Field;
+        title.BackColor = state.BackColor = Areas.Field;
         title.ForeColor = t.Text;
-        list.BackColor = empty.BackColor = Relief.Field;
+        list.BackColor = empty.BackColor = Areas.Field;
         list.ForeColor = t.Text;
         empty.ForeColor = problem.Length > 0 ? t.Text : t.Muted;
         state.ForeColor = problem.Length > 0 ? t.Warn : t.Muted;

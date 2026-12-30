@@ -99,6 +99,9 @@ namespace Ft991aBackup
             return null;
         }
 
+        /// <summary>Split: Sendefrequenz auf VFO B; 0 = aus.</summary>
+        public long SplitHz;
+
         private string Handle(string c)
         {
             if (c.Length < 2) return "?;";
@@ -113,9 +116,9 @@ namespace Ft991aBackup
                     if (arg.Length == 0) return "FA" + FrequencyHz.ToString("D11") + ";";
                     if (arg.Length == 11 && Num(arg) >= 0) return Set(c, () => { FrequencyHz = Num(arg); if (Function == 2) Function = 0; });
                     return "?;";
-                case "FB": return arg.Length == 0 ? "FB" + FrequencyHz.ToString("D11") + ";" : "?;";
+                case "FB": return arg.Length == 0 ? "FB" + (SplitHz > 0 ? SplitHz : FrequencyHz).ToString("D11") + ";" : "?;";
                 case "FR": if (arg.Length == 0) return "FR" + Function + ";"; if (arg == "0" || arg == "1" || arg == "2") return Set(c, () => { Function = arg[0] - '0'; if (Function == 2) LoadChannel(); }); return "?;";
-                case "FT": return arg.Length == 0 ? "FT" + Math.Min(Function, 1) + ";" : "?;";
+                case "FT": return arg.Length == 0 ? "FT" + (SplitHz > 0 ? 1 : Math.Min(Function, 1)) + ";" : "?;";
                 case "MD": if (arg.Length == 0) return "MD" + Mode + ";"; if (arg.Length == 1 && "1234579".IndexOf(arg[0]) >= 0 || arg == "6") return Set(c, () => { Mode = arg[0]; if (!KenwoodMode.HasDataMode(Mode)) Data = false; }); return "?;";
                 case "DA":
                     if (!KenwoodMode.HasDataMode(Mode)) return "?;"; // nur LSB/USB/FM
@@ -125,7 +128,7 @@ namespace Ft991aBackup
                 case "IF":
                     if (arg.Length != 0) return "?;";
                     return "IF" + FrequencyHz.ToString("D11") + "     " + "+0000" + "0" + "0" + (Function == 2 ? Channel.ToString("000") : "000").Substring(0, 3)
-                           + (Transmitting ? "1" : "0") + Mode + Function + "0" + "0" + "0" + "00" + "0;";
+                           + (Transmitting ? "1" : "0") + Mode + Function + "0" + (SplitHz > 0 ? "1" : "0") + "0" + "00" + "0;";
                 case "SM": return arg == "0" ? "SM0" + (Transmitting ? 18 : rnd.Next(0, 31)).ToString("0000") + ";" : "?;";
                 case "RM":
                     if (arg.Length == 0) return "RM1" + (Transmitting ? 4 : 0).ToString("0000") + ";RM2" + "0000;RM3" + (Transmitting ? 9 : 0).ToString("0000") + ";";

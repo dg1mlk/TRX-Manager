@@ -38,14 +38,14 @@ namespace Ft991aBackup
         private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 26, BorderStyle = BorderStyle.None, IntegralHeight = false, Font = new Font("Segoe UI", 9.5f) };
         private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = 26 };
         private readonly Label hint = new Label { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
-        private readonly Panel card = new Panel { Dock = DockStyle.Fill, Padding = new Padding(1) };
+        private readonly CardPanel card = new CardPanel();
         /// <summary>Angaben zur gewählten Sendung: Standort, Leistung, Entfernung/Richtung, Sprachen, Ziel, Gültigkeit.</summary>
         private readonly Panel detail = new Panel { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(12, 6, 12, 4) };
         private readonly Label detailTitle = new Label { Dock = DockStyle.Top, Height = 20, Font = new Font("Segoe UI Semibold", 9.5f), AutoEllipsis = true };
         private readonly Label detailText = new Label { Dock = DockStyle.Fill, AutoEllipsis = true };
         private readonly FlowLayoutPanel locatorBox = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 190, WrapContents = false, FlowDirection = FlowDirection.RightToLeft };
         private readonly TextBox locator = new TextBox { Width = 76, BorderStyle = BorderStyle.FixedSingle, CharacterCasing = CharacterCasing.Upper, MaxLength = 6 };
-        private readonly ToolTip rowTip = new ToolTip { InitialDelay = 600, AutoPopDelay = 15000 };
+        private readonly ToolTip rowTip = new ModernTip { InitialDelay = 600, AutoPopDelay = 15000 };
         private int tipIndex = -1;
         private readonly Timer minuteTimer = new Timer { Interval = 30000 };
         private readonly FlowLayoutPanel stateRow = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 36, WrapContents = false };
@@ -61,7 +61,7 @@ namespace Ft991aBackup
             rig = rigControl;
             Dock = DockStyle.Fill;
             Visible = false;
-            Padding = new Padding(16, 10, 16, 10);
+            Padding = Padding.Empty; // Abstand zum Rand hält das Hauptfenster
 
             bandFilter.Items.Add(L.T("Alle Bänder"));
             bandFilter.Items.AddRange(ShortwaveSchedule.BandNames);
@@ -563,7 +563,6 @@ namespace Ft991aBackup
             var t = Theme.Current;
             stateRow.BackColor = Theme.Current.Bg;
             BackColor = t.Bg; ForeColor = t.Text;
-            card.BackColor = t.Border;
             foreach (Control inner in card.Controls) inner.BackColor = t.Surface;
             list.BackColor = t.Surface; list.ForeColor = t.Text;
             hint.BackColor = t.Surface; hint.ForeColor = t.Muted;

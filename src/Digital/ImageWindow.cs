@@ -36,7 +36,7 @@ internal sealed class ImageWindow : Form
         Controls.AddRange([View, bar]);
         smaller.AccessibleName = L.T("Verkleinern");
         larger.AccessibleName = L.T("Vergrößern");
-        new ToolTip().SetToolTip(View, L.T("Mausrad: Größe  ·  Ziehen: verschieben  ·  Doppelklick: Originalgröße oder einpassen"));
+        new ModernTip().SetToolTip(View, L.T("Mausrad: Größe  ·  Ziehen: verschieben  ·  Doppelklick: Originalgröße oder einpassen"));
 
         left.Click += (_, _) => RotateRequested?.Invoke(-1);
         right.Click += (_, _) => RotateRequested?.Invoke(1);

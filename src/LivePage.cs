@@ -174,7 +174,7 @@ namespace Ft991aBackup
             Color back = BarSurface.Behind(this), face = BarSurface.On(this) ? BarSurface.Face(lit) : lit ? t.Hover : t.Surface2;
             if (!usable) face = Theme.Mix(face, back, 0.55f);
             else if (pressed == key) face = Theme.Mix(face, Color.Black, 0.15f);
-            ModernButton.PaintFace(g, t, r, face, 4);
+            ModernButton.PaintFace(g, r, face, 5);
             int cx = r.Left + (r.Width - 1) / 2, cy = r.Top + (r.Height - 1) / 2;
             var keep = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.None; // scharfe Striche
@@ -227,7 +227,7 @@ namespace Ft991aBackup
         private readonly ModernButton btnUp = new ModernButton(L.T("▲  Kanal"));
         private readonly ModernButton btnDown = new ModernButton(L.T("▼  Kanal"));
         private readonly Label lblMemHint = new Label { Dock = DockStyle.Bottom, Height = 34, Text = L.T("Klick = Kanal am Gerät aufrufen"), TextAlign = ContentAlignment.MiddleLeft };
-        private readonly Panel leftCard = new Panel { Dock = DockStyle.Left, Width = 362, Padding = new Padding(1) };
+        private readonly CardPanel leftCard = new CardPanel { Dock = DockStyle.Left, Width = 366 };
         /// <summary>Verschiebbare Trennlinie zwischen Speicher und rechter Seite; die Breite wird gemerkt.</summary>
         private readonly Splitter gap = new Splitter { Dock = DockStyle.Left, Width = 12, MinSize = 240, MinExtra = 500, Cursor = Cursors.VSplit };
         /// <summary>Rechte Spalte: oben das Band-Scope (falls vorhanden), darunter die Funktionen.</summary>
@@ -254,7 +254,7 @@ namespace Ft991aBackup
         /// <summary>Stehen im Filter-Block statt als eigene Zeile.</summary>
         private static readonly string[] InFilterBlock = { "WIDTH", "SHIFT" };
         private readonly ContextMenuStrip choiceMenu = new ContextMenuStrip();
-        private readonly ToolTip tip = new ToolTip();
+        private readonly ToolTip tip = new ModernTip();
 
         public LiveController Controller;
         public event Action<string> Info;
@@ -315,7 +315,7 @@ namespace Ft991aBackup
                 var def = ColumnLayout[col];
                 var keys = def.Skip(1).Concat(col == ColumnLayout.Length - 1 ? rest : new string[0]).Select(LiveFuncs.ByKey).Where(x => x != null && !x.Hidden && !ReceiverBar.Shows(x.Key)).ToList();
                 if (keys.Count == 0 && def[0] != "Filter") continue; // alles schon in der Leiste oben
-                var card = new Panel { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(10, 6, 10, 8), Margin = new Padding(0, 0, 8, 8) };
+                var card = new CardPanel { AutoSize = true, Padding = new Padding(10, 6, 10, 8), Margin = new Padding(0, 0, 8, 8) };
                 var inner = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true };
                 var head = new Label { Text = L.T(def[0]), AutoSize = true, Font = new Font("Segoe UI Semibold", 9f), Margin = new Padding(0, 2, 0, 4) };
                 heads.Add(head);
@@ -751,17 +751,16 @@ namespace Ft991aBackup
             foreach (Control c in right.Controls) if ("gap".Equals(c.Tag)) c.BackColor = t.Bg;
             rightCol.BackColor = t.Bg;
             foreach (Control c in rightCol.Controls) if ("gap".Equals(c.Tag)) c.BackColor = t.Bg;
-            leftCard.BackColor = t.Border;
             left.BackColor = t.Surface;
             gap.BackColor = t.Bg;
             bandBar.BackColor = memButtons.BackColor = t.Surface;
-            list.BackColor = t.RadioStyle ? t.Display : t.Surface;
+            list.BackColor = t.Surface;
             list.ForeColor = t.Text;
             lblMem.ForeColor = t.Text;
             lblMemHint.ForeColor = lblSearch.ForeColor = t.Muted;
             txtSearch.BackColor = t.Surface2; txtSearch.ForeColor = t.Text;
             lblState.ForeColor = liveOn ? t.Success : t.Muted;
-            foreach (var c in cards) { c.BackColor = t.Surface; foreach (Control ch in c.Controls) ch.BackColor = t.Surface; }
+            foreach (var c in cards) foreach (Control ch in c.Controls) ch.BackColor = t.Surface;
             foreach (var c in chipFlows) c.BackColor = t.Surface;
             filterHost.BackColor = t.Surface;
             foreach (var h in heads) { h.ForeColor = t.Muted; h.BackColor = t.Surface; }
