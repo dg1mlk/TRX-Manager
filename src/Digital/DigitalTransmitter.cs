@@ -127,7 +127,10 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
             }
         };
         if (start is { } at)
+        {
             job.KeyAtUtc = at.UtcDateTime.AddSeconds(-TimeSync.CorrectionSeconds - sink.LatencySeconds - KeyLeadSeconds);
+            if (signal.MaxLateSeconds > 0) job.LatestKeyUtc = at.UtcDateTime.AddSeconds(signal.MaxLateSeconds - TimeSync.CorrectionSeconds - sink.LatencySeconds);
+        }
 
         using var stopAudio = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         using var abort = cancel.Register(job.Release);
@@ -138,7 +141,18 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
             // Beginn des hörbaren Tons: im Takt bzw. gleich nach dem Tasten. Bei Verspätung fehlt in FT8/FT4 der Anfang, sonst endet der Ton später
             var soonest = TimeSync.UtcNow.AddSeconds(sink.LatencySeconds + (start is null ? KeyLeadSeconds : 0));
             var begin = start is { } planned && planned > soonest ? planned : soonest;
-            if (start is { } onTime && signal.MaxLateSeconds > 0 && (begin - onTime).TotalSeconds is > CutFromSeconds and var late) tone = TxSignal.CutStart(tone, sink.SampleRate, late);
+            if (start is { } onTime && signal.MaxLateSeconds > 0 && (begin - onTime).TotalSeconds is > CutFromSeconds and var late)
+            {
+                if (late > signal.MaxLateSeconds)
+                {
+                    // Das Gerät hat zum Umschalten zu lange gebraucht: ohne Ton zurück auf Empfang
+                    job.Release();
+                    var ended = await completion.ConfigureAwait(false);
+                    ended.Error ??= TxJob.TooLateText;
+                    return ended;
+                }
+                tone = TxSignal.CutStart(tone, sink.SampleRate, late);
+            }
             TxStream audio;
             lock (gate)
             {
@@ -162,7 +176,7 @@ internal sealed class DigitalTransmitter(Func<TxJob, Task<TxResult>> transmit, F
             await player.ConfigureAwait(false);
         }
         var result = await completion.ConfigureAwait(false);
-        if (missed) result.Error ??= L.T("Nicht gesendet: Für diesen Takt war es zu spät. Bitte noch einmal „Senden“ drücken.");
+        if (missed) result.Error ??= TxJob.TooLateText;
         result.Error ??= audioError ?? (result.TimedOut ? L.T("Senden durch die Zeitbegrenzung beendet.") : null);
         return result;
     }
