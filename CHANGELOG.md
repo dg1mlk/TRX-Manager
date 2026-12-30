@@ -15,6 +15,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - FT8: Doppelmeldungen von DXpeditionen („K1ABC RR73; W9XYZ <T88XYZ> -12“) werden gelesen, auch ohne den neuen Modus. Bisher fehlten sie in der Liste.
 - Digital: neue Betriebsart JS8 mit Empfang und Senden. Der Decoder liest alle Geschwindigkeiten gleichzeitig und setzt Meldungen aus mehreren Teilen zusammen. Dazu gibt es Kacheln der gehörten Stationen und ein Gespräch mit Knöpfen für die üblichen Texte. Gesendet wird nur mit „Senden“, lange Texte gehen in mehreren Teilen hintereinander hinaus; vorher steht im Feld, wie lange das dauert. Selbsttätige Antworten und Lebenszeichen sendet das Programm nicht. Vollständige Kontakte stehen im Logbuch. Bisher nur mit erzeugten Signalen und simuliertem Gerät geprüft.
 
+### Geändert
+- Gerätemenüs im Kopf: Heißt ein Gerät wie sein Modell, steht der Name nur noch einmal da, etwa „IC-705 · WLAN 192.168.1.20“. Bei einem eigenen Namen bleibt die Zeile wie bisher.
+
 ### Behoben
 - Digital: Beim Öffnen des Reiters und beim Wechsel der Betriebsart (WSPR, FT8, CW …) flackerte die Seite, weil ihre Elemente mehrmals nacheinander neu gezeichnet wurden. Jetzt erscheint sie in einem Zug, auch schneller als bisher. Das gilt ebenso für den Wechsel zwischen den anderen Reitern.
 - SSTV-Empfang: Bilder in Robot 36, Robot 72 und PD hatten zu wenig Kontrast (Schwarz war dunkelgrau, Weiß hellgrau), weil der Wertebereich der Spezifikation nicht beachtet wurde. Bei PD 180 stimmte die Zeilendauer nicht genau. Mit erzeugten Signalen geprüft.
