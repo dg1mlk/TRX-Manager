@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Neu
+- Digital: MFSK (16, 32 und 64) und Olivia (4/125 bis 32/1000) empfangen und senden, auch mit Umlauten. Das neue Feld „Variante“ in der Bedienzeile gilt für beide Richtungen und wird je Betriebsart gemerkt. Die Lage im Spektrum darf etwa 45 Hz (MFSK) bzw. 70 Hz (Olivia) neben der Mitte angeklickt werden. Olivia benutzt wie PSK31 einen eigenen, etwas kleineren Pegel. Eine Sendung dauert höchstens 120 s, längere Texte lehnt das Programm mit Hinweis ab. Im Logbuch stehen Kontakte als MFSK16 bzw. OLIVIA 8/250. Mit erzeugten Signalen und gegen fldigi geprüft, noch nicht am Funkgerät.
+
 ## [0.21] – 2026-12-30
 
 ### Hinweis

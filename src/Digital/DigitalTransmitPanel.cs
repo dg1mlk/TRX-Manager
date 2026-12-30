@@ -1,6 +1,7 @@
 // Bedienzeile im Reiter „Digital“: Empfang, Tonlage, Takt, Pegel, Text, Vorlage, Senden/Stopp, Pegelton in einer oder zwei Zeilen; darunter Zyklus und Status.
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
@@ -70,6 +71,12 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private readonly ModernCombo slot = new() { Width = 100, ItemHeight = FieldItemHeight, Margin = new Padding(0, 0, 12, 0) };
     /// <summary>WSPR: in welchem Zyklus gesendet wird (Wunsch DG1MLK 2026-12-30), wie der Takt bei FT8.</summary>
     private readonly ModernCombo pace = new() { Width = 146, ItemHeight = FieldItemHeight, Margin = new Padding(0, 0, 12, 0), Visible = false, AccessibleName = L.T("Takt") };
+    /// <summary>MFSK und Olivia: Variante für Empfang und Senden, je Betriebsart gemerkt.</summary>
+    private readonly Label variantLabel = Caption(L.T("Variante"));
+    private readonly ModernCombo variant = new() { Width = 92, ItemHeight = FieldItemHeight, Margin = new Padding(0, 0, 12, 0), Visible = false, AccessibleName = L.T("Variante") };
+    private readonly Dictionary<string, string> variants = new() { ["MFSK"] = MfskVariant.Default.Name, ["OLIVIA"] = OliviaVariant.Default.Name };
+    /// <summary>Vom Nutzer gewählt.</summary>
+    internal event Action<string>? VariantChosen;
     private readonly MiniSlider level = new() { Min = 1, Max = 100, KeyWidth = 18, Width = 116, Margin = new Padding(0, 6, 4, 0) };
     private readonly Label levelText = Caption("");
     private readonly ModernButton calibrate = new(L.T("Einmessen")) { JoinRight = true, Margin = new Padding(4, 0, 0, 0) };
@@ -84,7 +91,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private LevelCalibration? calibration;
     /// <summary>Letzter ALC- und SWR-Rohwert beim Einmessen, -1 = noch keiner.</summary>
     private int sweepAlc = -1, sweepSwr = -1;
-    /// <summary>Pegel für Einton-Verfahren [0] und für PSK31 [1], dort etwas kleiner; der Regler zeigt den der gewählten Betriebsart.</summary>
+    /// <summary>Pegel für Einton-Verfahren [0] und für PSK31 und Olivia [1], dort etwas kleiner; der Regler zeigt den der gewählten Betriebsart.</summary>
     private readonly int[] levels = [15, 12]; // vorsichtige Anfangswerte (am IC-7110 über WLAN stand die ALC bei 30 % schon hoch)
     /// <summary>Wofür die Pegel eingemessen wurden (Band, Sendeleistung in W, Tonweg oder "" = unbekannt); null = von Hand eingestellt.</summary>
     private readonly (string Band, int PowerW, string Path)?[] measured = new (string, int, string)?[2];
@@ -178,7 +185,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         template.FitWidth();
         textField = new TextField(text, template);
         buttons.Controls.Add(send);
-        toneGroup.Controls.AddRange(toneOrder = [Caption(L.T("Ton")), tone, speed, slotLabel, slot, pace]);
+        toneGroup.Controls.AddRange(toneOrder = [Caption(L.T("Ton")), tone, speed, variantLabel, variant, slotLabel, slot, pace]);
         levelGroup.Controls.AddRange([Caption(L.T("Pegel")), level, levelText, calibrate, tune]);
         outputGroup.Controls.AddRange([Caption("TX"), output]);
         modulation.Controls.AddRange([input, switchInput]);
@@ -191,6 +198,13 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         slot.SelectedIndex = 0;
         pace.Items.AddRange([L.T("nächster"), "00, 04, 08 … min", "02, 06, 10 … min", L.T("zufällig")]);
         pace.SelectedIndex = 0;
+        variant.SelectedIndexChanged += (_, _) =>
+        {
+            if (loading || variant.SelectedItem is not string chosen) return;
+            variants[selection.Mode] = chosen;
+            Save();
+            VariantChosen?.Invoke(chosen);
+        };
         pace.SelectedIndexChanged += (_, _) =>
         {
             Save();
@@ -208,6 +222,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         tip.SetToolTip(output, L.T("Tonausgabe") + ": " + L.T("Wiedergabegerät des Funkgeräts, meist „USB Audio CODEC“ – nicht die PC-Lautsprecher."));
         tip.SetToolTip(slot, L.T("FT8/FT4: in welchem Takt gesendet wird. Beim Anklicken einer Meldung wird der Gegentakt gewählt."));
 
+        tip.SetToolTip(variant, L.T("Muss mit der Gegenstation übereinstimmen und gilt für Empfang und Senden.") + "\n" + L.T("MFSK: 16 ist üblich, 32 und 64 sind schneller und breiter.")
+            + "\n" + L.T("Olivia: Zahl der Töne / Bandbreite in Hz. 8/250 ist üblich; mehr Töne sind sicherer, mehr Bandbreite ist schneller."));
         tip.SetToolTip(pace, L.F("WSPR: in welchem 2-Minuten-Zyklus gesendet wird (Minute des Beginns). „Senden“ sendet {0}-mal, dazwischen wird empfangen, danach schaltet es sich ab. „zufällig“: im Mittel jeder 4. Zyklus.", SeriesCount));
 
         send.SendClicked += Send;
@@ -321,7 +337,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         SetCompact(true);
         int receiveWidth = WidthOf(receive), settingsWidth = WidthOf(settings), buttonsWidth = WidthOf(buttons);
         // lange Texte (CW, RTTY, PSK31) bekommen lieber eine eigene breite Zeile
-        int minText = selection.Mode switch { "CW" or "RTTY" or "PSK31" => 280, "FT8" or "FT4" => 150, _ => MinTextWidth } + template.Width;
+        int minText = selection.Mode switch { "CW" or "RTTY" or "PSK31" or "MFSK" or "OLIVIA" => 280, "FT8" or "FT4" => 150, _ => MinTextWidth } + template.Width;
         int left = receiveWidth + GroupGap + settingsWidth + 6;
         if (left + minText + 10 + buttonsWidth > width) return 0;
         receive.SetBounds(0, 0, receiveWidth, RowHeight);
@@ -381,6 +397,22 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         return top + CycleHeight + 6;
     }
 
+    /// <summary>MFSK und Olivia ohne Angabe: die zuletzt benutzte Variante.</summary>
+    internal DecoderSelection WithVariant(DecoderSelection next)
+        => next.Variant.Length == 0 && variants.TryGetValue(next.Mode, out var last) ? next with { Variant = last } : next;
+
+    private void ShowVariant()
+    {
+        variantLabel.Visible = variant.Visible = variants.ContainsKey(selection.Mode);
+        if (!variant.Visible) return;
+        bool before = loading;
+        loading = true;
+        object[] names = selection.Mode == "MFSK" ? [.. MfskVariant.All.Select(v => v.Name)] : [.. OliviaVariant.All.Select(v => v.Name)];
+        if (!variant.Items.Cast<object>().SequenceEqual(names)) { variant.Items.Clear(); variant.Items.AddRange(names); }
+        variant.SelectedItem = selection.Mode == "MFSK" ? MfskVariant.Find(selection.Variant).Name : OliviaVariant.Find(selection.Variant).Name;
+        loading = before;
+    }
+
     /// <summary>Betriebsart, RTTY-Daten und angeklickte Tonlage vom Empfänger übernehmen.</summary>
     internal void SetSelection(DecoderSelection next)
     {
@@ -391,6 +423,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         if (next.SelectedAudioHz is { } picked) SetTone(picked);
         else if (modeChanged) SetTone(next.Mode switch { "CW" => 700, "RTTY" => next.AudioCenterHz > 0 ? next.AudioCenterHz : 2040, "PSK31" => 1000, _ => 1500 });
         speed.Visible = next.Mode == "CW";
+        ShowVariant();
         slot.Visible = next.Mode is "FT8" or "FT4";
         slotLabel.Visible = next.Mode is "FT8" or "FT4" or "WSPR";
         pace.Visible = next.Mode == "WSPR";
@@ -488,7 +521,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private void Send()
     {
         var signal = TxSignal.Create(new TxRequest(selection.Mode, text.Text, (double)tone.Value, (int)speed.Value,
-            selection.RttyBaudX100 > 0 ? selection.RttyBaudX100 : 4545, selection.RttyShiftHz > 0 ? selection.RttyShiftHz : 170), TxGuard.Callsign, out var error);
+            selection.RttyBaudX100 > 0 ? selection.RttyBaudX100 : 4545, selection.RttyShiftHz > 0 ? selection.RttyShiftHz : 170, selection.Variant), TxGuard.Callsign, out var error);
         if (signal is null) { ShowStatus(LocatorMissing && text.Text.Trim().Length == 0 ? MissingLocatorText : error, true); return; }
         if (shift?.Problem is not null) { Run(signal, -1); return; } // sendet nicht, sagt nur warum
         // Falsche Frequenz: erst nachfragen. Der zweite Klick gilt für diese Frequenz und Betriebsart; ein Doppelklick zählt nicht
@@ -832,7 +865,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
                 level.Value = levels[LevelSlot];
                 ShowLevel();
                 Save();
-                string found = LevelSlot == 1 ? L.F("Pegel für PSK31 eingemessen: {0} %, die ALC greift dabei nicht ein.", r.LinearLevel)
+                string found = LevelSlot == 1 ? L.F("Pegel für PSK31 und Olivia eingemessen: {0} %, die ALC greift dabei nicht ein.", r.LinearLevel)
                     : L.F("Pegel eingemessen: {0} % (Leistung {1}, ALC {2} %).", r.Level, MeterCal.WattsAbout(r.PoRaw), MeterCal.AlcPercent(r.AlcRaw));
                 if (r.Swr > 0) ShowStatus(found);
                 else ShowStatus(found + " " + L.T("Das Gerät hat kein SWR gemeldet, es wurde nicht überwacht."), true);
@@ -1052,6 +1085,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
                 if (lines.Length > 5 && int.TryParse(lines[5], NumberStyles.None, CultureInfo.InvariantCulture, out int psk)) levels[1] = Math.Clamp(psk, 1, 100);
                 measured[1] = Measured(lines, 6, 10);
                 if (lines.Length > 8 && int.TryParse(lines[8], NumberStyles.None, CultureInfo.InvariantCulture, out int often) && often < pace.Items.Count) pace.SelectedIndex = often;
+                if (lines.Length > 11) variants["MFSK"] = MfskVariant.Find(lines[11]).Name;
+                if (lines.Length > 12) variants["OLIVIA"] = OliviaVariant.Find(lines[12]).Name;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -1079,7 +1114,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         if (loading || TestDevices is not null) return; // Selbsttest: Einstellungen des Nutzers nicht ändern
         try { SafeFile.WriteAllLines(SettingsFile, [levels[0].ToString(CultureInfo.InvariantCulture), savedOutput, speed.Value.ToString(CultureInfo.InvariantCulture),
             measured[0]?.Band ?? "", (measured[0]?.PowerW ?? -1).ToString(CultureInfo.InvariantCulture),
-            levels[1].ToString(CultureInfo.InvariantCulture), measured[1]?.Band ?? "", (measured[1]?.PowerW ?? -1).ToString(CultureInfo.InvariantCulture), pace.SelectedIndex.ToString(CultureInfo.InvariantCulture), measured[0]?.Path ?? "", measured[1]?.Path ?? ""]); }
+            levels[1].ToString(CultureInfo.InvariantCulture), measured[1]?.Band ?? "", (measured[1]?.PowerW ?? -1).ToString(CultureInfo.InvariantCulture), pace.SelectedIndex.ToString(CultureInfo.InvariantCulture), measured[0]?.Path ?? "", measured[1]?.Path ?? "", variants["MFSK"], variants["OLIVIA"]]); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
@@ -1093,8 +1128,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         foreach (var combo in receiveCombos) combo.BackColor = BarSurface.Field;
         foreach (var field in new FieldPanel[] { textField, tone, speed }) field.ApplyTheme();
         ShowInput();
-        output.BackColor = slot.BackColor = pace.BackColor = BarSurface.Field;
-        output.ForeColor = slot.ForeColor = pace.ForeColor = t.Text;
+        output.BackColor = variant.BackColor = slot.BackColor = pace.BackColor = BarSurface.Field;
+        output.ForeColor = variant.ForeColor = slot.ForeColor = pace.ForeColor = t.Text;
         status.ApplyTheme();
     }
 

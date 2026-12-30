@@ -7,15 +7,17 @@ using System.Linq;
 namespace Ft991aBackup.Digital;
 
 /// <summary>Angaben aus der Bedienung. AudioHz: Tonlage (CW/PSK31 Träger, RTTY Mitte, WSPR Mitte, FT8/FT4 tiefster Ton).</summary>
-internal sealed record TxRequest(string Mode, string Text, double AudioHz, int Wpm = 20, int RttyBaudX100 = 4545, int RttyShiftHz = 170);
+internal sealed record TxRequest(string Mode, string Text, double AudioHz, int Wpm = 20, int RttyBaudX100 = 4545, int RttyShiftHz = 170, string Variant = "");
 
 /// <summary>Fertig geprüftes Sendesignal. Render(Abtastrate, unteres Seitenband) liefert den Ton mit Amplitude 1.</summary>
 internal sealed record TxSignal(string Mode, string Text, double LowHz, double HighHz, Func<int, bool, float[]> Render)
 {
-    internal bool UsbOnly => Mode is "FT8" or "FT4" or "WSPR";
+    internal bool UsbOnly => Mode is "FT8" or "FT4" or "WSPR" or "MFSK" or "OLIVIA";
+    /// <summary>Betriebsart für das Logbuch: bei MFSK und Olivia mit der Variante, z. B. „MFSK16“.</summary>
+    internal string LogMode { get => field ?? Mode; init; }
     internal int CwToneHz { get; init; }
-    /// <summary>Schwankende Hüllkurve: Die ALC würde das Signal verzerren und verbreitern. Alle anderen Verfahren senden immer nur einen Ton.</summary>
-    internal static bool IsLinear(string mode) => mode == "PSK31";
+    /// <summary>Schwankende Hüllkurve: Die ALC würde das Signal verzerren und verbreitern. Olivia blendet die Töne ineinander. Alle anderen Verfahren senden immer nur einen Ton.</summary>
+    internal static bool IsLinear(string mode) => mode is "PSK31" or "OLIVIA";
 
     /// <summary>Takt in Sekunden (FT8 15, FT4 7,5, WSPR 120); 0 = Beginn jederzeit.</summary>
     internal double Period => PeriodOf(Mode);
@@ -29,7 +31,11 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
     internal double MaxLateSeconds => Mode switch { "FT8" => 2.5, "FT4" => 1.0, _ => 0 };
 
     internal static double PeriodOf(string mode) => mode switch { "FT8" => 15, "FT4" => 7.5, "WSPR" => 120, _ => 0 };
-    internal static bool CanSend(string mode) => mode is "CW" or "RTTY" or "PSK31" or "FT8" or "FT4" or "WSPR";
+    internal static bool CanSend(string mode) => mode is "CW" or "RTTY" or "PSK31" or "FT8" or "FT4" or "WSPR" or "MFSK" or "OLIVIA";
+    /// <summary>Freier Text ohne festen Takt: Verbindungen in Klartext, Rufzeichen im Text sind anklickbar.</summary>
+    internal static bool IsText(string mode) => mode is "CW" or "RTTY" or "PSK31" or "MFSK" or "OLIVIA";
+    /// <summary>MFSK und Olivia: längste Sendung am Stück; das Gerät schaltet nach TxJob.HardLimitSeconds in jedem Fall ab.</summary>
+    internal const int LongestText = 120;
 
     /// <summary>Nummer des Takts seit 1970 (gerade/ungerade wie bei WSJT-X: FT8 gerade = Sekunde 0 und 30).</summary>
     internal static long SlotIndex(DateTimeOffset time, double period) => (long)Math.Floor(time.ToUnixTimeMilliseconds() / (period * 1000));
@@ -74,6 +80,18 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
                 if (Reject(new string(text.Where(c => c > 126 || c < 32 && c != '\n' && c != '\r').Distinct().ToArray()), out error)) return null;
                 signal = new("PSK31", text, f - 40, f + 40, (rate, _) => Array.ConvertAll(Psk31Encoder.Audio(text + "\n", rate, f, 1.0), v => v / 32768f));
                 break;
+            case "MFSK":
+                if (Reject(ByteText.Unsupported(text), out error)) return null;
+                var mfsk = MfskVariant.Find(r.Variant);
+                if (TooLong(MfskEncoder.Seconds(text, mfsk), out error)) return null;
+                signal = new("MFSK", text, f - mfsk.Bandwidth / 2, f + mfsk.Bandwidth / 2, (rate, _) => MfskEncoder.Audio(text, rate, f, mfsk)) { LogMode = "MFSK" + mfsk.Name };
+                break;
+            case "OLIVIA":
+                if (Reject(ByteText.Unsupported(text), out error)) return null;
+                var olivia = OliviaVariant.Find(r.Variant);
+                if (TooLong(OliviaEncoder.Seconds(text + "\n", olivia), out error)) return null;
+                signal = new("OLIVIA", text, f - olivia.Bandwidth / 2.0, f + olivia.Bandwidth / 2.0, (rate, _) => OliviaEncoder.Audio(text + "\n", rate, f, olivia)) { LogMode = "OLIVIA " + olivia.Name };
+                break;
             case "FT8" or "FT4":
                 var protocol = r.Mode == "FT8" ? FtxProtocol.Ft8 : FtxProtocol.Ft4;
                 text = text.ToUpperInvariant();
@@ -96,11 +114,17 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
                 signal = new("WSPR", string.Join(' ', p), f - 5, f + 5, (rate, _) => WsprEncoder.Audio(symbols, rate, f));
                 break;
             default:
-                error = L.T("Senden geht in CW, RTTY, PSK31, FT8, FT4 und WSPR – bitte oben eine dieser Betriebsarten wählen.");
+                error = L.T("Senden geht in CW, RTTY, PSK31, MFSK, Olivia, FT8, FT4 und WSPR – bitte oben eine dieser Betriebsarten wählen.");
                 return null;
         }
         if (signal.LowHz < 200 || signal.HighHz > 2900) { error = L.T("Der Ton liegt außerhalb des Sendebereichs (200–2900 Hz)."); return null; }
         return signal;
+
+        static bool TooLong(double seconds, out string message)
+        {
+            message = seconds <= LongestText ? "" : L.F("Der Text ist zu lang: Er braucht {0} s, am Stück gehen höchstens {1} s. Bitte kürzen oder eine schnellere Variante wählen.", Math.Ceiling(seconds), LongestText);
+            return message.Length > 0;
+        }
 
         static bool Reject(string bad, out string message)
         {
@@ -199,7 +223,7 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
         {
             "WSPR" => L.T("Rufzeichen Locator dBm"),
             "FT8" or "FT4" => L.F("z. B. {0}", $"CQ {call} {(myCall.Length > 0 ? Grid4(locator) : "FN42")}".Trim()),
-            "CW" or "RTTY" or "PSK31" => L.F("z. B. {0}", $"CQ CQ DE {call} {call} PSE K"),
+            "CW" or "RTTY" or "PSK31" or "MFSK" or "OLIVIA" => L.F("z. B. {0}", $"CQ CQ DE {call} {call} PSE K"),
             _ => ""
         };
     }
