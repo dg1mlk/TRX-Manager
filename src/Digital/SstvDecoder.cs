@@ -26,9 +26,12 @@ internal sealed class SstvDecoder
         new("Scottie DX", 76, 320, 256, 9, SstvFamily.Scottie, 345.6, 0, 1.5),
         new("PD 120", 95, 640, 496, 20, SstvFamily.Pd, 121.6, 2.08),
         new("PD 160", 98, 512, 400, 20, SstvFamily.Pd, 195.584, 2.08),
-        new("PD 180", 96, 640, 496, 20, SstvFamily.Pd, 182.4, 2.08),
+        new("PD 180", 96, 640, 496, 20, SstvFamily.Pd, 183.04, 2.08),
         new("PD 240", 97, 640, 496, 20, SstvFamily.Pd, 244.48, 2.08)
     ];
+
+    /// <summary>Robot: Schulter vor den Farbdifferenzen und deren Dauer.</summary>
+    internal const double RobotPorchMs = 1.5, Robot36ChromaMs = 44, Robot72ChromaMs = 69;
 
     private const double Center = 1750;
     private const int RingSize = 1 << 17, RingMask = RingSize - 1;
@@ -451,10 +454,10 @@ internal sealed class SstvDecoder
     }
 
     /// <summary>Nominale Dauer von Sync zu Sync in Millisekunden.</summary>
-    private static double PeriodMs(SstvModeSpec mode) => mode.Family switch
+    internal static double PeriodMs(SstvModeSpec mode) => mode.Family switch
     {
-        SstvFamily.Robot36 => mode.SyncMs + mode.PorchMs + mode.ScanMs + mode.SeparatorMs + 1.5 + 44,
-        SstvFamily.Robot72 => mode.SyncMs + mode.PorchMs + mode.ScanMs + 2 * (mode.SeparatorMs + 1.5 + 69),
+        SstvFamily.Robot36 => mode.SyncMs + mode.PorchMs + mode.ScanMs + mode.SeparatorMs + RobotPorchMs + Robot36ChromaMs,
+        SstvFamily.Robot72 => mode.SyncMs + mode.PorchMs + mode.ScanMs + 2 * (mode.SeparatorMs + RobotPorchMs + Robot72ChromaMs),
         SstvFamily.Martin => mode.SyncMs + mode.PorchMs + 3 * (mode.ScanMs + mode.SeparatorMs),
         SstvFamily.Scottie => mode.SyncMs + 3 * (mode.SeparatorMs + mode.ScanMs),
         _ => mode.SyncMs + mode.PorchMs + 4 * mode.ScanMs
@@ -512,8 +515,8 @@ internal sealed class SstvDecoder
                 // Ohne VIS begonnene Bilder können mit jeder der beiden anfangen.
                 var separator = Frequency(sync + (cursor + mode.SeparatorMs / 2) * scale, mode.SeparatorMs * .7 * scale);
                 _robotParity += Math.Clamp((1900 - separator) / 400, -1, 1) * ((_group & 1) == 0 ? 1 : -1);
-                cursor += mode.SeparatorMs + 1.5;
-                var chroma36 = Read(44, true);
+                cursor += mode.SeparatorMs + RobotPorchMs;
+                var chroma36 = Read(Robot36ChromaMs, true);
                 if ((_group & 1) == 0) { _robotY = y36; _robotChroma = chroma36; _lineNumber++; break; }
                 if (_robotY is null || _robotChroma is null) { _lineNumber++; break; }
                 var (u36, v36) = _robotParity > -1.5 ? (chroma36, _robotChroma) : (_robotChroma, chroma36);
@@ -524,10 +527,10 @@ internal sealed class SstvDecoder
             case SstvFamily.Robot72:
                 cursor += mode.PorchMs;
                 var y72 = Read(mode.ScanMs);
-                cursor += mode.SeparatorMs + 1.5;
-                var v72 = Read(69, true);
-                cursor += mode.SeparatorMs + 1.5;
-                var u72 = Read(69, true);
+                cursor += mode.SeparatorMs + RobotPorchMs;
+                var v72 = Read(Robot72ChromaMs, true);
+                cursor += mode.SeparatorMs + RobotPorchMs;
+                var u72 = Read(Robot72ChromaMs, true);
                 EmitLine(Yuv(y72, u72, v72));
                 break;
             case SstvFamily.Martin:
@@ -579,11 +582,8 @@ internal sealed class SstvDecoder
         var result = new byte[y.Length * 3];
         for (var x = 0; x < y.Length; x++)
         {
-            var ui = u[Math.Min(u.Length - 1, x * u.Length / y.Length)] - 128;
-            var vi = v[Math.Min(v.Length - 1, x * v.Length / y.Length)] - 128;
-            result[x * 3] = Clamp(y[x] + 1.402 * vi);
-            result[x * 3 + 1] = Clamp(y[x] - .344136 * ui - .714136 * vi);
-            result[x * 3 + 2] = Clamp(y[x] + 1.772 * ui);
+            var (r, g, b) = SstvColor.Rgb(y[x], v[x], u[x]);
+            (result[x * 3], result[x * 3 + 1], result[x * 3 + 2]) = (Clamp(r), Clamp(g), Clamp(b));
         }
         return result;
     }

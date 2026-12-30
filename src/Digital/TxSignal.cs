@@ -109,6 +109,10 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
         }
     }
 
+    /// <summary>SSTV-Bild (RGB in der Größe des Verfahrens). Die Tonlage ist fest: 1100 bis 2300 Hz.</summary>
+    internal static TxSignal Picture(SstvModeSpec mode, byte[] rgb)
+        => new("SSTV", mode.Name, SstvEncoder.LowHz, SstvEncoder.HighHz, (rate, _) => SstvEncoder.Audio(mode, rgb, rate));
+
     /// <summary>Dauerton zum Einstellen des Pegels (ALC), höchstens 10 s.</summary>
     internal static TxSignal LevelTone(double hz)
     {

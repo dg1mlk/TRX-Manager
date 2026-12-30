@@ -15,12 +15,16 @@ namespace Ft991aBackup
     {
         /// <summary>Längste erlaubte Sendezeit eines Durchgangs (WSPR braucht 111 s).</summary>
         public const double HardLimitSeconds = 125;
+        /// <summary>SSTV: ein ganzes Bild in PD 120 dauert 127 s.</summary>
+        public const double PictureLimitSeconds = 135;
         /// <summary>Knopf „TX“: Nach dieser Zeit geht das Gerät von selbst zurück auf Empfang.</summary>
         public const double VoiceLimitSeconds = 180;
 
         /// <summary>Von Hand getastet: Betriebsart und Frequenz bleiben, der Ton kommt vom Mikrofon bzw. dem am Gerät gewählten Eingang.</summary>
         public bool Manual;
-        internal double MaxSeconds { get { return Manual ? VoiceLimitSeconds : HardLimitSeconds; } }
+        /// <summary>SSTV-Bild: etwas längere Zeitgrenze.</summary>
+        public bool Picture;
+        internal double MaxSeconds { get { return Manual ? VoiceLimitSeconds : Picture ? PictureLimitSeconds : HardLimitSeconds; } }
 
         /// <summary>Durchgang für den Knopf „TX“: sendet bis Release, höchstens VoiceLimitSeconds.</summary>
         public static TxJob Voice() { return new TxJob { Name = "TX", Manual = true, Prepare = _ => VoiceLimitSeconds }; }
