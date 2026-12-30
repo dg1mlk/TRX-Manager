@@ -4,8 +4,12 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Neu
+- Digital: SSTV-Bilder senden, in Martin M1 und M2, Scottie S1 und S2, Robot 36 und 72 und PD 120. Neben dem empfangenen Bild steht das Sendebild. Es kommt aus einer Datei, der Zwischenablage, per Ziehen mit der Maus oder ist das zuletzt empfangene. Es füllt das Format oder wird ganz gezeigt, der Text aus dem Sendefeld steht oben oder unten im Bild. Gesendet wird nur nach einem Klick auf „Senden“; dabei zeigt das Bild, wie weit es schon draußen ist. Mit erzeugten Signalen und simuliertem Gerät geprüft, noch nicht am Funkgerät und nicht mit anderen SSTV-Programmen.
+
 ### Behoben
 - Digital: Beim Öffnen des Reiters und beim Wechsel der Betriebsart (WSPR, FT8, CW …) flackerte die Seite, weil ihre Elemente mehrmals nacheinander neu gezeichnet wurden. Jetzt erscheint sie in einem Zug, auch schneller als bisher. Das gilt ebenso für den Wechsel zwischen den anderen Reitern.
+- SSTV-Empfang: Bilder in Robot 36, Robot 72 und PD hatten zu wenig Kontrast (Schwarz war dunkelgrau, Weiß hellgrau), weil der Wertebereich der Spezifikation nicht beachtet wurde. Bei PD 180 stimmte die Zeilendauer nicht genau. Mit erzeugten Signalen geprüft.
 
 ## [0.21] – 2026-12-30
 

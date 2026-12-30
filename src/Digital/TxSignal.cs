@@ -29,7 +29,7 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
     internal double MaxLateSeconds => Mode switch { "FT8" => 2.5, "FT4" => 1.0, _ => 0 };
 
     internal static double PeriodOf(string mode) => mode switch { "FT8" => 15, "FT4" => 7.5, "WSPR" => 120, _ => 0 };
-    internal static bool CanSend(string mode) => mode is "CW" or "RTTY" or "PSK31" or "FT8" or "FT4" or "WSPR";
+    internal static bool CanSend(string mode) => mode is "CW" or "RTTY" or "PSK31" or "FT8" or "FT4" or "WSPR" or "SSTV";
 
     /// <summary>Nummer des Takts seit 1970 (gerade/ungerade wie bei WSJT-X: FT8 gerade = Sekunde 0 und 30).</summary>
     internal static long SlotIndex(DateTimeOffset time, double period) => (long)Math.Floor(time.ToUnixTimeMilliseconds() / (period * 1000));
@@ -96,7 +96,7 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
                 signal = new("WSPR", string.Join(' ', p), f - 5, f + 5, (rate, _) => WsprEncoder.Audio(symbols, rate, f));
                 break;
             default:
-                error = L.T("Senden geht in CW, RTTY, PSK31, FT8, FT4 und WSPR – bitte oben eine dieser Betriebsarten wählen.");
+                error = L.T("Senden geht in CW, RTTY, SSTV, PSK31, FT8, FT4 und WSPR – bitte oben eine dieser Betriebsarten wählen.");
                 return null;
         }
         if (signal.LowHz < 200 || signal.HighHz > 2900) { error = L.T("Der Ton liegt außerhalb des Sendebereichs (200–2900 Hz)."); return null; }
@@ -108,6 +108,10 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
             return bad.Length > 0;
         }
     }
+
+    /// <summary>SSTV-Bild (RGB in der Größe des Verfahrens). Die Tonlage ist fest: 1100 bis 2300 Hz.</summary>
+    internal static TxSignal Picture(SstvModeSpec mode, byte[] rgb)
+        => new("SSTV", mode.Name, SstvEncoder.LowHz, SstvEncoder.HighHz, (rate, _) => SstvEncoder.Audio(mode, rgb, rate));
 
     /// <summary>Dauerton zum Einstellen des Pegels (ALC), höchstens 10 s.</summary>
     internal static TxSignal LevelTone(double hz)
@@ -187,6 +191,7 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
         {
             "FT8" or "FT4" => $"CQ {myCall} {(myCall.Length == 0 || Ftx.IsStandard(myCall) ? grid : "")}".Trim(), // sonst ist für den Locator kein Platz
             "WSPR" => $"{myCall} {(grid.Length > 0 ? grid : "????")} {(watts > 0 ? Dbm(watts) : "")}".TrimEnd(),
+            "SSTV" => $"CQ SSTV DE {myCall}",
             _ => $"CQ CQ CQ DE {myCall} {myCall} {myCall} PSE K"
         };
     }
@@ -199,6 +204,7 @@ internal sealed record TxSignal(string Mode, string Text, double LowHz, double H
         {
             "WSPR" => L.T("Rufzeichen Locator dBm"),
             "FT8" or "FT4" => L.F("z. B. {0}", $"CQ {call} {(myCall.Length > 0 ? Grid4(locator) : "FN42")}".Trim()),
+            "SSTV" => L.F("z. B. {0}", $"CQ SSTV DE {call}"),
             "CW" or "RTTY" or "PSK31" => L.F("z. B. {0}", $"CQ CQ DE {call} {call} PSE K"),
             _ => ""
         };
