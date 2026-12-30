@@ -238,7 +238,7 @@ namespace Ft991aBackup
                     double v = Math.Max(0, Math.Min(1, (spec[i] - floor) / 50.0));
                     pts[i] = new PointF(area.X + area.Width * i / (spec.Length - 1), (float)(area.Bottom - v * area.Height));
                 }
-                using (var p = new Pen(trace, 1.2f)) g.DrawLines(p, pts);
+                using (var p = new Pen(SpectrumColors.Line, 1.2f)) g.DrawLines(p, pts);
             }
             else if (on && mode == 3) DrawEqualizer(g, area);
             else if (on && mode == 2)

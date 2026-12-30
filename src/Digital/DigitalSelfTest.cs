@@ -381,6 +381,33 @@ internal static class DigitalSelfTest
             double gap = Enumerable.Range(0, two.Length).Where(i => Math.Abs(Hz(i) - 1050) < 15).Min(i => Db(two[i]));
             if (gap > Db(two.Max()) - 15) errors.Add($"{rate} Hz: zwei Töne nicht getrennt ({gap:0} dB)");
         }
+        // Farben: Empfang mit grüner Linie ohne Füllung und farbigem Wasserfall, eigener Sendeton weiter rot
+        using (var view = new DigitalSpectrum { Dock = System.Windows.Forms.DockStyle.None, Size = new System.Drawing.Size(513, 162) })
+        using (var picture = new System.Drawing.Bitmap(513, 162))
+        {
+            var bins = Enumerable.Repeat(0.001f, 256).ToArray(); // −60 dBFS, ein Ton mit −6 dBFS
+            for (int i = 126; i <= 130; i++) bins[i] = 0.5f;
+            foreach (bool sending in new[] { false, true })
+            {
+                view.SetTransmitting(sending);
+                for (int i = 0; i < DigitalSpectrum.History; i++) view.UpdateData(bins, 0.1f);
+                view.DrawToBitmap(picture, new System.Drawing.Rectangle(0, 0, 513, 162));
+                int line = 0, below = 0;
+                for (int x = 20; x < 220; x++)
+                    for (int y = 20; y < 58; y++)
+                    {
+                        var c = picture.GetPixel(x, y);
+                        if (sending ? c.R > 150 && c.R > c.G + 60 : c.G > 150 && c.G > c.R + 60 && c.G > c.B + 60) line++;
+                    }
+                // unter der Spitze bleibt der Grund sichtbar
+                for (int y = 30; y < 55; y++) if (picture.GetPixel(258, y).GetBrightness() > 0.35) below++;
+                var noise = picture.GetPixel(100, 110);
+                var tone = picture.GetPixel(258, 110);
+                bool colors = sending ? tone.R > tone.B + 60 && noise.R > noise.B
+                    : tone.ToArgb() == SpectrumColors.Waterfall((20 * Math.Log10(0.5) + 70) / 70) && noise.B > noise.R + 60;
+                if (line < 100 || below > 2 || !colors) errors.Add($"Farben {(sending ? "Senden" : "Empfang")}: Linie {line}, Füllung {below}, Rauschen {noise}, Ton {tone}");
+            }
+        }
         log.WriteLine($"Digital Spektrum-Anzeige: {(errors.Count == 0 ? "OK" : "FEHLER: " + string.Join("; ", errors))}");
         return errors.Count == 0;
     }
