@@ -30,6 +30,11 @@ namespace Ft991aBackup
         private Bitmap fall;
         private int[] pixels;
         private double floorDb = -90;
+        internal double FloorDb { get { return floorDb; } }
+        /// <summary>Leiser ist kein Empfangsrauschen mehr, sondern Stille (beim Senden liefert Icom über WLAN keinen Ton).</summary>
+        private const double SilenceDb = -140;
+        /// <summary>Das Gerät sendet: Der Rauschboden bleibt stehen, sonst ist die Anzeige danach eine Weile übersteuert.</summary>
+        public bool Transmitting;
         private readonly Font f11 = new Font("Segoe UI", 11f, GraphicsUnit.Pixel);
         private readonly ToolTip tip = new ModernTip();
 
@@ -199,7 +204,8 @@ namespace Ft991aBackup
             }
             // Rauschboden langsam nachführen (unteres Viertel der Werte)
             var sorted = (float[])line.Clone(); Array.Sort(sorted);
-            floorDb += (sorted[sorted.Length / 4] - floorDb) * 0.02;
+            float quiet = sorted[sorted.Length / 4];
+            if (!Transmitting && quiet > SilenceDb) floorDb += (quiet - floorDb) * 0.02;
             if (lastLine == null || lastLine.Length != line.Length) lastLine = (float[])line.Clone();
             else for (int x = 0; x < w; x++) lastLine[x] += (float)((line[x] - lastLine[x]) * TraceSmoothing);
 

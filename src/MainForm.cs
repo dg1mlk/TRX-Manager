@@ -1004,6 +1004,7 @@ namespace Ft991aBackup
             display.SetStatus(s, modeText);
             if (s != null && s.Valid) receiverBar.SetFrequency(s.FrequencyHz);
             // AM und FM haben mehr NF-Bandbreite: Spektrum, Kurve und Equalizer bis 5 kHz
+            waterfall.Transmitting = s != null && s.Transmitting;
             waterfall.MaxHz = modeText.StartsWith("AM") || modeText.StartsWith("FM") || modeText.Contains("C4FM") || modeText == "WFM" ? 5000 : 3000;
             if (s != null && s.DisplayColor >= 0 && s.DisplayColor != displayColor)
             {

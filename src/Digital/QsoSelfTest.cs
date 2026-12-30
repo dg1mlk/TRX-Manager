@@ -164,6 +164,30 @@ internal static class QsoSelfTest
         while (sent < 50 && Hear(sent % 2 == 0 ? "W9XYZ K1ABC -12" : "W9XYZ K1ABC FN42") == QsoAction.Send) sent++;
         Check(sent == QsoRunner.MaxTotal && r.Pause is not null, $"Automatik: Notbremse nach {sent} Sendungen");
 
+        // Gerät antwortet nicht rechtzeitig: nichts gesendet, zählt nicht als Versuch, weiter im nächsten Takt. Nach drei Ausfällen in Folge Schluss
+        void Miss() => r.Missed(Now(), Now(), At(slot).AddSeconds(0.5), At(slot).AddSeconds(2));
+        Start(); r.SlotDecoded(At(1)); slot = 2; Miss();
+        Check(r is { Active: true, Attempts: 1 } && Hear("W9XYZ K1ABC -12") == QsoAction.Send && f.Step == QsoStep.RogerReport && r.Attempts == 1, "Automatik: steht nach einem Aussetzer");
+        slot += 2; Miss(); Miss();
+        Check(r.Active, "Automatik: nach zwei Ausfällen beendet");
+        Miss();
+        Check(!r.Active && Hear() == QsoAction.None, "Automatik: nach drei Ausfällen nicht beendet");
+        // schon die erste Meldung nach „Senden“ fällt aus
+        f = new QsoFlow(); f.Reset("FT8"); r = new QsoRunner(f); slot = 0;
+        f.Click(new FtxSpot("FT8", At(-1), -7, 0, 1500, "CQ K1ABC FN42"), Call);
+        Miss();
+        Check(!r.Active, "Automatik: beginnt nach einem Ausfall ohne „Senden“");
+        r.Arm(); Miss();
+        Check(r is { Active: true, Attempts: 0, Parity: 0 } && Hear() == QsoAction.Send && r.Attempts == 1, "Automatik: erste Meldung nach einem Ausfall nicht nachgeholt");
+
+        // Rapport vor dem Senden: folgt der letzten Messung, was hinausgeht gilt (Gerätetest DG1MLK 2026-12-30: Sendefeld R+04, Kontakt R+01)
+        Start();
+        FtxSpot Report(int snr) => new("FT8", At(1), snr, 0, 1500, "W9XYZ K1ABC -20");
+        Check(f.Receive(Report(4), Call) && Now() == "K1ABC W9XYZ R+04" && f.Receive(Report(1), Call) && Now() == "K1ABC W9XYZ R+01" && !f.Receive(Report(1), Call), "Rapport: Sendetext wird nicht erneuert");
+        Check(!f.AdoptReport("K1ABC W9XYZ RR73", Call) && f.AdoptReport("K1ABC W9XYZ R+04", Call) && Now() == "K1ABC W9XYZ R+04", "Rapport: vorgemerkter Wert nicht übernommen");
+        f.Sent(Now(), Call, "JO31");
+        Check(!f.Receive(Report(-9), Call) && Now() == "K1ABC W9XYZ R+04" && !f.AdoptReport("K1ABC W9XYZ R-09", Call), "Rapport: nach dem Senden geändert");
+
         // CQ und eigener Text gehen genau einmal hinaus; ohne „Senden“ beginnt nichts
         foreach (string own in new[] { "CQ W9XYZ JO31", "TNX BOB 73" })
         {
@@ -183,7 +207,8 @@ internal static class QsoSelfTest
     {
         using var ui = new UiContext();
         var sim = new SimulatedRadio { SimVfo = true, SimMode = 'C', SimFrequencyHz = 14080000 };
-        var live = new LiveController(() => sim, _ => { }, RigProfiles.Ft991a);
+        var line = new MuteTransport(sim);
+        var live = new LiveController(() => line, _ => { }, RigProfiles.Ft991a);
         var rig = new RigControl(() => live);
         using var form = new System.Windows.Forms.Form { ClientSize = new System.Drawing.Size(1200, 600), ShowInTaskbar = false, StartPosition = System.Windows.Forms.FormStartPosition.Manual, Location = new System.Drawing.Point(-5000, 0) };
         bool Pump(Func<bool> done, int ms)
@@ -222,9 +247,21 @@ internal static class QsoSelfTest
             page.TestSlot(SlotStart(theirs));
             Check(Pump(() => Keyed() == 2 && !bar.Active, 6000) && page.Runner is { Active: true, Attempts: 1 }, "Automatik im Reiter: zweite Meldung geht nicht von selbst hinaus, " + bar.StatusText);
             Check(bar.SendButton is { Stops: true, Enabled: true }, "Automatik im Reiter: zwischen den Sendungen kein „Stopp“");
+            // Aussetzer der Verbindung genau vor der nächsten Sendung: nichts gesendet, im nächsten Takt geht es weiter
+            theirs += 2;
+            Pump(() => TimeSync.UtcNow > SlotStart(theirs).AddSeconds(6), 20000);
+            page.TestReceive(new FtxSpot("FT4", SlotStart(theirs), -3, 0, 1200, "W9XYZ K1ABC -12"));
+            line.Mute = true;
+            page.TestSlot(SlotStart(theirs));
+            Check(bar.Active && Pump(() => !bar.Active, 8000) && Keyed() == 2 && page.Runner is { Active: true, Attempts: 1 } && bar.StatusText == DigitalTransmitPanel.MissedText, "Automatik im Reiter: Aussetzer beendet den Kontakt, " + bar.StatusText);
+            line.Mute = false;
+            theirs += 2;
+            Pump(() => TimeSync.UtcNow > SlotStart(theirs).AddSeconds(6), 20000);
+            page.TestSlot(SlotStart(theirs));
+            Check(Pump(() => Keyed() == 3 && !bar.Active, 6000) && page.Runner is { Active: true, Attempts: 2 }, "Automatik im Reiter: nach dem Aussetzer geht es nicht weiter, " + bar.StatusText);
             Check(page.StopTransmission() && !bar.SendButton.Stops && !page.Runner.Active && !page.StopTransmission(), "Automatik im Reiter: Stopp zwischen den Sendungen");
             page.TestSlot(SlotStart(theirs + 2));
-            Check(!Pump(() => bar.Active, 300) && Keyed() == 2, "Automatik im Reiter: sendet nach Stopp");
+            Check(!Pump(() => bar.Active, 300) && Keyed() == 3, "Automatik im Reiter: sendet nach Stopp");
 
             // Doppelklick auf eine Kachel ruft an; nicht bei gewechselter Station, nicht nach einer Warnung
             page.SetFtxView(FtxView.Tiles);
@@ -256,6 +293,17 @@ internal static class QsoSelfTest
             live.Stop();
             form.Close();
         }
+    }
+
+    /// <summary>Verbindung, deren Antworten sich abschalten lassen.</summary>
+    private sealed class MuteTransport(ICatTransport inner) : ICatTransport
+    {
+        public volatile bool Mute;
+        public bool IsSimulation => inner.IsSimulation;
+        public void Send(string command) => inner.Send(command);
+        public void DiscardInput() => inner.DiscardInput();
+        public string? ReadAnswer(int timeoutMs) { var a = inner.ReadAnswer(timeoutMs); return Mute ? null : a; }
+        public void Dispose() => inner.Dispose();
     }
 
     /// <summary>Tonausgabe ohne Ton, kurz statt der ganzen Meldung.</summary>

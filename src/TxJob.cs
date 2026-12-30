@@ -64,6 +64,9 @@ namespace Ft991aBackup
         internal void Complete(TxResult r) { done.TrySetResult(r); }
     }
 
+    /// <summary>Vor dem Tasten fehlte eine Antwort des Geräts, oder sie kam zu spät.</summary>
+    internal sealed class TxMissedException : InvalidOperationException { internal TxMissedException(string message) : base(message) { } }
+
     /// <summary>Ergebnis eines Sendedurchgangs.</summary>
     public sealed class TxResult
     {
@@ -73,6 +76,8 @@ namespace Ft991aBackup
         public string? Error;
         /// <summary>true: Das Gerät hat die Rückkehr auf Empfang nicht bestätigt – am Gerät nachsehen!</summary>
         public bool MayStillTransmit;
+        /// <summary>Nicht getastet, weil das Gerät nicht oder nicht rechtzeitig geantwortet hat: Ein neuer Versuch im nächsten Takt kann gelingen.</summary>
+        public bool Missed;
         /// <summary>Durch die Zeitbegrenzung beendet.</summary>
         public bool TimedOut;
     }

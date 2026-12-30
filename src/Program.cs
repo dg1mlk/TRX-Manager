@@ -274,6 +274,17 @@ namespace Ft991aBackup
                     wf.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, wf.Width, wf.Height));
                     mb.SetValues(true, 120, 30, 20);
                     mb.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, mb.Width, mb.Height));
+                    // Nach dem Senden nicht übersteuert: weder Stille noch leiser oder lauter Ton während der Sendung verstellt den Rauschboden
+                    double floor = wf.FloorDb;
+                    foreach (var (on, db) in new[] { (false, -186f), (true, -186f), (true, -120f), (true, -20f) })
+                    {
+                        wf.Transmitting = on;
+                        for (int i = 0; i < 200; i++) wf.AddLine(Enumerable.Repeat(db, 278).ToArray());
+                    }
+                    wf.Transmitting = false;
+                    meterOk &= wf.FloorDb == floor;
+                    for (int i = 0; i < 200; i++) wf.AddLine(Enumerable.Repeat(-70f, 278).ToArray());
+                    meterOk &= Math.Abs(wf.FloorDb + 70) < 2; // beim Empfang folgt er weiter
                     wf.Stop();
                 }
             }
