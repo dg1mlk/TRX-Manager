@@ -198,6 +198,12 @@ namespace Ft991aBackup
             if (c == "RM5") return Meter("RM5", 0x11, v => IcomMeter.PoRaw(v, MaxPower(false))); // Po
             if (c == "RM6") return Meter("RM6", 0x12, IcomMeter.SwrRaw); // SWR
             if (c == "ZQ") return ReadDataMod();
+            if (c == TxShift.Command) return ReadShift();
+            if (c == TxShift.Command + "0")
+            {
+                var d = Query(0x0F);
+                return d == null || d.Length < 1 || !Set(0x0F, d[0] == 0x11 || d[0] == 0x12 ? (byte)0x10 : (byte)0x00) ? "?;" : null;
+            }
             if (c.StartsWith(MenuSwitch.Prefix, StringComparison.Ordinal)) return MenuValue(c.Substring(2));
             // Senden (nur mit Rufzeichen, siehe TxGuard): TX1 = ein, TX0 = aus, TX = Zustand (1C 00)
             if (c == "TX") { var d = Query(0x1C, 0x00); return d != null && d.Length >= 1 ? (d[0] != 0x00 ? "TX1;" : "TX0;") : null; }
@@ -321,6 +327,22 @@ namespace Ft991aBackup
             var l = levelMenu > 0 ? Query(Cat(new byte[] { 0x1A, 0x05 }, Bcd.ToBcd(levelMenu, 2))) : null;
             int level = l != null && l.Length >= 2 ? Bcd.FromBcd(l, 0, 2) : -1;
             return "ZQ" + d[0] + (level >= 0 ? level.ToString("000", CultureInfo.InvariantCulture) : "---") + ";";
+        }
+
+        /// <summary>Ablage und Split lesen: 0F, dazu die Sendefrequenz aus der Ablage (0C, 3 Byte BCD ab 100 Hz) bzw. bei Split mit 1C 03.</summary>
+        private string ReadShift()
+        {
+            var d = Query(0x0F);
+            if (d == null || d.Length < 1) return "?;";
+            if (d[0] == 0x01)
+            {
+                var tx = Query(0x1C, 0x03);
+                return TxShift.Answer(TxShift.Kind.Split, tx != null && tx.Length >= 5 ? Bcd.BcdToFrequency(tx, 0, 5) : -1);
+            }
+            if (d[0] != 0x11 && d[0] != 0x12) return TxShift.Answer(TxShift.Kind.None, -1);
+            var o = Query(0x0C);
+            long shown = ReadFrequency(), offset = o != null && o.Length >= 3 ? Bcd.BcdToFrequency(o, 0, 3) * 100 : -1;
+            return TxShift.Answer(d[0] == 0x11 ? TxShift.Kind.Minus : TxShift.Kind.Plus, shown > 0 && offset >= 0 ? shown + (d[0] == 0x11 ? -offset : offset) : -1);
         }
 
         private char ReadMode()

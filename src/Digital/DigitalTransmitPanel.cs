@@ -37,11 +37,14 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         return true;
     }
 
+    /// <summary>Selbsttest: feste Liste, sonst nimmt WatchOutputs das erfundene Gerät nach zwei Sekunden wieder heraus.</summary>
+    internal AudioOutputDevice[]? TestDevices;
+    private AudioOutputDevice[] ListOutputs() => TestDevices ?? TxAudioOutput.ListDevices();
     /// <summary>Abgezogene oder neue Geräte übernehmen, auch den Wechsel zwischen WLAN und USB. Nie während einer Sendung.</summary>
     internal void WatchOutputs()
     {
         if (transmitter.Active || output.DroppedDown) return;
-        var all = TxAudioOutput.ListDevices();
+        var all = ListOutputs();
         if (!Outputs.SequenceEqual(all)) RefreshOutputs();
     }
 
@@ -65,6 +68,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private readonly NumberBox speed = new() { Minimum = 5, Maximum = 50, Unit = L.T("WPM"), Value = 20, Margin = new Padding(0, 0, 12, 0), AccessibleName = L.T("WPM") };
     private readonly Label slotLabel = Caption(L.T("Takt"));
     private readonly ModernCombo slot = new() { Width = 100, ItemHeight = FieldItemHeight, Margin = new Padding(0, 0, 12, 0) };
+    /// <summary>WSPR: in welchem Zyklus gesendet wird (Wunsch DG1MLK 2026-12-30), wie der Takt bei FT8.</summary>
+    private readonly ModernCombo pace = new() { Width = 146, ItemHeight = FieldItemHeight, Margin = new Padding(0, 0, 12, 0), Visible = false, AccessibleName = L.T("Takt") };
     private readonly MiniSlider level = new() { Min = 1, Max = 100, KeyWidth = 18, Width = 116, Margin = new Padding(0, 6, 4, 0) };
     private readonly Label levelText = Caption("");
     private readonly ModernButton calibrate = new(L.T("Einmessen")) { JoinRight = true, Margin = new Padding(4, 0, 0, 0) };
@@ -87,6 +92,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private (string Band, int PowerW)? MeasuredFor => measured[LevelSlot];
     private int powerW = -1;
     private DataMod? dataMod;
+    /// <summary>Ablage (DUP) oder Split am Gerät: Das Gerät sendet dann woanders, digital wird nicht gesendet.</summary>
+    private TxShift? shift;
     private long dialHz;
     private (string Mode, long DialHz) asked, confirmed;
     private long askedAt;
@@ -150,7 +157,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         transmitter.StatusChanged += value => OnUi(() => ShowStatus(value));
         transmitter.Started += signal => OnUi(() =>
         {
-            ShowStatus(L.F("Sendet: {0}", (signal.Mode == "TUNE" ? L.T("Pegelton") : signal.Mode + "  " + signal.Text).Replace('\n', ' ')), sending: true);
+            ShowStatus(L.F("Sendet: {0}", (signal.Mode == "TUNE" ? L.T("Pegelton") : signal.Mode + "  " + signal.Text).Replace('\n', ' ')) + (SeriesOn ? "  ·  " + SeriesPlace(seriesSent + 1) : ""), sending: true);
+            if (SeriesOn) (seriesHz, seriesStart) = (dialHz, transmitter.Timing?.Start ?? TimeSync.UtcNow);
             Keyed?.Invoke();
             if (signal.Mode != "TUNE") Transmitted?.Invoke(signal);
         });
@@ -163,7 +171,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         template.FitWidth();
         textField = new TextField(text, template);
         buttons.Controls.Add(send);
-        toneGroup.Controls.AddRange(toneOrder = [Caption(L.T("Ton")), tone, speed, slotLabel, slot]);
+        toneGroup.Controls.AddRange(toneOrder = [Caption(L.T("Ton")), tone, speed, slotLabel, slot, pace]);
         levelGroup.Controls.AddRange([Caption(L.T("Pegel")), level, levelText, calibrate, tune]);
         outputGroup.Controls.AddRange([Caption("TX"), output]);
         modulation.Controls.AddRange([input, switchInput]);
@@ -174,6 +182,16 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         SizeChanged += (_, _) => Arrange(ClientSize.Width);
         slot.Items.AddRange([L.T("nächster"), L.T("gerade"), L.T("ungerade")]);
         slot.SelectedIndex = 0;
+        pace.Items.AddRange([L.T("nächster"), "00, 04, 08 … min", "02, 06, 10 … min", L.T("zufällig")]);
+        pace.SelectedIndex = 0;
+        pace.SelectedIndexChanged += (_, _) =>
+        {
+            Save();
+            if (!SeriesOn || transmitter.Timing is { Keyed: true }) return; // läuft gerade: gilt ab der nächsten Sendung
+            if (transmitter.Active) { seriesRestart = true; transmitter.Stop(); return; } // erst vorgemerkt: neu einplanen
+            PlanSeries();
+            ShowSeries();
+        };
 
         var tip = new ModernTip();
         tip.SetToolTip(template, L.T("CQ-Ruf bzw. WSPR-Text mit eigenem Rufzeichen und Locator einsetzen."));
@@ -183,6 +201,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         tip.SetToolTip(output, L.T("Tonausgabe") + ": " + L.T("Wiedergabegerät des Funkgeräts, meist „USB Audio CODEC“ – nicht die PC-Lautsprecher."));
         tip.SetToolTip(slot, L.T("FT8/FT4: in welchem Takt gesendet wird. Beim Anklicken einer Meldung wird der Gegentakt gewählt."));
 
+        tip.SetToolTip(pace, L.F("WSPR: in welchem 2-Minuten-Zyklus gesendet wird (Minute des Beginns). „Senden“ sendet {0}-mal, dazwischen wird empfangen, danach schaltet es sich ab. „zufällig“: im Mittel jeder 4. Zyklus.", SeriesCount));
+
         send.SendClicked += Send;
         send.StopClicked += () => StopTransmission();
         template.Click += (_, _) => InsertTemplate();
@@ -190,9 +210,9 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         calibrate.Click += (_, _) => Run(TxSignal.LevelSweep((double)tone.Value), -1, new LevelCalibration());
         text.TextChanged += (_, _) => { if (idleShown && selection.Mode == "WSPR" && !transmitter.Active) ShowIdle(); };
         text.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; if (send.MaySend()) Send(); } };
-        switchInput.Click += (_, _) => { if (!transmitter.Active && output.SelectedItem is AudioOutputDevice d) rig.SetDataMod(IsNetwork(d)); };
-        level.Changing += _ => ShowLevel();
-        level.Committed += _ => { if (level.ShowsLive) return; levels[LevelSlot] = level.Value; measured[LevelSlot] = null; ShowLevel(); Save(); if (idleShown) ShowIdle(); };
+        switchInput.Click += (_, _) => { if (transmitter.Active) return; if (shift is { Active: true }) rig.ClearShift(); else if (output.SelectedItem is AudioOutputDevice d) rig.SetDataMod(IsNetwork(d)); };
+        level.Changing += _ => { ShowLevel(); ApplyLevel(); };
+        level.Committed += _ => { if (level.ShowsLive) return; levels[LevelSlot] = level.Value; measured[LevelSlot] = null; ShowLevel(); ApplyLevel(); Save(); if (idleShown) ShowIdle(); };
         speed.ValueChanged += (_, _) => Save();
         output.SelectedIndexChanged += (_, _) => { if (!loading && output.SelectedItem is AudioOutputDevice d) { savedOutput = d.Name; Save(); ShowInput(); if (idleShown) ShowIdle(); OutputChanged?.Invoke(); } };
         output.DropDown += (_, _) => { if (!transmitter.Active) RefreshOutputs(); };
@@ -206,6 +226,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         tip.SetToolTip(input, L.T("Woher das Gerät im Datenmodus den Sendeton nimmt, und der Pegel dieses Eingangs. Am Gerät: MENU, SET, Connectors, MOD Input.")
             + "\n" + L.T("Klick: vom TRX Manager geänderte Geräteeinstellungen ansehen und zurücksetzen."));
         input.Click += (_, _) => { if (dataMod is not null && !transmitter.Active) MenuChangesDialog.Open(FindForm(), rig); };
+        seriesTimer.Tick += (_, _) => SeriesTick();
         TxGuard.TxEnabledChanged += OnTxEnabled;
         rig.StatusChanged += OnRadio;
         Load();
@@ -362,7 +383,9 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         if (next.SelectedAudioHz is { } picked) SetTone(picked);
         else if (modeChanged) SetTone(next.Mode switch { "CW" => 700, "RTTY" => next.AudioCenterHz > 0 ? next.AudioCenterHz : 2040, "PSK31" => 1000, _ => 1500 });
         speed.Visible = next.Mode == "CW";
-        slot.Visible = slotLabel.Visible = next.Mode is "FT8" or "FT4";
+        slot.Visible = next.Mode is "FT8" or "FT4";
+        slotLabel.Visible = next.Mode is "FT8" or "FT4" or "WSPR";
+        pace.Visible = next.Mode == "WSPR";
         // Erst jetzt sichtbar gewordene Elemente können sonst vor ihrer Beschriftung landen
         for (int i = 0; i < toneOrder.Length; i++) toneGroup.Controls.SetChildIndex(toneOrder[i], i);
         // Vorlage der alten Betriebsart nicht stehen lassen; selbst Geschriebenes bleibt
@@ -435,8 +458,11 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     /// <summary>Esc bricht Senden und Warten ab. true = es gab etwas abzubrechen.</summary>
     internal bool StopTransmission()
     {
-        if (!transmitter.Active && !following) return false;
+        if (!transmitter.Active && !following && !SeriesOn) return false;
+        bool series = SeriesOn;
+        EndSeries(null);
         StopPressed?.Invoke();
+        if (!transmitter.Active && series) { ShowStatus(L.T("WSPR-Serie beendet.")); return true; }
         if (!transmitter.Active) { ShowStatus(L.T("Ablauf angehalten.")); return true; }
         calibration = null; // abgebrochen: Pegel bleibt
         transmitter.Stop();
@@ -452,6 +478,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         var signal = TxSignal.Create(new TxRequest(selection.Mode, text.Text, (double)tone.Value, (int)speed.Value,
             selection.RttyBaudX100 > 0 ? selection.RttyBaudX100 : 4545, selection.RttyShiftHz > 0 ? selection.RttyShiftHz : 170), TxGuard.Callsign, out var error);
         if (signal is null) { ShowStatus(LocatorMissing && text.Text.Trim().Length == 0 ? MissingLocatorText : error, true); return; }
+        if (shift is { Active: true }) { Run(signal, -1); return; } // sendet nicht, sagt nur warum
         // Falsche Frequenz: erst nachfragen. Der zweite Klick gilt für diese Frequenz und Betriebsart; ein Doppelklick zählt nicht
         if (FrequencyHint is { } hint && confirmed != (selection.Mode, dialHz))
         {
@@ -466,14 +493,122 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
             confirmed = asked;
         }
         SendPressed?.Invoke();
+        if (selection.Mode == "WSPR") { StartSeries(signal); return; }
         Run(signal, slot.Visible ? slot.SelectedIndex - 1 : -1);
     }
 
-    private async void Run(TxSignal signal, int parity, LevelCalibration? measure = null)
+    // ---------------------------------------------------------------- WSPR: fünf Sendungen, dazwischen Empfangszyklen
+
+    /// <summary>So viele Sendungen je Klick, danach schaltet sich „Senden“ ab (Wunsch DG1MLK 2026-12-30).</summary>
+    internal const int SeriesCount = 5;
+    /// <summary>Dauer eines Zyklus; der Selbsttest kürzt ab.</summary>
+    internal double SeriesCycleSeconds = 120;
+    /// <summary>
+    /// Zyklen bis zur nächsten Sendung, wenn die letzte im Zyklus index begann; mindestens 2, damit immer ein ganzer Empfangszyklus dazwischen liegt.
+    /// Auswahl 0: jeder zweite; 1 und 2: gerade bzw. ungerade Zyklen (Minute 00, 04 … bzw. 02, 06 …); 3: zufällig 2 bis 6, im Mittel 4.
+    /// </summary>
+    internal static int SeriesGap(int choice, long index, Random random) => choice switch { 1 => index % 2 == 0 ? 2 : 3, 2 => index % 2 != 0 ? 2 : 3, 3 => random.Next(2, 7), _ => 2 };
+    private bool seriesRestart;
+    private void PlanSeries() => seriesGap = SeriesGap(pace.SelectedIndex, (long)Math.Floor(seriesStart.ToUnixTimeMilliseconds() / 1000.0 / SeriesCycleSeconds), Random.Shared);
+    private int seriesGap = 2;
+    private DateTimeOffset SeriesNext => seriesStart.AddSeconds(seriesGap * SeriesCycleSeconds);
+    /// <summary>Für den Selbsttest: anderes Signal statt der 111 Sekunden.</summary>
+    internal Func<TxSignal, TxSignal> SeriesSignal = signal => signal;
+    private const int HighSwrReadings = 4;
+    private readonly System.Windows.Forms.Timer seriesTimer = new() { Interval = 100 };
+    private int seriesSent = -1, seriesHighSwr;
+    private long seriesHz;
+    private string? seriesWhy;
+    private DateTimeOffset seriesStart;
+
+    /// <summary>Läuft eine WSPR-Serie, auch während des Empfangszyklus?</summary>
+    internal bool SeriesOn => seriesSent >= 0;
+    internal int SeriesSentCount => seriesSent;
+    internal DateTimeOffset LastSeriesStart => seriesStart;
+    /// <summary>Für den Selbsttest: Zyklus wählen, ohne die Einstellung des Nutzers zu speichern.</summary>
+    internal int TestPace(int? choice) { loading = true; if (choice is { } c) pace.SelectedIndex = c; loading = false; return pace.SelectedIndex; }
+    private static string SeriesPlace(int number) => L.F("Sendung {0} von {1}", number, SeriesCount);
+
+    private void StartSeries(TxSignal signal)
     {
+        if (SeriesOn) return;
+        seriesSent = 0;
+        SeriesRun(signal);
+    }
+
+    private void SeriesRun(TxSignal signal)
+    {
+        seriesHighSwr = 0;
+        // Die erste Sendung wartet auf den gewählten Zyklus, für die weiteren ist er schon berechnet
+        Run(SeriesSignal(signal), seriesSent == 0 && pace.SelectedIndex is 1 or 2 ? pace.SelectedIndex - 1 : -1, series: true);
+        if (!transmitter.Active) EndSeries(null); // nicht angenommen, der Grund steht schon da
+    }
+
+    /// <summary>Durchgang zu Ende: Empfangszyklus abwarten oder Schluss. Die Meldung des Durchgangs steht schon in der Statuszeile.</summary>
+    private void SeriesSent(bool ok)
+    {
+        if (!ok) { EndSeries(null); return; }
+        seriesSent++;
+        if (seriesHighSwr >= HighSwrReadings) EndSeries(L.T("WSPR-Serie beendet: Das SWR lag über 3. Bitte Antenne und Tuner prüfen."));
+        else if (seriesSent >= SeriesCount)
+        {
+            EndSeries(null);
+            ShowStatus(L.F("WSPR: Alle {0} Sendungen sind fertig, das Programm sendet nicht weiter.", SeriesCount) + (power.HadHighAlc ? " " + L.T("ALC hoch: Pegel senken") : ""), power.HadHighAlc);
+        }
+        else { PlanSeries(); seriesTimer.Start(); ShowSeries(); UpdateButtons(); }
+    }
+
+    private void ShowSeries()
+    {
+        ShowStatus(L.F("WSPR: Empfang. {0} beginnt um {1} UTC, „Stopp (Esc)“ beendet die Serie.", SeriesPlace(seriesSent + 1),
+            SeriesNext.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)) + (power.HadHighAlc ? " " + L.T("ALC hoch: Pegel senken") : ""), power.HadHighAlc);
+        idleShown = true;
+    }
+
+    /// <summary>Warum die Serie nicht weitergehen darf; null = alles unverändert.</summary>
+    private string? SeriesProblem() => selection.Mode != "WSPR" ? L.T("WSPR-Serie beendet: Die Betriebsart wurde gewechselt.")
+        : dialHz != seriesHz ? L.T("WSPR-Serie beendet: Die Frequenz wurde geändert.")
+        : !TxGuard.TxEnabled ? L.T("Senden gesperrt – kein gültiges Rufzeichen eingegeben.")
+        : shift?.Problem;
+
+    /// <summary>Im Empfangszyklus und beim Warten auf den Takt: Änderungen beenden die Serie, sonst rechtzeitig die nächste Sendung vormerken.</summary>
+    private void SeriesTick()
+    {
+        if (!SeriesOn || closed) { seriesTimer.Stop(); return; }
+        if (transmitter.Timing is { Keyed: true }) return;
+        if (SeriesProblem() is { } problem)
+        {
+            seriesWhy = transmitter.Active ? problem : null; // Run meldet sonst nur „abgebrochen“
+            transmitter.Stop();
+            EndSeries(problem);
+            return;
+        }
         if (transmitter.Active) return;
+        var next = SeriesNext;
+        double left = (next - TimeSync.UtcNow).TotalSeconds;
+        if (left > SeriesCycleSeconds / 10) return;
+        if (left < SeriesCycleSeconds / 40) { seriesGap += 2; ShowSeries(); return; } // verpasst (z. B. Ruhezustand): im selben Takt später
+        RefreshText(); // Leistung (dBm) für diese Sendung
+        var signal = TxSignal.Create(new TxRequest("WSPR", text.Text, (double)tone.Value), TxGuard.Callsign, out var error);
+        if (signal is null) EndSeries(error);
+        else SeriesRun(signal);
+    }
+
+    private void EndSeries(string? why)
+    {
+        if (!SeriesOn) return;
+        seriesSent = -1;
+        seriesTimer.Stop();
+        UpdateButtons();
+        if (why is not null) ShowStatus(why, true);
+    }
+
+    private async void Run(TxSignal signal, int parity, LevelCalibration? measure = null, bool series = false)
+    {
+        if (transmitter.Active || SeriesOn && !series) return;
         if (!TxGuard.TxEnabled) { ShowIdle(); return; }
         if (output.SelectedItem is not AudioOutputDevice device) { ShowStatus(L.T("Bitte die Tonausgabe zum Funkgerät wählen (meist „USB Audio CODEC“)."), true); return; }
+        if (shift?.Problem is { } moved) { ShowStatus(L.F("Nicht gesendet: {0}", moved), true); idleShown = true; return; }
         // Nicht erst den Takt abwarten, wenn der Ton gar nicht auf Sendung ginge (geprüft wird vor dem Tasten noch einmal)
         if (IsNetwork(device) && dataMod?.Problem(true) is { } wrong) { ShowStatus(L.F("Nicht gesendet: {0}", wrong), true); idleShown = true; return; }
         power.Reset(TxSignal.IsLinear(signal.Mode));
@@ -485,7 +620,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
             if (levels[LevelSlot] != level.Value) { levels[LevelSlot] = level.Value; measured[LevelSlot] = null; Save(); }
             SetSweep(true);
         }
-        var task = transmitter.SendAsync(signal, device, measure is null ? level.Value / 100.0 : 1, parity);
+        sentSlot = LevelSlot;
+        var task = transmitter.SendAsync(signal, device, measure is null ? level.Value / 100.0 : 1, parity, measure is not null);
         unconfirmed = false;
         UpdateButtons();
         cycle.ShowNow();
@@ -498,6 +634,14 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         unconfirmed = result.MayStillTransmit;
         cycle.ShowNow();
         UpdateButtons();
+        bool restart = seriesRestart;
+        seriesRestart = false;
+        if (restart && series && SeriesOn && !result.WasKeyed && result.Error is null)
+        {
+            if (seriesSent == 0) SeriesRun(signal);
+            else { PlanSeries(); seriesTimer.Start(); ShowSeries(); }
+            return;
+        }
         if (result.MayStillTransmit) ShowStatus(L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!"), true);
         else if (result.Error is not null) ShowStatus(result.Error, true);
         else if (measure is not null && result.WasKeyed) ApplyCalibration(measure.Result());
@@ -505,7 +649,11 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         else if (result.WasKeyed && power.HadHighAlc) ShowStatus(L.F("Senden beendet, Empfang. Gemessene Leistung: bis {0}.", MeterCal.WattsAbout(power.Max)) + " " + L.T("ALC hoch: Pegel senken"), true);
         else ShowStatus(result.WasKeyed && power.Max >= 0 ? L.F("Senden beendet, Empfang. Gemessene Leistung: bis {0}.", MeterCal.WattsAbout(power.Max))
             : result.WasKeyed ? L.T("Senden beendet, Empfang.") : L.T("Nicht gesendet (abgebrochen)."));
-        if (signal.Mode != "TUNE") Finished?.Invoke(result is { WasKeyed: true, Error: null, MayStillTransmit: false } && !power.NoPower);
+        if (seriesWhy is { } why && !result.MayStillTransmit) ShowStatus(why, true);
+        seriesWhy = null;
+        bool sent = result is { WasKeyed: true, Error: null, MayStillTransmit: false } && !power.NoPower;
+        if (signal.Mode != "TUNE") Finished?.Invoke(sent);
+        if (series && SeriesOn) SeriesSent(sent);
     }
 
     private static bool IsNetwork(AudioOutputDevice device) => device.Id == TxAudioOutput.NetworkDevice.Id;
@@ -530,21 +678,35 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
                 if (state.Transmitting) power.Feed(TimeSync.UtcNow, timing, state.PoRaw); // nur für die Anzeige
                 return;
             }
+            if (state.PowerW > 0 && state.PowerW != powerW)
+            {
+                int old = SetWatts;
+                powerW = state.PowerW;
+                power.Changed();
+                // Der Text der laufenden Sendung ist schon unterwegs; für die nächste setzt RefreshText die neue Zahl ein
+                if (selection.Mode == "WSPR" && old > 0 && SetWatts > 0 && TxSignal.Dbm(old) != TxSignal.Dbm(SetWatts))
+                    ShowStatus(L.F("Leistung geändert: Die laufende WSPR-Sendung nennt noch die alte Leistung ({0} dBm), die nächste {1} dBm.", TxSignal.Dbm(old), TxSignal.Dbm(SetWatts)), true);
+            }
             bool before = power.NoPower;
             if (state.Transmitting) power.Feed(TimeSync.UtcNow, timing, state.PoRaw, state.AlcRaw);
+            if (SeriesOn && state.Transmitting && state.PoRaw > 0 && state.SwrRaw >= 0)
+                seriesHighSwr = MeterCal.SwrValue(state.SwrRaw) > 3 ? seriesHighSwr + 1 : seriesHighSwr >= HighSwrReadings ? seriesHighSwr : 0;
             if (power.NoPower && !before) ShowStatus(NoPowerText, true);
             return;
         }
-        bool changed = state.FrequencyHz != dialHz || state.DataMod?.Text != dataMod?.Text || state.PowerW != powerW;
+        bool changed = state.FrequencyHz != dialHz || state.DataMod?.Text != dataMod?.Text || TxShift.Key(state.Shift) != TxShift.Key(shift) || state.PowerW != powerW;
         powerW = state.PowerW;
         dialHz = state.FrequencyHz;
         dataMod = state.DataMod;
+        var last = shift;
+        shift = state.Shift;
         bool over = notice.Length > 0 && Environment.TickCount64 >= noticeUntil;
         if (over) notice = "";
         if (!changed) { if (over && idleShown && !transmitter.Active) ShowIdle(); return; }
         ShowInput();
         if (!transmitter.Active && !(text.Focused && text.TextLength == 0)) RefreshText(); // nicht mitten in eine Eingabe
         if (idleShown && !transmitter.Active) ShowIdle();
+        if (last is { Active: true } && shift is { Active: false }) Notice(TxShift.ClearedText(last));
     }
 
     private string BandName => DigitalPresets.HamBand(dialHz) is { Length: > 0 } band ? band : dialHz / 1000000 + " MHz";
@@ -589,6 +751,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         // Falscher Eingang: Der Knopf zum Umstellen steht an der Stelle der Anzeige (der jetzige Wert steht in der Warnung daneben)
         bool wrong = InputProblem is not null && output.SelectedItem is AudioOutputDevice d && !dataMod!.Fits(IsNetwork(d));
         if (wrong) switchInput.Text = L.F("DATA MOD auf {0}", IsNetwork((AudioOutputDevice)output.SelectedItem!) ? dataMod!.NetworkName : "USB");
+        if (shift is { Active: true } && TxShift.CanClear(RigProfiles.Current)) { wrong = true; switchInput.Text = L.F("{0} ausschalten", shift.Name); }
         input.Visible = !wrong;
         switchInput.Visible = wrong;
         input.ForeColor = InputProblem is null ? BarSurface.Caption : Theme.Current.Warn;
@@ -618,6 +781,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         if (timing is not { Keyed: true, Stopping: false }) return view;
         if (calibration is not null && LevelCalibration.LevelAt(TimeSync.UtcNow, timing) is > 0 and var step)
             view = view with { Text = view.Text + "  ·  " + L.F("Einmessen: Pegel {0} %", step) };
+        if (SeriesOn) view = view with { Text = view.Text + "  ·  " + SeriesPlace(seriesSent + 1) };
         if (power.Last < 0) return view;
         return view with { Text = view.Text + "  ·  " + (power.NoPower ? L.T("keine Ausgangsleistung!") : L.F("Leistung {0}", MeterCal.WattsAbout(power.Last)) + (calibration is not null && sweepAlc >= 0 ? $"  ·  ALC {MeterCal.AlcPercent(sweepAlc)} %  ·  SWR {(sweepSwr >= 0 ? MeterCal.SwrText(MeterCal.SwrValue(sweepSwr)) : "–")}" : power.HighAlc ? "  ·  " + L.T("ALC hoch: Pegel senken") : "")) };
     }
@@ -682,7 +846,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
 
     private void RefreshOutputs()
     {
-        var all = TxAudioOutput.ListDevices();
+        var all = ListOutputs();
         loading = true;
         output.Items.Clear();
         output.Items.AddRange(all);
@@ -697,10 +861,12 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         bool active = transmitter.Active, possible = TxSignal.CanSend(selection.Mode);
         // Automatik, Wetterfax, SSTV: nichts zu senden
         text.Enabled = template.Enabled = tone.Enabled = speed.Enabled = slot.Enabled = possible;
-        tune.Enabled = calibrate.Enabled = output.Enabled = level.Enabled = possible && !active;
+        output.Enabled = possible && !active;
+        tune.Enabled = calibrate.Enabled = possible && !active && !SeriesOn; // die nächste Sendung der Serie käme dazwischen
+        level.Enabled = possible && !level.ShowsLive; // auch beim Senden; beim Einmessen stellt ihn das Programm
         switchInput.Enabled = !active;
         foreach (var combo in receiveCombos) if (combo.Tag is "pair") combo.Enabled = !active; // bestimmt auch die Tonausgabe
-        send.Set(active || following, possible);
+        send.Set(active || following || SeriesOn, possible || SeriesOn);
     }
 
     /// <summary>Für den Selbsttest: Mindestens ein Knopf, der sendet, ist bedienbar.</summary>
@@ -710,8 +876,10 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
 
     private void ShowIdle()
     {
+        if (SeriesOn && seriesSent > 0 && !transmitter.Active) { ShowSeries(); return; }
         if (!TxGuard.TxEnabled) ShowStatus(L.T("Senden gesperrt: Bitte zuerst im Reiter DX-Cluster das eigene Rufzeichen eingeben."), true);
         else if (!TxSignal.CanSend(selection.Mode)) ShowStatus(L.T("Senden geht in CW, RTTY, PSK31, FT8, FT4 und WSPR – bitte oben eine dieser Betriebsarten wählen."));
+        else if (shift?.Problem is { } moved) ShowStatus(moved, true);
         else if (LocatorMissing) ShowStatus(MissingLocatorText, true);
         else if (InputProblem is { } wrong) ShowStatus(wrong, true);
         else if (FrequencyHint is { } hint) ShowStatus(hint, true);
@@ -730,6 +898,17 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         if (warn) status.ShowWarning(value);
         else if (sending) status.ShowActive(value);
         else status.ShowNote(value);
+    }
+
+    /// <summary>Pegel der laufenden Sendung, siehe <see cref="LevelSlot"/>: nach einem Wechsel der Betriebsart gehört der Regler nicht mehr zu ihr.</summary>
+    private int sentSlot;
+
+    /// <summary>Verstellten Pegel sofort in die laufende Sendung übernehmen (Wunsch DG1MLK 2026-12-30).</summary>
+    private void ApplyLevel()
+    {
+        if (!transmitter.Active || level.ShowsLive || sentSlot != LevelSlot) return;
+        transmitter.SetLevel(level.Value / 100.0);
+        power.Changed();
     }
 
     private void SetTone(double hz) => tone.Value = Math.Clamp((decimal)Math.Round(hz), tone.Minimum, tone.Maximum);
@@ -764,6 +943,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
                 measured[0] = Measured(lines, 3);
                 if (lines.Length > 5 && int.TryParse(lines[5], NumberStyles.None, CultureInfo.InvariantCulture, out int psk)) levels[1] = Math.Clamp(psk, 1, 100);
                 measured[1] = Measured(lines, 6);
+                if (lines.Length > 8 && int.TryParse(lines[8], NumberStyles.None, CultureInfo.InvariantCulture, out int often) && often < pace.Items.Count) pace.SelectedIndex = often;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -780,7 +960,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         if (loading) return;
         try { SafeFile.WriteAllLines(SettingsFile, [levels[0].ToString(CultureInfo.InvariantCulture), savedOutput, speed.Value.ToString(CultureInfo.InvariantCulture),
             measured[0]?.Band ?? "", (measured[0]?.PowerW ?? -1).ToString(CultureInfo.InvariantCulture),
-            levels[1].ToString(CultureInfo.InvariantCulture), measured[1]?.Band ?? "", (measured[1]?.PowerW ?? -1).ToString(CultureInfo.InvariantCulture)]); }
+            levels[1].ToString(CultureInfo.InvariantCulture), measured[1]?.Band ?? "", (measured[1]?.PowerW ?? -1).ToString(CultureInfo.InvariantCulture), pace.SelectedIndex.ToString(CultureInfo.InvariantCulture)]); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
@@ -794,8 +974,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         foreach (var combo in receiveCombos) combo.BackColor = BarSurface.Field;
         foreach (var field in new FieldPanel[] { textField, tone, speed }) field.ApplyTheme();
         ShowInput();
-        output.BackColor = slot.BackColor = BarSurface.Field;
-        output.ForeColor = slot.ForeColor = t.Text;
+        output.BackColor = slot.BackColor = pace.BackColor = BarSurface.Field;
+        output.ForeColor = slot.ForeColor = pace.ForeColor = t.Text;
         status.ApplyTheme();
     }
 
@@ -804,6 +984,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         if (disposing)
         {
             closed = true;
+            seriesTimer.Dispose();
             transmitter.Stop();
             TxGuard.TxEnabledChanged -= OnTxEnabled;
             rig.StatusChanged -= OnRadio;

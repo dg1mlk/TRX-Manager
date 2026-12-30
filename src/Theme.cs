@@ -520,6 +520,18 @@ namespace Ft991aBackup
             shownFreq = on ? f : ""; freqX = fx; freqY = (Height - sz.Height) / 2;
             TextRenderer.DrawText(g, f, big, new Point(fx, (Height - sz.Height) / 2), fg, TextFormatFlags.NoPadding);
 
+            // klein darüber: Ablage oder Split mit der Sendefrequenz (Wunsch DG1MLK 2026-12-30). Beim Abstimmen gilt die alte Sendefrequenz nicht mehr
+            ShiftText = ShiftLine();
+            if (ShiftText.Length > 0)
+            {
+                int cut = ShiftText.IndexOf(' '), y = Math.Max(2, freqY - 9);
+                string sign = cut > 0 ? ShiftText.Substring(0, cut) : ShiftText;
+                TextRenderer.DrawText(g, sign, tag, new Point(fx + 2, y), Color.FromArgb(255, 178, 46), TextFormatFlags.NoPadding);
+                if (cut > 0)
+                    TextRenderer.DrawText(g, ShiftText.Substring(cut + 1), small, new Point(fx + 10 + TextRenderer.MeasureText(g, sign, tag, Size.Empty, TextFormatFlags.NoPadding).Width, y),
+                        Color.FromArgb(200, 206, 214), TextFormatFlags.NoPadding);
+            }
+
             // rechts: Mode
             bool meter = on && status.SMeter >= 0;
             string modeShown = on ? modeText + " ▾" : "";
@@ -530,6 +542,15 @@ namespace Ft991aBackup
             if (meter && status.PowerW > 0)
                 TextRenderer.DrawText(g, status.PowerW + " W", small, new Rectangle(Width - 58, 31 + dy, 52, 14), Color.FromArgb(150, 158, 168),
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
+        }
+
+        /// <summary>Gezeigter Hinweis über der Frequenz, z. B. „DUP− TX 6.574.00“; "" = keiner.</summary>
+        internal string ShiftText { get; private set; } = "";
+
+        private string ShiftLine()
+        {
+            var s = On ? status.Shift : null;
+            return s == null || !s.Active ? "" : s.TxHz > 0 && PreviewHz == 0 ? s.Sign + " TX " + FormatFreq(s.TxHz) : s.Sign;
         }
 
         private static string FormatFreq(long hz)
