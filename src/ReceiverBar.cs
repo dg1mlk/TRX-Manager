@@ -35,8 +35,8 @@ namespace Ft991aBackup
         public readonly Panel HeadButtons = new Panel { Height = RadioDisplay.HeaderBoxHeight };
         private readonly ToolTip hint = new ModernTip();
         private TxJob txJob;
-        /// <summary>Das Gerät hat die Rückkehr auf Empfang nicht bestätigt: Knopf bleibt rot, Klick oder Esc schickt den Befehl noch einmal.</summary>
-        private bool txUnconfirmed;
+        /// <summary>Das Gerät hat die Rückkehr auf Empfang nicht bestätigt: Knopf bleibt rot, bis es das tut. Klick oder Esc schickt den Befehl sofort noch einmal.</summary>
+        private static bool Unconfirmed(LiveController c) { return c != null && c.Release.Open; }
 
         /// <summary>
         /// Hat die Leiste beim aktiven Gerät diese Funktion? Dann zeigen die Karten im Live-Reiter sie nicht noch einmal.
@@ -350,7 +350,6 @@ namespace Ft991aBackup
             UpdateTx();
             var r = await c.TransmitAsync(job);
             txJob = null;
-            txUnconfirmed = r.MayStillTransmit;
             if (IsDisposed) return;
             UpdateTx();
             string text = r.MayStillTransmit ? L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!")
@@ -366,8 +365,7 @@ namespace Ft991aBackup
             var job = txJob;
             if (job != null) { job.Release(); return true; }
             var c = LiveFuncStrip.Controller();
-            if (!txUnconfirmed || c == null || !c.Running) return false;
-            txUnconfirmed = false;
+            if (!Unconfirmed(c) || !c.Running || c.Transmitting) return false;
             c.Enqueue("TX0;", L.T("Empfang"));
             UpdateTx();
             return true;
@@ -377,7 +375,7 @@ namespace Ft991aBackup
         {
             var c = LiveFuncStrip.Controller();
             tx.Enabled = txJob != null || c != null && c.Running && c.RadioOn == true;
-            tx.Kind = txJob != null || txUnconfirmed ? ButtonKind.Warn : ButtonKind.Normal;
+            tx.Kind = txJob != null || Unconfirmed(c) && !c.Transmitting ? ButtonKind.Warn : ButtonKind.Normal;
             tx.Invalidate();
         }
 

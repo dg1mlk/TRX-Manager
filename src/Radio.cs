@@ -378,13 +378,13 @@ namespace Ft991aBackup
             {
                 io.DiscardInput();
                 io.Send(command);
-                DateTime end = DateTime.Now.AddMilliseconds(1500);
-                while (DateTime.Now < end)
+                var end = Deadline.After(1500);
+                while (!end.Passed)
                 {
-                    string a = io.ReadAnswer(1500);
+                    string a = io.ReadAnswer(end.LeftMs);
                     if (a == null) break;
                     if (a == "?;") return "?;";
-                    if (a.StartsWith(expectedPrefix)) return a;
+                    if (a.StartsWith(expectedPrefix, StringComparison.Ordinal)) return a;
                     // unerwartete Antwort (z. B. Auto-Information) ignorieren
                 }
             }
@@ -405,13 +405,13 @@ namespace Ft991aBackup
         {
             io.DiscardInput();
             io.Send(command);
-            DateTime end = DateTime.Now.AddMilliseconds(timeoutMs);
-            while (DateTime.Now < end)
+            var end = Deadline.After(timeoutMs);
+            while (!end.Passed)
             {
-                string a = io.ReadAnswer(timeoutMs);
+                string a = io.ReadAnswer(end.LeftMs);
                 if (a == null) return null;
                 if (a == "?;") return a;
-                if (a.StartsWith(expectedPrefix)) return a;
+                if (a.StartsWith(expectedPrefix, StringComparison.Ordinal)) return a;
             }
             return null;
         }
@@ -490,8 +490,9 @@ namespace Ft991aBackup
             log(profile.ConnectedLog(RadioId));
 
             // Auto-Information abschalten, damit keine unaufgeforderten Meldungen dazwischenfunken
+            // (nach einem Aussetzer verbindet sich dieselbe Sitzung noch einmal: Dann steht hier schon das eigene AI0, gemerkt bleibt der erste Wert)
             string ai = Query("AI;", "AI");
-            originalAi = (ai != null && ai.Length == 4) ? ai : null;
+            originalAi = originalAi ?? ((ai != null && ai.Length == 4) ? ai : null);
             Write("AI0;");
         }
 
