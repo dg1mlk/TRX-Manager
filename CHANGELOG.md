@@ -4,6 +4,10 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Behoben
+- Speicherkanäle übertragen, „Zurücknehmen …“: Riss beim Schreiben die Verbindung ab, konnte die Rücknahme eine spätere eigene Änderung an diesem Kanal überschreiben. Jetzt fasst sie einen solchen Kanal nur an, wenn dort noch genau der übertragene Inhalt steht. Sonst bleibt er, wie er ist, und das Programm nennt ihn.
+- Frequenzeingabe: Eine viel zu lange Zahl führte zu einer Fehlermeldung des Programms. Jetzt wird das Feld rot wie bei jeder ungültigen Frequenz.
+
 ## [0.20] – 2026-12-30
 
 ### Hinweis

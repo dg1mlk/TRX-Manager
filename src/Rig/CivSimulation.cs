@@ -111,6 +111,8 @@ namespace Ft991aBackup
 
         /// <summary>Ausgeschaltet (18 00): keine Antworten, bis 18 01 mit Weckzeichen kommt.</summary>
         public bool PoweredOff;
+        /// <summary>Verbindungsverlust gleich nach dem Schreiben eines Speicherkanals: Der Kanal ist geschrieben, die Antwort fehlt.</summary>
+        public bool OffAfterMemoryWrite;
 
         public bool WriteWake(byte[] frame)
         {
@@ -220,6 +222,7 @@ namespace Ft991aBackup
                         if (len == 2 + al) { byte[] m; return Memories.TryGetValue(key, out m) ? Join(p, m) : Join(p, 0xFF); }
                         if (len == 3 + al && p[2 + al] == 0xFF) { Memories.Remove(key); return Done(p); }
                         Memories[key] = p.Skip(2 + al).ToArray();
+                        if (OffAfterMemoryWrite) { PoweredOff = true; Written.Add(CivFrame.Hex(p)); return null; }
                         return Done(p);
                     }
                     if (len >= 4 && p[1] == 0x05)
