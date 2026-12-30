@@ -63,14 +63,14 @@ internal static class TransmitSelfTest
             Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio), Task.Run(Shifted), Task.Run(LevelWhileSending), Task.Run(PowerWhileSending)];
             Task.WaitAll(tests);
             Timed(); // misst Echtzeit: nicht neben den rechenintensiven Prüfungen (auf GitHub nur wenige Kerne)
-            SlowRadio();
+            Task.WaitAll(Task.Run(SlowRadio), Task.Run(SlowKeying), Task.Run(KnownKeyingBeforeSlot), Task.Run(IcomMemoryWhileSending), Task.Run(LostAnswers));
             MovedWhileWaiting(); // misst ebenfalls den Takt
             ChannelShift(); // wechselt das gemeinsame Gerät: allein
             SilenceWhileSending(); // rechnet lange auf allen Kernen und würde die Zeitprüfungen stören
             SpectrumTempo();
             Pairs();
             SliderSteps();
-            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); LevelSlider(); WsprSeries(); ShiftWarning(); ShiftDisplay(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
+            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); LevelSlider(); LevelPerBand(); WsprSeries(); ShiftWarning(); ShiftDisplay(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
@@ -939,6 +939,10 @@ internal static class TransmitSelfTest
         Check(Curve(50, 30) is { Outcome: CalibrationOutcome.Found, Level: 45 }, "Einmessen: Knick bei 50 %");
         Check(Curve(25, 30, _ => 0) is { Outcome: CalibrationOutcome.Found, Level: 25 }, "Einmessen: ohne ALC-Ausschlag nicht unnötig laut");
         Check(Curve(2, 30).Outcome == CalibrationOutcome.AlwaysHigh, "Einmessen: ALC schon bei kleinstem Pegel");
+        int reading = 0;
+        CalibrationResult Early(int highs) { reading = 0; return Curve(12, 30, l => reading++ < highs || l > 12 ? 40 : 0); }
+        Check(Early(4) is { Outcome: CalibrationOutcome.Found, Level: 10 } && Early(6) is { Outcome: CalibrationOutcome.Found, Level: 10 }, $"Einmessen: ALC nur am Anfang gilt als zu hoher Pegel: {Early(4)}, {Early(6)}");
+        Check(Curve(50, 30, l => reading++ % 11 == 10 || l > 50 ? 40 : 0) is { Outcome: CalibrationOutcome.Found, Level: 45 or 33 }, "Einmessen: einzelner Ausreißer der ALC beendet die Messung");
         Check(Curve(12, 0, _ => 0).Outcome == CalibrationOutcome.NoPower, "Einmessen: keine Leistung");
         Check(Curve(12, 30, _ => -1).Outcome == CalibrationOutcome.NoReadings, "Einmessen: keine Messwerte");
         Check(Curve(50, 30, null, 2).Outcome == CalibrationOutcome.Aborted, "Einmessen: Abbruch übernimmt einen Pegel");
@@ -993,15 +997,40 @@ internal static class TransmitSelfTest
             strongest = (top + 1) * DigitalSpectrum.MaxHz / 256.0;
             amplitude = bins[top];
         };
-        live.StatusChanged += st => { if (st.Transmitting && calibration.Feed(TimeSync.UtcNow, tx.Timing, st.PoRaw, st.AlcRaw, st.SwrRaw)) tx.Stop(); };
+        // Nach dem ersten hohen ALC-Messwert muss der nächste das Ende bringen. In Messwerten geprüft, nicht in Sekunden: Wie dicht sie kommen, hängt vom Rechner ab
         var spent = Stopwatch.StartNew();
+        double stoppedAt = -1, wantedAt = -1;
+        bool overdue = false;
+        live.StatusChanged += st =>
+        {
+            if (!st.Transmitting) return;
+            var (now, timing) = (TimeSync.UtcNow, tx.Timing);
+            bool done = calibration.Feed(now, timing, st.PoRaw, st.AlcRaw, st.SwrRaw);
+            if (done) { stoppedAt = spent.Elapsed.TotalSeconds; tx.Stop(); }
+            if (stoppedAt >= 0 || timing is not { Start: { } begin, End: not null }) return;
+            if (wantedAt >= 0) overdue = true;
+            else if (MeterCal.AlcPercent(st.AlcRaw) > 10 && (now - begin).TotalSeconds is > 0 and var at && at % LevelCalibration.StepSeconds > 0.5) wantedAt = spent.Elapsed.TotalSeconds;
+        };
         var sent = tx.SendAsync(TxSignal.LevelSweep(1500), Device, 1).GetAwaiter().GetResult();
         var found = calibration.Result();
         Check(Math.Abs(strongest - 1500) < 25 && amplitude is > 0.02 and < 0.2 && tx.AudioAt(TimeSync.UtcNow, 100) is null, $"TX-Spektrum: {strongest:0} Hz, {amplitude:0.000}");
-        Check(sent is { WasKeyed: true, Error: null, MayStillTransmit: false } && !sim.Transmitting && spent.Elapsed.TotalSeconds < 8, "Einmessen endet nicht, sobald die ALC eingreift: " + sent.Error);
+        Check(sent is { WasKeyed: true, Error: null, MayStillTransmit: false } && !sim.Transmitting && stoppedAt >= 0 && !overdue && spent.Elapsed.TotalSeconds - stoppedAt < 4, $"Einmessen endet nicht, sobald die ALC eingreift: Messwert {wantedAt:0.0} s, Stopp {stoppedAt:0.0} s, Ende {spent.Elapsed.TotalSeconds:0.0} s, {sent.Error}");
         // Auf einem ausgelasteten Rechner kann auf einer Stufe der Messwert fehlen, dann gilt die nächstkleinere: nie eine lautere
         Check(found is { Outcome: CalibrationOutcome.Found, Level: 10 or 7 }, "Einmessen am simulierten Gerät: " + found);
         Check(sim.Written.ToArray().All(w => !w.StartsWith("1A 05", StringComparison.Ordinal) && !w.StartsWith("14 ", StringComparison.Ordinal)), "Einmessen verstellt etwas am Gerät");
+
+        // Zweites Einmessen gleich danach, die ALC zeigt vom ersten noch bis 1 s nach Tonbeginn an: gleiches Ergebnis (Gerätetest DG1MLK 2026-12-30)
+        var follow = sink.OnPlay;
+        sink.OnPlay = cancel =>
+        {
+            var clock = Stopwatch.StartNew();
+            Task.Run(() => { Thread.Sleep(30); var meter = sim.TxMeter; sim.TxMeter = sub => sub == 0x13 && clock.ElapsedMilliseconds < 1000 ? 70 : meter!(sub); });
+            follow!(cancel);
+        };
+        calibration = new LevelCalibration();
+        sent = tx.SendAsync(TxSignal.LevelSweep(1500), Device, 1).GetAwaiter().GetResult();
+        found = calibration.Result();
+        Check(sent is { WasKeyed: true, Error: null } && found is { Outcome: CalibrationOutcome.Found, Level: 10 or 7 }, "Zweites Einmessen am simulierten Gerät: " + found);
 
         // Antenne schlecht: nach gut einer Sekunde steigt das SWR (Icom-Rohwert 160 = 4,0)
         sink.OnPlay = cancel =>
@@ -1191,9 +1220,9 @@ internal static class TransmitSelfTest
     /// <summary>Verbindung mit langsamem Gerät: Jede Antwort braucht Delay Millisekunden.</summary>
     private sealed class SlowTransport(ICatTransport inner) : ICatTransport
     {
-        public volatile int Delay;
+        public volatile int Delay, KeyDelay;
         public bool IsSimulation => inner.IsSimulation;
-        public void Send(string command) => inner.Send(command);
+        public void Send(string command) { inner.Send(command); if (command == "TX1;") Thread.Sleep(KeyDelay); }
         public void DiscardInput() => inner.DiscardInput();
         public string? ReadAnswer(int timeoutMs) { if (Delay > 0) Thread.Sleep(Delay); return inner.ReadAnswer(timeoutMs); }
         public void Dispose() => inner.Dispose();
@@ -1215,11 +1244,202 @@ internal static class TransmitSelfTest
             var sink = new FakeSink();
             var r = new DigitalTransmitter(live.TransmitAsync, _ => sink).SendAsync(signal, Device, 0.5).GetAwaiter().GetResult();
             double late = sink.Played == null ? -1 : Offset(sink.PlayedAt);
-            Check(sink.Played == null ? r.Error == TxJob.TooLateText && !radio.Transmitting : late <= signal.MaxLateSeconds + 0.1 || late > signal.Period - 0.5, $"FT4 bei {delay} ms je Antwort: Beginn {late:0.00} s nach dem Takt, {r.Error}");
+            Check(sink.Played == null ? r.Error == (r.WasKeyed ? TxJob.SlowKeyingText : TxJob.TooLateText) && !radio.Transmitting : late <= signal.MaxLateSeconds + 0.1 || late > signal.Period - 0.5, $"FT4 bei {delay} ms je Antwort: Beginn {late:0.00} s nach dem Takt, {r.Error}");
             Check(delay > 0 || sink.Played != null, "FT4 mit schnellem Gerät nicht gesendet: " + r.Error);
             Check(delay < 350 || sink.Played == null, "FT4 mit sehr langsamem Gerät gesendet");
             live.Stop();
         })).ToArray());
+    }
+
+    /// <summary>
+    /// Schnelle Antworten, aber langsames Umschalten: Beim ersten Mal steht das Gerät kurz ohne Ton auf Senden, das sagt der Text auch. Beim nächsten
+    /// Mal ist die Dauer bekannt, es wird nicht getastet. Danach wird neu gemessen, ein Ausreißer sperrt also nicht dauerhaft.
+    /// </summary>
+    private static void SlowKeying()
+    {
+        var radio = new SimulatedRadio { SimVfo = true, SimFrequencyHz = 14080000 };
+        var slow = new SlowTransport(radio) { KeyDelay = 1700 };
+        var live = Live(slow, RigProfiles.Ft991a);
+        (TxResult Result, bool Played) Once()
+        {
+            var sink = new FakeSink();
+            var r = new DigitalTransmitter(live.TransmitAsync, _ => sink).SendAsync(Signal("FT4", "CQ W9XYZ JO31", 1500), Device, 0.5).GetAwaiter().GetResult();
+            Check(!radio.Transmitting, "nach langsamem Umschalten noch auf Senden");
+            return (r, sink.Played != null);
+        }
+        var (first, played) = Once();
+        Check(first.WasKeyed && !played && first.Error == TxJob.SlowKeyingText, "langsames Umschalten: " + first.Error);
+        (first, played) = Once();
+        Check(!first.WasKeyed && !played && first.Error == TxJob.TooLateText, "langsames Umschalten bekannt, trotzdem getastet: " + first.Error);
+        slow.KeyDelay = 0;
+        (first, played) = Once();
+        Check(first.WasKeyed && played && first.Error == null, "nach langsamem Umschalten gesperrt geblieben: " + first.Error);
+        live.Stop();
+    }
+
+    /// <summary>
+    /// Umschaltzeit bekannt, die Abfragen sind lange vor dem Takt fertig, danach wird noch gewartet: Gerechnet wird ab dem geplanten Tasten, nicht
+    /// ab dem Ende der Abfragen. Reicht die Zeit dann nicht, darf das Gerät gar nicht erst umschalten.
+    /// </summary>
+    private static void KnownKeyingBeforeSlot()
+    {
+        var radio = new SimulatedRadio { SimVfo = true, SimFrequencyHz = 14070000 };
+        var slow = new SlowTransport(radio) { KeyDelay = 600 };
+        var live = Live(slow, RigProfiles.Ft991a);
+        TxResult Once(double? lead, double latest)
+        {
+            slow.Delay = 150; // die ersten Abfragen dauern, also beginnt die Neuprüfung früh; sie selbst ist dann schnell fertig
+            var at = lead is { } l ? DateTime.UtcNow.AddSeconds(l) : DateTime.MinValue;
+            var job = new TxJob { Name = "Test", LowHz = 1500, HighHz = 1510, KeyAtUtc = at, Prepare = _ => { slow.Delay = 0; return 0.3; } };
+            if (lead != null) job.LatestKeyUtc = at.AddSeconds(latest);
+            return live.TransmitAsync(job).GetAwaiter().GetResult();
+        }
+        var r = Once(null, 0);
+        Check(r.WasKeyed && r.Error == null, "Umschaltzeit messen: " + r.Error);
+        r = Once(3, 0.3);
+        Check(!r.WasKeyed && r.Error == TxJob.TooLateText, "bekannte Umschaltzeit, Wartezeit bis zum Takt nicht mitgerechnet: getastet, " + r.Error);
+        r = Once(3, 10);
+        Check(r.WasKeyed && r.Error == null, "genug Zeit zum Umschalten, trotzdem nicht getastet: " + r.Error);
+        live.Stop();
+    }
+
+    /// <summary>CI-V wie über WLAN: Rahmen gehen verloren (Drop, je Rahmen nach Payload) oder die Antworten kommen Delay ms später.</summary>
+    private sealed class LossyCivPort(SimulatedCivRadio radio) : ICivPort
+    {
+        private readonly object gate = new();
+        private readonly Queue<(DateTime Due, byte[] Data)> coming = new();
+        public volatile int Delay;
+        /// <summary>0 = Antwort kommt an, 1 = Antwort verloren, 2 = Befehl verloren.</summary>
+        public volatile Func<byte[], int>? Drop;
+        public bool IsSimulation => false;
+        public bool Write(byte[] frame)
+        {
+            lock (gate)
+            {
+                int lost = CivFrame.Parse(frame) is { } f ? Drop?.Invoke(f.Payload) ?? 0 : 0;
+                if (lost == 2) return TxGuard.AllowCiv(frame);
+                bool ok = radio.Write(frame);
+                var buffer = new byte[4096];
+                int n = radio.Read(buffer, 0);
+                if (n > 0 && lost == 0) coming.Enqueue((DateTime.UtcNow.AddMilliseconds(Delay), buffer[..n]));
+                return ok;
+            }
+        }
+        public bool WriteWake(byte[] frame) => radio.WriteWake(frame);
+        public int Read(byte[] buffer, int timeoutMs)
+        {
+            var end = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+            while (true)
+            {
+                lock (gate)
+                    if (coming.TryPeek(out var next) && next.Due <= DateTime.UtcNow) { coming.Dequeue(); next.Data.CopyTo(buffer, 0); return next.Data.Length; }
+                if (DateTime.UtcNow >= end) return 0;
+                Thread.Sleep(2);
+            }
+        }
+        public void DiscardInput() { lock (gate) while (coming.TryPeek(out var next) && next.Due <= DateTime.UtcNow) coming.Dequeue(); }
+        public void Dispose() { }
+    }
+
+    /// <summary>
+    /// Icom über WLAN: Ein einzelner verlorener Rahmen, verspätete Antworten oder ein kurzer Aussetzer verhindern keine Sendung und stellen das Gerät
+    /// nicht um. Bleiben die Antworten ganz aus, wird nicht getastet.
+    /// </summary>
+    private static void LostAnswers()
+    {
+        static (SimulatedCivRadio, LossyCivPort, LiveController) Rig()
+        {
+            // USB ohne Datenmodus: Der Durchgang stellt um und danach zurück, auch diese Befehle können verloren gehen
+            var civ = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 14070000, Mode = CivMode.Usb, Data = false };
+            civ.Menus[128] = [5];
+            var port = new LossyCivPort(civ);
+            return (civ, port, Live(new CivCatBridge(port, RigProfiles.Ic7110), RigProfiles.Ic7110));
+        }
+        static TxJob Job() => new() { Name = "Test", LowHz = 1500, HighHz = 1510, NetworkAudio = true, Prepare = _ => 1 };
+        static bool Unchanged(SimulatedCivRadio civ) => !civ.Transmitting && civ is { FrequencyHz: 14070000, Mode: CivMode.Usb, Data: false };
+
+        // Der n-te Rahmen ab dem Klick geht verloren: jede Abfrage und jeder Befehl kommt einmal dran
+        const int workers = 8;
+        Task.WaitAll(Enumerable.Range(0, workers).Select(w => Task.Factory.StartNew(() =>
+        {
+            var (civ, port, live) = Rig();
+            for (int k = w; k < 120; k += workers)
+            {
+                int n = k / 2, lost = 1 + k % 2, count = 0;
+                string what = "";
+                port.Drop = p => { if (count++ != n) return 0; what = CivFrame.Hex(p); return lost; };
+                var r = live.TransmitAsync(Job()).GetAwaiter().GetResult();
+                port.Drop = null;
+                Check(r is { WasKeyed: true, Error: null, MayStillTransmit: false } && Unchanged(civ), $"{(lost == 1 ? "Antwort" : "Befehl")} {n} ({what}) verloren: {r.Error}, {civ.Mode:X2}, {civ.Data}, {civ.FrequencyHz}");
+            }
+            live.Stop();
+        }, TaskCreationOptions.LongRunning)).Append(Task.Factory.StartNew(() =>
+        {
+            var (civ, port, live) = Rig();
+            foreach (int delay in new[] { 100, 250, 400 })
+            {
+                port.Delay = delay;
+                var r = live.TransmitAsync(Job()).GetAwaiter().GetResult();
+                Check(r is { WasKeyed: true, Error: null, MayStillTransmit: false } && Unchanged(civ), $"Antworten {delay} ms verspätet: {r.Error}, {civ.Mode:X2}, {civ.Data}");
+            }
+            live.Stop();
+        }, TaskCreationOptions.LongRunning)).Append(Task.Factory.StartNew(() =>
+        {
+            var (civ, port, live) = Rig();
+            int Keyings() => civ.Written.ToArray().Count(w => w == "1C 00 01");
+            // Aussetzer: Das Gerät gilt schon als aus. Kommt es beim Klick gleich wieder, wird gesendet, sonst nicht
+            foreach (bool back in new[] { true, false })
+            {
+                port.Drop = _ => 1;
+                Check(SpinWait.SpinUntil(() => live.RadioOn == false, 15000), "Aussetzer nicht bemerkt");
+                int before = Keyings();
+                var sending = live.TransmitAsync(Job());
+                if (back) { Thread.Sleep(800); port.Drop = null; }
+                var r = sending.GetAwaiter().GetResult();
+                if (back) Check(r is { WasKeyed: true, Error: null } && live.RadioOn == true && Unchanged(civ), "nach kurzem Aussetzer nicht gesendet: " + r.Error);
+                else Check(!r.WasKeyed && Keyings() == before && r.Error == L.T("Nicht gesendet: Das Gerät antwortet gerade nicht. Bitte Verbindung prüfen und noch einmal „Senden“ drücken."), "ohne Antwort: " + r.Error);
+                port.Drop = null;
+                Check(SpinWait.SpinUntil(() => live.RadioOn == true, 15000), "Gerät nach dem Aussetzer nicht wieder da");
+            }
+            // Adresse im Kopf: Ein einzelner Aussetzer direkt vor der Sendung lässt sie nicht bis zum Ende der Sendung rot
+            bool? shown = null, whileSending = null;
+            live.StateChanged += (ok, _) => shown = ok;
+            port.Drop = p => p.Length == 1 && p[0] == 0x03 ? 1 : 0;
+            Check(SpinWait.SpinUntil(() => shown == false, 15000), "einzelner Aussetzer nicht angezeigt");
+            var noticed = Job();
+            noticed.Keyed = () => whileSending = shown;
+            var waiting = live.TransmitAsync(noticed);
+            port.Drop = null;
+            Check(waiting.GetAwaiter().GetResult().WasKeyed && whileSending == true, $"Verbindung beim Senden weiter als gestört angezeigt: {whileSending}");
+            // Eine Prüfung bleibt dauerhaft ohne Antwort: Frequenz, Betriebsart, Datenmodus, Ablage
+            foreach (byte cmd in new byte[] { 0x03, 0x04, 0x1A, 0x0F })
+            {
+                civ.Data = true; // nichts umzustellen
+                port.Drop = p => p[0] == cmd && (cmd != 0x1A || p[1] == 0x06) && p.Length == (cmd == 0x1A ? 2 : 1) ? 1 : 0;
+                int before = Keyings();
+                var r = live.TransmitAsync(Job()).GetAwaiter().GetResult();
+                Check(!r.WasKeyed && Keyings() == before && r.Error != null, $"ohne Antwort auf {cmd:X2} getastet");
+                port.Drop = null;
+            }
+            live.Stop();
+        }, TaskCreationOptions.LongRunning)).ToArray());
+    }
+
+    /// <summary>Icom: Speicherbetrieb beim Senden auch dann erkennen, wenn Frequenz und Betriebsart des Kanals gleich sind.</summary>
+    private static void IcomMemoryWhileSending()
+    {
+        var civ = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 14070000, Mode = CivMode.Usb, Data = true };
+        civ.Menus[128] = [5];
+        var bridge = new CivCatBridge(civ, RigProfiles.Ic7110);
+        var live = Live(bridge, RigProfiles.Ic7110);
+        foreach (bool recall in new[] { false, true })
+        {
+            // Keyed läuft auf dem Thread der Verbindung, darf den Befehl also geben
+            var job = new TxJob { Name = "Test", LowHz = 1500, HighHz = 1510, Prepare = _ => 4, Keyed = () => { if (recall) bridge.Send("MC001;"); civ.FrequencyHz = 14070000; civ.Mode = CivMode.Usb; civ.Data = true; } };
+            var r = live.TransmitAsync(job).GetAwaiter().GetResult();
+            Check(r.WasKeyed && !r.MayStillTransmit && r.TimedOut == !recall && (r.Error != null) == recall, $"Icom, Speicherkanal beim Senden ({recall}): {r.Error}");
+        }
+        live.Stop();
     }
 
     /// <summary>
@@ -1856,6 +2076,91 @@ internal static class TransmitSelfTest
         Check(Until(() => !bar.Active) && Until(() => slider.Enabled) && slider.Value == before, "Pegel nach dem Einmessen");
         live.Stop();
         form.Close();
+    }
+
+    /// <summary>Pegel je Band: gilt nur für gleiches Gerät, Band, Leistung und gleichen Tonweg; von Hand Verstelltes bleibt.</summary>
+    private static void LevelPerBand()
+    {
+        var key = new LevelKey("IC-7110", "20 m", 8, "Wi-Fi 50 / Icom WLAN Audio");
+        var store = new LevelMemory();
+        store.Set(key, 0, new StoredLevel(30, true));
+        store.Set(key, 1, new StoredLevel(24, true));
+        store.Set(key with { Band = "40 m" }, 0, new StoredLevel(18, false));
+        store.Set(key, 0, new StoredLevel(31, true));
+        var lines = store.Lines().ToList();
+        var read = LevelMemory.Parse(lines.Concat(["", "Unsinn", "IC-7110\t20 m\tx\ty\t0\t30\tM", "IC-7110\t20 m\t8\ty\t2\t30\tM", "IC-7110\t20 m\t8\ty\t0\t0\tM", "IC-7110\t20 m\t8\ty\t0\t101\tM", "IC-7110\t20 m\t8\ty\t0\t30\t?", "\t20 m\t8\ty\t0\t30\tM"]));
+        Check(read.Count == 3 && read.Find(key, 0) == new StoredLevel(31, true) && read.Find(key, 1) == new StoredLevel(24, true) && read.Find(key with { Band = "40 m" }, 0) == new StoredLevel(18, false)
+            && read.Find(key with { PowerW = 5 }, 0) == null && read.Find(key with { Rig = "IC-705" }, 0) == null && read.Find(key with { Path = "Wi-Fi 60 / Icom WLAN Audio" }, 0) == null, "Pegel je Band: Datei " + string.Join(" | ", lines));
+        for (int i = 0; i < LevelMemory.Most + 5; i++) read.Set(key with { PowerW = 100 + i }, 0, new StoredLevel(10, true));
+        Check(read.Count == LevelMemory.Most && read.Find(key, 0) == null && LevelMemory.Clean(" a\tb\r\n") == "a b", "Pegel je Band: Höchstzahl");
+
+        var previous = RigProfiles.Current;
+        RigProfiles.Current = RigProfiles.Ic7110;
+        try
+        {
+            using var page = new DigitalPage(new RigControl(() => null)) { Visible = true };
+            var bar = page.TransmitBar;
+            bar.TestDevices = [Device];
+            bar.TestOutput(Device);
+            bar.SetSelection(new DecoderSelection("FT8"));
+            IEnumerable<System.Windows.Forms.Control> All(System.Windows.Forms.Control c) => c.Controls.Cast<System.Windows.Forms.Control>().SelectMany(x => new[] { x }.Concat(All(x)));
+            var slider = All(bar).OfType<MiniSlider>().First();
+            var usb = DataMod.Parse(RigProfiles.Ic7110, "ZQ1128;");
+            void Radio(long hz, int watts, DataMod? mod) => bar.TestStatus(new RadioStatus { Valid = true, FrequencyHz = hz, Mode = 'C', PowerW = watts, DataMod = mod });
+            void Shows(int percent, bool measured, string what) => Check(slider.Value == percent && bar.LevelText == percent + " %" + (measured ? " ✓" : ""), $"Pegel je Band, {what}: {slider.Value}, „{bar.LevelText}“ statt {percent}{(measured ? " ✓" : "")} ({bar.StatusText})");
+            string again = L.F("Der Pegel ist für {0} und {1} W eingemessen, jetzt ist etwas anderes eingestellt. Bitte neu einmessen.", "20 m", 8);
+
+            Radio(14074000, 8, usb);
+            int first = slider.Value;
+            Shows(first, false, "Anfang");
+            bar.TestCalibrated(new CalibrationResult(CalibrationOutcome.Found, 30, 60, 0, 24, 1.2));
+            Shows(30, true, "nach dem Einmessen");
+            Radio(7074000, 8, usb);
+            Shows(30, false, "neues Band");
+            Check(bar.StatusText == again || TxGuard.Callsign.Length == 0, "Pegel je Band: kein Hinweis im neuen Band: " + bar.StatusText);
+            bar.TestCalibrated(new CalibrationResult(CalibrationOutcome.Found, 18, 60, 0, 14, 1.2));
+            Shows(18, true, "zweites Band");
+            Radio(14076000, 8, usb);
+            Shows(30, true, "zurück im ersten Band");
+            bar.SetSelection(new DecoderSelection("PSK31"));
+            Shows(24, true, "PSK31");
+            Radio(7074000, 8, usb);
+            Shows(14, true, "PSK31 im zweiten Band");
+            bar.SetSelection(new DecoderSelection("FT8"));
+            Shows(18, true, "FT8 im zweiten Band");
+
+            Radio(7074000, 20, usb);
+            Shows(18, false, "andere Leistung");
+            Radio(7074000, 8, null); // Eingang gerade nicht gelesen
+            Radio(7074000, 8, usb);
+            Shows(18, true, "Leistung zurück");
+            Radio(7074000, 8, DataMod.Parse(RigProfiles.Ic7110, "ZQ1200;"));
+            Shows(18, false, "anderer MOD Level");
+            Radio(7074000, 8, usb);
+
+            slider.StepKey(1);
+            Shows(19, false, "von Hand");
+            Radio(14074000, 8, usb);
+            Shows(30, true, "nach dem Verstellen im anderen Band");
+            Radio(7074000, 8, usb);
+            Shows(19, false, "von Hand Verstelltes überschrieben");
+            var clock = Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < 700) { System.Windows.Forms.Application.DoEvents(); Thread.Sleep(10); } // der Regler meldet die Tasten verspätet
+            Radio(14074000, 8, usb);
+            Shows(30, true, "verspätete Meldung des Reglers im falschen Band");
+            slider.StepKey(1);
+            bar.SetSelection(new DecoderSelection("PSK31"));
+            Shows(24, true, "PSK31 nach dem Verstellen in FT8");
+            bar.SetSelection(new DecoderSelection("FT8"));
+            Shows(31, false, "FT8 verstellt");
+            Radio(7074000, 8, usb);
+            var other = new AudioOutputDevice(7, "Andere Soundkarte");
+            bar.TestDevices = [other];
+            bar.TestOutput(other);
+            Radio(14074000, 8, usb);
+            Shows(19, false, "andere Tonausgabe");
+        }
+        finally { RigProfiles.Current = previous; }
     }
 
     /// <summary>

@@ -120,10 +120,18 @@ internal static class LogbookSelfTest
         var one = b.Load()[0];
         a.MarkExported(a.Load());
         Check(b.Load().All(r => r.Exported), "als ausgegeben gekennzeichnet");
+        var first = one.Clone(); // Stand beim Öffnen des Dialogs, in beiden Fenstern
         one["NAME"] = "Jürgen";
-        Check(a.Update(one) && b.Load().Count(r => !r.Exported) == 1 && b.Load().Single(r => r.Id == one.Id)["NAME"] == "Jürgen", "geändert: wieder neu");
+        Check(a.Update(one, first).Result == UpdateResult.Saved && b.Load().Count(r => !r.Exported) == 1 && b.Load().Single(r => r.Id == one.Id)["NAME"] == "Jürgen", "geändert: wieder neu");
+        // das zweite Fenster hatte denselben Kontakt noch im alten Stand offen
+        var late = first.Clone();
+        late["COMMENT"] = "aus Fenster 2";
+        var (clash, kept) = b.Update(late, first);
+        Check(clash == UpdateResult.Conflict && kept?["NAME"] == "Jürgen" && a.Load().Single(r => r.Id == one.Id) is { } still && still["NAME"] == "Jürgen" && still["COMMENT"] == "", "gleichzeitig geändert: nichts überschrieben");
+        a.MarkExported(a.Load().Where(r => r.Id == one.Id));
+        Check(b.Update(one, first).Result == UpdateResult.Saved && b.Update(late, one).Result == UpdateResult.Saved, "gleiche Korrektur und bloßes Ausgeben sind kein Konflikt");
         a.MarkExported([Q("X")]);
-        Check(a.Delete([one.Id]) == 1 && !b.Update(one) && b.Load().Count == 42, "gelöscht");
+        Check(a.Delete([one.Id]) == 1 && b.Update(one, late).Result == UpdateResult.Deleted && b.Load().Count == 42, "gelöscht");
         Check(File.Exists(a.BackupPath), "Tagessicherung");
         // beschädigte Datei: Kopie behalten, lesbaren Rest weiterführen
         var c = new LogStore(Path.Combine(dir, "defekt.adi"));
@@ -151,6 +159,13 @@ internal static class LogbookSelfTest
         page.Record(Q("OH8XYZ", 20));
         Check(page.TestList("") == (2, "OH8XYZ") && page.TestList("k1a 20m") == (1, "K1ABC") && page.TestList("xx") == (0, ""), "Liste und Suche");
         page.TestList("");
+        // Konflikt beim Bearbeiten: Nachfrage nennt beide Fassungen; „Nein“ lässt das Logbuch, „Ja“ überschreibt
+        var opened = store.Load()[0]; var there = opened.Clone(); var mine = opened.Clone();
+        there["NAME"] = "Anna"; mine["NAME"] = "Hanna";
+        store.Update(there, opened);
+        string asked = "";
+        Check(page.SaveEdit(mine, opened, text => { asked = text; return false; }) == UpdateResult.Conflict && asked.Contains("Anna") && asked.Contains("Hanna") && !asked.Contains("QTH") && store.Load()[0]["NAME"] == "Anna", "Konflikt: Fassung im Logbuch behalten");
+        Check(page.SaveEdit(mine, opened, _ => true) == UpdateResult.Saved && store.Load()[0]["NAME"] == "Hanna", "Konflikt: überschreiben");
         string file = Path.Combine(dir, "aus.adi");
         Check(page.ExportTo(file, true) == 2 && page.ExportTo(Path.Combine(dir, "leer.adi"), true) == 0 && page.ExportTo(Path.Combine(dir, "alle.adi"), false) == 2, "ausgeben: neue, alle");
         try { page.ExportTo(store.FilePath, false); Check(false, "Logbuchdatei überschrieben"); } catch (IOException) { }

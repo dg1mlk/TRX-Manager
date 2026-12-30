@@ -45,6 +45,8 @@ namespace Ft991aBackup
         public DateTime LatestKeyUtc = DateTime.MaxValue;
         /// <summary>Es war zu spät für den Takt.</summary>
         internal static string TooLateText { get { return L.T("Nicht gesendet: Für diesen Takt war es zu spät. Bitte noch einmal „Senden“ drücken."); } }
+        /// <summary>Zu spät erst durch das Umschalten: Das Gerät war schon auf Senden, ohne Ton.</summary>
+        internal static string SlowKeyingText { get { return L.T("Abgebrochen: Das Umschalten auf Senden hat zu lange gedauert. Das Gerät war kurz ohne Ton auf Senden. Bitte noch einmal „Senden“ drücken."); } }
         /// <summary>Vor dem Tasten: Signal für dieses Seitenband bereitstellen (true = unteres). Ergebnis: höchste Sendezeit in Sekunden.</summary>
         public Func<bool, double>? Prepare;
         /// <summary>Gerät ist auf Senden. Darf nicht warten (läuft auf dem Thread der Verbindung).</summary>
@@ -62,6 +64,9 @@ namespace Ft991aBackup
         internal void Complete(TxResult r) { done.TrySetResult(r); }
     }
 
+    /// <summary>Vor dem Tasten fehlte eine Antwort des Geräts, oder sie kam zu spät.</summary>
+    internal sealed class TxMissedException : InvalidOperationException { internal TxMissedException(string message) : base(message) { } }
+
     /// <summary>Ergebnis eines Sendedurchgangs.</summary>
     public sealed class TxResult
     {
@@ -71,6 +76,8 @@ namespace Ft991aBackup
         public string? Error;
         /// <summary>true: Das Gerät hat die Rückkehr auf Empfang nicht bestätigt – am Gerät nachsehen!</summary>
         public bool MayStillTransmit;
+        /// <summary>Nicht getastet, weil das Gerät nicht oder nicht rechtzeitig geantwortet hat: Ein neuer Versuch im nächsten Takt kann gelingen.</summary>
+        public bool Missed;
         /// <summary>Durch die Zeitbegrenzung beendet.</summary>
         public bool TimedOut;
     }

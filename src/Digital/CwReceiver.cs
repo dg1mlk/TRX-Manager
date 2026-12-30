@@ -54,6 +54,7 @@ internal sealed class CwReceiver
     private bool _spacePending;
     private long _lastMark;
     private double _markLevel;
+    private double _sigma;                            // zuletzt ohne Dauerträger gemessenes Rauschen je Rasterschritt
     private int _sinceCheck, _sinceDecode;
 
     public event Action<string>? TextDecoded;
@@ -250,12 +251,15 @@ internal sealed class CwReceiver
             if (remove >= 0) { si -= limited[remove].I; sq -= limited[remove].Q; }
             if (i >= 0) level[i] = Math.Sqrt(si * si + sq * sq);
         }
-        var sorted = (double[])level.Clone();
-        Array.Sort(sorted);
-        var sigma = sorted[n / 4] / .7585;            // Rayleigh-Verteilung: 25 % liegen unter 0,7585 σ
         var near = level[recent..];
         Array.Sort(near);
         var peak = near[(int)(near.Length * .93)];
+        var sorted = WithoutCarrier(level, peak * .5, unit);
+        var full = sorted.Length == n;
+        // Fast nur Dauerträger im Speicher: Rauschwert von vorher
+        var sigma = !full && sorted.Length < 1 / StepSeconds && _sigma > 0 ? _sigma * Math.Sqrt(filter)
+            : sorted[sorted.Length / 4] / .7585;      // Rayleigh-Verteilung: 25 % liegen unter 0,7585 σ
+        if (full) _sigma = sigma / Math.Sqrt(filter);
         sigma = Math.Max(sigma, peak * .07) + 1e-9;
 
         // Tonpegel: hoher Wert der Umgebung in Blöcken zu 50 ms
@@ -289,6 +293,28 @@ internal sealed class CwReceiver
         }
         _markLevel = mark / sigma;
         return result;
+    }
+
+    /// <summary>
+    /// Pegelwerte sortiert, ohne lange Dauerträger: Baken senden zwischen den Rufzeichen sekundenlang durch, und dieser Träger
+    /// würde sonst als Rauschen gemessen, das Rufzeichen danach ginge verloren. In normalem CW kommt so ein langer Ton nicht vor.
+    /// </summary>
+    private static double[] WithoutCarrier(double[] level, double threshold, double unit)
+    {
+        var minimum = (int)Math.Max(.8 / StepSeconds, 8 * unit);
+        var rest = new List<double>(level.Length);
+        var start = 0;                                // Beginn des laufenden Tons
+        for (var i = 0; i <= level.Length; i++)
+        {
+            if (i < level.Length && level[i] > threshold) continue;
+            if (i - start < minimum) for (var k = start; k < i; k++) rest.Add(level[k]);
+            if (i < level.Length) rest.Add(level[i]);
+            start = i + 1;
+        }
+        if (rest.Count < 20) return Sorted(level);
+        return Sorted(rest.ToArray());
+
+        static double[] Sorted(double[] values) { var copy = (double[])values.Clone(); Array.Sort(copy); return copy; }
     }
 
     /// <summary>Log. Verhältnis „Ton mit Pegel a“ gegen „nur Rauschen“ für den Messwert x (beide in σ).</summary>

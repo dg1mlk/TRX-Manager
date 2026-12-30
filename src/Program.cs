@@ -272,8 +272,29 @@ namespace Ft991aBackup
                 {
                     wf.Demo();
                     wf.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, wf.Width, wf.Height));
+                    // Kurve grün und ohne Füllung: oben kein bläulicher Bildpunkt, darunter der farbige Wasserfall
+                    int green = 0, blue = 0, warm = 0;
+                    for (int x = 8; x < wf.Width - 8; x++)
+                        for (int y = 1; y < wf.Height - 16; y++)
+                        {
+                            var c = bmp.GetPixel(x, y);
+                            if (y < 26) { if (c.G > c.B + 60) green++; else if (c.B > c.G + 30) blue++; }
+                            else if (c.R > 200 && c.B < 100) warm++;
+                        }
+                    meterOk &= green > 100 && blue == 0 && warm > 20;
                     mb.SetValues(true, 120, 30, 20);
                     mb.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, mb.Width, mb.Height));
+                    // Nach dem Senden nicht übersteuert: weder Stille noch leiser oder lauter Ton während der Sendung verstellt den Rauschboden
+                    double floor = wf.FloorDb;
+                    foreach (var (on, db) in new[] { (false, -186f), (true, -186f), (true, -120f), (true, -20f) })
+                    {
+                        wf.Transmitting = on;
+                        for (int i = 0; i < 200; i++) wf.AddLine(Enumerable.Repeat(db, 278).ToArray());
+                    }
+                    wf.Transmitting = false;
+                    meterOk &= wf.FloorDb == floor;
+                    for (int i = 0; i < 200; i++) wf.AddLine(Enumerable.Repeat(-70f, 278).ToArray());
+                    meterOk &= Math.Abs(wf.FloorDb + 70) < 2; // beim Empfang folgt er weiter
                     wf.Stop();
                 }
             }
@@ -572,13 +593,28 @@ namespace Ft991aBackup
             ok &= MultiWindowSelfTest.Run(Console.Out);
             ok &= BackupFeedSelfTest.Run(Console.Out);
             ok &= LiveMemorySelfTest.Run(Console.Out);
+            ok &= FrequencyCheckSelfTest.Run(Console.Out);
             ok &= RobustSelfTest.Run(Console.Out);
             // Senden in digitalen Betriebsarten: nur simulierte Geräte, nichts geht auf Sendung
             ok &= Digital.TransmitSelfTest.Run(Console.Out);
             ok &= Digital.QsoSelfTest.Run(Console.Out);
+            ok &= Digital.SpecialCallSelfTest.Run(Console.Out);
             ok &= Digital.WsprReportsSelfTest.Run(Console.Out);
             ok &= Logbook.LogbookSelfTest.Run(Console.Out);
             ok &= Digital.ImageViewSelfTest.Run(Console.Out);
+            ok &= Digital.BeaconCwSelfTest.Run(Console.Out);
+
+            // Programmsymbol: eigene Zeichnung für den Fenstertitel (16) und die Taskleiste (24) vorhanden
+            bool icon;
+            try
+            {
+                using (var small = new System.Drawing.Icon(AppIcon.Shared, 16, 16))
+                using (var bar = new System.Drawing.Icon(AppIcon.Shared, 24, 24))
+                    icon = AppIcon.Shared.Width == 32 && small.Width == 16 && bar.Width == 24;
+            }
+            catch (Exception ex) { icon = false; Console.WriteLine(ex.Message); }
+            Console.WriteLine("Programmsymbol 16/24/32: " + (icon ? "OK" : "FEHLER"));
+            ok &= icon;
 
             Console.WriteLine(ok ? "SELFTEST OK" : "SELFTEST FEHLGESCHLAGEN");
             return ok ? 0 : 1;

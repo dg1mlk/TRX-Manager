@@ -86,10 +86,13 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private int sweepAlc = -1, sweepSwr = -1;
     /// <summary>Pegel für Einton-Verfahren [0] und für PSK31 [1], dort etwas kleiner; der Regler zeigt den der gewählten Betriebsart.</summary>
     private readonly int[] levels = [15, 12]; // vorsichtige Anfangswerte (am IC-7110 über WLAN stand die ALC bei 30 % schon hoch)
-    /// <summary>Wofür die Pegel eingemessen wurden (Band, Sendeleistung in W); null = von Hand eingestellt.</summary>
-    private readonly (string Band, int PowerW)?[] measured = new (string, int)?[2];
+    /// <summary>Wofür die Pegel eingemessen wurden (Band, Sendeleistung in W, Tonweg oder "" = unbekannt); null = von Hand eingestellt.</summary>
+    private readonly (string Band, int PowerW, string Path)?[] measured = new (string, int, string)?[2];
+    /// <summary>Pegel je Band; <see cref="recalled"/> = wofür zuletzt nachgesehen wurde.</summary>
+    private LevelMemory memory = new();
+    private LevelKey? recalled, sweepKey;
     private int LevelSlot => TxSignal.IsLinear(selection.Mode) ? 1 : 0;
-    private (string Band, int PowerW)? MeasuredFor => measured[LevelSlot];
+    private (string Band, int PowerW, string Path)? MeasuredFor => measured[LevelSlot];
     private int powerW = -1;
     private DataMod? dataMod;
     /// <summary>Ablage (DUP) oder Split am Gerät: Das Gerät sendet dann woanders, digital wird nicht gesendet.</summary>
@@ -107,6 +110,10 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     internal event Action? SendPressed;
     /// <summary>Durchgang zu Ende; true = vollständig gesendet, ohne Fehler und mit Leistung.</summary>
     internal event Action<bool>? Finished;
+    /// <summary>Bei <see cref="Finished"/>: nicht gesendet, weil das Gerät nicht rechtzeitig geantwortet hat (Meldung und geplanter Beginn).</summary>
+    internal (string Text, DateTimeOffset Start)? Missed { get; private set; }
+    internal static string MissedText => L.T("Diese Sendung ist ausgefallen: Das Gerät hat nicht rechtzeitig geantwortet. Nächster Versuch im nächsten passenden Takt.");
+    private int seriesMissed;
     /// <summary>Stopp oder Esc.</summary>
     internal event Action? StopPressed;
     private bool following;
@@ -176,7 +183,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         outputGroup.Controls.AddRange([Caption("TX"), output]);
         modulation.Controls.AddRange([input, switchInput]);
         settings.Controls.AddRange([toneGroup, levelGroup, outputGroup, modulation]);
-        levelText.MinimumSize = new Size(TextRenderer.MeasureText("100 %", levelText.Font).Width, 0); // laufender Wert verschiebt die Zeile nicht
+        levelText.MinimumSize = new Size(TextRenderer.MeasureText("100 % ✓", levelText.Font).Width, 0); // laufender Wert verschiebt die Zeile nicht
         cycle = new CycleBar(() => { ShowSweepLevel(); return ReadCycle(); });
         Controls.AddRange([receive, separator, textField, buttons, settings, status, cycle]);
         SizeChanged += (_, _) => Arrange(ClientSize.Width);
@@ -195,7 +202,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
 
         var tip = new ModernTip();
         tip.SetToolTip(template, L.T("CQ-Ruf bzw. WSPR-Text mit eigenem Rufzeichen und Locator einsetzen."));
-        tip.SetToolTip(level, L.T("Pegel") + "\n" + MiniSlider.KeyHint);
+        tip.SetToolTip(level, L.T("Pegel") + "\n" + MiniSlider.KeyHint + "\n" + L.T("Der Pegel wird je Band gemerkt, zusammen mit Sendeleistung, Modulationseingang und Tonausgabe. ✓: dafür eingemessen."));
         tip.SetToolTip(tune, L.T("Dauerton zum Einstellen: Pegel so wählen, dass die ALC gerade nicht ausschlägt. Das Gerät sendet dabei!"));
         tip.SetToolTip(calibrate, L.T("Sendet höchstens 10 s einen langsam lauter werdenden Ton und stellt den Pegel so ein, dass die ALC noch nicht eingreift. Das Gerät sendet dabei! Am Gerät wird nichts verstellt."));
         tip.SetToolTip(output, L.T("Tonausgabe") + ": " + L.T("Wiedergabegerät des Funkgeräts, meist „USB Audio CODEC“ – nicht die PC-Lautsprecher."));
@@ -212,9 +219,9 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         text.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; if (send.MaySend()) Send(); } };
         switchInput.Click += (_, _) => { if (transmitter.Active) return; if (shift is { Active: true }) rig.ClearShift(); else if (output.SelectedItem is AudioOutputDevice d) rig.SetDataMod(IsNetwork(d)); };
         level.Changing += _ => { ShowLevel(); ApplyLevel(); };
-        level.Committed += _ => { if (level.ShowsLive) return; levels[LevelSlot] = level.Value; measured[LevelSlot] = null; ShowLevel(); ApplyLevel(); Save(); if (idleShown) ShowIdle(); };
+        level.Committed += _ => { if (level.ShowsLive || level.Value == levels[LevelSlot]) return; SetByHand(CurrentKey); ShowLevel(); ApplyLevel(); if (idleShown) ShowIdle(); };
         speed.ValueChanged += (_, _) => Save();
-        output.SelectedIndexChanged += (_, _) => { if (!loading && output.SelectedItem is AudioOutputDevice d) { savedOutput = d.Name; Save(); ShowInput(); if (idleShown) ShowIdle(); OutputChanged?.Invoke(); } };
+        output.SelectedIndexChanged += (_, _) => { if (!loading && output.SelectedItem is AudioOutputDevice d) { savedOutput = d.Name; Save(); ShowInput(); string? taken = Recall(); if (idleShown) ShowIdle(); if (taken is not null) Notice(taken); OutputChanged?.Invoke(); } };
         output.DropDown += (_, _) => { if (!transmitter.Active) RefreshOutputs(); };
         VisibleChanged += (_, _) =>
         {
@@ -378,6 +385,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     internal void SetSelection(DecoderSelection next)
     {
         bool modeChanged = next.Mode != selection.Mode;
+        if (!level.ShowsLive && level.Value != levels[LevelSlot]) SetByHand(CurrentKey); // gerade erst verstellt: gehört zur bisherigen Betriebsart
         selection = next;
         if (level.Value != levels[LevelSlot]) { level.Value = levels[LevelSlot]; ShowLevel(); }
         if (next.SelectedAudioHz is { } picked) SetTone(picked);
@@ -455,6 +463,9 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         Send();
     }
     internal string StatusText => status.Text;
+    internal string LevelText => levelText.Text;
+    internal void TestStatus(RadioStatus state) => OnRadio(state);
+    internal void TestCalibrated(CalibrationResult result) { sweepKey = CurrentKey; ApplyCalibration(result); }
 
     /// <summary>Esc bricht Senden und Warten ab. true = es gab etwas abzubrechen.</summary>
     internal bool StopTransmission()
@@ -555,6 +566,14 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     /// <summary>Durchgang zu Ende: Empfangszyklus abwarten oder Schluss. Die Meldung des Durchgangs steht schon in der Statuszeile.</summary>
     private void SeriesSent(bool ok)
     {
+        if (!ok && Missed is not null && ++seriesMissed < QsoRunner.MaxMisses)
+        {
+            // Aussetzer der Verbindung: Die Serie geht im nächsten Takt weiter
+            PlanSeries(); seriesTimer.Start(); UpdateButtons();
+            ShowStatus(MissedText, true);
+            return;
+        }
+        seriesMissed = 0;
         if (!ok) { EndSeries(null); return; }
         seriesSent++;
         if (seriesHighSwr >= HighSwrReadings) EndSeries(L.T("WSPR-Serie beendet: Das SWR lag über 3. Bitte Antenne und Tuner prüfen."));
@@ -642,11 +661,14 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         if (measure is not null)
         {
             // gerade erst mit dem Mausrad verstellt: gilt als bisheriger Pegel
-            if (levels[LevelSlot] != level.Value) { levels[LevelSlot] = level.Value; measured[LevelSlot] = null; Save(); }
+            if (levels[LevelSlot] != level.Value) SetByHand(CurrentKey);
+            sweepKey = CurrentKey;
             SetSweep(true);
         }
         sentSlot = LevelSlot;
         waiting = signal.Period > 0 ? (selection.Mode, series ? seriesHz : dialHz) : null;
+        var planned = signal.Period > 0 ? DigitalTransmitter.NextStart(signal, TimeSync.UtcNow, parity) : TimeSync.UtcNow;
+        Missed = null;
         var task = transmitter.SendAsync(signal, device, measure is null ? level.Value / 100.0 : 1, parity, measure is not null, waiting?.Hz ?? 0);
         unconfirmed = false;
         UpdateButtons();
@@ -678,8 +700,9 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         else ShowStatus(result.WasKeyed && power.Max >= 0 ? L.F("Senden beendet, Empfang. Gemessene Leistung: bis {0}.", MeterCal.WattsAbout(power.Max))
             : result.WasKeyed ? L.T("Senden beendet, Empfang.") : L.T("Nicht gesendet (abgebrochen)."));
         if (dropped is { } why && !result.WasKeyed) ShowStatus(why, true);
-        dropped = null;
         bool sent = result is { WasKeyed: true, Error: null, MayStillTransmit: false } && !power.NoPower;
+        if (result.Missed && signal.Period > 0 && dropped is null) Missed = (signal.Text, planned);
+        dropped = null;
         if (signal.Mode != "TUNE") Finished?.Invoke(sent);
         if (series && SeriesOn) SeriesSent(sent);
     }
@@ -729,19 +752,67 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         var last = shift;
         shift = state.Shift;
         EndIfChanged();
+        string? taken = Recall();
         bool over = notice.Length > 0 && Environment.TickCount64 >= noticeUntil;
         if (over) notice = "";
-        if (!changed) { if (over && idleShown && !transmitter.Active) ShowIdle(); return; }
+        if (!changed && taken is null) { if (over && idleShown && !transmitter.Active) ShowIdle(); return; }
+        if (!level.ShowsLive) ShowLevel(); // das Häkchen gilt nur für Band, Leistung und Tonweg der Messung
         ShowInput();
         if (!transmitter.Active && !(text.Focused && text.TextLength == 0)) RefreshText(); // nicht mitten in eine Eingabe
         if (idleShown && !transmitter.Active) ShowIdle();
-        if (last is { Active: true } && shift is { State: TxShift.Kind.None }) Notice(TxShift.ClearedText(last));
+        if (last is { Active: true } && shift is { State: TxShift.Kind.None }) taken = taken is null ? TxShift.ClearedText(last) : TxShift.ClearedText(last) + " " + taken;
+        if (taken is not null) { idleShown |= !status.Warning; Notice(taken); } // eine Warnung nach dem Senden bleibt stehen
     }
 
     private string BandName => DigitalPresets.HamBand(dialHz) is { Length: > 0 } band ? band : dialHz / 1000000 + " MHz";
 
-    /// <summary>Pegel eingemessen, aber inzwischen anderes Band oder andere Sendeleistung.</summary>
-    private bool NeedsCalibration => MeasuredFor is { } m && dialHz > 0 && (m.Band != BandName || powerW >= 0 && m.PowerW >= 0 && m.PowerW != powerW);
+    /// <summary>Pegel eingemessen, aber inzwischen anderes Band, andere Sendeleistung oder anderer Tonweg.</summary>
+    private bool NeedsCalibration => MeasuredFor is { } m && dialHz > 0 && (m.Band != BandName || powerW >= 0 && m.PowerW >= 0 && m.PowerW != powerW
+        || m.Path.Length > 0 && AudioPath is { } path && path != m.Path);
+
+    /// <summary>Modulationseingang mit Pegel und Tonausgabe; null = Eingang (noch) nicht gelesen, obwohl das Gerät ihn meldet.</summary>
+    private string? AudioPath => output.SelectedItem is not AudioOutputDevice d || DataMod.Menu(RigProfiles.Current) != 0 && (dataMod is null || dataMod.LevelPercent < 0 && (dataMod.Network || dataMod.Usb)) ? null
+        : LevelMemory.Clean(dataMod is null ? d.Name : dataMod.Name + " " + dataMod.LevelPercent + " / " + d.Name);
+
+    /// <summary>null = Band, Leistung oder Tonweg unbekannt: Dann wird kein Pegel gemerkt und keiner geholt.</summary>
+    private LevelKey? CurrentKey => dialHz > 0 && powerW >= 0 && AudioPath is { } path ? new LevelKey(RigProfiles.Current.Id, BandName, powerW, path) : null;
+
+    /// <summary>Von Hand verstellt: gilt, und wird für dieses Band gemerkt, damit ein Bandwechsel ihn nicht durch den eingemessenen ersetzt.</summary>
+    private void SetByHand(LevelKey? at)
+    {
+        levels[LevelSlot] = level.Value;
+        measured[LevelSlot] = null;
+        if (at is { } key) memory.Set(key, LevelSlot, new StoredLevel(level.Value, false));
+        Save();
+        SaveMemory();
+    }
+
+    /// <summary>
+    /// Nach einem Wechsel von Band, Leistung oder Tonweg den dafür gemerkten Pegel einstellen, nie während einer Sendung.
+    /// Ist keiner gemerkt, bleibt der Pegel, und der Hinweis zum Einmessen erscheint. Ergebnis: Text für den Nutzer oder null.
+    /// </summary>
+    private string? Recall()
+    {
+        if (transmitter.Active || level.ShowsLive || level.Capture || CurrentKey is not { } key || key == recalled) return null;
+        if (level.Value != levels[LevelSlot]) SetByHand(recalled); // Tasten und Mausrad melden sich erst kurz nach dem Verstellen: gehört noch zum vorigen Band
+        recalled = key;
+        int shown = level.Value;
+        bool any = false;
+        for (int i = 0; i < levels.Length; i++)
+        {
+            if (memory.Find(key, i) is not { } stored) continue;
+            any = true;
+            levels[i] = stored.Percent;
+            measured[i] = stored.Measured ? (key.Band, key.PowerW, key.Path) : null;
+        }
+        if (!any) return null;
+        level.Value = levels[LevelSlot];
+        ShowLevel();
+        Save();
+        if (level.Value == shown || memory.Find(key, LevelSlot) is not { } now) return null;
+        return now.Measured ? L.F("Pegel für {0} und {1} W übernommen: {2} %, eingemessen.", key.Band, key.PowerW, now.Percent)
+            : L.F("Pegel für {0} und {1} W übernommen: {2} %, von Hand eingestellt.", key.Band, key.PowerW, now.Percent);
+    }
 
     private void ApplyCalibration(CalibrationResult r)
     {
@@ -750,7 +821,14 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
             case CalibrationOutcome.Found:
                 // eine Messung gilt für alle Betriebsarten
                 (levels[0], levels[1]) = (r.Level, r.LinearLevel);
-                measured[0] = measured[1] = (BandName, powerW);
+                measured[0] = measured[1] = sweepKey is { } key ? (key.Band, key.PowerW, key.Path) : (BandName, powerW, "");
+                if (sweepKey is { } tested)
+                {
+                    memory.Set(tested, 0, new StoredLevel(r.Level, true));
+                    memory.Set(tested, 1, new StoredLevel(r.LinearLevel, true));
+                    recalled = tested;
+                    SaveMemory();
+                }
                 level.Value = levels[LevelSlot];
                 ShowLevel();
                 Save();
@@ -941,7 +1019,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     }
 
     private void SetTone(double hz) => tone.Value = Math.Clamp((decimal)Math.Round(hz), tone.Minimum, tone.Maximum);
-    private void ShowLevel() => levelText.Text = level.Value + " %";
+    /// <summary>„15 % ✓“: für Band, Leistung und Tonweg eingemessen, wie sie gerade eingestellt sind.</summary>
+    private void ShowLevel() => levelText.Text = level.Value + " %" + (dialHz > 0 && !level.ShowsLive && level.Value == levels[LevelSlot] && MeasuredFor is not null && !NeedsCalibration ? " ✓" : "");
 
     private static FlowLayoutPanel Group() => new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
     private static Label Caption(string value) => new() { Text = value, AutoSize = true, Font = CaptionFont, Margin = new Padding(3, 9, 6, 0) };
@@ -969,27 +1048,38 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
                 if (lines.Length > 0 && int.TryParse(lines[0], NumberStyles.None, CultureInfo.InvariantCulture, out int l)) { levels[0] = Math.Clamp(l, 1, 100); levels[1] = Math.Max(1, levels[0] * 8 / 10); }
                 if (lines.Length > 1) savedOutput = lines[1];
                 if (lines.Length > 2 && int.TryParse(lines[2], NumberStyles.None, CultureInfo.InvariantCulture, out int w)) speed.Value = Math.Clamp(w, 5, 50);
-                measured[0] = Measured(lines, 3);
+                measured[0] = Measured(lines, 3, 9);
                 if (lines.Length > 5 && int.TryParse(lines[5], NumberStyles.None, CultureInfo.InvariantCulture, out int psk)) levels[1] = Math.Clamp(psk, 1, 100);
-                measured[1] = Measured(lines, 6);
+                measured[1] = Measured(lines, 6, 10);
                 if (lines.Length > 8 && int.TryParse(lines[8], NumberStyles.None, CultureInfo.InvariantCulture, out int often) && often < pace.Items.Count) pace.SelectedIndex = often;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        try { memory = LevelMemory.Parse(SafeFile.ReadLinesOrEmpty(MemoryFile)); }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { } // dann ohne gemerkte Pegel
         level.Value = levels[LevelSlot];
         loading = false;
         ShowLevel();
 
-        static (string, int)? Measured(string[] lines, int at) => lines.Length > at + 1 && lines[at].Length > 0
-            && int.TryParse(lines[at + 1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int watts) ? (lines[at], watts) : null;
+        static (string, int, string)? Measured(string[] lines, int at, int path) => lines.Length > at + 1 && lines[at].Length > 0
+            && int.TryParse(lines[at + 1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int watts) ? (lines[at], watts, lines.Length > path ? lines[path] : "") : null;
+    }
+
+    private static string MemoryFile => AppPaths.WindowFile("digital-pegel.txt");
+
+    private void SaveMemory()
+    {
+        if (loading || TestDevices is not null) return;
+        try { SafeFile.WriteAllLines(MemoryFile, memory.Lines()); }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { }
     }
 
     private void Save()
     {
-        if (loading) return;
+        if (loading || TestDevices is not null) return; // Selbsttest: Einstellungen des Nutzers nicht ändern
         try { SafeFile.WriteAllLines(SettingsFile, [levels[0].ToString(CultureInfo.InvariantCulture), savedOutput, speed.Value.ToString(CultureInfo.InvariantCulture),
             measured[0]?.Band ?? "", (measured[0]?.PowerW ?? -1).ToString(CultureInfo.InvariantCulture),
-            levels[1].ToString(CultureInfo.InvariantCulture), measured[1]?.Band ?? "", (measured[1]?.PowerW ?? -1).ToString(CultureInfo.InvariantCulture), pace.SelectedIndex.ToString(CultureInfo.InvariantCulture)]); }
+            levels[1].ToString(CultureInfo.InvariantCulture), measured[1]?.Band ?? "", (measured[1]?.PowerW ?? -1).ToString(CultureInfo.InvariantCulture), pace.SelectedIndex.ToString(CultureInfo.InvariantCulture), measured[0]?.Path ?? "", measured[1]?.Path ?? ""]); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 

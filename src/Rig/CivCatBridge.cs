@@ -154,10 +154,34 @@ namespace Ft991aBackup
             return Exchange(payload, true, out data) == Result.Data ? data : null;
         }
 
+        /// <summary>
+        /// Wie Query, fragt aber noch einmal, wenn die Antwort ausbleibt: Über WLAN geht gelegentlich ein Rahmen verloren oder kommt zu spät. Nur für
+        /// Abfragen, von denen das Senden und die Anzeige „ein/aus“ abhängen. Lehnt das Gerät ab (NG), bleibt es dabei.
+        /// </summary>
+        private Result QueryTwice(byte[] payload, out byte[] data)
+        {
+            var r = Exchange(payload, true, out data);
+            return r == Result.NoAnswer ? Exchange(payload, true, out data) : r;
+        }
+
+        private byte[] QueryTwice(params byte[] payload)
+        {
+            byte[] data;
+            return QueryTwice(payload, out data) == Result.Data ? data : null;
+        }
+
         private bool Set(params byte[] payload)
         {
             byte[] data;
             return Exchange(payload, false, out data) == Result.Ok;
+        }
+
+        /// <summary>Wie Set, bei ausbleibender Antwort noch einmal. Nur für Frequenz und Betriebsart: Zweimal dasselbe einzustellen ändert nichts.</summary>
+        private bool SetTwice(params byte[] payload)
+        {
+            byte[] data;
+            var r = Exchange(payload, false, out data);
+            return (r == Result.NoAnswer ? Exchange(payload, false, out data) : r) == Result.Ok;
         }
 
         private static byte[] Cat(byte[] a, byte[] b)
@@ -175,7 +199,7 @@ namespace Ft991aBackup
             if (profile.IsR8500) return HandleR8500(c); // eigener, kleinerer Befehlssatz
             if (c == "ID")
             {
-                var d = Query(0x19, 0x00); // Geräte-ID = CI-V-Adresse
+                var d = QueryTwice(0x19, 0x00); // Geräte-ID = CI-V-Adresse
                 return d != null && d.Length >= 1 ? "ID" + d[0].ToString("X2") + ";" : null;
             }
             if (c == "AI") return "AI0;";            // Auto-Information gibt es so nicht (CI-V Transceive bleibt wie am Gerät eingestellt)
@@ -186,7 +210,7 @@ namespace Ft991aBackup
             {
                 long hz;
                 if (!long.TryParse(c.Substring(2), NumberStyles.None, CultureInfo.InvariantCulture, out hz)) return "?;";
-                if (!Set(Cat(new byte[] { 0x05 }, Bcd.FrequencyToBcd(hz)))) return "?;";
+                if (!SetTwice(Cat(new byte[] { 0x05 }, Bcd.FrequencyToBcd(hz)))) return "?;";
                 lastHz = hz;
                 return null;
             }
@@ -198,6 +222,7 @@ namespace Ft991aBackup
             if (c == "RM5") return Meter("RM5", 0x11, v => IcomMeter.PoRaw(v, MaxPower(false))); // Po
             if (c == "RM6") return Meter("RM6", 0x12, IcomMeter.SwrRaw); // SWR
             if (c == "ZQ") return ReadDataMod();
+            if (c == Rit.Command) return ReadRit();
             if (c == TxShift.Command) return ReadShift();
             if (c == TxShift.Command + "0")
             {
@@ -206,7 +231,7 @@ namespace Ft991aBackup
             }
             if (c.StartsWith(MenuSwitch.Prefix, StringComparison.Ordinal)) return MenuValue(c.Substring(2));
             // Senden (nur mit Rufzeichen, siehe TxGuard): TX1 = ein, TX0 = aus, TX = Zustand (1C 00)
-            if (c == "TX") { var d = Query(0x1C, 0x00); return d != null && d.Length >= 1 ? (d[0] != 0x00 ? "TX1;" : "TX0;") : null; }
+            if (c == "TX") { var d = QueryTwice(0x1C, 0x00); return d != null && d.Length >= 1 ? (d[0] != 0x00 ? "TX1;" : "TX0;") : null; }
             if (c == "TX1") return Set(0x1C, 0x00, 0x01) ? null : "?;";
             if (c == "TX0") return Set(0x1C, 0x00, 0x00) ? null : "?;";
             if (c == "MA")
@@ -264,7 +289,7 @@ namespace Ft991aBackup
 
         private long ReadFrequency()
         {
-            var d = Query(0x03);
+            var d = QueryTwice(0x03);
             long hz = d != null && d.Length >= 5 ? Bcd.BcdToFrequency(d, 0, 5) : -1;
             if (hz >= 0) lastHz = hz;
             return hz;
@@ -285,15 +310,16 @@ namespace Ft991aBackup
         /// <summary>04 lesen: (Mode, Filter 1–3) oder null.</summary>
         private byte[] ReadModeRaw()
         {
-            var d = Query(0x04);
+            var d = QueryTwice(0x04);
             return d != null && d.Length >= 1 ? d : null;
         }
 
-        /// <summary>1A 06 lesen: Datenmodus ein? null = unbekannt. // ungeprüft am Gerät (Datenformat IC-705)</summary>
+        /// <summary>1A 06 lesen: Datenmodus ein? false auch, wenn das Gerät ablehnt; null = keine Antwort. // ungeprüft am Gerät (Datenformat IC-705)</summary>
         private bool? ReadDataMode()
         {
-            var d = Query(0x1A, 0x06);
-            return d != null && d.Length >= 1 ? d[0] != 0x00 : (bool?)null;
+            byte[] d;
+            var r = QueryTwice(new byte[] { 0x1A, 0x06 }, out d);
+            return r == Result.NoAnswer ? (bool?)null : r == Result.Data && d.Length >= 1 && d[0] != 0x00;
         }
 
         /// <summary>
@@ -321,7 +347,7 @@ namespace Ft991aBackup
         private string ReadDataMod()
         {
             int menu = DataMod.Menu(profile);
-            var d = menu > 0 ? Query(Cat(new byte[] { 0x1A, 0x05 }, Bcd.ToBcd(menu, 2))) : null;
+            var d = menu > 0 ? QueryTwice(Cat(new byte[] { 0x1A, 0x05 }, Bcd.ToBcd(menu, 2))) : null;
             if (d == null || d.Length < 1 || d[0] > 9) return "?;";
             int levelMenu = DataMod.LevelMenu(profile, d[0]);
             var l = levelMenu > 0 ? Query(Cat(new byte[] { 0x1A, 0x05 }, Bcd.ToBcd(levelMenu, 2))) : null;
@@ -329,20 +355,31 @@ namespace Ft991aBackup
             return "ZQ" + d[0] + (level >= 0 ? level.ToString("000", CultureInfo.InvariantCulture) : "---") + ";";
         }
 
+        /// <summary>RIT lesen: 21 01 = ein/aus, 21 00 = Ablage (2 Byte BCD, dann 00 = plus, 01 = minus).</summary>
+        private string ReadRit()
+        {
+            var on = Query(0x21, 0x01);
+            if (on == null || on.Length < 1) return "?;";
+            if (on[0] == 0x00) return Rit.Answer(false, 0);
+            var d = Query(0x21, 0x00);
+            int hz = d != null && d.Length >= 3 ? Bcd.FromBcd(new[] { d[1], d[0] }, 0, 2) : -1;
+            return hz < 0 ? "?;" : Rit.Answer(true, d[2] == 0x01 ? -hz : hz);
+        }
+
         /// <summary>Ablage und Split lesen: 0F, dazu die Sendefrequenz aus der Ablage (0C, 3 Byte BCD ab 100 Hz) bzw. bei Split mit 1C 03.</summary>
         private string ReadShift()
         {
             byte[] d;
-            var r = Exchange(new byte[] { 0x0F }, true, out d);
+            var r = QueryTwice(new byte[] { 0x0F }, out d);
             if (r == Result.Ng) return "?;";
             if (r != Result.Data || d == null || d.Length < 1) return TxShift.Answer(TxShift.Kind.Unknown, -1); // keine Antwort heißt nicht „aus“
             if (d[0] == 0x01)
             {
-                var tx = Query(0x1C, 0x03);
+                var tx = QueryTwice(0x1C, 0x03);
                 return TxShift.Answer(TxShift.Kind.Split, tx != null && tx.Length >= 5 ? Bcd.BcdToFrequency(tx, 0, 5) : -1);
             }
             if (d[0] != 0x11 && d[0] != 0x12) return TxShift.Answer(d[0] == 0x00 || d[0] == 0x10 ? TxShift.Kind.None : TxShift.Kind.Unknown, -1);
-            var o = Query(0x0C);
+            var o = QueryTwice(0x0C);
             long shown = ReadFrequency(), offset = o != null && o.Length >= 3 ? Bcd.BcdToFrequency(o, 0, 3) * 100 : -1;
             return TxShift.Answer(d[0] == 0x11 ? TxShift.Kind.Minus : TxShift.Kind.Plus, shown > 0 && offset >= 0 ? shown + (d[0] == 0x11 ? -offset : offset) : -1);
         }
@@ -351,8 +388,8 @@ namespace Ft991aBackup
         {
             var m = ReadModeRaw();
             if (m == null) return '\0';
-            bool data = CivMode.HasDataMode(m[0]) && ReadDataMode() == true;
-            return CivMode.FromCiv(m[0], data);
+            var data = CivMode.HasDataMode(m[0]) ? ReadDataMode() : false;
+            return data == null ? '\0' : CivMode.FromCiv(m[0], data.Value); // keine Antwort: unbekannt, nicht „ohne Datenmodus“
         }
 
         /// <summary>
@@ -365,9 +402,9 @@ namespace Ft991aBackup
             if (!CivMode.ToCiv(code, out mode, out data)) return false;
             var cur = ReadModeRaw();
             byte fil = cur != null && cur.Length >= 2 && cur[1] >= 1 && cur[1] <= 3 ? cur[1] : (byte)0x01;
-            if (!Set(0x06, mode, fil)) return false;
+            if (!SetTwice(0x06, mode, fil)) return false;
             if (!CivMode.HasDataMode(mode)) return true;
-            return Set(0x1A, 0x06, data ? (byte)0x01 : (byte)0x00, data ? fil : (byte)0x00);
+            return SetTwice(0x1A, 0x06, data ? (byte)0x01 : (byte)0x00, data ? fil : (byte)0x00);
         }
 
         private string ReadIf()

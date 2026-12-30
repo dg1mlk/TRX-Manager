@@ -22,6 +22,10 @@ namespace Ft991aBackup
         public string StartDate = "", StopDate = ""; // ddmm, nur bei befristeten Sendungen
         /// <summary>Zahlensender oder Kuriosität („The Buzzer“, „The Pip“) statt Rundfunk.</summary>
         public bool IsNumbers;
+        /// <summary>Zeitzeichen- und Normalfrequenzsender (StandardStations), nicht aus EiBi.</summary>
+        public bool IsStandard;
+        /// <summary>Senderstandort, wenn er nicht aus der EiBi-Liste kommt.</summary>
+        public TxSite FixedSite;
         /// <summary>Zuletzt gehört laut EiBi („[1026]“ → 10/2026), leer = keine Angabe.</summary>
         public string Heard = "";
 
@@ -33,6 +37,7 @@ namespace Ft991aBackup
         {
             get
             {
+                if (IsStandard) return "USB"; // 1 kHz unter dem Träger, siehe DialHz
                 if (!IsNumbers) return "AM";
                 if (Languages.Split(',').Any(x => x.Trim() == "-CW")) return "CW";
                 return Days.Trim() == "LSB" ? "LSB" : "USB";
@@ -47,6 +52,8 @@ namespace Ft991aBackup
         }
 
         public long Hz { get { return (long)Math.Round(Khz * 1000); } }
+        /// <summary>Anzeige am Gerät: bei Normalfrequenzsendern unter dem Träger, damit er als Ton zu hören ist.</summary>
+        public long DialHz { get { return IsStandard ? Hz - StandardStations.ToneHz : Hz; } }
         public string Key { get { return Khz.ToString(CultureInfo.InvariantCulture) + "|" + StartMin + "|" + Station; } }
 
         public string TimeText

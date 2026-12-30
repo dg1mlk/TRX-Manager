@@ -24,6 +24,8 @@ namespace Ft991aBackup
         public bool Data = true;
         public int Function;            // FR: 0 = VFO A, 1 = VFO B, 2 = Speicher
         public int Channel = 1;
+        /// <summary>RIT-Ablage, 0 = aus.</summary>
+        public int RitHz;
         public bool Transmitting;
         public bool Ai;
         public int Fw = 500, Sh = 7, Sl = 3, Is = 800;
@@ -131,7 +133,7 @@ namespace Ft991aBackup
                     return "?;";
                 case "IF":
                     if (arg.Length != 0) return "?;";
-                    return "IF" + FrequencyHz.ToString("D11") + "     " + "+0000" + "0" + "0" + (Function == 2 ? Channel.ToString("000") : "000").Substring(0, 3)
+                    return "IF" + FrequencyHz.ToString("D11") + "     " + (RitHz < 0 ? "-" : "+") + Math.Abs(RitHz).ToString("0000") + (RitHz != 0 ? "1" : "0") + "0" + (Function == 2 ? Channel.ToString("000") : "000").Substring(0, 3)
                            + (Transmitting ? "1" : "0") + Mode + Function + "0" + (SplitUnreadable ? " " : SplitHz > 0 ? "1" : "0") + "0" + "00" + "0;";
                 case "SM": return arg == "0" ? "SM0" + (Transmitting ? 18 : rnd.Next(0, 31)).ToString("0000") + ";" : "?;";
                 case "RM":

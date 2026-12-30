@@ -77,6 +77,8 @@ internal sealed class DigitalPage : Panel
     private readonly FlowLayoutPanel viewSwitch = new() { Dock = DockStyle.Right, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Visible = false };
     private readonly ModernButton viewContact = new(L.T("Kontakt"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty }, viewTiles = new(L.T("CQ-Kacheln"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
     private readonly QsoFlow flow = new();
+    /// <summary>FT8/FT4: gehörte Rufzeichen; bleiben beim Wechsel von Betriebsart oder Toneingang erhalten.</summary>
+    private readonly FtxCallHash ftxCalls;
     private readonly QsoPanel qso;
     /// <summary>Meldet vollständige Kontakte für das Logbuch.</summary>
     internal readonly Logbook.ContactTracker Contacts = new();
@@ -154,6 +156,7 @@ internal sealed class DigitalPage : Panel
         transmit = new DigitalTransmitPanel(rig, pair, devices, refresh, reset, saveImage);
         runner = new QsoRunner(flow);
         qso = new QsoPanel(flow, runner) { View = FtxLook.LoadView() };
+        ftxCalls = new(() => [TxGuard.Callsign, flow.Partner]);
         tiles = new CqTiles(() => flow.Partner) { Dock = DockStyle.Left, Visible = false };
         tiles.SpotClicked += spot => tileCall = AnswerSpot(spot) ? flow.Partner : "";
         tiles.CallDoubleClicked += CallAtOnce;
@@ -173,7 +176,13 @@ internal sealed class DigitalPage : Panel
         qso.CancelClicked += () => StopRunner(L.T("Kontakt abgebrochen."));
         transmit.SendPressed += () => { runner.Arm(); ShowRunner(); };
         transmit.StopPressed += () => StopRunner();
-        transmit.Finished += ok => { NotePower(); runner.Ended(ok, TimeSync.UtcNow); ShowRunner(); };
+        transmit.Finished += ok =>
+        {
+            NotePower();
+            if (transmit.Missed is { } m) runner.Missed(m.Text, flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), m.Start, TimeSync.UtcNow);
+            else runner.Ended(ok, TimeSync.UtcNow);
+            ShowRunner(transmit.Missed is not null && runner.Active ? DigitalTransmitPanel.MissedText : null);
+        };
         heard = new WsprReportsPanel(() => Automatic) { Dock = DockStyle.Fill };
         WsprBelow.Controls.Add(heard);
         transmit.Finished += ok => { if (ok && wsprOnAir) heard.Sent(TimeSync.UtcNow); wsprOnAir = false; };
@@ -532,6 +541,9 @@ internal sealed class DigitalPage : Panel
             ?? (codecs.Length == 1 ? codecs[0] : null);
     }
 
+    /// <summary>Toneingang, den dieser Reiter gerade benutzt oder benutzen würde; null = keiner eindeutig. Auch für das Mithören im Reiter Baken.</summary>
+    internal AudioInputDevice? CurrentInput => PreferredInput(DigitalAudioInput.ListDevices(), chosen, savedInput, IcomNetAudio.Selected);
+
     private static string InputFile => AppPaths.WindowFile("digital-empfang.txt");
 
     private static string LoadInput()
@@ -645,7 +657,7 @@ internal sealed class DigitalPage : Panel
 
     private DecoderEngine CreateDecoder(int rate, ReceptionSession running, DecoderSelection configuration)
     {
-        var engine = new DecoderEngine(configuration.Settings(rate));
+        var engine = new DecoderEngine(configuration.Settings(rate)) { FtxCalls = ftxCalls };
         engine.SetAutoCwFrequency(configuration.SelectedAudioHz);
         int faxRow = 0;
         void Report(Action action)
@@ -723,6 +735,7 @@ internal sealed class DigitalPage : Panel
         long hz = rig.CurrentFrequencyHz;
         if (signal.Mode is "FT8" or "FT4") Contacts.Ftx(signal.Mode, signal.Text, true, now.UtcDateTime, hz > 0 ? hz + (long)signal.LowHz : 0, TxGuard.Callsign);
         else if (signal.Mode != "WSPR") Contacts.Text(signal.Mode, signal.Text, flow.Partner, now.UtcDateTime, hz);
+        if (flow.AdoptReport(signal.Text, TxGuard.Callsign)) PrepareStep(false);
         // Der Ablauf kann inzwischen einen Schritt weiter sein als die eben begonnene Sendung
         runner.Sent(signal.Text, flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), transmit.SendStart ?? now);
         flow.Sent(signal.Text, TxGuard.Callsign, ShortwaveInfo.MyLocator);
