@@ -2292,7 +2292,8 @@ internal static class TransmitSelfTest
             using var page = new DigitalPage(rig) { Visible = true };
             form.Controls.Add(page);
             form.Show();
-            live = Live(new CivCatBridge(sim, RigProfiles.Ic7110), RigProfiles.Ic7110);
+            var line = new QsoSelfTest.MuteTransport(new CivCatBridge(sim, RigProfiles.Ic7110));
+            live = Live(line, RigProfiles.Ic7110);
             live.StatusChanged += st => { try { form.BeginInvoke(() => rig.OnStatus(st)); } catch (InvalidOperationException) { } };
             bool Until(Func<bool> done, int ms = 8000) { var clock = Stopwatch.StartNew(); while (!done() && clock.ElapsedMilliseconds < ms) { System.Windows.Forms.Application.DoEvents(); Thread.Sleep(5); } return done(); }
             int Keyed() => sim.Written.ToArray().Count(w => w == "1C 00 01");
@@ -2308,6 +2309,19 @@ internal static class TransmitSelfTest
             Check(Until(() => rig.LastStatus?.FrequencyHz == 14095600), "WSPR-Serie: kein Gerätestand");
 
             void Start(string text = "W9XYZ JO31 37") { bar.TestType(text); bar.TestSend(Device); }
+            // Gerät antwortet gerade bei der ersten Sendung nicht: Die Serie geht im nächsten Takt weiter
+            var normal = bar.SeriesSignal;
+            bar.SeriesSignal = s => normal(s) with { Period = 2 };
+            line.Mute = true;
+            Start();
+            Check(Until(() => !bar.Active && bar.StatusText == DigitalTransmitPanel.MissedText, 10000) && bar.SeriesOn && Keyed() == 0, "WSPR-Serie: erste Sendung fällt nicht aus: " + bar.StatusText);
+            line.Mute = false;
+            Check(Until(() => bar.SeriesSentCount == 1, 12000) && Keyed() == 1, "WSPR-Serie: geht nach einem Ausfall der ersten Sendung nicht weiter: " + bar.StatusText);
+            bar.StopTransmission();
+            bar.SeriesSignal = normal;
+            Until(() => false, 1100);
+            sim.Written.Clear();
+
             Start();
             Check(bar.SeriesOn && bar.SendButton.Stops, "WSPR-Serie beginnt nicht: " + bar.StatusText);
             Check(Until(() => bar.SeriesSentCount == 1) && !bar.Active && !sim.Transmitting && bar.SendButton.Stops && bar.SendButton.Enabled && bar.StatusText.Contains(L.F("Sendung {0} von {1}", 2, 5)), "WSPR-Serie: Empfang nach der ersten Sendung: " + bar.StatusText);
