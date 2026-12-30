@@ -58,6 +58,8 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
 - C# WinForms, **.NET 10** (`net10.0-windows`).
 - Testbuild: `dotnet build TRX-Manager.csproj -c Release -p:OutputType=Exe -o bin\test`
 - Selbsttest: `bin\test\TRX-Manager.exe --selftest` muss mit `SELFTEST OK` enden. Vor jeder Freigabe ausführen.
+  Auf GitHub laufen die Prüfungen in fünf gleichzeitigen Teilen (`--selftest 2/5`). Neue Prüfung: eine Zeile in `src\SelfTestPlan.cs`, am besten in der schnellsten Gruppe
+  (Dauer steht am Ende jedes Laufs). Andere Anzahl von Gruppen: auch `matrix.teil` in `release.yml` ändern.
 - **Neues Gerät = auch Menü-Einstellungen** (Dauerregel DG1MLK 2026-12-29): Menüliste `src\Data\menues\<Geräte-Id>.txt` nur aus dem Handbuch
   anlegen, nichts raten; gibt das Gerät keine Menüs heraus, `RigProfile.MenusUnavailableText` setzen. Dazu `<Geräte-Id>.hilfe.txt` mit kurzer
   Beschreibung (de/en, eigene Worte) und Werkseinstellung je Punkt; ein nicht belegter Werkswert bleibt leer. Der Selbsttest prüft das.
