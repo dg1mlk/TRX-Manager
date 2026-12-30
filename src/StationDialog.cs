@@ -59,7 +59,7 @@ namespace Ft991aBackup
             HandleCreated += (o, e) => Theme.ApplyTitleBar(this, t.IsDark);
 
             // ---- links: Liste
-            var left = new Panel { Dock = DockStyle.Left, Width = 250, Padding = new Padding(16, 16, 8, 8), BackColor = t.Surface };
+            var left = new Panel { Dock = DockStyle.Left, Width = 260, Padding = new Padding(16, 16, 8, 8), BackColor = t.Surface };
             var lblList = new Label { Text = L.T("Meine Geräte"), Dock = DockStyle.Top, Height = 26, Font = new Font("Segoe UI Semibold", 10f) };
             var listButtons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, Padding = new Padding(0, 8, 0, 0), BackColor = t.Surface, WrapContents = false };
             var btnNew = new ModernButton(L.T("Neu")) { Width = 66 };
@@ -70,8 +70,17 @@ namespace Ft991aBackup
             lst.DrawMode = DrawMode.OwnerDrawFixed;
             lst.ItemHeight = 40;
             lst.DrawItem += DrawStation;
+            // eigenes Rufzeichen und Locator: gilt für alle Geräte und wird im eigenen Dialog gleich übernommen
+            var own = new Panel { Dock = DockStyle.Bottom, Height = 68, Padding = new Padding(0, 8, 0, 0), BackColor = t.Surface };
+            var btnOwn = new ModernButton("") { Dock = DockStyle.Top };
+            Action showOwn = () => btnOwn.Text = OwnStation.Summary.Length > 0 ? OwnStation.Summary : L.T("Rufzeichen eintragen …");
+            showOwn();
+            btnOwn.Click += (o, e) => { if (OwnStation.Edit()) showOwn(); };
+            own.Controls.Add(btnOwn);
+            own.Controls.Add(new Label { Text = L.T("Eigene Station"), Dock = DockStyle.Top, Height = 24, Font = new Font("Segoe UI Semibold", 10f) });
             left.Controls.Add(lst);
             left.Controls.Add(listButtons);
+            left.Controls.Add(own);
             left.Controls.Add(lblList);
 
             // ---- rechts: Bearbeiten

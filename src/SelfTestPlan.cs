@@ -35,6 +35,7 @@ namespace Ft991aBackup
             new(2, "Speicherliste", LiveMemorySelfTest.Run),
             new(1, "Normalfrequenz", FrequencyCheckSelfTest.Run),
             new(4, "Robustheit", RobustSelfTest.Run),
+            new(4, "Verbindung und Senden", ConnectionSelfTest.Run),
             new(3, "Zeichnen", RedrawSelfTest.Run),
             new(2, "Statuszeile digital", Digital.StatusTextSelfTest.Run),
             new(2, "Live-Reiter", LiveAudioSelfTest.Run),
@@ -49,6 +50,7 @@ namespace Ft991aBackup
             new(1, "WSPR-Rapporte", Digital.WsprReportsSelfTest.Run),
             new(1, "Logbuch", Logbook.LogbookSelfTest.Run),
             new(1, "Netz", NetworkSelfTest.Run),
+            new(1, "Eigene Station", OwnStationSelfTest.Run),
             new(1, "Bildfenster", Digital.ImageViewSelfTest.Run),
             new(5, "Baken mitlesen", Digital.BeaconCwSelfTest.Run)
         };

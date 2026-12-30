@@ -241,6 +241,7 @@ namespace Ft991aBackup
                 ui.Close();
                 TxGuard.Blocked -= txBlocked;
                 TxGuard.TxEnabledChanged -= txEnabledChanged;
+                OwnStation.Ask = null;
                 if (liveSubscription != null) { liveSubscription.Dispose(); liveSubscription = null; }
             };
             dxPage = new DxClusterPage(rig);
@@ -251,6 +252,7 @@ namespace Ft991aBackup
             logbookPage.Info += (text, problem) => { Log(text); if (problem) Refused(text); };
             digitalPage.Contacts.Completed += logbookPage.Record;
             digitalPage.WorkedBefore = logbookPage.WorkedBefore;
+            if (!NoAutoConnect) OwnStation.Ask = EditOwnStation; // nicht bei Bildschirmfotos
 
             BuildHeader();
             BuildBars();
@@ -2026,6 +2028,7 @@ namespace Ft991aBackup
                 Ui(() => { if (IsCurrentLive(lc)) { liveConnText = text; SetConn(true, text); } });
                 return c.Transport;
             }, Log, opts.Rig);
+            if (!opts.Simulate) lc.Release = OpenRelease();
             if (!opts.Simulate) lc.MenuChanges = OpenMenuChanges(); // Simulation: nur im Speicher
             if (!opts.Simulate) lc.Filters = rig.SavedFilters = OpenFilters();
             lc.FilterChanged += r => Ui(() => { if (IsCurrentLive(lc)) rig.OnFilter(r); });
@@ -2090,6 +2093,16 @@ namespace Ft991aBackup
             if (!ok) { display.TxOff(); meter.SetValues(false, -1, -1, -1); meterBars.SetValues(false, -1, -1, -1); }
             if (simulate && ok) SetConn(true, L.T("Simulation live"));
         }
+
+        /// <summary>Hat das gewählte Gerät die letzte Rückkehr auf Empfang bestätigt? Überdauert jede Verbindung dieses Programmlaufs.</summary>
+        private PendingRelease OpenRelease()
+        {
+            string key = RigProfiles.Current.Id + "/" + (Stations.Loaded ? Stations.ActiveId : "");
+            PendingRelease r;
+            if (!releases.TryGetValue(key, out r)) releases[key] = r = new PendingRelease();
+            return r;
+        }
+        private readonly Dictionary<string, PendingRelease> releases = new Dictionary<string, PendingRelease>();
 
         /// <summary>Gemerkte Filterwerte (Reiter Digital) des gewählten Geräts in diesem Fenster.</summary>
         private static FilterMemory OpenFilters()
@@ -2255,6 +2268,7 @@ namespace Ft991aBackup
             if (!quiet) Log("── " + L.T(title) + (simulate ? L.T(" (Simulation)") : net != null ? L.T(" über ") + net : L.T(" über ") + port + ", " + baud + L.T(" Baud")) + " ──");
             int used = baud;
             var lc = inLive ? live : new LiveController(ct => { var c = connections.Open(opts, false, ct); used = c.UsedBaud; return c.Transport; }, Log, opts.Rig);
+            if (!inLive && !simulate) lc.Release = OpenRelease();
             opController = lc;
             Action<Ft991a> step = radio =>
             {
@@ -2761,6 +2775,27 @@ namespace Ft991aBackup
             SetConn(false, L.T("in anderem Fenster geöffnet"));
             RadioInUse(st);
             return false;
+        }
+
+        /// <summary>Eigenes Rufzeichen und Locator abfragen; true = übernommen.</summary>
+        private bool EditOwnStation()
+        {
+            using (var d = new OwnStationDialog(dxPage.OwnCall, ShortwaveInfo.MyLocator))
+            {
+                if (d.ShowDialog(ActiveForm ?? this) != DialogResult.OK) return false;
+                bool locked = !TxGuard.TxEnabled;
+                dxPage.OwnCall = d.Call.Text.Trim();
+                if (d.Locator.Text.Trim() != ShortwaveInfo.MyLocator) ShortwaveInfo.MyLocator = d.Locator.Text;
+                if (locked && TxGuard.TxEnabled) ReconnectForTransmit();
+                return true;
+            }
+        }
+
+        /// <summary>Über WLAN gibt das Gerät den Sendeweg nur beim Verbinden frei: nach dem ersten Rufzeichen einmal neu verbinden.</summary>
+        private async void ReconnectForTransmit()
+        {
+            if (busy || liveStopping || live == null || !live.Running || !IcomNetAudio.Selected) return;
+            if (await StopLiveAsync()) StartLive();
         }
 
         private void ManageStations()

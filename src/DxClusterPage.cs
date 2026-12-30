@@ -164,6 +164,9 @@ namespace Ft991aBackup
             ShowState(false, L.T("Nicht verbunden"));
         }
 
+        /// <summary>Eigenes Rufzeichen, wie es hier steht (auch mit Zusatz -2 für den Cluster). Setzen speichert es und gibt das Senden frei.</summary>
+        internal string OwnCall { get { return callsign.Text.Trim(); } set { if (value != OwnCall) callsign.Text = value; } }
+
         private Label MutedLabel(string text)
         {
             return new Label { Text = text, AutoSize = true, Margin = new Padding(0, 9, 6, 0), Tag = "muted" };

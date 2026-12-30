@@ -103,7 +103,7 @@ internal static class WsprReportsSelfTest
         using var panel = new WsprReportsPanel(() => false, (_, _) => { calls++; return answer(); });
         void Load() => panel.Load().GetAwaiter().GetResult(); // nachgestellte Antworten sind sofort fertig
         Load();
-        check(calls == 0 && panel.EmptyText == L.T("Bitte zuerst im Reiter DX-Cluster das eigene Rufzeichen eintragen."), "ohne Rufzeichen keine Abfrage, Grund steht da");
+        check(calls == 0 && panel.EmptyText == L.T("Hier klicken und das eigene Rufzeichen eintragen."), "ohne Rufzeichen keine Abfrage, Grund steht da");
         TxGuard.SetCallsign("W9XYZ");
         answer = () => Task.FromResult("""{"data":[]}""");
         Load();

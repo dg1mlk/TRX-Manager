@@ -142,7 +142,7 @@ namespace Ft991aBackup
 
         private async void Begin()
         {
-            if (!TxGuard.TxEnabled) { Show(ReceiverBar.LockedText); return; }
+            if (!TxGuard.TxEnabled) { Show(ReceiverBar.LockedText); BeginInvoke(() => OwnStation.Edit()); return; } // erst die Taste loslassen
             if (microphone.Device == null) { Show(L.T("Zuerst ein Mikrofon wählen.")); return; }
             if (voice.Active) return;
             message = null;

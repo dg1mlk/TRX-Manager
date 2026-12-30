@@ -26,6 +26,16 @@ internal sealed class StatusLine : Label
 
     internal bool Warning => warning;
 
+    /// <summary>Was ein Klick auf die Zeile tut, z. B. eine fehlende Angabe abfragen; null = nichts.</summary>
+    internal Action? OnPress
+    {
+        get => onPress;
+        set { onPress = value; Cursor = value is null ? Cursors.Default : Cursors.Hand; }
+    }
+    private Action? onPress;
+
+    protected override void OnClick(EventArgs e) { base.OnClick(e); onPress?.Invoke(); }
+
     /// <summary>Warnfarbe; in der dunklen Phase nur so weit abgesenkt, dass der Text lesbar bleibt.</summary>
     internal static Color WarnColor(Theme t, bool dim) => dim ? Theme.Mix(t.Danger, t.Bg, 0.3f) : t.Danger;
 

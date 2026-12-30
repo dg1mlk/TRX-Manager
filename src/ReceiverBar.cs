@@ -35,8 +35,8 @@ namespace Ft991aBackup
         public readonly Panel HeadButtons = new Panel { Height = RadioDisplay.HeaderBoxHeight };
         private readonly ToolTip hint = new ModernTip();
         private TxJob txJob;
-        /// <summary>Das Gerät hat die Rückkehr auf Empfang nicht bestätigt: Knopf bleibt rot, Klick oder Esc schickt den Befehl noch einmal.</summary>
-        private bool txUnconfirmed;
+        /// <summary>Das Gerät hat die Rückkehr auf Empfang nicht bestätigt: Knopf bleibt rot, bis es das tut. Klick oder Esc schickt den Befehl sofort noch einmal.</summary>
+        private static bool Unconfirmed(LiveController c) { return c != null && c.Release.Open; }
 
         /// <summary>
         /// Hat die Leiste beim aktiven Gerät diese Funktion? Dann zeigen die Karten im Live-Reiter sie nicht noch einmal.
@@ -83,7 +83,7 @@ namespace Ft991aBackup
             {
                 voxButton.TabStop = false;
                 tip.SetToolTip(voxButton, L.T("VOX: Das Gerät sendet von selbst, sobald es Ton hört, auch Lautsprecher und PC-Ton. Ohne Zeitbegrenzung durch das Programm."));
-                voxButton.Click += (s, e) => { if (!TxGuard.TxEnabled) Hint(voxButton, LockedText); };
+                voxButton.Click += (s, e) => { if (!TxGuard.TxEnabled) AskCallsign(voxButton); };
             }
             foreach (var slider in strip.Controls.OfType<MiniSlider>().Concat(txStrip.Controls.OfType<MiniSlider>())) tip.SetToolTip(slider, MiniSlider.KeyHint);
             foreach (var c in txStrip.ControlsOf("PWR")) tip.SetToolTip(c, WithKeys(c, L.T("Sendeleistung")));
@@ -331,7 +331,13 @@ namespace Ft991aBackup
             UpdateTx();
         }
 
-        internal static string LockedText { get { return L.T("Senden gesperrt: Bitte zuerst im Reiter DX-Cluster das eigene Rufzeichen eingeben."); } }
+        internal static string LockedText { get { return L.T("Senden gesperrt: Bitte zuerst das eigene Rufzeichen eingeben."); } }
+
+        /// <summary>Rufzeichen gleich hier abfragen. Gesendet wird danach nicht von selbst, erst mit dem nächsten Druck.</summary>
+        private void AskCallsign(Control at)
+        {
+            if (!OwnStation.Edit() || !TxGuard.TxEnabled) Hint(at, LockedText);
+        }
 
         /// <summary>Knopf TX: Senden ein, nochmal: zurück auf Empfang. Prüfungen, Zeitgrenze und Rückkehr auf Empfang macht der LiveController.</summary>
         private async void ToggleTx()
@@ -339,12 +345,11 @@ namespace Ft991aBackup
             if (StopTransmission()) return;
             var c = LiveFuncStrip.Controller();
             if (c == null || !c.Running) return;
-            if (!TxGuard.TxEnabled) { Hint(tx, LockedText); return; }
+            if (!TxGuard.TxEnabled) { AskCallsign(tx); return; }
             var job = txJob = TxJob.Voice();
             UpdateTx();
             var r = await c.TransmitAsync(job);
             txJob = null;
-            txUnconfirmed = r.MayStillTransmit;
             if (IsDisposed) return;
             UpdateTx();
             string text = r.MayStillTransmit ? L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!")
@@ -360,8 +365,7 @@ namespace Ft991aBackup
             var job = txJob;
             if (job != null) { job.Release(); return true; }
             var c = LiveFuncStrip.Controller();
-            if (!txUnconfirmed || c == null || !c.Running) return false;
-            txUnconfirmed = false;
+            if (!Unconfirmed(c) || !c.Running || c.Transmitting) return false;
             c.Enqueue("TX0;", L.T("Empfang"));
             UpdateTx();
             return true;
@@ -371,7 +375,7 @@ namespace Ft991aBackup
         {
             var c = LiveFuncStrip.Controller();
             tx.Enabled = txJob != null || c != null && c.Running && c.RadioOn == true;
-            tx.Kind = txJob != null || txUnconfirmed ? ButtonKind.Warn : ButtonKind.Normal;
+            tx.Kind = txJob != null || Unconfirmed(c) && !c.Transmitting ? ButtonKind.Warn : ButtonKind.Normal;
             tx.Invalidate();
         }
 
