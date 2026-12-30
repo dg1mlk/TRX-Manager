@@ -29,6 +29,9 @@ namespace Ft991aBackup
         /// <summary>Ein Sendedurchgang (digitale Betriebsarten) läuft; das Gerät nimmt dann keine anderen Befehle an.</summary>
         public bool Transmitting { get { var l = live(); return l != null && l.Transmitting; } }
 
+        /// <summary>RIT mitlesen (RadioStatus.RitHz), siehe LiveController.WatchRit.</summary>
+        public void WatchRit(bool on) { var l = live(); if (l != null) l.WatchRit = on; }
+
         /// <summary>Einen Sendedurchgang ausführen (siehe TxJob). Der Task endet immer mit einem Ergebnis.</summary>
         public System.Threading.Tasks.Task<TxResult> TransmitAsync(TxJob job)
         {

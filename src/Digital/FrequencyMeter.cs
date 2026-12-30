@@ -1,0 +1,243 @@
+// Frequenzkontrolle: misst die Tonhöhe eines Normalfrequenzträgers und rechnet daraus aus, wie weit das Gerät danebenliegt.
+// Nur Empfang; gelesen wird über SharedAudioInput, am Gerät wird nichts verstellt.
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+
+namespace Ft991aBackup.Digital;
+
+internal enum CarrierState { Good, Silent, Weak, Unclear }
+
+/// <summary>Ein Abschnitt von rund 5 s. ToneHz gilt nur bei Good.</summary>
+internal readonly record struct CarrierBlock(CarrierState State, double ToneHz, double SnrDb);
+
+/// <summary>
+/// Sucht den Träger im Bereich ToneHz ± SearchHz. Die Modulation der Sender (Sekundentöne ab 440 Hz, Zeitcode bei 100 Hz) liegt
+/// außerhalb. Auflösung etwa 0,3 Hz, die Lage der Spitze wird zwischen den Linien geschätzt.
+/// </summary>
+internal sealed class CarrierMeter
+{
+    internal const double SearchHz = 60;
+    private const int Points = 2048, Padded = 4096;
+    /// <summary>Mindestabstand über dem Rauschen je Linie. Reines Rauschen erreicht unter gut 1000 Linien etwa 9 dB.</summary>
+    private const double MinSnrDb = 15;
+    /// <summary>Zweite Linie weniger als so viel schwächer: getasteter Träger oder zwei Signale, nicht eindeutig.</summary>
+    private const double SecondLineDb = 6;
+
+    private readonly int step;
+    private readonly double blockRate, mixStep;
+    private readonly double[] filter, fir, fii, re = new double[Points], im = new double[Points];
+    private readonly FtxDecoder.Transform fft = new(Padded);
+    private int firPos, untilOutput, count, zeros, longestZeros, skip;
+    private long sample;
+    private readonly int rate;
+
+    internal CarrierMeter(int sampleRate)
+    {
+        rate = sampleRate;
+        step = Math.Max(1, (int)Math.Round(sampleRate / 400.0));
+        blockRate = sampleRate / (double)step;
+        mixStep = -2 * Math.PI * StandardStations.ToneHz / sampleRate;
+        int taps = 4 * step;
+        filter = Enumerable.Range(0, taps).Select(i => (0.5 - 0.5 * Math.Cos(2 * Math.PI * (i + 0.5) / taps)) / (taps / 2.0)).ToArray();
+        fir = new double[taps];
+        fii = new double[taps];
+        Reset(0);
+    }
+
+    internal double BlockSeconds => Points / blockRate;
+
+    /// <summary>Angefangenen Abschnitt verwerfen und die nächsten Sekunden überspringen (nach dem Abstimmen steckt noch alter Ton im Puffer).</summary>
+    internal void Reset(double skipSeconds)
+    {
+        skip = (int)(skipSeconds * rate);
+        count = zeros = longestZeros = 0;
+        untilOutput = filter.Length;
+    }
+
+    internal void Add(short[] samples, Action<CarrierBlock> onBlock)
+    {
+        foreach (short value in samples)
+        {
+            if (skip > 0) { skip--; continue; }
+            // Verlorene WLAN-Pakete ersetzt das Programm durch Stille (genau 0)
+            if (value == 0) longestZeros = Math.Max(longestZeros, ++zeros); else zeros = 0;
+            double phase = mixStep * sample;
+            sample = (sample + 1) % rate; // ToneHz ist ganzzahlig: nach einer Sekunde wiederholt sich die Phase
+            fir[firPos] = value * Math.Cos(phase);
+            fii[firPos] = value * Math.Sin(phase);
+            firPos = (firPos + 1) % fir.Length;
+            if (--untilOutput > 0) continue;
+            untilOutput = step;
+            double a = 0, b = 0;
+            for (int i = 0, k = firPos; i < filter.Length; i++)
+            {
+                a += filter[i] * fir[k];
+                b += filter[i] * fii[k];
+                if (++k == fir.Length) k = 0;
+            }
+            re[count] = a;
+            im[count] = b;
+            if (++count < Points) continue;
+            bool gap = longestZeros > rate / 50;
+            count = zeros = longestZeros = 0;
+            onBlock(gap ? new CarrierBlock(CarrierState.Silent, 0, 0) : Analyze());
+        }
+    }
+
+    private CarrierBlock Analyze()
+    {
+        double[] x = new double[Padded], y = new double[Padded];
+        for (int i = 0; i < Points; i++)
+        {
+            double w = 0.5 - 0.5 * Math.Cos(2 * Math.PI * i / Points);
+            x[i] = re[i] * w;
+            y[i] = im[i] * w;
+        }
+        fft.Run(x, y);
+        double hz = blockRate / Padded;
+        int half = (int)(SearchHz / hz);
+        var p = new double[2 * half + 1];
+        for (int i = 0; i < p.Length; i++)
+        {
+            int k = (i - half + Padded) % Padded;
+            p[i] = x[k] * x[k] + y[k] * y[k];
+        }
+        int best = 0;
+        for (int i = 1; i < p.Length; i++) if (p[i] > p[best]) best = i;
+        if (p[best] <= 0) return new CarrierBlock(CarrierState.Silent, 0, 0);
+        double noise = Math.Max(1e-9, p.OrderBy(v => v).ElementAt(p.Length / 2) / Math.Log(2)); // Median → Mittelwert der Rauschleistung
+        double snr = 10 * Math.Log10(p[best] / noise);
+        if (snr < MinSnrDb) return new CarrierBlock(CarrierState.Weak, 0, snr);
+        if (best == 0 || best == p.Length - 1) return new CarrierBlock(CarrierState.Unclear, 0, snr); // Träger liegt außerhalb des Suchbereichs
+        int near = (int)Math.Ceiling(0.8 / hz);
+        double second = 0;
+        for (int i = 0; i < p.Length; i++) if (Math.Abs(i - best) >= near) second = Math.Max(second, p[i]);
+        if (second > p[best] * Math.Pow(10, -SecondLineDb / 10)) return new CarrierBlock(CarrierState.Unclear, 0, snr);
+        double l = Math.Log(Math.Max(1e-12, p[best - 1])), c = Math.Log(p[best]), r = Math.Log(Math.Max(1e-12, p[best + 1]));
+        double bend = l - 2 * c + r, shift = bend < 0 ? Math.Clamp(0.5 * (l - r) / bend, -0.5, 0.5) : 0;
+        return new CarrierBlock(CarrierState.Good, StandardStations.ToneHz + (best - half + shift) * hz, snr);
+    }
+}
+
+/// <summary>Mittelt die Abschnitte und rechnet in die Abweichung des Geräts um.</summary>
+internal sealed class FrequencyCheck
+{
+    /// <summary>Ab so vielen guten Abschnitten (gut 20 s) gibt es einen Wert, gemittelt wird über die letzten MaxBlocks (rund 2 Minuten).</summary>
+    internal const int MinBlocks = 4, MaxBlocks = 24;
+    private readonly List<CarrierBlock> good = [];
+    private readonly double carrierHz;
+
+    internal FrequencyCheck(double carrierHz) { this.carrierHz = carrierHz; }
+
+    internal int Count => good.Count;
+    /// <summary>Letzter Abschnitt, auch wenn er nichts taugte.</summary>
+    internal CarrierBlock? Last { get; private set; }
+
+    internal void Add(CarrierBlock block)
+    {
+        Last = block;
+        if (block.State != CarrierState.Good) return;
+        good.Add(block);
+        if (good.Count > MaxBlocks) good.RemoveAt(0);
+    }
+
+    /// <summary>
+    /// Ergebnis in Hz: positiv = das Gerät empfängt höher, als es anzeigt. In USB ist Ton = Träger − wirkliche Empfangsfrequenz; liegt sie zu
+    /// hoch, ist der Ton zu tief. null = noch zu wenige gute Abschnitte oder zu unruhig.
+    /// </summary>
+    internal (double Hz, double PlusMinus, double Ppm)? Result
+    {
+        get
+        {
+            if (good.Count < MinBlocks) return null;
+            double tone = Median(good.Select(b => b.ToneHz));
+            double spread = 1.4826 * Median(good.Select(b => Math.Abs(b.ToneHz - tone)));
+            if (spread > 2) return null;
+            double scatter = 2 * 1.25 * spread / Math.Sqrt(good.Count);
+            // Ionosphäre: rund 1 · 10⁻⁷ (1 Hz bei 10 MHz), meist unter 1 Hz (M. Lombardi, NIST, tf.boulder.nist.gov/general/pdf/3205.pdf)
+            double path = Math.Max(0.3, carrierHz * 1e-7);
+            const double clock = StandardStations.ToneHz * 100e-6; // Takt der Tonkarte: bis 100 ppm vom Ton, nicht von der Funkfrequenz
+            double hz = StandardStations.ToneHz - tone;
+            return (hz, Math.Sqrt(scatter * scatter + path * path + clock * clock), hz / carrierHz * 1e6);
+        }
+    }
+
+    private static double Median(IEnumerable<double> values)
+    {
+        var v = values.OrderBy(x => x).ToArray();
+        return v.Length % 2 == 1 ? v[v.Length / 2] : (v[v.Length / 2 - 1] + v[v.Length / 2]) / 2;
+    }
+
+    // ------------------------------------------------------------ Texte
+
+    internal static string Number(double v, string format) =>
+        (v < 0 ? "−" : "+") + Math.Abs(v).ToString(format, System.Globalization.CultureInfo.CurrentCulture);
+
+    /// <summary>„+12,3 Hz ± 1,0 Hz   (+1,23 ppm)“</summary>
+    internal static string ValueText((double Hz, double PlusMinus, double Ppm) r) =>
+        Number(r.Hz, "0.0") + " Hz  ± " + r.PlusMinus.ToString("0.0", System.Globalization.CultureInfo.CurrentCulture) + " Hz   (" + Number(r.Ppm, "0.00") + " ppm)";
+
+    internal static string Verdict((double Hz, double PlusMinus, double Ppm) r) =>
+        Math.Abs(r.Hz) <= r.PlusMinus ? L.T("Das Gerät stimmt, soweit sich das auf Kurzwelle messen lässt.")
+        : r.Hz > 0 ? L.T("Das Gerät liegt zu hoch: Es empfängt höher, als es anzeigt.")
+        : L.T("Das Gerät liegt zu tief: Es empfängt tiefer, als es anzeigt.");
+}
+
+/// <summary>Liest den Empfangston und meldet Abschnitte (aus dem eigenen Thread).</summary>
+internal sealed class CarrierListener
+{
+    private CancellationTokenSource? cts;
+
+    /// <summary>Lauf, Abschnitt. Der Lauf unterscheidet späte Meldungen eines schon beendeten Laufs.</summary>
+    public event Action<int, CarrierBlock>? Block;
+    public int Run { get; private set; }
+    public bool Running => cts != null && !failed;
+    public string? Problem { get; private set; }
+    private volatile bool failed;
+
+    public void Start()
+    {
+        Stop();
+        Problem = null;
+        failed = false;
+        AudioInputDevice? device;
+        try { device = DigitalAudioInput.FindRigInput(); }
+        catch { device = null; }
+        if (device == null) { Problem = L.T("kein USB-Audio"); return; }
+        cts = new CancellationTokenSource();
+        var token = cts.Token;
+        int run = ++Run;
+        new Thread(() => Read(device, run, token)) { IsBackground = true, Name = "Frequenzkontrolle" }.Start();
+    }
+
+    public void Stop()
+    {
+        var c = cts;
+        cts = null;
+        Run++;
+        c?.Cancel();
+    }
+
+    private void Read(AudioInputDevice device, int run, CancellationToken token)
+    {
+        try
+        {
+            CarrierMeter? meter = null;
+            SharedAudioInput.Read(device, token, rate =>
+            {
+                meter = new CarrierMeter(rate);
+                meter.Reset(1); // Ton von vor dem Umstellen steckt noch im Puffer
+            }, samples => meter!.Add(samples, b => { if (!token.IsCancellationRequested) Block?.Invoke(run, b); }));
+        }
+        catch (Exception ex)
+        {
+            // Eingang weg oder Leser zu langsam: melden statt das Programm zu beenden
+            if (token.IsCancellationRequested) return;
+            Problem = ex.Message;
+            failed = true;
+        }
+    }
+}

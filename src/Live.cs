@@ -780,6 +780,10 @@ namespace Ft991aBackup
 
         /// <summary>RMn; lesen, Antwort RMnNNN; → 0–255, sonst -1.</summary>
         private DataMod dataMod;
+        /// <summary>RIT mitlesen; nur an, solange die Frequenzkontrolle misst (sonst bleibt die Abfrage so schnell wie bisher).</summary>
+        public volatile bool WatchRit;
+        private int? rit;
+        private DateTime nextRit;
         private DateTime nextDataMod;
 
         /// <summary>Icom: Modulationseingang für den Datenmodus lesen; null = Gerät ohne belegte Menünummer oder keine Antwort.</summary>
@@ -981,6 +985,12 @@ namespace Ft991aBackup
                     if (st.Transmitting) { st.SwrRaw = ReadMeter(radio, "RM6"); st.AlcRaw = ReadMeter(radio, "RM4"); }
                     if (DateTime.UtcNow >= nextDataMod) { dataMod = ReadDataMod(radio); nextDataMod = DateTime.UtcNow.AddSeconds(2); }
                     st.DataMod = dataMod;
+                    if (!WatchRit) nextRit = DateTime.MinValue;
+                    else
+                    {
+                        if (DateTime.UtcNow >= nextRit) { rit = Rit.Read(rig, radio); nextRit = DateTime.UtcNow.AddSeconds(2); }
+                        st.RitHz = rit;
+                    }
                     // anderes Band: Leistung sofort neu lesen, der alte Wert gilt dort nicht unbedingt
                     if (pcFunc != null && st.FrequencyHz / 1000000 != powerMHz)
                     {
