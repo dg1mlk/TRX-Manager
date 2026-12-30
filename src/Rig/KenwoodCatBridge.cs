@@ -262,7 +262,7 @@ namespace Ft991aBackup
         private string ReadShift()
         {
             string a = Query("IF", "IF"), fr = Query("FR", "FR"), ft = Query("FT", "FT");
-            bool memory = fr != null && fr.Length >= 4 && fr[2] == '2', full = a != null && a.Length >= 38;
+            bool memory = fr != null && fr.Length >= 4 && fr[2] == '2', full = a != null && a.Length >= 38 && (a[32] == '0' || a[32] == '1');
             bool vfos = !memory && fr != null && ft != null && fr.Length >= 4 && ft.Length >= 4;
             if (!full && !vfos) return LastRefused ? "?;" : null;
             if (!(full && a[32] == '1') && !(vfos && fr[2] != ft[2])) return TxShift.Answer(TxShift.Kind.None, -1);
