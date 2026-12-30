@@ -113,6 +113,15 @@ namespace Ft991aBackup
         private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = 26 };
         private readonly Label hint = new Label { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
         private readonly CardPanel card = new CardPanel();
+        // Mitlesen der angeklickten Dauerbake (CW-Decoder des Reiters Digital, eigener Leser am gemeinsamen Toneingang)
+        private readonly BeaconCwPanel cwPanel = new BeaconCwPanel();
+        private readonly Digital.BeaconCwReader reader = new Digital.BeaconCwReader();
+        private TenMeterBeacon cwBeacon;
+        private Digital.BeaconText cwText;
+        private DateTime tunedAt, nextReaderTry, nextInputCheck;
+        private bool noInput;
+        /// <summary>Toneingang wie im Reiter Digital (setzt das Hauptfenster).</summary>
+        internal Func<Digital.AudioInputDevice> AudioInput = () => Digital.DigitalAudioInput.FindRigInput();
         private readonly FlowLayoutPanel locatorBox = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 200, WrapContents = false, FlowDirection = FlowDirection.RightToLeft, Margin = Padding.Empty };
         private readonly TextBox locator = new TextBox { Width = 76, BorderStyle = BorderStyle.FixedSingle, CharacterCasing = CharacterCasing.Upper, MaxLength = 6 };
         private readonly Timer tick = new Timer { Interval = 250 };
@@ -176,7 +185,9 @@ namespace Ft991aBackup
             var inner = new Panel { Dock = DockStyle.Fill };
             inner.Controls.Add(list);
             inner.Controls.Add(header);
+            inner.Controls.Add(cwPanel);
             inner.Controls.Add(hint);
+            inner.Resize += (s, e) => FitCwPanel();
             card.Controls.Add(inner);
             var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 6, 0, 0) };
             body.Controls.Add(card);
@@ -211,10 +222,12 @@ namespace Ft991aBackup
             VisibleChanged += (s, e) =>
             {
                 tick.Enabled = Visible;
+                if (!Visible) { UpdateListener(); UpdateReader(); }
                 if (Visible) { string l = ShortwaveInfo.MyLocator; if (l != locator.Text && !locator.Focused) locator.Text = l; }
             };
             tick.Tick += (s, e) =>
             {
+                UpdateReader();
                 long sec = (long)(Now - DateTime.UnixEpoch).TotalSeconds;
                 if (sec == lastSecond) return;
                 lastSecond = sec;
@@ -256,11 +269,13 @@ namespace Ft991aBackup
             nowPanel.Visible = true;
             sortCol = -1; FillList();
             hint.Text = ncdxfHint;
+            Follow(null);
         }
 
         /// <summary>Liste der Dauerbaken eines Bands (eigene Frequenzen, senden ohne Zeitplan).</summary>
         private void SelectExtra(int which)
         {
+            if (!extra || which != extraBand) cwBeacon = null;
             extra = true;
             for (int k = 0; k < 5; k++) { bandButtons[k].Kind = ButtonKind.Normal; bandButtons[k].Invalidate(); }
             extraBand = which;
@@ -270,6 +285,7 @@ namespace Ft991aBackup
             sortCol = -1; FillList();
             hint.Text = "  " + L.T("Dauerbaken senden ohne Zeitplan auf eigener Frequenz") + "   ·   " + L.T("Klick = Frequenz in CW einstellen") + "   ·   "
                 + (which == 0 ? L.T("Daten: RSGB-Bakenliste, Stand 25.10.2026") : L.T("Empfang: Schätzung für Normalbedingungen (Troposphäre) nach Entfernung") + "   ·   " + VhfBeacons.Source);
+            Follow(cwBeacon);
             header.Invalidate(); list.Invalidate();
         }
 
@@ -278,6 +294,7 @@ namespace Ft991aBackup
             var b = list.SelectedItem as TenMeterBeacon;
             if (b == null) return;
             rig.Tune(b.Hz, "CW-U", b.Call);
+            Follow(b);
         }
 
         private void Tune()
@@ -535,17 +552,118 @@ namespace Ft991aBackup
         {
             if (fixedTime != null) return;
             bool want = Visible && TunedBand() >= 0;
-            if (want && !listener.Running && DateTime.UtcNow >= nextListenerTry)
-
-            {
-
-                listener.Start();
-
-                if (!listener.Running) nextListenerTry = DateTime.UtcNow.AddSeconds(30); // kein USB-Audio: nicht jede Sekunde neu suchen
-
-            }
-            else if (!want && listener.Running) listener.Stop();
+            if (!want) { listener.Stop(); nextListenerTry = DateTime.MinValue; return; }
+            if (listener.Running || DateTime.UtcNow < nextListenerTry) return;
+            listener.Start(FindInput());
+            nextListenerTry = DateTime.UtcNow.AddSeconds(30); // kein Toneingang oder ausgefallen: nicht jede Sekunde neu suchen
         }
+
+        private Digital.AudioInputDevice FindInput()
+        {
+            try { return AudioInput(); }
+            catch (Exception ex) when (ex is InvalidOperationException || ex is System.Runtime.InteropServices.ExternalException) { return null; }
+        }
+
+        // ------------------------------------------------------------ Mitlesen der gewählten Dauerbake
+
+        private void FitCwPanel()
+        {
+            var area = card.DisplayRectangle.Size;
+            cwPanel.Fit(new Size(area.Width, area.Height - header.Height - hint.Height), extra);
+        }
+
+        /// <summary>Diese Bake ab jetzt mitlesen, mit leerem Text; null = keine.</summary>
+        private void Follow(TenMeterBeacon b)
+        {
+            reader.Stop();
+            cwBeacon = b;
+            cwText = b == null ? null : new Digital.BeaconText(b.Call);
+            tunedAt = DateTime.UtcNow;
+            nextReaderTry = nextInputCheck = DateTime.MinValue;
+            noInput = false;
+            FitCwPanel();
+            cwPanel.ShowText(cwText);
+            UpdateReader();
+        }
+
+        /// <summary>„CW“, „CW + PSK“, „PI4 + CW“, „CW (FSK)“ ja, reines „FSK“ nein.</summary>
+        internal static bool ReadsCw(TenMeterBeacon b) { return b.Mode.Contains("CW", StringComparison.Ordinal); }
+
+        /// <summary>Steht das Gerät auf der Bake? Etwas Nachstimmen ist erlaubt, auf 2 m und 70 cm mehr.</summary>
+        private bool OnBeacon(TenMeterBeacon b)
+        {
+            long rf = rig.CurrentFrequencyHz;
+            return rf > 0 && Math.Abs(rf - b.Hz) <= (b.Hz > 100000000 ? 2000 : 500);
+        }
+
+        private void UpdateReader()
+        {
+            if (fixedTime != null) return;
+            var now = DateTime.UtcNow;
+            var b = cwBeacon;
+            bool want = Visible && extra && b != null && ReadsCw(b) && rig.Connected && OnBeacon(b);
+            if (!want)
+            {
+                if (reader.Running && cwText != null) { TakeText(now); cwText.Break(); }
+                reader.Stop();
+                nextReaderTry = DateTime.MinValue;
+            }
+            else
+            {
+                TakeText(now);
+                if (now >= (reader.Running ? nextInputCheck : nextReaderTry))
+                {
+                    // Eingang wie im Reiter Digital; wechselt er dort (USB, WLAN), hier mitgehen
+                    var input = FindInput();
+                    noInput = input == null;
+                    if (input == null) reader.Stop();
+                    else if (!reader.Running || reader.Device != input) { cwText.Break(); reader.Start(input); }
+                    nextInputCheck = nextReaderTry = now.AddSeconds(5);
+                }
+            }
+            if (!Visible || !extra) return;
+            cwPanel.ShowText(cwText);
+            bool good;
+            string status = CwStatus(b, now, out good);
+            cwPanel.ShowState(b == null ? "" : b.Call, b == null ? "" : b.Khz.ToString("#,##0.0", CultureInfo.CurrentCulture) + " kHz  ·  " + b.Place, status, good);
+        }
+
+        private void TakeText(DateTime now)
+        {
+            foreach (string s in reader.Take()) { if (s == "\n") cwText.Break(); else cwText.Append(s, now); }
+        }
+
+        private string CwStatus(TenMeterBeacon b, DateTime now, out bool good)
+        {
+            good = false;
+            if (b == null) return L.T("Bake anklicken, dann steht hier der mitgelesene CW-Text.");
+            if (!ReadsCw(b)) return L.T("Diese Bake sendet FSK. Mitgelesen wird nur CW.");
+            string heardText = "";
+            if (cwText.Count > 0)
+            {
+                good = true; // das Rufzeichen selbst stand im Text; was gerade ist, steht dahinter
+                heardText = L.F("Rufzeichen {0}-mal gelesen, zuletzt {1:HH:mm} UTC", cwText.Count, cwText.LastUtc) + "  ·  ";
+            }
+            if (!rig.Connected) return heardText + L.T("Gerät nicht verbunden");
+            if (!OnBeacon(b)) return heardText + ((now - tunedAt).TotalSeconds < 3 ? L.T("Frequenz wird eingestellt …") : L.T("Gerät steht auf einer anderen Frequenz"));
+            if (noInput) return heardText + L.T("kein Toneingang, bitte im Reiter Digital wählen");
+            if (!reader.Running) return heardText + (reader.Problem ?? L.T("Toneingang wird geöffnet …"));
+            if (reader.Silent) return heardText + L.T("kein Ton vom Gerät");
+            if (!reader.Locked) return heardText + L.T("hört zu, kein CW erkannt");
+            string cw = L.F("CW mit {0} WpM, Ton {1} Hz", reader.Wpm, reader.ToneHz);
+            return heardText + cw + (cwText.Count > 0 ? "" : "  ·  " + L.T("Rufzeichen noch nicht erkannt"));
+        }
+
+        /// <summary>Für den Selbsttest: Bake anklicken.</summary>
+        internal void ClickBeacon(int which, string call)
+        {
+            SelectExtra(which);
+            list.SelectedItem = list.Items.OfType<TenMeterBeacon>().First(b => b.Call == call);
+            TuneExtra();
+        }
+        internal BeaconCwPanel CwPanel { get { return cwPanel; } }
+        internal bool Reading { get { return reader.Running; } }
+        internal int TableWidth { get { return list.Width; } }
 
         private int TunedBand()
         {
@@ -590,6 +708,7 @@ namespace Ft991aBackup
             BackColor = t.Bg; ForeColor = t.Text;
             nowPanel.BackColor = t.Bg; bandBar.BackColor = locatorBox.BackColor = t.Bg;
             foreach (Control inner in card.Controls) inner.BackColor = t.Surface;
+            cwPanel.ApplyTheme();
             list.BackColor = t.Surface; list.ForeColor = t.Text;
             hint.BackColor = t.Surface; hint.ForeColor = t.Muted;
             locator.BackColor = t.Surface2; locator.ForeColor = t.Text;
@@ -610,11 +729,23 @@ namespace Ft991aBackup
         {
             fixedTime = new DateTime(2026, 12, 13, 14, 0, 34, DateTimeKind.Utc);
             SelectBand(0, false);
+            string shot = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_BAKEN"); // Rufzeichen einer 10-m-Dauerbake
+            if (string.IsNullOrEmpty(shot)) return;
+            SelectExtra(0);
+            var b = TenMeterBeacons.All.First(x => x.Call == shot);
+            list.SelectedItem = b;
+            Follow(b);
+            bool cw = ReadsCw(b);
+            if (cw) for (int i = 0; i < 4; i++) cwText.Append(b.Call + " " + b.Call + " " + b.Locator + " ? ", fixedTime.Value);
+            cwPanel.ShowText(cwText);
+            cwPanel.ShowState(b.Call, b.Khz.ToString("#,##0.0", CultureInfo.CurrentCulture) + " kHz  ·  " + b.Place, cw
+                ? L.F("Rufzeichen {0}-mal gelesen, zuletzt {1:HH:mm} UTC", cwText.Count, cwText.LastUtc) + "  ·  " + L.F("CW mit {0} WpM, Ton {1} Hz", 12, 700)
+                : L.T("Diese Bake sendet FSK. Mitgelesen wird nur CW."), cw);
         }
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) tick.Dispose();
+            if (disposing) { tick.Dispose(); reader.Stop(); listener.Stop(); }
             base.Dispose(disposing);
         }
     }

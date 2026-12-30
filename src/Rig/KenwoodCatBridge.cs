@@ -161,6 +161,13 @@ namespace Ft991aBackup
                 if (!long.TryParse(c.Substring(2), NumberStyles.None, CultureInfo.InvariantCulture, out hz)) return "?;";
                 return Set("FA" + hz.ToString("D11")) ? null : "?;";
             }
+            if (c == Rit.Command)
+            {
+                // IF: P3 = RIT-Ablage mit Vorzeichen (Stelle 19–23), P4 = RIT ein/aus
+                string a = Query("IF", "IF");
+                int hz;
+                return a != null && a.Length >= 38 && int.TryParse(a.Substring(18, 5), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out hz) ? Rit.Answer(a[23] == '1', hz) : "?;";
+            }
             if (c == TxShift.Command) return ReadShift();
             if (c == "MD0") { char m = ReadMode(); return m != '\0' ? "MD0" + m + ";" : null; }
             if (c.StartsWith("MD0") && c.Length == 4) return SetMode(c[3]) ? null : "?;";
@@ -262,7 +269,7 @@ namespace Ft991aBackup
         private string ReadShift()
         {
             string a = Query("IF", "IF"), fr = Query("FR", "FR"), ft = Query("FT", "FT");
-            bool memory = fr != null && fr.Length >= 4 && fr[2] == '2', full = a != null && a.Length >= 38;
+            bool memory = fr != null && fr.Length >= 4 && fr[2] == '2', full = a != null && a.Length >= 38 && (a[32] == '0' || a[32] == '1');
             bool vfos = !memory && fr != null && ft != null && fr.Length >= 4 && ft.Length >= 4;
             if (!full && !vfos) return LastRefused ? "?;" : null;
             if (!(full && a[32] == '1') && !(vfos && fr[2] != ft[2])) return TxShift.Answer(TxShift.Kind.None, -1);

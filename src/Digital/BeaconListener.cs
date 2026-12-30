@@ -170,23 +170,28 @@ internal sealed class BeaconListener
     public bool Running => cts != null;
     public string? Problem { get; private set; }
 
-    public void Start()
+    public void Start(AudioInputDevice? dev)
     {
         if (cts != null) return;
-        AudioInputDevice? dev;
-        try { dev = DigitalAudioInput.FindRigInput(); }
-        catch { dev = null; }
         if (dev == null) { Problem = L.T("kein USB-Audio"); return; }
         Problem = null;
         var c = cts = new CancellationTokenSource();
-        var token = c.Token;
-        new Thread(() => Run(dev, token)) { IsBackground = true, Name = "Baken-Auswertung" }.Start();
+        new Thread(() => Guarded(dev, c)) { IsBackground = true, Name = "Baken-Auswertung" }.Start();
     }
 
     public void Stop()
     {
         var c = cts; cts = null;
-        try { c?.Cancel(); } catch (ObjectDisposedException) { }
+        if (c == null) return;
+        lock (c) try { c.Cancel(); } catch (ObjectDisposedException) { } // schon von selbst zu Ende
+    }
+
+    /// <summary>Fällt der Eingang aus (USB-Kabel gezogen), endet nur die Auswertung, nicht das Programm.</summary>
+    private void Guarded(AudioInputDevice dev, CancellationTokenSource session)
+    {
+        try { Run(dev, session.Token); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Problem = ex.Message; }
+        finally { Interlocked.CompareExchange(ref cts, null, session); lock (session) session.Dispose(); }
     }
 
     private void Run(AudioInputDevice dev, CancellationToken token)

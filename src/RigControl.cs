@@ -29,6 +29,9 @@ namespace Ft991aBackup
         /// <summary>Ein Sendedurchgang (digitale Betriebsarten) läuft; das Gerät nimmt dann keine anderen Befehle an.</summary>
         public bool Transmitting { get { var l = live(); return l != null && l.Transmitting; } }
 
+        /// <summary>RIT mitlesen (RadioStatus.RitHz), siehe LiveController.WatchRit.</summary>
+        public void WatchRit(bool on) { var l = live(); if (l != null) l.WatchRit = on; }
+
         /// <summary>Einen Sendedurchgang ausführen (siehe TxJob). Der Task endet immer mit einem Ergebnis.</summary>
         public System.Threading.Tasks.Task<TxResult> TransmitAsync(TxJob job)
         {
@@ -206,10 +209,13 @@ namespace Ft991aBackup
             return RigProfiles.Current.InRxRange(hz);
         }
 
+        /// <summary>Weit über jedem Gerät; schützt vor Überlauf bei überlangen Eingaben.</summary>
+        private const long MaxInputHz = 1_000_000_000_000;
+
         /// <summary>
         /// Frequenzeingabe in Hz umrechnen, 0 = ungültig. Ohne Einheit gilt: bis 999 = MHz („7“, „145,5“, „7.074“),
         /// ab 1000 = kHz („7074“, „14230,5“, „14.230,5“), ab 1 000 000 = Hz. „145.600.00“ wie am Gerät angezeigt.
-        /// Mit Einheit: „7074 kHz“, „7,074 MHz“, „7074000 Hz“.
+        /// Mit Einheit: „7074 kHz“, „7,074 MHz“, „7074000 Hz“. Ab 1 THz gilt die Eingabe als ungültig.
         /// </summary>
         public static long ParseFrequency(string text)
         {
@@ -219,7 +225,7 @@ namespace Ft991aBackup
             if (s.EndsWith("mhz")) { unit = 1e6; s = s.Substring(0, s.Length - 3); }
             else if (s.EndsWith("khz")) { unit = 1e3; s = s.Substring(0, s.Length - 3); }
             else if (s.EndsWith("hz")) { unit = 1; s = s.Substring(0, s.Length - 2); }
-            if (s.Length == 0 || s.Any(c => !char.IsDigit(c) && c != '.' && c != ',')) return 0;
+            if (s.Length == 0 || s.Any(c => !char.IsAsciiDigit(c) && c != '.' && c != ',')) return 0;
             int dots = s.Count(c => c == '.'), commas = s.Count(c => c == ',');
             if (commas > 1) return 0;
             if (dots >= 2 && commas == 0 && unit == 0)
@@ -227,13 +233,15 @@ namespace Ft991aBackup
                 // Geräteformat MHz.kHz.10Hz, z. B. 145.600.00
                 var p = s.Split('.');
                 if (p.Length != 3 || p[1].Length != 3 || p[2].Length > 2 || p[0].Length == 0) return 0;
-                return long.Parse(p[0]) * 1000000 + long.Parse(p[1]) * 1000 + long.Parse(p[2].PadRight(2, '0')) * 10;
+                if (!long.TryParse(p[0], out long mhz) || mhz >= MaxInputHz / 1000000) return 0;
+                return mhz * 1000000 + long.Parse(p[1]) * 1000 + long.Parse(p[2].PadRight(2, '0')) * 10;
             }
             if (commas == 1) s = s.Replace(".", "").Replace(',', '.'); // deutsch: Punkt = Tausender, Komma = Dezimal
             else if (dots > 1) return 0;
             double v;
             if (!double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) || v <= 0) return 0;
             if (unit == 0) unit = v < 1000 ? 1e6 : v < 1000000 ? 1e3 : 1;
+            if (v * unit >= MaxInputHz) return 0;
             return (long)Math.Round(v * unit / 10) * 10; // Gerät stimmt in 10-Hz-Schritten ab
         }
 

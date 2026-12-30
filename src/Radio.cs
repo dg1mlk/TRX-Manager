@@ -32,6 +32,8 @@ namespace Ft991aBackup
         public int PoRaw = -1, SwrRaw = -1, AlcRaw = -1;
         /// <summary>Icom: Modulationseingang für den Datenmodus, null = unbekannt.</summary>
         public DataMod DataMod;
+        /// <summary>Wirksame RIT-Ablage in Hz (0 = aus), null = unbekannt. Wird nur für die Frequenzkontrolle gelesen (LiveController.WatchRit).</summary>
+        public int? RitHz;
         /// <summary>Ablage (DUP) oder Split, null = unbekannt.</summary>
         public TxShift Shift;
         /// <summary>Das Gerät sendet, egal wodurch (Programm, PTT, VOX, Tuner).</summary>

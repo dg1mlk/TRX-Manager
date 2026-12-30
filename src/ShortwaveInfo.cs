@@ -129,6 +129,7 @@ namespace Ft991aBackup
         /// </summary>
         public static TxSite SiteOf(Broadcast b)
         {
+            if (b.FixedSite != null) return b.FixedSite;
             EnsureLoaded();
             string country = b.Itu, code = (b.Site ?? "").Trim();
             var host = Regex.Match(code, @"^/([A-Z]{1,3})(?:-([A-Za-z0-9]{1,3}))?");

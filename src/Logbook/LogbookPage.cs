@@ -261,10 +261,35 @@ internal sealed class LogbookPage : Panel
         if (d.ShowDialog(this) != DialogResult.OK || d.Result is not { } entry) return;
         Try(() =>
         {
-            if (!store.Update(entry)) MessageBox.Show(this, L.T("Der Eintrag wurde inzwischen in einem anderen Fenster gelöscht."), L.T("Logbuch"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (SaveEdit(entry, r, text => MessageBox.Show(this, text, L.T("Logbuch"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes) == UpdateResult.Deleted)
+                MessageBox.Show(this, L.T("Der Eintrag wurde inzwischen in einem anderen Fenster gelöscht."), L.T("Logbuch"), MessageBoxButtons.OK, MessageBoxIcon.Information);
             Reload(true);
         });
     }
+
+    /// <summary>Änderung speichern. Hat ein anderes Fenster den Kontakt inzwischen geändert, entscheidet der Nutzer, welche Fassung bleibt.</summary>
+    internal UpdateResult SaveEdit(QsoRecord entry, QsoRecord before, Func<string, bool> overwrite)
+    {
+        while (true)
+        {
+            var (result, current) = store.Update(entry, before);
+            if (result != UpdateResult.Conflict || !overwrite(ConflictText(current!, entry))) return result;
+            before = current!; // überschrieben wird nur die Fassung, die der Nutzer gesehen hat
+        }
+    }
+
+    private static readonly (string Title, Func<QsoRecord, string> Value)[] Compared =
+    [
+        ("Rufzeichen", r => r.Call), ("Beginn (UTC)", r => r.Start?.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) ?? ""),
+        ("Frequenz (MHz)", r => r.FrequencyHz > 0 ? (r.FrequencyHz / 1_000_000m).ToString("0.000###", CultureInfo.CurrentCulture) : ""), ("Betriebsart", r => r.Mode),
+        ("Rapport gesendet", r => r["RST_SENT"]), ("Rapport erhalten", r => r["RST_RCVD"]), ("Locator", r => r["GRIDSQUARE"]), ("Name", r => r["NAME"]),
+        ("QTH", r => r["QTH"]), ("Leistung (W)", r => r["TX_PWR"]), ("Kommentar", r => r["COMMENT"])
+    ];
+
+    private static string ConflictText(QsoRecord current, QsoRecord mine) =>
+        L.F("Der Kontakt mit {0} wurde inzwischen in einem anderen Fenster geändert.", current.Call) + "\n\n"
+        + string.Concat(Compared.Where(c => c.Value(current) != c.Value(mine)).Select(c => L.F("{0}: im Logbuch „{1}“, deine Eingabe „{2}“", L.T(c.Title), c.Value(current), c.Value(mine)) + "\n"))
+        + "\n" + L.T("Mit deiner Eingabe überschreiben? „Nein“ behält die Fassung im Logbuch.");
 
     private void Remove()
     {

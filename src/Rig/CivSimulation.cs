@@ -31,7 +31,7 @@ namespace Ft991aBackup
         public bool MemoryMode;
         /// <summary>Befehle, die das Gerät beim Senden mit NG ablehnt (Anfang der Payload als Hex).</summary>
         public string RefuseWhileSending;
-        /// <summary>Antwort auf 0F: 00 = aus, 01 = Split, 11 = DUP−, 12 = DUP+; -1 = kennt den Befehl nicht.</summary>
+        /// <summary>Antwort auf 0F: 00 = aus, 01 = Split, 11 = DUP−, 12 = DUP+; -1 = lehnt den Befehl ab, -2 = keine Antwort.</summary>
         public int Shift;
         /// <summary>Ablage, die ein aufgerufener Speicherkanal einschaltet; bleibt danach im VFO-Betrieb stehen (IC-7110, DG1MLK 2026-12-30). 0 = keine.</summary>
         public int RecallShift;
@@ -43,6 +43,8 @@ namespace Ft991aBackup
 
         private readonly Dictionary<string, byte[]> values = new Dictionary<string, byte[]>();
         /// <summary>Eingestellter Wert, z. B. „14 07“ = Twin PBT innen.</summary>
+        /// <summary>RIT-Ablage, 0 = aus.</summary>
+        public int RitHz;
         public byte[] Value(string key) { return values[key]; }
         /// <summary>Speicherkanäle (1A 00): Adresse hex → Datensatz nach der Adresse. Fehlt ein Eintrag, ist der Kanal leer (FF).</summary>
         public readonly Dictionary<string, byte[]> Memories = new Dictionary<string, byte[]>();
@@ -111,6 +113,8 @@ namespace Ft991aBackup
 
         /// <summary>Ausgeschaltet (18 00): keine Antworten, bis 18 01 mit Weckzeichen kommt.</summary>
         public bool PoweredOff;
+        /// <summary>Verbindungsverlust gleich nach dem Schreiben eines Speicherkanals: Der Kanal ist geschrieben, die Antwort fehlt.</summary>
+        public bool OffAfterMemoryWrite;
 
         public bool WriteWake(byte[] frame)
         {
@@ -220,6 +224,7 @@ namespace Ft991aBackup
                         if (len == 2 + al) { byte[] m; return Memories.TryGetValue(key, out m) ? Join(p, m) : Join(p, 0xFF); }
                         if (len == 3 + al && p[2 + al] == 0xFF) { Memories.Remove(key); return Done(p); }
                         Memories[key] = p.Skip(2 + al).ToArray();
+                        if (OffAfterMemoryWrite) { PoweredOff = true; Written.Add(CivFrame.Hex(p)); return null; }
                         return Done(p);
                     }
                     if (len >= 4 && p[1] == 0x05)
@@ -252,6 +257,7 @@ namespace Ft991aBackup
                     return Ng;
                 case 0x0C: return len == 1 ? Join(p, Bcd.FrequencyToBcd(OffsetHz / 100, 3)) : Ng;
                 case 0x0F:
+                    if (Shift == -2) return null;
                     if (Shift < 0 || len > 2) return Ng;
                     if (len == 1) return Join(p, (byte)Shift);
                     Shift = p[1] == 0x10 ? 0 : p[1];
@@ -275,6 +281,11 @@ namespace Ft991aBackup
                         values[key] = p.Skip(head).ToArray();
                         return Done(p);
                     }
+                case 0x21: // RIT nur lesen: 00 = Ablage, 01 = ein/aus
+                    if (len != 2 || p[1] > 0x01) return Ng;
+                    if (p[1] == 0x01) return Join(p, RitHz != 0 ? (byte)0x01 : (byte)0x00);
+                    var rit = Bcd.ToBcd(Math.Abs(RitHz), 2);
+                    return Join(p, rit[1], rit[0], RitHz < 0 ? (byte)0x01 : (byte)0x00);
                 case 0x27: // Scope-Einstellungen: setzen und (17/19/1A/1D) zurücklesen
                     {
                         if (len < 3) return Ng;

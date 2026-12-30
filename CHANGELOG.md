@@ -4,6 +4,40 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+## [0.21] – 2026-12-30
+
+### Hinweis
+- Die Neuerungen dieser Version sind bisher nur mit simulierten Geräten und erzeugten Signalen geprüft, nicht am Funkgerät.
+
+### Neu
+- Baken: Nach einem Klick auf eine Dauerbake (10 m, 2 m, 70 cm) liest das Programm ihr CW-Signal mit. Der Text läuft rechts neben der Tabelle, in schmalen Fenstern darunter. Das Rufzeichen der Bake wird grün, sobald es vollständig im Text steht. Bei reinen FSK-Baken steht dort, dass nicht mitgelesen wird. Der Empfang im Reiter Digital läuft dabei weiter.
+- KW-Hörplan: dritte Ansicht „Normalfrequenz“ mit Zeitzeichen- und Normalfrequenzsendern (RWM, WWV, WWVH, BPM, HLA, LOL, MIKES). Ein Klick stellt den Sender ein und misst, um wie viel Hertz und ppm das Gerät neben seiner Anzeige empfängt, mit Angabe der Unsicherheit. Bei zu schwachem oder nicht eindeutigem Signal erscheint kein Wert. Am Gerät ändert das Programm nur Frequenz und Betriebsart. Mit erzeugten Signalen geprüft, noch nicht am Funkgerät.
+
+### Geändert
+- Baken: Das Mithören benutzt denselben Toneingang wie der Reiter Digital, auch wenn zwei Funkgeräte angeschlossen sind.
+
+### Behoben
+- FT8 und FT4: Braucht das Gerät lange zum Umschalten auf Senden, merkt sich das Programm die gemessene Zeit und tastet beim nächsten Mal nicht mehr, wenn sie nicht reicht. War das Gerät schon kurz ohne Ton auf Senden, steht das jetzt im Hinweis statt „Nicht gesendet“.
+- Icom, digital senden: Hat das Programm einen Speicherkanal aufgerufen, wird das auch während der Sendung wieder geprüft. Einen Aufruf am Gerät erkennt es weiterhin an Frequenz oder Betriebsart.
+- Automatische Sicherung vor dem Schreiben: Zwei Sicherungen in derselben Sekunde bekamen denselben Namen, die erste ging verloren. Jetzt bleibt jede erhalten, die zweite heißt am Ende „_2“.
+- Logbuch: Wurde derselbe Kontakt in zwei Fenstern bearbeitet, überschrieb die zuletzt gespeicherte Fassung die andere ohne Hinweis. Jetzt zeigt das Programm beide Angaben und fragt, welche bleiben soll.
+- CW-Decoder: Nach einem langen Dauerstrich, wie ihn Baken zwischen den Rufzeichen senden, fehlten oft die ersten Buchstaben.
+- Baken: Fällt der Toneingang während des Mithörens aus, etwa durch ein gezogenes USB-Kabel, beendet das nicht mehr das Programm.
+
+## [0.20.1] – 2026-12-30
+
+### Hinweis
+- Diese Version enthält nur Fehlerkorrekturen. Sie sind mit simulierten Geräten geprüft, nicht am Funkgerät.
+
+### Behoben
+- Senden bei unbekannter Ablage: Antwortete das Gerät auf die Frage nach Ablage (DUP) oder Split nicht oder unverständlich, galt beides als ausgeschaltet. Dann konnte auf einer ungeprüften Frequenz gesendet werden. Jetzt fragt das Programm mehrmals nach. Bleibt die Antwort aus, sendet es nicht und sagt das, auch beim Knopf TX und bei VOX. Das gilt für alle sendenden Geräte.
+- VOX: Beim Senden mit dem Knopf TX eingeschaltet, ging VOX ohne Prüfung der Sendefrequenz ans Gerät. Jetzt wird VOX erst nach dem Senden eingeschaltet und nur, wenn die Sendefrequenz dann in einem Amateurfunkband liegt.
+- WSPR, FT8 und FT4: Eine vorgemerkte Sendung ging auch dann noch hinaus, wenn vorher die Frequenz oder die Betriebsart gewechselt wurde. Jetzt verfällt sie, eine WSPR-Serie endet. Die Serie endet auch, wenn die Verbindung zum Gerät getrennt wird.
+- Digital senden: Frequenz, Betriebsart und Ablage wurden nur geprüft, bevor der Ton berechnet und auf den Takt gewartet wurde. Wer in dieser Zeit am Gerät drehte, sendete auf der neuen, ungeprüften Frequenz. Jetzt liest das Programm alles direkt vor dem Tasten noch einmal und sendet bei einer Änderung nicht. Das gilt für jede digitale Sendung, auch wenn sie sofort beginnt. Während der Sendung und beim Einmessen wird laufend nachgesehen: Bei einer Änderung geht das Gerät zurück auf Empfang. Der Beginn im Takt verschiebt sich dadurch nicht.
+- FT8 und FT4: Antwortet das Gerät langsam, beginnt eine Sendung nicht mehr später als zulässig (FT8 2,5 Sekunden, FT4 1 Sekunde nach dem Takt). Sie entfällt dann mit einem Hinweis.
+- Speicherkanäle übertragen, „Zurücknehmen …“: Riss beim Schreiben die Verbindung ab, konnte die Rücknahme eine spätere eigene Änderung an diesem Kanal überschreiben. Jetzt fasst sie einen solchen Kanal nur an, wenn dort noch genau der übertragene Inhalt steht. Sonst bleibt er, wie er ist, und das Programm nennt ihn.
+- Frequenzeingabe: Eine viel zu lange Zahl führte zu einer Fehlermeldung des Programms. Jetzt wird das Feld rot wie bei jeder ungültigen Frequenz.
+
 ## [0.20] – 2026-12-30
 
 ### Hinweis

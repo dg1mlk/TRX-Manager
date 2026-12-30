@@ -65,14 +65,18 @@ namespace Ft991aBackup
         /// <summary>
         /// Vorab-Sicherung vor dem Schreiben speichern und den Pfad liefern: „vor-Schreiben_JJJJ-MM-TT_HHmmss.json“ (FT-991A)
         /// bzw. „vor-Schreiben_&lt;Gerät&gt;_…“ (<paramref name="rigName"/> gesetzt).
+        /// Eine vorhandene Sicherung wird nie ersetzt: Bei gleicher Sekunde folgt „_2“, „_3“ …
         /// </summary>
-        public string SaveSafetyCopy(BackupData data, string? rigName)
+        public string SaveSafetyCopy(BackupData data, string? rigName) { return SaveSafetyCopy(data, rigName, DateTime.Now); }
+
+        internal string SaveSafetyCopy(BackupData data, string? rigName, DateTime time)
         {
+            data.RequireFullyRead(); // abgebrochenes Lesen nie als Sicherung ablegen
             string dir = Path.Combine(Folder, "Automatisch");
             Directory.CreateDirectory(dir);
-            string stamp = DateTime.Now.ToString("yyyy-MM-dd_HHmmss");
-            string safety = Path.Combine(dir, "vor-Schreiben_" + (rigName != null ? rigName + "_" : "") + stamp + ".json");
-            Save(data, safety);
+            string name = Path.Combine(dir, "vor-Schreiben_" + (rigName != null ? rigName + "_" : "") + time.ToString("yyyy-MM-dd_HHmmss"));
+            string json = data.ToJson(), safety = name + ".json";
+            for (int n = 2; !SafeFile.TryWriteNew(safety, json, new UTF8Encoding(false)); n++) safety = name + "_" + n + ".json";
             return safety;
         }
     }
