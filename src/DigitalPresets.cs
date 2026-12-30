@@ -7,7 +7,7 @@ namespace Ft991aBackup
     /// <summary>Vorgeschlagene Frequenz für eine digitale Betriebsart (Reiter Digital).</summary>
     public sealed class DigitalPreset
     {
-        /// <summary>"AUTO", "CW", "RTTY", "FAX", "SSTV", "WSPR", "FT8", "FT4", "PSK31", "MFSK", "OLIVIA".</summary>
+        /// <summary>"AUTO", "CW", "RTTY", "FAX", "SSTV", "WSPR", "FT8", "FT4", "JS8", "PSK31", "MFSK", "OLIVIA".</summary>
         public string Mode = "";
         public string Band = "";
         /// <summary>Dial-Frequenz, wie sie am Gerät eingestellt wird.</summary>
@@ -39,7 +39,7 @@ namespace Ft991aBackup
         public static readonly string[][] Modes =
         {
             new[] { "AUTO", "Automatik" }, new[] { "CW", "CW" }, new[] { "RTTY", "RTTY" }, new[] { "FAX", "Wetterfax" },
-            new[] { "SSTV", "SSTV" }, new[] { "WSPR", "WSPR" }, new[] { "FT8", "FT8" }, new[] { "FT4", "FT4" }, new[] { "PSK31", "PSK31" },
+            new[] { "SSTV", "SSTV" }, new[] { "WSPR", "WSPR" }, new[] { "FT8", "FT8" }, new[] { "FT4", "FT4" }, new[] { "JS8", "JS8" }, new[] { "PSK31", "PSK31" },
             new[] { "MFSK", "MFSK" }, new[] { "OLIVIA", "Olivia" }
         };
 
@@ -58,6 +58,7 @@ namespace Ft991aBackup
                 case "WSPR": return "Dial-Frequenzen in USB.\nSignale bei 1,4–1,6 kHz.";
                 case "FT8": return "FT8-Decoder im 15-Sekunden-Takt.\nGanzer Bereich 200–3000 Hz.";
                 case "FT4": return "FT4-Decoder im 7,5-Sekunden-Takt.\nGanzer Bereich 200–3000 Hz.";
+                case "JS8": return "JS8-Decoder für alle Geschwindigkeiten.\nGanzer Bereich 200–3000 Hz.";
                 case "PSK31": return "PSK31-Decoder mit Frequenznachführung.\nSignal im Spektrum anklicken, meist bei 0–2 kHz.";
                 case "MFSK": return "Textfunk mit 16 Tönen und Fehlerschutz, der Text kommt einige Sekunden später.\nIm Spektrum die Mitte des Signals anklicken.";
                 case "OLIVIA": return "Textfunk für sehr schwache Signale, langsam. Beide Stationen brauchen dieselbe Variante.\nIm Spektrum die Mitte des Signals anklicken.";
@@ -86,8 +87,8 @@ namespace Ft991aBackup
         }
 
         /// <summary>
-        /// WSPR, FT8, FT4: Hinweis, wenn der Sendeton außerhalb der üblichen Bereiche der Frequenzliste läge (dort hört kaum jemand zu); null = passt.
-        /// WSPR: 1400–1600 Hz über der Dial-Frequenz, FT8/FT4: 200–3000 Hz.
+        /// WSPR, FT8, FT4, JS8: Hinweis, wenn der Sendeton außerhalb der üblichen Bereiche der Frequenzliste läge (dort hört kaum jemand zu); null = passt.
+        /// WSPR: 1400–1600 Hz über der Dial-Frequenz, FT8/FT4/JS8: 200–3000 Hz.
         /// </summary>
         public static string TxHint(string mode, long dialHz, double toneHz, bool dxpedition = false)
         {
@@ -95,7 +96,7 @@ namespace Ft991aBackup
             if (dxpedition && mode == "FT8" && dialHz > 0 && HamBand(dialHz) is { Length: > 0 } dxBand)
                 return dxBand != "60 m" && For(mode).Any(p => Math.Abs(p.DialHz - dialHz) < 1000)
                     ? L.F("{0} MHz ist eine normale FT8-Frequenz, dort ist Fox/Hound nicht vorgesehen.", Mhz(dialHz)) : null;
-            if (dialHz <= 0 || (mode != "WSPR" && mode != "FT8" && mode != "FT4")) return null;
+            if (dialHz <= 0 || (mode != "WSPR" && mode != "FT8" && mode != "FT4" && mode != "JS8")) return null;
             double low = mode == "WSPR" ? 1395 : 195, high = mode == "WSPR" ? 1605 : 3005, rf = dialHz + toneHz;
             var list = For(mode);
             if (list.Any(p => rf >= p.DialHz + low && rf <= p.DialHz + high)) return null;
@@ -153,6 +154,7 @@ namespace Ft991aBackup
             foreach (var k in new[] { 1836.6, 3568.6, 5364.7, 7038.6, 10138.7, 14095.6, 18104.6, 21094.6, 24924.6, 28124.6 }) add("WSPR", k, "USB", "WSPR", 1500);
             foreach (var k in new[] { 1840, 3573, 5357, 7074, 10136, 14074, 18100, 21074, 24915, 28074, 50313 }) add("FT8", k, "DATA-USB", "FT8 (WSJT-X)", 1500);
             foreach (var k in new[] { 3575, 7047.5, 10140, 14080, 18104, 21140, 24919, 28180 }) add("FT4", k, "DATA-USB", "FT4 (WSJT-X)", 1500);
+            foreach (var k in new[] { 1842, 3578, 7078, 10130, 14078, 18104, 21078, 24922, 28078, 50318 }) add("JS8", k, "DATA-USB", "JS8 (JS8Call)", 1500);
             foreach (var k in new[] { 3580, 7040, 10142, 14070, 18100, 21070, 28120 }) add("PSK31", k, "DATA-USB", "PSK31 (z. B. fldigi)", 1000);
             // MFSK16 hat keine festgelegten Frequenzen; übliche Bereiche, neben den Plätzen von FT8, FT4 und WSPR
             foreach (var k in new[] { 3580, 7037, 10147, 14072, 21080, 28080 }) { add("MFSK", k, "DATA-USB", "MFSK16, üblicher Bereich", 1500); l[l.Count - 1].Variant = "16"; }

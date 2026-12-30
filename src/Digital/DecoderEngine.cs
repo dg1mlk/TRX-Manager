@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 namespace Ft991aBackup.Digital;
 
-internal enum DecodeMode { CW, RTTY, FAX, SSTV, WSPR, Auto, SpectrumOnly, PSK31, FT8, FT4, MFSK, Olivia }
+internal enum DecodeMode { CW, RTTY, FAX, SSTV, WSPR, Auto, SpectrumOnly, PSK31, FT8, FT4, JS8, MFSK, Olivia }
 
 internal sealed record DecoderSettings(
     DecodeMode Mode,
@@ -49,6 +49,8 @@ internal sealed class DecoderEngine
     private MfskDecoder? _mfsk;
     private OliviaDecoder? _olivia;
     private FtxDecoder? _ftx;
+    /// <summary>JS8: je Geschwindigkeit ein Decoder, alle gleichzeitig.</summary>
+    private FtxDecoder[]? _js8;
     private DisplaySpectrum? _display;
     private AutoModeDetector? _autoDetector;
     private DecoderEngine? _autoDecoder;
@@ -99,6 +101,7 @@ internal sealed class DecoderEngine
         _mfsk = null;
         _olivia = null;
         _ftx = null;
+        _js8 = null;
         _display = null;
         _autoDetector = null;
         _autoDecoder = null;
@@ -143,6 +146,7 @@ internal sealed class DecoderEngine
             case DecodeMode.Olivia: ProcessOlivia(samples); break;
             case DecodeMode.FT8: ProcessFtx(samples, FtxProtocol.Ft8); break;
             case DecodeMode.FT4: ProcessFtx(samples, FtxProtocol.Ft4); break;
+            case DecodeMode.JS8: ProcessJs8(samples); break;
             case DecodeMode.Auto: ProcessAuto(samples, spectrum, rms); break;
         }
     }
@@ -256,6 +260,22 @@ internal sealed class DecoderEngine
             FtxStatusChanged?.Invoke(L.F("{0}: warte auf den nächsten Takt …", protocol.Name));
         }
         _ftx.Process(samples);
+    }
+
+    private void ProcessJs8(short[] samples)
+    {
+        if (_js8 is null)
+        {
+            _js8 = Array.ConvertAll(FtxProtocol.Js8All, speed => new FtxDecoder(_settings.SampleRate, speed));
+            foreach (var decoder in _js8)
+            {
+                decoder.SpotDecoded += spot => FtxSpotDecoded?.Invoke(spot);
+                decoder.SlotDecoded += time => FtxSlotDecoded?.Invoke(time);
+                decoder.ClockSuspect += dt => FtxClockSuspect?.Invoke(dt);
+            }
+            FtxStatusChanged?.Invoke(L.F("{0}: warte auf den nächsten Takt …", "JS8"));
+        }
+        foreach (var decoder in _js8) decoder.Process(samples);
     }
 
     private void ProcessSstv(short[] samples)

@@ -9,7 +9,7 @@ using Ft991aBackup.Digital;
 namespace Ft991aBackup
 {
     /// <summary>
-    /// Leiste für den Reiter Digital: Betriebsart wählen (Automatik, CW, RTTY, Wetterfax, SSTV, WSPR, FT8, FT4, PSK31),
+    /// Leiste für den Reiter Digital: Betriebsart wählen (Automatik, CW, RTTY, Wetterfax, SSTV, WSPR, FT8, FT4, JS8, PSK31),
     /// passende Frequenzen je Band vorschlagen und per Klick am FT-991A einstellen.
     /// Den Decoder schaltet der Reiter Digital selbst um (Ereignisse ModeChanged und PresetTuned).
     /// </summary>
@@ -18,8 +18,12 @@ namespace Ft991aBackup
         private readonly RigControl rig;
         private readonly List<ModernButton> chips = new List<ModernButton>();
         private readonly SegmentBar modes = new SegmentBar { AccessibleName = L.T("Betriebsart") };
-        private readonly SegmentBar extra = new SegmentBar { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false };
+        /// <summary>FT8: Knopf „DXpedition“.</summary>
+        private readonly SegmentBar dxBar = new SegmentBar { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Visible = false };
         private readonly ModernButton dxChip = new ModernButton(L.T("DXpedition"), ButtonKind.Segment) { Margin = Padding.Empty, Height = FieldPanel.FieldHeight - 6 };
+        /// <summary>JS8: Geschwindigkeit der eigenen Sendungen; empfangen werden immer alle.</summary>
+        private readonly SegmentBar speeds = new SegmentBar { AccessibleName = L.T("Geschwindigkeit") , Visible = false };
+        internal event Action<FtxProtocol> Js8SpeedChanged;
         private readonly ModeRow topRow;
         private readonly FlowLayoutPanel bandGroup = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
         private readonly ModernCombo bandFilter = new ModernCombo { Width = 118, ItemHeight = DigitalTransmitPanel.FieldItemHeight };
@@ -58,7 +62,7 @@ namespace Ft991aBackup
         private string tunedKey = "";
         private long shownFrequency = -1;
 
-        /// <summary>Betriebsart gewählt ("AUTO", "CW", "RTTY", "FAX", "SSTV", "WSPR", "FT8", "FT4", "PSK31").</summary>
+        /// <summary>Betriebsart gewählt ("AUTO", "CW", "RTTY", "FAX", "SSTV", "WSPR", "FT8", "FT4", "JS8", "PSK31").</summary>
         public event Action<string> ModeChanged;
         /// <summary>Frequenz wurde an das Gerät geschickt.</summary>
         public event Action<DigitalPreset> PresetTuned;
@@ -76,6 +80,7 @@ namespace Ft991aBackup
             set
             {
                 if (dxpedition == (value && mode == "FT8")) return;
+                using var pause = new RedrawPause(Page ?? this);
                 dxpedition = value && mode == "FT8";
                 Refresh(false);
                 var h = DxpeditionChanged; if (h != null) h(dxpedition);
@@ -121,6 +126,15 @@ namespace Ft991aBackup
                 modes.Controls.Add(b);
             }
 
+            foreach (var (speed, name) in new[] { (FtxProtocol.Js8Normal, L.T("Normal")), (FtxProtocol.Js8Fast, L.T("Schnell")), (FtxProtocol.Js8Slow, L.T("Langsam")) })
+            {
+                var b = new ModernButton(name, ButtonKind.Segment) { Margin = Padding.Empty, Height = FieldPanel.FieldHeight - 6, Tag = speed, Checked = speed == FtxProtocol.Js8Normal };
+                b.Width = Math.Max(50, TextRenderer.MeasureText(b.Text, b.Font).Width + 18);
+                b.Click += (s, e) => { SetJs8Speed(speed); Js8SpeedChanged?.Invoke(speed); };
+                tips.SetToolTip(b, L.F("Eigene Sendungen: ein Teil dauert {0} s. Langsam reicht am weitesten, Schnell braucht ein stärkeres Signal. Empfangen werden immer alle Geschwindigkeiten.", speed.SlotSeconds));
+                speeds.Controls.Add(b);
+            }
+
             bandFilter.Items.Add(L.T("Alle Bänder"));
             foreach (var band in new[] { "160 m", "80 m", "60 m", "40 m", "30 m", "20 m", "17 m", "15 m", "12 m", "10 m", "6 m", "DWD" }) bandFilter.Items.Add(band);
             bandFilter.SelectedIndex = 0;
@@ -149,8 +163,8 @@ namespace Ft991aBackup
             dxChip.Width = TextRenderer.MeasureText(dxChip.Text, dxChip.Font).Width + 26;
             dxChip.Click += (s, e) => Dxpedition = !dxpedition;
             tips.SetToolTip(dxChip, L.T("DXpedition mit Fox/Hound anrufen. Das Programm ruft oberhalb von 1000 Hz, wechselt für den Rapport auf die Frequenz der DXpedition und ist mit deren RR73 fertig. SuperFox geht damit nicht."));
-            extra.Controls.Add(dxChip);
-            topRow = new ModeRow(modes, bandGroup, extra) { Last = true };
+            dxBar.Controls.Add(dxChip);
+            topRow = new ModeRow(modes, bandGroup, dxBar, speeds) { Last = true };
             tips.SetToolTip(switchDecoder, L.T("Beim Klick auf „Einstellen“ wechselt auch der Decoder zur Betriebsart der Frequenz."));
 
             infoRow.Controls.Add(badge);
@@ -250,17 +264,24 @@ namespace Ft991aBackup
             var h = ContentWidthChanged; if (h != null) h();
         }
 
+        /// <summary>Anzeige der gewählten Geschwindigkeit; löst nichts aus.</summary>
+        internal void SetJs8Speed(FtxProtocol speed)
+        {
+            foreach (ModernButton b in speeds.Controls) { b.Checked = Equals(b.Tag, speed); b.Invalidate(); }
+        }
+
         /// <summary>Seite, zu der die Leiste gehört: Ein Wechsel der Betriebsart ordnet sie ganz neu an und erscheint in einem Zug.</summary>
         internal Control Page;
 
         private void Refresh(bool raise)
         {
+            using var pause = new RedrawPause(Page ?? this); // schon vor dem Umbau der oberen Zeile
             if (mode != "FT8" && dxpedition) { dxpedition = false; var off = DxpeditionChanged; if (off != null) off(false); }
-            topRow.ShowExtra = mode == "FT8";
+            topRow.Reserved = QsoFlow.IsFtx(mode) ? dxBar : null;
+            topRow.Extra = mode == "FT8" ? dxBar : mode == "JS8" ? speeds : null;
             dxChip.Checked = dxpedition;
             dxChip.Invalidate();
             foreach (var c in chips) { c.Checked = (string)c.Tag == mode; c.Invalidate(); }
-            using var pause = new RedrawPause(Page ?? this);
             bool dec = DigitalPresets.IsDecodable(mode);
             badge.Text = dec ? L.T("Decoder im Programm") : L.T("nur Abstimmen");
             ColorBadge();
@@ -357,8 +378,7 @@ namespace Ft991aBackup
             BackColor = Areas.Ground;
             Padding = new Padding(Areas.Edge, Areas.Edge, Areas.Edge, 8);
             topRow.BackColor = Areas.Field;
-            modes.BackColor = BarSurface.Field;
-            extra.BackColor = BarSurface.Field;
+            modes.BackColor = dxBar.BackColor = speeds.BackColor = BarSurface.Field;
             bandGroup.BackColor = Color.Transparent;
             foreach (Control c in bandGroup.Controls) if (c is Label) { c.BackColor = Color.Transparent; c.ForeColor = BarSurface.Caption; }
             infoRow.BackColor = Areas.Field;

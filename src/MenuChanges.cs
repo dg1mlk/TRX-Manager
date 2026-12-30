@@ -30,7 +30,7 @@ namespace Ft991aBackup
         public static MenuSwitch? Find(RigProfile rig, string key) { return rig.MenuSwitches.FirstOrDefault(s => s.Key == key); }
 
         /// <summary>Eintrag in der Menüliste; dort hat der Kenwood dreistellige Nummern.</summary>
-        private static RigMenuItem? Item(RigProfile rig, string key) { return rig.Menus.Find(rig.Protocol == RigProtocol.KenwoodCat && key.Length == 4 ? key.Substring(1) : key); }
+        internal static RigMenuItem? Item(RigProfile rig, string key) { return rig.Menus.Find(rig.Protocol == RigProtocol.KenwoodCat && key.Length == 4 ? key.Substring(1) : key); }
         /// <summary>Rohwert wie in der Menüliste: beim Kenwood einstellig.</summary>
         private static string Raw(RigProfile rig, string raw) { return rig.Protocol == RigProtocol.KenwoodCat && raw.Length == 2 && raw[0] == '0' ? raw.Substring(1) : raw; }
 

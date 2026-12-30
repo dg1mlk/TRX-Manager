@@ -35,7 +35,7 @@ internal sealed class UiContext : IDisposable
 internal static class TransmitSelfTest
 {
     private const string Call = "W9XYZ";
-    private static readonly AudioOutputDevice Device = new(0, "Test");
+    internal static readonly AudioOutputDevice Device = new(0, "Test");
     private static readonly object gate = new();
     private static TextWriter log = TextWriter.Null;
     private static bool ok;
@@ -82,7 +82,7 @@ internal static class TransmitSelfTest
     // ---------------------------------------------------------------- Hilfen
 
     /// <summary>Tonausgabe, die nur mitschreibt.</summary>
-    private sealed class FakeSink : ITxAudioSink
+    internal sealed class FakeSink : ITxAudioSink
     {
         public Func<bool>? Keyed;
         public Action<CancellationToken>? OnPlay;
@@ -105,7 +105,7 @@ internal static class TransmitSelfTest
         public void Dispose() { }
     }
 
-    private static LiveController Live(ICatTransport transport, RigProfile rig, Action<string>? messages = null)
+    internal static LiveController Live(ICatTransport transport, RigProfile rig, Action<string>? messages = null)
     {
         var live = new LiveController(() => transport, messages ?? (_ => { }), rig);
         using var ready = new ManualResetEventSlim();
@@ -496,21 +496,24 @@ internal static class TransmitSelfTest
             }
         }
         // Betriebsart, Band und Haken: immer oben fest (nicht im rollenden Bereich) und auch in schmalen Fenstern nicht abgeschnitten
-        foreach (var (width, height, fox) in new[] { (1140, 560, false), (860, 300, false), (1533, 560, true), (1140, 560, true), (860, 300, true) })
+        // extra: Zusatz neben den Betriebsarten, 1 = „DXpedition“ (FT8), 2 = Geschwindigkeit (JS8), 0 = keiner
+        foreach (var (width, height, extra) in new[] { (1140, 560, 0), (860, 300, 0), (1533, 560, 1), (1140, 560, 1), (860, 300, 1), (1533, 560, 2), (1140, 560, 2), (860, 300, 2) })
         {
             using var page = new DigitalPage(new RigControl(() => null)) { Dock = System.Windows.Forms.DockStyle.None, Width = width, Height = height };
             page.ApplyTheme();
             page.PerformLayout();
             var top = page.TopRow;
-            ((ModeRow)top).ShowExtra = fox; // Knopf „DXpedition“ neben den Betriebsarten, nur bei FT8
-            Check(top.Parent == page && top.Top == 0 && top.Controls.Count == 3 && top.Controls[0].Controls.Count == DigitalPresets.Modes.Length, $"Digital {width}×{height}: Betriebsartwahl nicht fest oben");
-            foreach (System.Windows.Forms.Control c in top.Controls)
+            var all = top.Controls.Cast<System.Windows.Forms.Control>().ToList();
+            ((ModeRow)top).Extra = extra > 0 ? all[1 + extra] : null;
+            var shown = all.Take(2).ToList();
+            if (extra > 0) shown.Add(all[1 + extra]);
+            Check(top.Parent == page && top.Top == 0 && top.Controls.Count == 4 && top.Controls[0].Controls.Count == DigitalPresets.Modes.Length, $"Digital {width}×{height}: Betriebsartwahl nicht fest oben");
+            foreach (var c in shown)
                 Check(c.Left >= 0 && c.Right <= top.Width && c.Bottom <= top.Height, $"Digital {width}×{height}: „{c.Text}“ abgeschnitten");
-            foreach (System.Windows.Forms.Control part in top.Controls)
+            foreach (var part in shown)
                 foreach (System.Windows.Forms.Control c in part.Controls)
                     Check(c.Left >= 0 && c.Right <= part.Width && c.Bottom <= part.Height, $"Digital {width}×{height}: „{c.Text}“ abgeschnitten");
-            Check(!top.Controls[0].Bounds.IntersectsWith(top.Controls[1].Bounds), $"Digital {width}×{height}: Betriebsarten und Band überdecken sich");
-            Check(!fox || !top.Controls[2].Bounds.IntersectsWith(top.Controls[0].Bounds) && !top.Controls[2].Bounds.IntersectsWith(top.Controls[1].Bounds), $"Digital {width}×{height}: „DXpedition“ überdeckt");
+            Check(!shown.Any(a => shown.Any(b => a != b && a.Bounds.IntersectsWith(b.Bounds))), $"Digital {width}×{height}: Betriebsarten und Band überdecken sich");
             foreach (System.Windows.Forms.Control c in page.Controls)
                 Check(c == top || c.Top >= top.Bottom, $"Digital {width}×{height}: Betriebsartwahl überdeckt");
         }

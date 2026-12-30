@@ -175,7 +175,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         transmitter.StatusChanged += value => OnUi(() => ShowStatus(value));
         transmitter.Started += signal => OnUi(() =>
         {
-            ShowStatus(L.F("Sendet: {0}", (signal.Mode == "TUNE" ? L.T("Pegelton") : signal.Mode + "  " + signal.Text).Replace('\n', ' ')) + (SeriesOn ? "  ·  " + SeriesPlace(seriesSent + 1) : ""), sending: true);
+            ShowStatus(L.F("Sendet: {0}", (signal.Mode == "TUNE" ? L.T("Pegelton") : signal.Mode + "  " + signal.Text).Replace('\n', ' ')) + (SeriesOn ? "  ·  " + SeriesPlace(seriesSent + 1) : signal.Parts > 1 ? "  ·  " + PartPlace(signal) : ""), sending: true);
             if (SeriesOn) seriesStart = transmitter.Timing?.Start ?? TimeSync.UtcNow;
             Keyed?.Invoke();
             if (signal.Mode != "TUNE") Transmitted?.Invoke(signal);
@@ -246,7 +246,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
             Picture.PictureText = text.Text;
             if (idleShown && !transmitter.Active) ShowIdle();
         };
-        text.TextChanged += (_, _) => { if (idleShown && selection.Mode == "WSPR" && !transmitter.Active) ShowIdle(); };
+        text.TextChanged += (_, _) => { ShowLength(); if (idleShown && selection.Mode == "WSPR" && !transmitter.Active) ShowIdle(); };
         text.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; if (send.MaySend()) Send(); } };
         switchInput.Click += (_, _) => { if (transmitter.Active) return; if (shift is { Active: true }) rig.ClearShift(); else if (output.SelectedItem is AudioOutputDevice d) rig.SetDataMod(IsNetwork(d)); };
         level.Changing += _ => { ShowLevel(); ApplyLevel(); };
@@ -352,7 +352,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         SetCompact(true);
         int receiveWidth = WidthOf(receive), settingsWidth = WidthOf(settings), buttonsWidth = WidthOf(buttons);
         // lange Texte (CW, RTTY, PSK31) bekommen lieber eine eigene breite Zeile
-        int minText = selection.Mode switch { "CW" or "RTTY" or "PSK31" or "SSTV" or "MFSK" or "OLIVIA" => 280, "FT8" or "FT4" => 150, _ => MinTextWidth } + template.Width;
+        int minText = selection.Mode switch { "CW" or "RTTY" or "PSK31" or "SSTV" or "MFSK" or "OLIVIA" => 280, "JS8" => 360, "FT8" or "FT4" => 150, _ => MinTextWidth } + template.Width;
         int left = receiveWidth + GroupGap + settingsWidth + 6;
         if (left + minText + 10 + buttonsWidth > width) return 0;
         receive.SetBounds(0, 0, receiveWidth, RowHeight);
@@ -450,6 +450,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         formatLabel.Visible = Picture.Format.Visible = textLabel.Visible = Sstv;
         ShowVariant();
         slot.Visible = next.Mode is "FT8" or "FT4";
+        ShowLength();
         slotLabel.Visible = next.Mode is "FT8" or "FT4" or "WSPR";
         pace.Visible = next.Mode == "WSPR";
         // Erst jetzt sichtbar gewordene Elemente können sonst vor ihrer Beschriftung landen
@@ -539,6 +540,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     /// <summary>Esc bricht Senden und Warten ab. true = es gab etwas abzubrechen.</summary>
     internal bool StopTransmission()
     {
+        // Zwischen zwei Teilen einer JS8-Meldung läuft für einen Augenblick nichts: Auch dann darf keiner mehr folgen
+        if (!transmitter.Active && js8Part is not null) { js8Stopped = true; return true; }
         if (!transmitter.Active && !following && !SeriesOn) return false;
         bool series = SeriesOn;
         EndSeries(null);
@@ -546,6 +549,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         if (!transmitter.Active && series) { ShowStatus(L.T("WSPR-Serie beendet.")); return true; }
         if (!transmitter.Active) { ShowStatus(L.T("Ablauf angehalten.")); return true; }
         calibration = null; // abgebrochen: Pegel bleibt
+        js8Stopped = true;
         transmitter.Stop();
         cycle.ShowNow();
         return true;
@@ -558,7 +562,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     {
         string error;
         var signal = Sstv ? Picture.CreateSignal(out error) : TxSignal.Create(new TxRequest(selection.Mode, text.Text, (double)tone.Value, (int)speed.Value,
-            selection.RttyBaudX100 > 0 ? selection.RttyBaudX100 : 4545, selection.RttyShiftHz > 0 ? selection.RttyShiftHz : 170, selection.Variant), TxGuard.Callsign, out error);
+            selection.RttyBaudX100 > 0 ? selection.RttyBaudX100 : 4545, selection.RttyShiftHz > 0 ? selection.RttyShiftHz : 170, selection.Variant, js8Speed), TxGuard.Callsign, out error);
         if (signal is null) { ShowStatus(LocatorMissing && text.Text.Trim().Length == 0 ? MissingLocatorText : error, true); return; }
         if (shift?.Problem is not null) { Run(signal, -1); return; } // sendet nicht, sagt nur warum
         if (dxpedition && signal.Text.StartsWith("CQ ", StringComparison.Ordinal)) { ShowStatus(L.T("Im DXpedition-Modus ruft nur die DXpedition CQ. Klick eine ihrer Meldungen an."), true); return; }
@@ -578,6 +582,47 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         SendPressed?.Invoke();
         if (selection.Mode == "WSPR") { StartSeries(signal); return; }
         Run(signal, slot.Visible ? slot.SelectedIndex - 1 : -1);
+    }
+
+    // ---------------------------------------------------------------- JS8: lange Meldungen in mehreren Durchgängen hintereinander
+
+    private FtxProtocol js8Speed = FtxProtocol.Js8Normal;
+    /// <summary>JS8: Geschwindigkeit der nächsten Meldung; eine laufende behält ihre.</summary>
+    internal FtxProtocol Js8Speed { get => js8Speed; set { js8Speed = value; ShowLength(); cycle.ShowNow(); } }
+    /// <summary>Teil, der gerade läuft oder vorgemerkt ist; null = keine JS8-Meldung.</summary>
+    private TxSignal? js8Part;
+    private bool js8Stopped;
+    private int js8Missed, js8HighSwr;
+    private long js8Hz;
+    private bool Js8Multi => js8Part is { Parts: > 1 };
+    private static string PartPlace(TxSignal s) => L.F("Teil {0} von {1}", s.Part, s.Parts);
+
+    /// <summary>„4 Teile · 1:00“ im Textfeld.</summary>
+    private void ShowLength() => textField.Note = selection.Mode == "JS8" && TxGuard.TxEnabled && text.TextLength > 0
+        && TxSignal.Create(new TxRequest("JS8", text.Text, 1500, Js8: js8Speed), TxGuard.Callsign, out _) is { } s ? TxSignal.Js8Length(s.Parts, js8Speed) : "";
+
+    /// <summary>Text einsetzen, ohne etwas zu melden.</summary>
+    internal void SetText(string value) { text.Text = lastTemplate = value; text.SelectionStart = text.TextLength; }
+
+    /// <summary>
+    /// Ein Teil ist zu Ende: den nächsten vormerken, einen ausgefallenen wiederholen. true = es geht weiter.
+    /// „Stopp“, Fehler, fehlende Leistung, hohes SWR oder eine andere Frequenz beenden die ganze Meldung; der Grund steht dann in why.
+    /// </summary>
+    private bool ContinueJs8(TxSignal signal, TxResult result, out string? why)
+    {
+        why = null;
+        if (js8Stopped || dropped is not null || !TxGuard.TxEnabled) return false;
+        bool complete = result is { WasKeyed: true, Error: null, MayStillTransmit: false } && !power.NoPower;
+        var next = complete ? signal.Next : result.Missed && ++js8Missed < QsoRunner.MaxMisses ? signal : null;
+        if (next is null) return false;
+        if (complete) js8Missed = 0;
+        if (js8HighSwr >= HighSwrReadings) why = L.T("Abgebrochen: Das SWR lag über 3. Bitte Antenne und Tuner prüfen.");
+        else if (selection.Mode != "JS8") why = L.T("Nicht gesendet: Die Betriebsart wurde inzwischen gewechselt.");
+        else if (js8Hz > 0 && dialHz != js8Hz) why = L.T("Nicht gesendet: Die Frequenz wurde inzwischen geändert.");
+        if (why is not null) return false;
+        Run(next, -1);
+        if (!transmitter.Active) why = status.Text; // nicht angenommen, der Grund steht schon da
+        return transmitter.Active;
     }
 
     // ---------------------------------------------------------------- WSPR: fünf Sendungen, dazwischen Empfangszyklen
@@ -727,6 +772,9 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         // Nicht erst den Takt abwarten, wenn der Ton gar nicht auf Sendung ginge (geprüft wird vor dem Tasten noch einmal)
         if (IsNetwork(device) && dataMod?.Problem(true) is { } wrong) { ShowStatus(L.F("Nicht gesendet: {0}", wrong), true); idleShown = true; return; }
         power.Reset(TxSignal.IsLinear(signal.Mode));
+        if (signal is { Js8: not null, Part: 1 }) { if (js8Part is null) js8Missed = 0; js8Stopped = false; js8Hz = dialHz; }
+        js8Part = signal.Js8 is null ? null : signal;
+        js8HighSwr = 0;
         calibration = measure;
         sweepAlc = sweepSwr = -1;
         if (measure is not null)
@@ -755,6 +803,12 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         calibration = null;
         RefreshText(); // Leistung kann sich seit dem Klick geändert haben
         unconfirmed = result.MayStillTransmit;
+        string? js8Ended = null;
+        if (signal.Js8 is not null)
+        {
+            if (ContinueJs8(signal, result, out js8Ended)) return;
+            js8Part = null;
+        }
         cycle.ShowNow();
         UpdateButtons();
         bool restart = seriesRestart;
@@ -773,9 +827,11 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         else ShowStatus(result.WasKeyed && power.Max >= 0 ? L.F("Senden beendet, Empfang. Gemessene Leistung: bis {0}.", MeterCal.WattsAbout(power.Max))
             : result.WasKeyed ? L.T("Senden beendet, Empfang.") : L.T("Nicht gesendet (abgebrochen)."));
         if (dropped is { } why && !result.WasKeyed) ShowStatus(why, true);
+        if (js8Ended is not null) ShowStatus(js8Ended, true);
         bool sent = result is { WasKeyed: true, Error: null, MayStillTransmit: false } && !power.NoPower;
         if (result.Missed && signal.Period > 0 && dropped is null) Missed = (signal.Text, planned);
         dropped = null;
+        if (signal.Js8 is not null) sent &= signal.Next is null && !js8Stopped;
         if (signal.Mode != "TUNE") Finished?.Invoke(sent);
         if (series && SeriesOn) SeriesSent(sent);
     }
@@ -817,6 +873,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
             if (state.Transmitting) power.Feed(TimeSync.UtcNow, timing, state.PoRaw, state.AlcRaw);
             if (SeriesOn && state.Transmitting && state.PoRaw > 0 && state.SwrRaw >= 0)
                 seriesHighSwr = MeterCal.SwrValue(state.SwrRaw) > 3 ? seriesHighSwr + 1 : seriesHighSwr >= HighSwrReadings ? seriesHighSwr : 0;
+            if (Js8Multi && state.Transmitting && state.PoRaw > 0 && state.SwrRaw >= 0 && js8HighSwr < HighSwrReadings) js8HighSwr = MeterCal.SwrValue(state.SwrRaw) > 3 ? js8HighSwr + 1 : 0;
             if (power.NoPower && !before) ShowStatus(NoPowerText, true);
             return;
         }
@@ -959,7 +1016,8 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private CycleView ReadCycle()
     {
         var timing = transmitter.Timing;
-        var view = CycleView.At(selection.Mode, TimeSync.UtcNow, timing, unconfirmed);
+        var view = CycleView.At(selection.Mode, TimeSync.UtcNow, timing, unconfirmed, selection.Mode == "JS8" ? js8Speed.SlotSeconds : null);
+        if (timing is not null && js8Part is { Parts: > 1 } part) view = view with { Text = view.Text + "  ·  " + PartPlace(part) };
         if (timing is not { Keyed: true, Stopping: false }) return view;
         if (calibration is not null && LevelCalibration.LevelAt(TimeSync.UtcNow, timing) is > 0 and var step)
             view = view with { Text = view.Text + "  ·  " + L.F("Einmessen: Pegel {0} %", step) };
@@ -1008,7 +1066,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         text.Text = lastTemplate = TxSignal.Template(selection.Mode, TxGuard.Callsign, ShortwaveInfo.MyLocator, SetWatts);
         text.Focus();
         text.SelectionStart = text.TextLength;
-        if (selection.Mode is "FT8" or "FT4" && TxSignal.Grid4(ShortwaveInfo.MyLocator).Length == 0)
+        if (selection.Mode is "FT8" or "FT4" or "JS8" && TxSignal.Grid4(ShortwaveInfo.MyLocator).Length == 0)
             ShowStatus(L.T("Vorlage ohne Locator eingesetzt. Eintragen lässt er sich im Reiter KW-Hörplan oder Baken unter „Mein Locator“."));
         else ShowIdle();
     }
@@ -1078,7 +1136,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     {
         if (SeriesOn && seriesSent > 0 && !transmitter.Active) { ShowSeries(); return; }
         if (!TxGuard.TxEnabled) ShowStatus(L.T("Senden gesperrt: Bitte zuerst im Reiter DX-Cluster das eigene Rufzeichen eingeben."), true);
-        else if (!TxSignal.CanSend(selection.Mode)) ShowStatus(L.T("Senden geht in CW, RTTY, SSTV, PSK31, MFSK, Olivia, FT8, FT4 und WSPR – bitte oben eine dieser Betriebsarten wählen."));
+        else if (!TxSignal.CanSend(selection.Mode)) ShowStatus(L.T("Senden geht in CW, RTTY, SSTV, PSK31, MFSK, Olivia, FT8, FT4, JS8 und WSPR – bitte oben eine dieser Betriebsarten wählen."));
         else if (shift?.Problem is { } moved) ShowStatus(moved, true);
         else if (LocatorMissing) ShowStatus(MissingLocatorText, true);
         else if (InputProblem is { } wrong) ShowStatus(wrong, true);

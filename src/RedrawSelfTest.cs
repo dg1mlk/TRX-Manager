@@ -69,19 +69,31 @@ namespace Ft991aBackup
         {
             using var page = new Digital.DigitalPage(new RigControl(() => null)) { Automatic = false, Visible = true };
             using var form = Window(page, 1200, 760);
-            var bar = Find(page);
-            Check(bar != null, "Bedienzeile nicht gefunden");
-            int painted = 0;
+            var bar = Find<Digital.DigitalTransmitPanel>(page);
+            var picture = Find<Digital.SstvSendPanel>(page);
+            var traffic = Find<Digital.QsoPanel>(page);
+            Check(bar != null && picture != null && traffic != null, "Bedienzeile, Sendebild oder Funkverkehr nicht gefunden");
+            int painted = 0, top = 0;
             bar!.Paint += (_, _) => painted++;
-            foreach (string mode in new[] { "WSPR", "FT8", "CW", "FAX", "WSPR", "AUTO" })
+            page.TopRow.Paint += (_, _) => top++;
+            foreach (string mode in new[] { "WSPR", "FT8", "CW", "FAX", "SSTV", "FT8", "JS8", "SSTV", "JS8", "MFSK", "OLIVIA", "FT4", "JS8", "WSPR", "AUTO" })
             {
                 painted = 0;
                 page.TestSelect(mode);
                 Check(painted == 1, $"Wechsel auf {mode}: {painted}-mal gezeichnet statt einmal");
+                Check(picture!.Visible == (mode == "SSTV"), $"{mode}: Sendebild falsch gezeigt");
+                Check(!traffic!.Visible || mode is not ("SSTV" or "JS8"), $"{mode}: Funkverkehr liegt über dem Sendebild bzw. dem Gespräch");
+            }
+            // Mit den Knöpfen: Bei FT8 und JS8 kommt neben den Betriebsarten ein Zusatz hinzu, die obere Zeile bricht dabei um
+            foreach (string mode in new[] { "JS8", "CW", "FT8", "JS8", "OLIVIA", "FT8", "WSPR" })
+            {
+                painted = top = 0;
+                page.TopRow.Controls[0].Controls.OfType<Button>().First(b => (string?)b.Tag == mode).PerformClick();
+                Check(painted == 1 && top == 1, $"Klick auf {mode}: Bedienzeile {painted}-mal, obere Zeile {top}-mal gezeichnet statt einmal");
             }
         }
 
-        private static Digital.DigitalTransmitPanel? Find(Control root) =>
-            root as Digital.DigitalTransmitPanel ?? root.Controls.Cast<Control>().Select(Find).FirstOrDefault(c => c != null);
+        private static T? Find<T>(Control root) where T : Control =>
+            root as T ?? root.Controls.Cast<Control>().Select(Find<T>).FirstOrDefault(c => c != null);
     }
 }

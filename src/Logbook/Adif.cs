@@ -80,7 +80,7 @@ internal sealed class QsoRecord
 internal static class Adif
 {
     /// <summary>Betriebsarten zur Auswahl.</summary>
-    internal static readonly string[] Modes = ["SSB", "LSB", "USB", "CW", "FM", "AM", "RTTY", "PSK31", "MFSK16", "MFSK32", "MFSK64", "OLIVIA", "FT8", "FT4", "SSTV", "C4FM", "DSTAR"];
+    internal static readonly string[] Modes = ["SSB", "LSB", "USB", "CW", "FM", "AM", "RTTY", "PSK31", "MFSK16", "MFSK32", "MFSK64", "OLIVIA", "FT8", "FT4", "JS8", "SSTV", "C4FM", "DSTAR"];
 
     // Bandgrenzen in kHz nach der ADIF-Aufzählung „Band“
     private static readonly (string Name, double From, double To)[] Bands =
@@ -101,6 +101,7 @@ internal static class Adif
     internal static (string Mode, string Submode) ModeFields(string mode) => mode.Trim().ToUpperInvariant() switch
     {
         "FT4" => ("MFSK", "FT4"),
+        "JS8" => ("MFSK", "JS8"),
         "PSK31" => ("PSK", "PSK31"),
         "MFSK16" or "MFSK32" or "MFSK64" => ("MFSK", mode.Trim().ToUpperInvariant()),
         var olivia when olivia.StartsWith("OLIVIA ", StringComparison.Ordinal) => ("OLIVIA", olivia),

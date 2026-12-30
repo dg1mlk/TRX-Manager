@@ -55,6 +55,7 @@ internal sealed record DecoderSelection(string Mode, int RttyBaudX100 = 0, int R
             "OLIVIA" => DecodeMode.Olivia,
             "FT8" => DecodeMode.FT8,
             "FT4" => DecodeMode.FT4,
+            "JS8" => DecodeMode.JS8,
             _ => DecodeMode.SpectrumOnly
         };
         double? center = SelectedAudioHz ?? (AudioCenterHz > 0 ? AudioCenterHz : null);

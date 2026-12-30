@@ -67,6 +67,19 @@ namespace Ft991aBackup
     {
         private readonly TextBox box;
         private readonly Control button;
+        private string note = "";
+
+        /// <summary>Kurze Angabe rechts im Feld vor dem Knopf, z. B. „4 Teile · 1:00“.</summary>
+        public string Note { get => note; set { if (note == value) return; note = value; PerformLayout(); Invalidate(); } }
+        private int NoteWidth => note.Length == 0 ? 0 : TextRenderer.MeasureText(note, NoteFont, Size.Empty, TextFormatFlags.NoPadding).Width + 14;
+        private static readonly Font NoteFont = new("Segoe UI", 9f);
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (note.Length > 0) TextRenderer.DrawText(e.Graphics, note, NoteFont, new Rectangle(button.Left - NoteWidth, 0, NoteWidth - 7, Height), BarSurface.Caption,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Right | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+        }
 
         public TextField(TextBox box, Control button)
         {
@@ -85,7 +98,7 @@ namespace Ft991aBackup
             base.OnLayout(e);
             if (box is null || button is null) return;
             button.SetBounds(Math.Max(0, Width - button.Width - 4), 4, button.Width, Height - 8);
-            box.SetBounds(9, (Height - box.Height) / 2, Math.Max(10, button.Left - 15), box.Height);
+            box.SetBounds(9, (Height - box.Height) / 2, Math.Max(10, button.Left - 15 - NoteWidth), box.Height);
         }
 
         public override void ApplyTheme()
@@ -265,26 +278,40 @@ namespace Ft991aBackup
         /// <summary>Abstand zur nächsten Fläche.</summary>
         private const int Below = 8;
         private readonly SegmentBar left;
-        private readonly Control right, extra;
+        private readonly Control right;
+        /// <summary>Zusätze direkt neben der Umschaltleiste (FT8: „DXpedition“, JS8: Geschwindigkeit), höchstens einer ist zu sehen.</summary>
+        private readonly Control[] extras;
 
-        /// <summary>Zusatz neben der Umschaltleiste zeigen; bricht mit um, wenn kein Platz ist.</summary>
-        public bool ShowExtra { get => extra.Visible; set { extra.Visible = showExtra = value; PerformLayout(); } }
-        private bool showExtra;
-
-        public ModeRow(SegmentBar left, Control right, Control extra)
+        public ModeRow(SegmentBar left, Control right, params Control[] extras)
         {
-            (this.left, this.right, this.extra) = (left, right, extra);
-            extra.Visible = false;
+            (this.left, this.right, this.extras) = (left, right, extras);
             DoubleBuffered = true;
             ResizeRedraw = true;
             Dock = DockStyle.Top;
             Height = FieldPanel.FieldHeight + 2 * PadY;
             Controls.Add(left);
             Controls.Add(right);
-            Controls.Add(extra);
+            foreach (var c in extras) { c.Visible = false; Controls.Add(c); }
         }
 
         public int BarSize => Height;
+        private const int ExtraGap = 10;
+        /// <summary>Gezeigter Zusatz, null = keiner. Gilt auch, bevor das Fenster zu sehen ist (Visible wäre dann noch falsch).</summary>
+        internal Control? Extra
+        {
+            get => extra;
+            set
+            {
+                if (extra == value) return;
+                extra = value;
+                foreach (var c in extras) c.Visible = c == value;
+                PerformLayout();
+            }
+        }
+        private Control? extra;
+        /// <summary>Platz für diesen Zusatz freihalten, solange keiner gezeigt wird: FT4 bricht dann genauso um wie FT8.</summary>
+        internal Control? Reserved { get => reserved; set { if (reserved == value) return; reserved = value; PerformLayout(); } }
+        private Control? reserved;
         /// <summary>Darunter folgt keine weitere Bedienzeile, die Fläche endet hier.</summary>
         public bool Last { get => last; set { if (last == value) return; last = value; PerformLayout(); Invalidate(); } }
         private bool last;
@@ -304,16 +331,20 @@ namespace Ft991aBackup
             var bar = left.GetPreferredSize(Size.Empty);
             if (bar.Width > inner) bar = left.GetPreferredSize(new Size(inner, 0));
             left.SetBounds(PadX, PadY, bar.Width, bar.Height);
-            // Zusatz direkt rechts neben der Leiste, sonst am Anfang der nächsten Zeile
-            var more = showExtra ? extra.GetPreferredSize(Size.Empty) : Size.Empty;
-            bool joined = showExtra && bar.Width + Gap / 2 + more.Width <= inner;
-            int used = bar.Width + (joined ? Gap / 2 + more.Width : 0), start = showExtra && !joined ? more.Width + Gap : 0;
-            bool beside = start == 0 && used + Gap + group.Width <= inner;
-            int top = beside ? PadY : left.Bottom + PadY;
-            if (showExtra) extra.SetBounds(joined ? left.Right + Gap / 2 : PadX, joined ? PadY : top, more.Width, more.Height);
-            if (start > 0 && start + group.Width > inner) { top += more.Height + PadY; start = 0; }
-            right.SetBounds(beside ? Width - PadX - group.Width : PadX + start, top, group.Width, group.Height);
-            int height = Math.Max(left.Bottom, right.Bottom) + PadY + (last ? Below : 0);
+            int used = bar.Width, bottom = left.Bottom;
+            var beyond = extra ?? reserved;
+            if (beyond is not null)
+            {
+                var size = beyond.GetPreferredSize(Size.Empty);
+                bool next = used + ExtraGap + size.Width <= inner;
+                beyond.SetBounds(next ? left.Right + ExtraGap : PadX, next ? PadY : bottom + PadY, size.Width, size.Height);
+                used = next ? used + ExtraGap + size.Width : size.Width;
+                bottom = Math.Max(bottom, beyond.Bottom);
+            }
+            bool beside = used + Gap + group.Width <= inner;
+            int top = beside ? beyond?.Top ?? PadY : bottom + PadY;
+            right.SetBounds(beside ? Width - PadX - group.Width : PadX, top, group.Width, group.Height);
+            int height = Math.Max(bottom, right.Bottom) + PadY + (last ? Below : 0);
             if (Height != height) Height = height;
         }
     }
