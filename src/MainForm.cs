@@ -141,7 +141,9 @@ namespace Ft991aBackup
         private DataGridViewComboBoxColumn cMode, cShift, cTone;
         private DataGridViewCheckBoxColumn cRxClar, cTxClar;
         // Spalten Menü
-        private DataGridViewTextBoxColumn mNr, mName, mValue, mMeaning, mOrig, mRange;
+        private DataGridViewTextBoxColumn mNr, mName, mHelp, mValue, mMeaning, mFactory, mOrig;
+        /// <summary>FT-991A: Menütabelle mit dem Feld für die Einzelheiten.</summary>
+        private MenuDetailPanel menuPanel;
 
         // ================================================================ Zustand
         private class MemRowInfo { public string BaseRaw; public char VfoMem = '1'; public string Reserved = "00"; public char Fixed = '0'; public string Error; }
@@ -466,14 +468,29 @@ namespace Ft991aBackup
         {
             mNr = new DataGridViewTextBoxColumn { HeaderText = L.T("NR."), ReadOnly = true, Width = 65 };
             mNr.DefaultCellStyle.Font = new Font("Segoe UI Semibold", 9.5f);
-            mName = new DataGridViewTextBoxColumn { HeaderText = L.T("MENÜPUNKT"), ReadOnly = true, Width = 280 };
-            mValue = new DataGridViewTextBoxColumn { HeaderText = L.T("WERT"), Width = 120 };
+            mName = MenuDetailPanel.Column(L.T("MENÜPUNKT"), 250);
+            mName.DefaultCellStyle.Font = new Font("Segoe UI Semibold", 9.5f);
+            mHelp = MenuDetailPanel.Column(L.T("BESCHREIBUNG"), 400, true);
+            mValue = new DataGridViewTextBoxColumn { HeaderText = L.T("WERT"), Width = 100 };
             mValue.DefaultCellStyle.Font = new Font("Cascadia Mono", 10f);
-            mMeaning = new DataGridViewTextBoxColumn { HeaderText = L.T("BEDEUTUNG"), ReadOnly = true, Width = 150 };
+            mMeaning = MenuDetailPanel.Column(L.T("BEDEUTUNG"), 140);
+            mFactory = MenuDetailPanel.Column(L.T("WERKSEINSTELLUNG"), 150);
             mOrig = new DataGridViewTextBoxColumn { HeaderText = L.T("URSPRÜNGLICH"), ReadOnly = true, Width = 120 };
             mOrig.DefaultCellStyle.Font = new Font("Cascadia Mono", 10f);
-            mRange = new DataGridViewTextBoxColumn { HeaderText = L.T("WERTEBEREICH LAUT HANDBUCH"), ReadOnly = true, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill };
-            gridMenu.Columns.AddRange(new DataGridViewColumn[] { mNr, mName, mValue, mMeaning, mOrig, mRange });
+            gridMenu.Columns.AddRange(new DataGridViewColumn[] { mNr, mName, mHelp, mValue, mMeaning, mFactory, mOrig });
+            menuPanel = new MenuDetailPanel(gridMenu);
+            gridMenu.SelectionChanged += (s, e) => ShowMenuDetail();
+        }
+
+        /// <summary>FT-991A: ganze Erklärung und Wertebereich zum gewählten Menüpunkt.</summary>
+        private void ShowMenuDetail()
+        {
+            var r = gridMenu.SelectedRows.Count > 0 ? gridMenu.SelectedRows[0] : null; // zuletzt gewählte zuerst
+            var info = r != null && r.Visible ? r.Tag as MenuRowInfo : null;
+            if (info == null) { menuPanel.Clear(); return; }
+            string range = MenuNames.Range(info.Key);
+            menuPanel.Show(info.Key + "   " + MenuNames.Get(info.Key),
+                MenuHelp.Get(info.Key) + (range.Length > 0 ? "\n" + L.F("CAT-Werte: {0}", range) : ""));
         }
 
         private static CardPanel Card(Control inner)
@@ -520,7 +537,7 @@ namespace Ft991aBackup
                 menuTop.Controls.Add(reset);
             }
             bool noMenus = rigView != null && rigView.MenusUnavailable != null;
-            menuPage.Controls.Add(Card(noMenus ? rigView.MenusUnavailable : rigView != null ? rigView.MenuPanel : (Control)gridMenu));
+            menuPage.Controls.Add(Card(noMenus ? rigView.MenusUnavailable : rigView != null ? rigView.MenuPanel : menuPanel));
             if (!noMenus) menuPage.Controls.Add(menuTop);
 
             content.Controls.Add(livePage);
@@ -643,11 +660,7 @@ namespace Ft991aBackup
             {
                 if (e.RowIndex < 0) return;
                 var info = gridMenu.Rows[e.RowIndex].Tag as MenuRowInfo;
-                if (info == null) return;
-                if (info.Error != null) { e.ToolTipText = info.Error; return; }
-                // Erklärung zum Menüpunkt (eigene Kurzfassung nach dem Handbuch)
-                string help = MenuHelp.Get(info.Key);
-                if (help.Length > 0) e.ToolTipText = info.Key + "  " + MenuNames.Get(info.Key) + "\n" + help;
+                if (info != null && info.Error != null) e.ToolTipText = info.Error; // Erklärung: Spalte und Feld unter der Tabelle
             };
 
             txtMemSearch.TextChanged += (s, e) => ApplyMemFilter();
@@ -824,7 +837,8 @@ namespace Ft991aBackup
             foreach (DataGridViewRow r in gridMem.Rows) UpdateMemRowState(r);
             foreach (DataGridViewRow r in gridMenu.Rows) UpdateMenuRowState(r);
             mOrig.DefaultCellStyle.ForeColor = t.Muted;
-            mRange.DefaultCellStyle.ForeColor = t.Muted;
+            mFactory.DefaultCellStyle.ForeColor = mOrig.DefaultCellStyle.ForeColor = t.Muted;
+            menuPanel.ApplyTheme(t);
             mMeaning.DefaultCellStyle.ForeColor = t.Accent;
             foreach (ToolStripItem i in memMenu.Items) i.ForeColor = t.Text;
             memMenu.BackColor = t.Surface;
@@ -1116,7 +1130,8 @@ namespace Ft991aBackup
 
         private void AddMenuRow(string key, string value)
         {
-            var row = gridMenu.Rows[gridMenu.Rows.Add(key, MenuNames.Get(key), value, MenuNames.Meaning(key, value), value, MenuNames.Range(key))];
+            string factory = MenuHelp.Factory(key);
+            var row = gridMenu.Rows[gridMenu.Rows.Add(key, MenuNames.Get(key), MenuHelp.Short(key), value, MenuNames.Meaning(key, value), factory.Length > 0 ? factory : L.T("nicht belegt"), value)];
             row.Tag = new MenuRowInfo { Key = key, BaseValue = value };
             if (Ft991a.DefaultSkipMenus.Contains(key))
             {
@@ -1518,7 +1533,7 @@ namespace Ft991aBackup
             gridMenu.CurrentCell = null;
             foreach (DataGridViewRow row in gridMenu.Rows)
             {
-                string text = (Convert.ToString(row.Cells[mNr.Index].Value) + " " + Convert.ToString(row.Cells[mName.Index].Value)).ToLowerInvariant();
+                string text = (Convert.ToString(row.Cells[mNr.Index].Value) + " " + Convert.ToString(row.Cells[mName.Index].Value) + " " + Convert.ToString(row.Cells[mHelp.Index].Value)).ToLowerInvariant();
                 bool changed = row.DefaultCellStyle.BackColor != Color.Empty;
                 row.Visible = (!chkOnlyChanged.Checked || changed) && (q.Length == 0 || text.Contains(q));
             }
@@ -2244,7 +2259,13 @@ namespace Ft991aBackup
         {
             ShowPage(i);
             string menu = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_MENUE"); // Nummer des Menüpunkts, „ABWEICHEND“ = nur vom Werk abweichende
-            if (menu == null || rigView == null) return;
+            if (menu == null) return;
+            if (rigView == null)
+            {
+                var row = gridMenu.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => Equals(r.Cells[mNr.Index].Value, menu));
+                if (row != null) { gridMenu.ClearSelection(); gridMenu.CurrentCell = row.Cells[mNr.Index]; }
+                return;
+            }
             if (menu == "ABWEICHEND") { chkOnlyChanged.Checked = true; menu = "0128"; }
             rigView.Select(menu);
         }
@@ -2301,7 +2322,7 @@ namespace Ft991aBackup
             if (!b)
             {
                 cCh.ReadOnly = mNr.ReadOnly = mName.ReadOnly = mOrig.ReadOnly = true;
-                mMeaning.ReadOnly = mRange.ReadOnly = true;
+                mHelp.ReadOnly = mMeaning.ReadOnly = mFactory.ReadOnly = true;
                 foreach (DataGridViewRow r in gridMenu.Rows)
                     if (Ft991a.DefaultSkipMenus.Contains(((MenuRowInfo)r.Tag).Key)) r.Cells[mValue.Index].ReadOnly = true;
             }

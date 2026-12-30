@@ -4,6 +4,11 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## [Unveröffentlicht]
 
+### Neu
+- Menü-Einstellungen: Zu jedem Menüpunkt stehen jetzt eine kurze Beschreibung und die Werkseinstellung in der Tabelle, bei IC-7110, IC-705, IC-7300, TS-590S und FT-991A. Unter der Tabelle stehen zur gewählten Zeile die ganze Beschreibung und die möglichen Werte. Nennt das Handbuch keine Werkseinstellung, steht dort „nicht belegt“.
+- Menü-Einstellungen (Icom und TS-590S): Werte, die von der Werkseinstellung abweichen, sind farbig. „Nur vom Werk abweichende“ zeigt allein diese.
+- IC-705: „Änderungen zurücksetzen“ kann DATA MOD jetzt auch auf die Werkseinstellung USB zurückstellen.
+
 ## [0.21] – 2026-12-30
 
 ### Hinweis

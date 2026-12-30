@@ -44,10 +44,13 @@ namespace Ft991aBackup
         }
 
         /// <summary>Weicht der Klartextwert von der Werkseinstellung ab? null = nicht vergleichbar (Wert oder Werkseinstellung unbekannt).</summary>
-        public bool? Differs(string value)
+        public bool? Differs(RigMenuItem? item, string value)
         {
-            if (Default.Length == 0 || Default[0] == '–' || value.Length == 0) return null;
-            return Plain(value) != Plain(Default);
+            if (item == null || Default.Length == 0 || Default[0] == '–' || value.Length == 0) return null;
+            string a = Plain(value), b = Plain(Default);
+            // Pegel: Das Gerät liefert 0–255, umgerechnet kann die letzte Stelle um eins neben der Anzeige am Gerät liegen
+            if ((item.Kind == "prozent" || item.Kind == "skala100") && int.TryParse(a.TrimEnd(' ', '%'), out int x) && int.TryParse(b.TrimEnd(' ', '%'), out int y)) return Math.Abs(x - y) > 1;
+            return a != b;
         }
 
         private static string Plain(string s) { return s.Replace(',', '.').TrimStart('+'); }

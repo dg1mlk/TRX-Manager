@@ -1,0 +1,199 @@
+# Kurze Beschreibung und Werkseinstellung je Menüpunkt des IC-7300. Eigene Kurzfassung, keine Übernahme des Handbuchtexts.
+# Quelle: Icom „IC-7300 Full Manual“ (Seiten 43–129).
+# 0098: Der CI-V-Befehl kennt nur OFF und ON, das Handbuch nennt als Werkseinstellung „10s Hold“; deshalb ohne vergleichbaren Wert.
+# Spalten: Nummern (durch Komma) ¦ Werkseinstellung, geschrieben wie der Klartext (leer = nicht belegt) ¦ Deutsch ¦ English
+0001,0004,0007,0010,0011¦– – –¦Schneidet beim Empfang tiefe und hohe Töne ab, einstellbar in 100-Hz-Schritten. Setzt Bass und Höhen dieser Betriebsart auf 0.¦Cuts low and high audio on receive, in 100 Hz steps. Resets bass and treble of this mode to 0.
+0002,0005,0008¦0¦Bässe im Empfangston anheben oder absenken. Im Datenmodus ohne Wirkung.¦Raises or lowers the bass of the received audio. No effect in data mode.
+0003,0006,0009¦0¦Höhen im Empfangston anheben oder absenken. Im Datenmodus ohne Wirkung.¦Raises or lowers the treble of the received audio. No effect in data mode.
+0012,0017,0019¦0¦Bässe der eigenen Aussendung anheben oder absenken.¦Raises or lowers the bass of your transmitted audio.
+0013,0018,0020¦0¦Höhen der eigenen Aussendung anheben oder absenken.¦Raises or lowers the treble of your transmitted audio.
+0014¦100 – 2900 Hz¦Untere und obere Grenze des Sendetons in SSB für die Stellung WIDE.¦Lower and upper limit of the transmitted SSB audio for the WIDE setting.
+0015¦300 – 2700 Hz¦Untere und obere Grenze des Sendetons in SSB für die Stellung MID.¦Lower and upper limit of the transmitted SSB audio for the MID setting.
+0016¦500 – 2500 Hz¦Untere und obere Grenze des Sendetons in SSB für die Stellung NAR (schmal).¦Lower and upper limit of the transmitted SSB audio for the NAR (narrow) setting.
+0021¦50 %¦Lautstärke der Pieptöne.¦Volume of the beeps.
+0022¦ON¦Begrenzt die Pieptöne auf eine Höchstlautstärke.¦Limits the beeps to a maximum volume.
+0023¦ON¦Piepton als Bestätigung bei jedem Tastendruck und jeder Berührung des Bildschirms.¦Confirmation beep for every key press and every touch of the screen.
+0024¦ON¦Piepton beim Verlassen des Amateurfunkbands. „User“ nimmt eigene Bandgrenzen, „TX Limit“ sperrt außerhalb davon das Senden.¦Beep when leaving the amateur band. "User" uses your own band edges, "TX Limit" also inhibits transmitting outside them.
+0025¦RF+SQL¦Legt fest, was der äußere Ring des Lautstärkereglers steuert: HF-Verstärkung, Rauschsperre oder beides.¦Sets what the outer ring of the volume control adjusts: RF gain, squelch or both.
+0026,0027,0028¦OFF¦Verzögert die Sendeleistung auf diesem Band, damit eine langsame Endstufe oder ein Relais vorher umschalten kann.¦Delays the RF output on this band so that a slow amplifier or relay can switch first.
+0029¦OFF¦Beendet eine Aussendung nach dieser Zeit, wenn sie über CI-V vom PC gestartet wurde.¦Ends a transmission after this time if it was started over CI-V by the PC.
+0030¦ON¦Schaltet Split mit einem langen Tastendruck ein und stellt den zweiten VFO gleich passend ein.¦Turns split on with one long key press and sets the second VFO to match.
+0031¦−0.100 MHz¦Abstand zwischen Sende- und Empfangsfrequenz für Split in FM auf Kurzwelle, z. B. für 10-m-Relais.¦Offset between transmit and receive frequency for FM split on HF, e.g. for 10 m repeaters.
+0032¦−0.500 MHz¦Abstand zwischen Sende- und Empfangsfrequenz für Split in FM auf 6 m.¦Offset between transmit and receive frequency for FM split on 6 m.
+0033¦OFF¦Erlaubt bei gesperrtem Abstimmknopf trotzdem, die Sendefrequenz im Split-Betrieb zu ändern.¦Allows changing the transmit frequency in split operation even while the dial is locked.
+0034¦Auto¦Merkt sich den Ein/Aus-Zustand des eingebauten Tuners je Band (Auto) oder gemeinsam für alle Bänder (Manual).¦Remembers the on/off state of the internal tuner per band (Auto) or for all bands together (Manual).
+0035¦OFF¦Stimmt nach einem Frequenzwechsel um mehr als 1 % beim ersten Druck auf PTT neu ab, wenn der Tuner eingeschaltet ist.¦Retunes on the first PTT press after a frequency change of more than 1 % when the tuner is on.
+0036¦2125 Hz¦Tonhöhe des Mark-Signals in RTTY.¦Audio frequency of the RTTY mark signal.
+0037¦170 Hz¦Abstand zwischen Mark und Space in RTTY. Im Amateurfunk sind 170 Hz üblich.¦Spacing between mark and space in RTTY. 170 Hz is usual in amateur radio.
+0038¦Normal¦Vertauscht Mark und Space bei der RTTY-Tastung.¦Swaps mark and space for RTTY keying.
+0039¦English¦Sprache der Ansagen.¦Language of the announcements.
+0040¦High¦Sprechgeschwindigkeit der Ansagen.¦Speaking speed of the announcements.
+0041¦ON¦Sagt mit der Taste SPEECH auch die Signalstärke an, sonst nur Frequenz und Betriebsart.¦The SPEECH key also announces the signal strength, otherwise only frequency and mode.
+0042¦OFF¦Sagt beim Umschalten die neue Betriebsart an.¦Announces the new mode when you change it.
+0043¦50 %¦Lautstärke der Ansagen.¦Volume of the announcements.
+0044¦Push: SPEECH, Hold down: LOCK¦Belegung der Taste SPEECH: erste Funktion bei kurzem, zweite bei langem Druck.¦Assignment of the SPEECH key: first function on a short press, second on a long press.
+0045¦MAIN DIAL¦Die Sperre wirkt nur auf den Abstimmknopf oder auf das ganze Bedienfeld.¦The lock applies to the main dial only or to the whole panel.
+0046¦5 ch¦Zahl der Notizspeicher für Frequenzen (Memo Pad).¦Number of memo pad channels for frequencies.
+0047¦High¦Vergrößert die Abstimmschritte, wenn der Abstimmknopf schnell gedreht wird.¦Increases the tuning step when the main dial is turned quickly.
+0048¦High¦Geschwindigkeit, mit der gehaltene UP/DN-Tasten am Mikrofon abstimmen.¦Tuning speed while the UP/DN keys on the microphone are held.
+0049¦OFF¦Löscht die RIT- oder ∂TX-Verstimmung schon mit einem kurzen Druck auf CLEAR (ON) oder erst nach einer Sekunde (OFF).¦Clears the RIT or ∂TX offset with a short press of CLEAR (ON) or only after one second (OFF).
+0050¦Auto/Manual¦Legt fest, welche Kerbfilter die Taste NOTCH in SSB anbietet.¦Sets which notch filters the NOTCH key offers in SSB.
+0051¦Auto/Manual¦Legt fest, welche Kerbfilter die Taste NOTCH in AM anbietet.¦Sets which notch filters the NOTCH key offers in AM.
+0052¦OFF¦Verschiebt die Frequenz beim Wechsel zwischen SSB und CW so, dass das Signal hörbar bleibt.¦Shifts the frequency when changing between SSB and CW so that the signal stays audible.
+0053¦LSB¦Seite des Trägers in normaler CW-Betriebsart.¦Carrier side in normal CW mode.
+0054¦OFF¦Speichert mit einem kurzen Druck auf POWER ein Bild der Anzeige auf der Speicherkarte.¦Saves a picture of the display to the memory card with a short press of POWER.
+0055¦PNG format¦Dateiformat der gespeicherten Bildschirmbilder.¦File format of the saved screen pictures.
+0056¦Full Keyboard¦Bildschirmtastatur wie am Handy (Ten-key) oder wie am Computer (Full Keyboard).¦On-screen keyboard like a phone keypad (Ten-key) or like a computer (Full Keyboard).
+0057¦OFF¦Schaltet ein Prüfsignal zum Abgleich der Frequenz ein. Nach dem Abgleich wieder ausschalten.¦Turns on a marker signal for checking the frequency. Turn it off again after the adjustment.
+0058¦¦Abgleich der inneren Referenzfrequenz. Der Werkswert ist bei jedem Gerät etwas anders.¦Adjustment of the internal reference frequency. The factory value differs slightly from radio to radio.
+0059¦AF¦Signal an USB und ACC-Buchse: Empfangston (AF) oder 12-kHz-Zwischenfrequenz (IF).¦Signal at USB and the ACC socket: received audio (AF) or 12 kHz intermediate frequency (IF).
+0060¦50 %¦Pegel des Empfangstons an USB und ACC-Buchse.¦Level of the received audio at USB and the ACC socket.
+0061¦OFF (Open)¦Ton an USB und ACC-Buchse immer ausgeben (OFF) oder nur bei geöffneter Rauschsperre (ON).¦Always outputs audio at USB and the ACC socket (OFF) or only while the squelch is open (ON).
+0062¦OFF¦Gibt Pieptöne und Ansagen auch an USB und ACC-Buchse aus.¦Also outputs beeps and announcements at USB and the ACC socket.
+0063¦50 %¦Pegel der Zwischenfrequenz an USB und ACC-Buchse.¦Level of the intermediate frequency at USB and the ACC socket.
+0064¦50 %¦Empfindlichkeit des Sendetoneingangs an der ACC-Buchse.¦Sensitivity of the transmit audio input at the ACC socket.
+0065¦50 %¦Empfindlichkeit des Sendetoneingangs über USB. Zu hoch übersteuert den Sender (ALC beachten).¦Sensitivity of the transmit audio input over USB. Too high overdrives the transmitter (watch the ALC).
+0066¦MIC/ACC¦Eingang für den Sendeton bei ausgeschaltetem Datenmodus.¦Input for the transmit audio while data mode is off.
+0067¦ACC¦Eingang für den Sendeton im Datenmodus, z. B. FT8. Für Betrieb über das USB-Kabel muss hier USB stehen.¦Input for the transmit audio in data mode, e.g. FT8. For operation over the USB cable this must be set to USB.
+0068,0069,0070¦OFF¦Erlaubt, diese Speicher mit einer externen Tastatur zu senden.¦Allows sending these memories with an external keypad.
+0071¦ON¦Meldet Änderungen am Gerät von selbst über CI-V, damit angeschlossene Geräte und Programme mitlaufen.¦Reports changes made on the radio over CI-V by itself so that connected devices and programs follow.
+0072¦00h¦Adresse, an die Befehle von USB über die Buchse REMOTE weitergegeben werden. Alles außer 00h verhindert das Mitsteuern anderer Icom-Geräte.¦Address to which commands from USB are passed on through the REMOTE jack. Anything but 00h keeps other Icom radios from being controlled too.
+0073¦OFF¦Gibt Frequenz und andere Angaben für eine Antennensteuerung an der Buchse REMOTE aus.¦Outputs frequency and other data for an antenna controller at the REMOTE jack.
+0074¦Unlink to [REMOTE]¦Verbindet die CI-V-Steuerung über USB intern mit der Buchse REMOTE oder trennt beide.¦Links CI-V control over USB internally to the REMOTE jack or keeps both separate.
+0075¦OFF¦Schickt jeden über USB empfangenen CI-V-Befehl als Echo an den PC zurück.¦Returns every CI-V command received over USB to the PC as an echo.
+0076¦CI-V¦Aufgabe der USB-Schnittstelle: Steuerung über CI-V oder Ausgabe des gelesenen RTTY-Texts.¦Purpose of the USB interface: CI-V control or output of the decoded RTTY text.
+0077¦9600 bps¦Geschwindigkeit, mit der der gelesene RTTY-Text ausgegeben wird.¦Speed at which the decoded RTTY text is output.
+0078¦OFF¦Steuerleitung, mit der ein PC-Programm über USB die Sendetaste betätigt.¦Control line a PC program uses to key the transmitter over USB.
+0079¦OFF¦Steuerleitung, mit der ein PC-Programm über USB die CW-Zeichen tastet.¦Control line a PC program uses for CW keying over USB.
+0080¦OFF¦Steuerleitung, mit der ein PC-Programm über USB die RTTY-Zeichen tastet.¦Control line a PC program uses for RTTY keying over USB.
+0081¦50 %¦Helligkeit der Anzeige.¦Brightness of the display.
+0082¦A¦Farbgestaltung der Anzeige.¦Colour scheme of the display.
+0083¦Basic¦Schriftart der Frequenzanzeige.¦Font of the frequency display.
+0084¦ON¦Hält den Spitzenwert des Messinstruments kurz fest.¦Briefly holds the peak value of the meter.
+0085¦ON¦Zeigt im Speicherbetrieb den Namen des Speicherkanals an.¦Shows the name of the memory channel in memory mode.
+0086¦ON¦Blendet beim Einschalten des Hand-Notchfilters dessen Breite ein.¦Shows the width of the manual notch filter when it is turned on.
+0087¦ON¦Blendet beim Drehen an TWIN PBT die Verschiebung ein.¦Shows the shift value while TWIN PBT is turned.
+0088¦ON¦Blendet beim Wechsel des ZF-Filters Breite und Verschiebung ein.¦Shows width and shift when the IF filter is changed.
+0089¦60 minutes¦Schaltet die Anzeige aus, wenn das Gerät so lange nicht bedient wurde.¦Turns the display off when the radio has not been operated for this time.
+0090¦ON¦Zeigt beim Einschalten den Begrüßungsbildschirm.¦Shows the opening screen at power-on.
+0091¦¦Eigener Text auf dem Begrüßungsbildschirm, bis zu 10 Zeichen, z. B. das Rufzeichen.¦Your own text on the opening screen, up to 10 characters, e.g. your call sign.
+0092¦ON¦Zeigt beim Einschalten kurz die eingestellte Sendeleistung an.¦Briefly shows the RF power setting at power-on.
+0093¦English¦Sprache der Menüs.¦Language of the menus.
+0094¦¦Datum der eingebauten Uhr.¦Date of the built-in clock.
+0095¦¦Uhrzeit der eingebauten Uhr im 24-Stunden-Format.¦Time of the built-in clock in 24-hour format.
+0096¦+00:00¦Abstand der Ortszeit zur Weltzeit UTC. In Deutschland +01:00, im Sommer +02:00.¦Difference between local time and UTC.
+0097¦ON¦Zeigt beim Senden das eigene Signal im Spektrum. Nur in der Darstellung CENTER.¦Shows your own signal in the spectrum while transmitting. CENTER display only.
+0098¦¦Hält die Spitzenwerte im Spektrum fest. Werkseinstellung laut Handbuch: 10 Sekunden (10s Hold).¦Holds the peaks in the spectrum. Factory setting according to the manual: 10 seconds (10s Hold).
+0099¦Filter center¦Mitte des Spektrums in der Darstellung CENTER: Filtermitte oder Trägerfrequenz.¦Centre of the spectrum in the CENTER display: filter centre or carrier frequency.
+0100¦Carrier point¦Lage der Marke im Spektrum bei festem oder mitlaufendem Bereich: Filtermitte oder Trägerfrequenz.¦Position of the marker in the fixed or scrolling spectrum: filter centre or carrier frequency.
+0101¦Narrow¦Videobandbreite des Spektrums. Schmal zeigt feinere Einzelheiten, breit deutlichere Linien.¦Video bandwidth of the spectrum. Narrow shows finer detail, wide shows clearer lines.
+0102¦OFF¦Mittelt das Spektrum über 2 bis 4 Durchläufe. Das Rauschen wird ruhiger, die Anzeige träger.¦Averages the spectrum over 2 to 4 sweeps. The noise gets calmer, the display slower.
+0103¦Fill¦Zeichnet das Spektrum als Fläche oder zusätzlich mit Umrisslinie.¦Draws the spectrum as an area or additionally with an outline.
+0104¦R 172  G 191  B 191¦Farbe des aktuellen Spektrums.¦Colour of the current spectrum.
+0105¦R 56  G 24  B 0¦Farbe der Umrisslinie im Spektrum.¦Colour of the outline in the spectrum.
+0106¦R 45  G 86  B 115¦Farbe der festgehaltenen Spitzenwerte im Spektrum.¦Colour of the held peaks in the spectrum.
+0107¦ON¦Zeigt den Wasserfall unter dem Spektrum an.¦Shows the waterfall below the spectrum.
+0108¦Mid¦Tempo des Wasserfalls.¦Speed of the waterfall.
+0109¦Mid¦Höhe des Wasserfalls in der großen Spektrumanzeige.¦Height of the waterfall in the expanded spectrum display.
+0110¦Grid 8¦Signalstärke, ab der der Wasserfall seine kräftigste Farbe zeigt. Kleiner heißt: schwache Signale fallen mehr auf.¦Signal level at which the waterfall reaches its strongest colour. A lower value makes weak signals stand out more.
+0111¦ON¦Blendet die Marke im Wasserfall zwei Sekunden nach dem Abstimmen aus.¦Hides the marker in the waterfall two seconds after tuning.
+0112,0113,0114¦0.500 – 1.500 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0115¦1.800 – 2.000 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0116¦1.800 – 1.830 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0117¦1.900 – 1.930 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0118¦3.500 – 4.000 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0119¦3.500 – 3.575 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0120¦3.750 – 3.850 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0121¦7.000 – 7.300 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0122¦7.000 – 7.030 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0123¦7.030 – 7.200 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0124,0208¦10.100 – 10.150 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0125¦10.100 – 10.130 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0126¦10.130 – 10.150 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0127¦14.000 – 14.350 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0128¦14.000 – 14.100 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0129¦14.100 – 14.350 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0130¦18.068 – 18.168 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0131¦18.068 – 18.110 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0132¦18.110 – 18.168 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0133¦21.000 – 21.450 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0134¦21.000 – 21.150 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0135¦21.150 – 21.450 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0136¦24.890 – 24.990 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0137¦24.890 – 24.930 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0138¦24.930 – 24.990 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0139¦28.000 – 29.000 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0140¦28.000 – 28.200 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0141¦28.200 – 29.000 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0142,0143,0144¦30.000 – 31.000 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0145¦50.000 – 51.000 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0146,0215¦50.000 – 50.100 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0147¦50.100 – 50.300 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0148¦70.000 – 70.500 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0149¦70.000 – 70.250 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0150¦70.250 – 70.500 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0151¦Fill¦Darstellung des Tonspektrums als Linie oder gefüllte Fläche.¦Draws the audio spectrum as a line or a filled area.
+0152¦R 51  G 153  B 255¦Farbe des Tonspektrums.¦Colour of the audio spectrum.
+0153¦ON¦Zeigt den Wasserfall unter dem Tonspektrum an.¦Shows the waterfall below the audio spectrum.
+0154¦R 0  G 255  B 0¦Farbe der Oszilloskopkurve.¦Colour of the oscilloscope trace.
+0155¦Normal¦Kürzt Ziffern der Contestnummer in Morsezeichen ab, z. B. 9 als N und 0 als O oder T.¦Abbreviates digits of the contest number in Morse, e.g. 9 as N and 0 as O or T.
+0156¦M2¦CW-Textspeicher, der die Contestnummer nach dem Senden um eins hochzählt.¦CW memory that increases the contest number by one after it has been sent.
+0157¦1¦Aktuelle Contestnummer, die als Nächstes in CW gesendet wird.¦Current contest number that is sent next in CW.
+0158¦50 %¦Lautstärke des Mithörtons in CW.¦Volume of the CW sidetone.
+0159¦ON¦Begrenzt den Mithörton auf eine Höchstlautstärke.¦Limits the sidetone to a maximum volume.
+0160¦2 sec¦Pause zwischen den Wiederholungen eines CW-Textspeichers.¦Pause between repeats of a CW memory.
+0161¦1:1:3.0¦Längenverhältnis von Punkt, Pause und Strich.¦Length ratio of dot, space and dash.
+0162¦4 msec.¦Anstiegszeit der CW-Zeichen. Kurze Zeiten klingen härter und verbreitern das Signal.¦Rise time of the CW signal. Short times sound harder and widen the signal.
+0163¦Normal¦Vertauscht am Paddle Punkt- und Strichseite.¦Swaps the dot and dash side of the paddle.
+0164¦Paddle¦Art der angeschlossenen Morsetaste.¦Type of the connected Morse key.
+0165¦OFF¦Lässt mit den Tasten UP und DN am Mikrofon in CW geben.¦Lets you key CW with the UP and DN keys of the microphone.
+0166¦OFF¦Mittelt das Tonspektrum beim RTTY-Empfang über 2 bis 4 Durchläufe.¦Averages the audio spectrum on RTTY reception over 2 to 4 sweeps.
+0167¦R 51  G 153  B 255¦Farbe des Tonspektrums auf der Seite RTTY DECODE.¦Colour of the audio spectrum on the RTTY DECODE screen.
+0168¦ON¦Schaltet beim RTTY-Empfang nach einem Leerzeichen auf Buchstaben zurück. Hilft, wenn Störungen die Umschaltung verfälschen.¦Returns to letters after a space on RTTY reception. Helps when interference corrupts the shift.
+0169¦CR,LF,CR+LF¦Zeichen, bei denen der empfangene RTTY-Text eine neue Zeile beginnt.¦Characters at which the received RTTY text starts a new line.
+0170¦ON¦Sendet in RTTY vor Ziffern nach einem Leerzeichen die Umschaltung immer mit.¦Always sends the figures shift in RTTY before digits that follow a space.
+0171¦R 128  G 255  B 128¦Schriftfarbe des empfangenen Texts.¦Font colour of the received text.
+0172¦R 255  G 106  B 106¦Schriftfarbe des gesendeten Texts.¦Font colour of the transmitted text.
+0173¦¦Schreibt den empfangenen und gesendeten RTTY-Text in eine Datei auf der Speicherkarte.¦Writes the received and transmitted RTTY text to a file on the memory card.
+0174¦Text¦Dateiformat des RTTY-Protokolls.¦File format of the RTTY log.
+0175¦ON¦Schreibt Datum und Uhrzeit in das RTTY-Protokoll.¦Writes date and time into the RTTY log.
+0176¦Local¦Zeit im RTTY-Protokoll: Ortszeit oder UTC.¦Time in the RTTY log: local time or UTC.
+0177¦ON¦Schreibt die Frequenz in das RTTY-Protokoll.¦Writes the frequency into the RTTY log.
+0178¦High¦Geschwindigkeit des Suchlaufs.¦Speed of the scan.
+0179¦ON¦Setzt den Suchlauf nach einem gefundenen Signal fort. Bei OFF endet er dort.¦Resumes the scan after a signal was found. With OFF it ends there.
+0180¦ON¦Lässt den Sprachtext beim Senden im Lautsprecher mithören.¦Lets you hear the voice message in the speaker while it is sent.
+0181¦5 sec¦Pause zwischen den Wiederholungen eines Sprachtexts.¦Pause between repeats of a voice message.
+0182¦TX&RX¦Nimmt Senden und Empfang auf oder nur den Empfang.¦Records transmit and receive or receive only.
+0183¦Microphone audio¦Beim Senden aufgenommener Ton: direkt vom Mikrofon oder das mitgehörte Sendesignal.¦Audio recorded while transmitting: directly from the microphone or the monitored transmit signal.
+0184¦Squelch Auto¦Nimmt den Empfang immer auf oder nur bei geöffneter Rauschsperre.¦Records reception always or only while the squelch is open.
+0185¦ON¦Beginnt eine neue Aufnahmedatei, wenn gesendet oder Frequenz oder Betriebsart gewechselt wird.¦Starts a new recording file when transmitting or when frequency or mode changes.
+0186¦OFF¦Startet die Aufnahme von selbst, sobald gesendet wird.¦Starts recording by itself as soon as you transmit.
+0187¦Records the RX audio just before 10 sec.¦So viel Empfang vor dem Tastendruck kommt bei PTT Auto REC mit auf die Aufnahme.¦How much reception before the key press is included by PTT Auto REC.
+0188¦10 sec.¦Sprungweite beim Vor- und Zurückspulen einer Aufnahme.¦Step for skipping forward and back in a recording.
+0189¦8¦Stärke, mit der der Störaustaster Impulse absenkt.¦How strongly the noise blanker attenuates pulses.
+0190¦50¦Dauer der Austastung. Bei zu hohen Werten leidet das Nutzsignal.¦Duration of the blanking. Values that are too high degrade the wanted signal.
+0191¦0.2 sec¦Nachlaufzeit von VOX, bis das Gerät in Sprechpausen auf Empfang geht.¦VOX hang time before the radio returns to receive in speech pauses.
+0192¦OFF¦Verzögert den Sendeton, damit bei VOX die erste Silbe nicht verloren geht.¦Delays the transmit audio so that VOX does not cut off the first syllable.
+0193¦ON¦Dämpft den Empfang im Mittelwellenbereich, damit starke Rundfunksender das Gerät nicht übersteuern.¦Attenuates reception in the medium wave band so that strong broadcast stations do not overload the radio.
+0194¦English¦Buchstabenanordnung der großen Bildschirmtastatur. German zeigt QWERTZ.¦Letter layout of the full on-screen keyboard.
+0195¦¦Sendepegel der gespeicherten Sprachtexte.¦Transmit level of the stored voice messages.
+0196¦300 – 2700 Hz¦Untere und obere Grenze des Sendetons im SSB-Datenmodus. Töne außerhalb, z. B. bei FT8, werden abgeschwächt.¦Lower and upper limit of the transmitted audio in SSB data mode. Tones outside, e.g. in FT8, are attenuated.
+0197¦ON¦Verhindert, dass das Gerät beim Einstecken des USB-Kabels kurz sendet.¦Prevents the radio from transmitting briefly when the USB cable is plugged in.
+0198¦VOX/BK-IN¦Funktion der Taste VOX/BK-IN am Bedienteil.¦Function of the VOX/BK-IN key on the front panel.
+0199¦AUTOTUNE¦Funktion der Taste AUTOTUNE am Gerät.¦Function of the AUTOTUNE key on the front panel.
+0200¦M-CH UP¦Funktion der Taste ▲ am Gerät.¦Function of the ▲ key on the front panel.
+0201¦M-CH DOWN¦Funktion der Taste ▼ am Gerät.¦Function of the ▼ key on the front panel.
+0202¦UP (VFO: kHz)¦Funktion der Taste UP am Mikrofon.¦Function of the UP key on the microphone.
+0203¦DOWN (VFO: kHz)¦Funktion der Taste DN am Mikrofon.¦Function of the DN key on the microphone.
+0204¦0.500 – 0.550 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0205¦1.800 – 1.850 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0206¦3.500 – 3.550 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0207¦7.000 – 7.050 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0209¦14.000 – 14.050 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0210¦18.000 – 18.050 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0211¦21.000 – 21.050 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0212¦24.900 – 24.950 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0213¦28.000 – 28.100 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0214¦30.000 – 30.100 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0216¦70.000 – 70.100 MHz¦Untere und obere Grenze des Spektrums bei fester Darstellung (FIX) für diesen Bereich.¦Lower and upper limit of the fixed (FIX) spectrum display for this range.
+0217¦PTT Input + SEND Output¦PTT-Anschluss der Mikrofonbuchse: nur Eingang oder zusätzlich Ausgang, der das Senden meldet.¦PTT pin of the microphone jack: input only or also an output that signals transmitting.

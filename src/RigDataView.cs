@@ -15,10 +15,9 @@ namespace Ft991aBackup
         private readonly RigProfile rig;
         private readonly DataGridViewColumn colName, colText, colValue, colFactory, colPath, colRaw;
         private readonly Dictionary<string, RigMenuHelp> help;
-        private readonly Label detailTitle, detailText;
         private bool onlyChanged;
         /// <summary>Tabelle der Menüpunkte und darunter die Einzelheiten zur gewählten Zeile.</summary>
-        public readonly Panel MenuPanel;
+        public readonly MenuDetailPanel MenuPanel;
         private Theme theme;
         private string menuQuery = "", memQuery = "";
 
@@ -39,21 +38,15 @@ namespace Ft991aBackup
             help = RigMenuHelp.For(rig.Id);
             var nr = Column(L.T("NR."), 65); nr.DefaultCellStyle.Font = semi;
             colName = Column(L.T("MENÜPUNKT"), 330);
-            colText = Column(L.T("BESCHREIBUNG"), 400); colText.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill; colText.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
-            colValue = Column(L.T("WERT"), 185); colValue.DefaultCellStyle.Font = semi; colValue.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
-            colFactory = Column(L.T("WERKSEINSTELLUNG"), 185); colFactory.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+            colText = MenuDetailPanel.Column(L.T("BESCHREIBUNG"), 400, true);
+            colValue = MenuDetailPanel.Column(L.T("WERT"), 185); colValue.DefaultCellStyle.Font = semi;
+            colFactory = MenuDetailPanel.Column(L.T("WERKSEINSTELLUNG"), 185);
             colPath = Column(L.T("MENÜ"), 10); colPath.Visible = false; // steht unter der Bezeichnung, die Suche findet ihn
             colRaw = Column(L.T("ROHWERT"), 10); colRaw.Visible = false; // steht in den Einzelheiten
             Menus.Columns.AddRange(nr, colName, colText, colValue, colFactory, colPath, colRaw);
-            Menus.RowTemplate.Height = 50;
             Menus.CellPainting += PaintName;
 
-            detailTitle = new Label { Dock = DockStyle.Top, Height = 26, Font = new Font("Segoe UI Semibold", 10.5f), AutoEllipsis = true };
-            detailText = new Label { Dock = DockStyle.Fill, Font = new Font("Segoe UI", 9.5f), AutoEllipsis = true };
-            var detail = new Panel { Dock = DockStyle.Bottom, Height = 104, Padding = new Padding(14, 10, 14, 8) };
-            detail.Controls.Add(detailText); detail.Controls.Add(detailTitle);
-            MenuPanel = new Panel { Dock = DockStyle.Fill };
-            MenuPanel.Controls.Add(Menus); MenuPanel.Controls.Add(detail);
+            MenuPanel = new MenuDetailPanel(Menus);
             Menus.SelectionChanged += (s, e) => ShowDetail();
 
             var ch = Column(L.T("KANAL"), 90); ch.DefaultCellStyle.Font = semi;
@@ -74,8 +67,7 @@ namespace Ft991aBackup
             foreach (DataGridViewRow r in Menus.Rows) if (r.Tag is MenuGap) r.DefaultCellStyle.ForeColor = r.Cells[colValue.Index].Style.ForeColor = t.Muted;
             colValue.DefaultCellStyle.ForeColor = t.Text;
             colFactory.DefaultCellStyle.ForeColor = t.Muted;
-            foreach (Control c in new Control[] { MenuPanel, detailTitle.Parent }) c.BackColor = t.Surface2;
-            detailTitle.ForeColor = t.Text; detailText.ForeColor = t.Muted;
+            MenuPanel.ApplyTheme(t);
             foreach (DataGridViewRow r in Menus.Rows) MarkChanged(r);
             if (MenusUnavailable != null) { MenusUnavailable.ForeColor = t.Muted; MenusUnavailable.BackColor = t.Surface; }
             Theme.ApplyScrollbars(Menus, t.IsDark);
@@ -121,7 +113,7 @@ namespace Ft991aBackup
         private bool Changed(DataGridViewRow r)
         {
             RigMenuHelp h;
-            return !(r.Tag is MenuGap) && help.TryGetValue(Cell(r, 0), out h) && h.Differs(Cell(r, colValue.Index)) == true;
+            return !(r.Tag is MenuGap) && help.TryGetValue(Cell(r, 0), out h) && h.Differs(rig.Menus.Find(Cell(r, 0)), Cell(r, colValue.Index)) == true;
         }
 
         private static string Cell(DataGridViewRow r, int i) { return Convert.ToString(r.Cells[i].Value); }
@@ -139,15 +131,14 @@ namespace Ft991aBackup
         private void ShowDetail()
         {
             var r = Menus.SelectedRows.Count > 0 ? Menus.SelectedRows[0] : null;
-            if (r == null || !r.Visible) { detailTitle.Text = ""; detailText.Text = L.T("Zeile anklicken: Hier stehen die ganze Beschreibung und die möglichen Werte."); return; }
+            if (r == null || !r.Visible) { MenuPanel.Clear(); return; }
             var item = rig.Menus.Find(Cell(r, 0));
             string path = Cell(r, colPath.Index), raw = Cell(r, colRaw.Index);
-            detailTitle.Text = Cell(r, 0) + "   " + (path.Length > 0 ? path + " > " : "") + Cell(r, colName.Index);
             string text = Cell(r, colText.Index);
             string choices = item != null && item.Kind == "wahl" ? string.Join(" · ", item.Args.Split('|').Select(a => a.Substring(a.IndexOf('=') + 1))) : "";
-            detailText.Text = (text.Length > 0 ? text : L.T("Noch keine Beschreibung vorhanden."))
-                + "\n" + (choices.Length > 0 ? L.F("Mögliche Werte: {0}", choices) + "\n" : "")
-                + (raw.Length > 0 ? L.F("Rohwert {0}", raw) + "   ·   " : "") + L.T("Werkseinstellung laut Handbuch (US-Ausführung), andere Ausführungen können abweichen.");
+            MenuPanel.Show(Cell(r, 0) + "   " + (path.Length > 0 ? path + " > " : "") + Cell(r, colName.Index),
+                (text.Length > 0 ? text + "\n" : "") + (choices.Length > 0 ? L.F("Mögliche Werte: {0}", choices) + "\n" : "")
+                + (raw.Length > 0 ? L.F("Rohwert {0}", raw) + "   ·   " : "") + MenuDetailPanel.FactoryNote);
         }
 
         public void Show(BackupData data)

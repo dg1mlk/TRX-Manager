@@ -568,13 +568,16 @@ namespace Ft991aBackup
             Console.WriteLine("Sprachen: " + L.All.Count + " Texte, " + (langOk ? "OK" : "FEHLER"));
             ok &= langOk;
 
-            // Menü-Erklärungen: zu jedem Menüpunkt ein deutscher und ein englischer Text, Tooltip umbrochen
+            // Menü-Erklärungen: zu jedem Menüpunkt ein deutscher und ein englischer Text, Werkseinstellung herauslösbar
             int helpCount = MenuData.Items.Count(it => MenuHelp.Raw(it[0], 0).Length > 0 && MenuHelp.Raw(it[0], 1).Length > 0);
             L.Set("de"); string vox = MenuHelp.Get("143");
             L.Set("en"); string voxEn = MenuHelp.Get("143");
             L.Set(lang);
-            bool helpOk = helpCount == MenuData.Items.Length && vox.Contains("Werkseinstellung 50") && voxEn.Contains("Default 50")
-                && vox.Split('\n').All(z => z.Length <= 70) && MenuHelp.Get("999") == "";
+            bool helpOk = helpCount == MenuData.Items.Length && vox.Contains("Werkseinstellung 50") && voxEn.Contains("Default 50") && MenuHelp.Get("999") == "";
+            L.Set("en"); helpOk &= MenuHelp.Factory("143") == "50" && MenuHelp.Factory("004") == "SCOPE" && MenuHelp.Factory("999") == "" && MenuHelp.Short("004").EndsWith("(FUNCTION).");
+            // Ohne Werkseinstellung nur, was das Handbuch nicht nennt (087 Gerätekennung, 117, 118 und 153 aus neuerer Firmware)
+            L.Set("de"); helpOk &= MenuHelp.Factory("004") == "SCOPE" && string.Join(",", MenuData.Items.Select(it => it[0]).Where(n => MenuHelp.Factory(n) == "")) == "087,117,118,153";
+            L.Set(lang);
             Console.WriteLine("Menü-Erklärungen: " + helpCount + " von " + MenuData.Items.Length + ", " + (helpOk ? "OK" : "FEHLER"));
             ok &= helpOk;
 
