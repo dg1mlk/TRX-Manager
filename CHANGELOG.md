@@ -13,6 +13,14 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - FT8/FT4: Dauert das Auswerten auf einem langsamen Rechner einmal zu lange, geht dieselbe Meldung im nächsten Takt hinaus. Bisher konnte der Ablauf mit „kein Empfang“ anhalten oder ein wiederholtes RR73 unbeantwortet bleiben.
 - WSPR: Fiel schon die erste Sendung einer Serie aus, weil das Gerät gerade nicht antwortete, sendete die Serie nie, obwohl sie als laufend angezeigt wurde.
 - Digital: Beim Drehen am Abstimmknopf schob sich der empfangene Text mit vielen Leerzeilen aus dem Bild.
+- SSTV senden: Bei Robot 72 hat die kurze Pause vor dem Blauanteil jetzt den vorgeschriebenen Ton (1500 statt 1900 Hz).
+- Logbuch: War die Datei nach einem Absturz oder Stromausfall leer oder beschädigt, überschrieb der nächste Eintrag auch noch die gute Tagessicherung. Jetzt holt das Programm fehlende Kontakte aus der Sicherung zurück, legt die beschädigte Datei beiseite und sagt es im Reiter Logbuch und im Protokoll.
+- Logbuch: Kontakte ohne Angabe des Bandes, etwa aus einer von Hand bearbeiteten Datei, bekommen das Band aus der Frequenz und werden nicht mehr doppelt eingetragen.
+- Geräteliste: Eine unlesbare Datei wird vor dem Überschreiben als Kopie aufgehoben. Geräte, die erst eine neuere Programmfassung kennt, gehen beim Speichern nicht mehr verloren.
+- Speicherkanäle (FT-991A): Enthält eine Sicherung Kanäle, die sich nicht lesen lassen, sagt das Programm das und ersetzt die Datei beim Speichern nicht durch die gekürzte Fassung.
+- Speicherkanäle: „CSV“ stürzte ab, wenn die Datei noch in Excel geöffnet war, und ließ Kanäle mit fehlerhaften Angaben ohne Hinweis weg. Jetzt erscheint in beiden Fällen eine Meldung.
+- Speicherkanäle: Eine sehr lange Zahl als Frequenz oder ein nicht erreichbarer Ordner Dokumente löst keinen Absturz mehr aus.
+- Sprache, Bandspeicher und Spaltenbreite werden wie alle anderen Einstellungen geschützt gespeichert.
 
 ## [0.23] – 2026-12-30
 

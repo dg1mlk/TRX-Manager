@@ -363,6 +363,13 @@ namespace Ft991aBackup
             this.profile = profile ?? (cb != null ? (RigProfile)cb.Profile : RigProfiles.Ft991a);
         }
 
+        /// <summary>Lässt sich der Kanal in der Tabelle des FT-991A zeigen?</summary>
+        public static bool IsKnown(MemoryEntry m)
+        {
+            var f = MemoryFields.Parse(m.Raw);
+            return f != null && f.Channel >= MemFirst && f.Channel <= MemLast;
+        }
+
         // ---------------------------------------------------------------- Grundfunktionen
 
         private string Query(string command, string expectedPrefix)

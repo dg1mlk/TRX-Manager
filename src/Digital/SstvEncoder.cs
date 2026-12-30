@@ -108,7 +108,7 @@ internal static class SstvEncoder
                     Tone(1200, mode.SyncMs); Tone(1500, mode.PorchMs);
                     Scan(Luma(y), mode.ScanMs);
                     Tone(1500, mode.SeparatorMs); Tone(1900, SstvDecoder.RobotPorchMs); Scan(Line(y, 1, SstvColor.Ry), SstvDecoder.Robot72ChromaMs);
-                    Tone(2300, mode.SeparatorMs); Tone(1900, SstvDecoder.RobotPorchMs); Scan(Line(y, 1, SstvColor.By), SstvDecoder.Robot72ChromaMs);
+                    Tone(2300, mode.SeparatorMs); Tone(1500, SstvDecoder.RobotPorchMs); Scan(Line(y, 1, SstvColor.By), SstvDecoder.Robot72ChromaMs);
                     break;
                 case SstvFamily.Pd:
                     Tone(1200, mode.SyncMs); Tone(1500, mode.PorchMs);

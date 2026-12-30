@@ -254,8 +254,7 @@ namespace Ft991aBackup
             {
                 if (NoSave) return;
                 RememberCurrent();
-                Directory.CreateDirectory(Path.GetDirectoryName(StackFile));
-                File.WriteAllLines(StackFile, stack.Select(kv => kv.Key + ";" + kv.Value.Item1 + ";" + kv.Value.Item2));
+                SafeFile.WriteAllLines(StackFile, stack.Select(kv => kv.Key + ";" + kv.Value.Item1 + ";" + kv.Value.Item2));
             }
             catch { }
         }
