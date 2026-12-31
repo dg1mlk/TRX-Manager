@@ -5,6 +5,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ## [Unveröffentlicht]
 
 ### Neu
+- Empfangene Wetterfax- und SSTV-Bilder speichert das Programm immer von selbst als PNG, im Ordner Bilder\TRX-Manager. Der Dateiname nennt Datum, Uhrzeit (UTC), Betriebsart und Frequenz. Auch angefangene Bilder bleiben erhalten, wenn der Empfang abreißt, die Frequenz oder Betriebsart wechselt oder das Programm geschlossen wird. Fehlstarts und Rauschen werden nicht gespeichert, vorhandene Dateien nie überschrieben. Wer ein Bild danach dreht, dreht auch die Datei. „Ordner öffnen“ über dem Bild und im Bildfenster führt dorthin.
+- Wetterfax: Nach 8000 Zeilen (gut einer Stunde) beginnt ein neues Bild. Bisher ging alles Weitere verloren, wenn das Stoppsignal nicht erkannt wurde.
 - Solange der TRX Manager läuft, gehen Notebook und Bildschirm nicht mehr von selbst aus: kein Energiesparmodus, kein Ruhezustand. Nach dem Beenden gelten wieder die Einstellungen von Windows, geändert werden sie nicht. Zuklappen, Ein/Aus-Taste und „Energie sparen“ im Startmenü wirken weiter, ebenso das Abschalten bei leerem Akku.
 - Das Programm öffnet sich so, wie es zuletzt geschlossen wurde: Größe, Lage, Vollbild und Reiter, je Programmfenster eigen. Fehlt der Bildschirm von damals, kommt das Fenster auf den vorhandenen. Beim allerersten Start ist es größer als bisher, damit im Reiter Digital alles Platz hat.
 - Tastenkürzel: Strg+1 bis Strg+8 wechseln den Reiter, Strg+F springt ins Suchfeld des Reiters, Strg+L öffnet die Eingabe der Frequenz im Kopf.

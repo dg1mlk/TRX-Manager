@@ -54,6 +54,7 @@ namespace Ft991aBackup
             new(1, "Fensterlage", WindowPlacementSelfTest.Run),
             new(1, "Wachhalten", KeepAwakeSelfTest.Run),
             new(1, "Bildfenster", Digital.ImageViewSelfTest.Run),
+            new(1, "Bilder ablegen", Digital.ImageArchiveSelfTest.Run),
             new(5, "Baken mitlesen", Digital.BeaconCwSelfTest.Run)
         };
 

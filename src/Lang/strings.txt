@@ -490,6 +490,11 @@ Windows meldet keine Audioeingänge.¦Windows reports no audio inputs.¦Windows 
 Audioeingang auswählen. Der FT-991A heißt in Windows meist „USB Audio CODEC“.¦Select the audio input. In Windows the FT-991A is usually called “USB Audio CODEC”.¦Choisissez l'entrée audio. Dans Windows, le FT-991A s'appelle en général « USB Audio CODEC ».¦Elija la entrada de audio. En Windows el FT-991A suele llamarse «USB Audio CODEC».¦Scegliere l'ingresso audio. In Windows l'FT-991A si chiama di solito «USB Audio CODEC».
 Audioeingang wird geöffnet …¦Opening audio input …¦Ouverture de l'entrée audio …¦Abriendo entrada de audio …¦Apertura ingresso audio …
 Audioempfang aktiv  ·  {0}  ·  {1:0.#} kHz¦Audio reception active  ·  {0}  ·  {1:0.#} kHz¦Réception audio active  ·  {0}  ·  {1:0.#} kHz¦Recepción de audio activa  ·  {0}  ·  {1:0.#} kHz¦Ricezione audio attiva  ·  {0}  ·  {1:0.#} kHz
+Ordner¦Folder¦Dossier¦Carpeta¦Cartella
+Ordner öffnen¦Open folder¦Ouvrir le dossier¦Abrir carpeta¦Apri cartella
+Bild gespeichert: {0}¦Image saved: {0}¦Image enregistrée : {0}¦Imagen guardada: {0}¦Immagine salvata: {0}
+Empfangene Wetterfax- und SSTV-Bilder werden von selbst gespeichert. Hier öffnet sich der Ordner.¦Received weather fax and SSTV images are saved automatically. This opens the folder.¦Les images de fax météo et SSTV reçues sont enregistrées automatiquement. Ce bouton ouvre le dossier.¦Las imágenes de fax meteorológico y SSTV recibidas se guardan automáticamente. Aquí se abre la carpeta.¦Le immagini fax meteo e SSTV ricevute vengono salvate automaticamente. Qui si apre la cartella.
+Der Ordner {0} lässt sich nicht öffnen: {1}¦Cannot open the folder {0}: {1}¦Impossible d'ouvrir le dossier {0} : {1}¦No se puede abrir la carpeta {0}: {1}¦Impossibile aprire la cartella {0}: {1}
 PNG-Bild|*.png¦PNG image|*.png¦Image PNG|*.png¦Imagen PNG|*.png¦Immagine PNG|*.png
 Bild konnte nicht gespeichert werden.¦Could not save the image.¦Impossible d'enregistrer l'image.¦No se pudo guardar la imagen.¦Impossibile salvare l'immagine.
 Vergrößern¦Enlarge¦Agrandir¦Ampliar¦Ingrandisci
