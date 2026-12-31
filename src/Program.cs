@@ -75,7 +75,7 @@ namespace Ft991aBackup
             MainForm window;
             try { window = new MainForm(args.Length > 0 ? args[0] : null); }
             catch (Exception ex) { ErrorReport.StartFailed(ex); RadioLock.Own.ReleaseAll(); return 1; }
-            Application.Run(window);
+            using (new KeepAwake()) Application.Run(window); // Rechner und Bildschirm wach halten, solange das Fenster offen ist
             RadioLock.Own.ReleaseAll();
             return 0;
         }

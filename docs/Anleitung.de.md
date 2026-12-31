@@ -15,6 +15,8 @@ Das Programm sendet nur auf ausdrückliche Anforderung (Reiter **Digital** oder 
 
 Die Reiter oben wählen den Bereich. Rechts in der Reiterzeile stehen „Verbindung“, Sprache (🌐), „Hilfe“ und „Info“. Unten läuft das **Protokoll** mit allen Meldungen. Beim ersten Start ist es zugeklappt; ein Klick auf „PROTOKOLL“ klappt es auf und wieder zu, das Programm merkt sich die Wahl. Ist es zu, erscheint die letzte Störung oder Ablehnung farbig neben der Überschrift. Größe, Lage und Reiter des Fensters merkt sich das Programm bis zum nächsten Start.
 
+**Notebook bleibt wach:** Solange das Programm läuft, auch ohne Live-Betrieb, schaltet Windows den Bildschirm nicht von selbst ab und geht nicht in den Energiesparmodus oder Ruhezustand. Nach dem Beenden gelten wieder die Einstellungen von Windows; das Programm ändert sie nicht. Weiter wirksam bleiben der zugeklappte Deckel, die Ein/Aus-Taste, „Energie sparen“ im Startmenü und das Abschalten bei fast leerem Akku. Soll das Notebook auch zugeklappt weiterlaufen, in der Systemsteuerung unter „Energieoptionen“ beim Zuklappen „Nichts unternehmen“ wählen.
+
 ## Installation und Updates
 **Installieren:** `TRX-Manager-Setup-….exe` von dg1mlk.de ausführen. Administratorrechte sind nicht nötig. Das Programm braucht die kostenlose **.NET 10 Desktop Runtime** (x64); fehlt sie, öffnet das Setup die Download-Seite.
 
