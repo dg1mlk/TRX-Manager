@@ -13,12 +13,40 @@ namespace Ft991aBackup
     {
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
 
+        /// <summary>Ein gesperrtes Auswahlfeld mit Eingabe („Cluster“) behält die Farbe des Designs, statt weiß zu werden.</summary>
+        private static void LockedCombo()
+        {
+            var keep = Theme.Current;
+            Theme.Current = Theme.ByName("dark", 0);
+            try
+            {
+                using var form = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(0, 0), Size = new Size(300, 120) };
+                var box = new ComboBox { Width = 200, DropDownStyle = ComboBoxStyle.DropDown, Text = "a", Enabled = false };
+                form.Controls.Add(box);
+                ThemeControls.Apply(form);
+                form.Show();
+                using var g = Graphics.FromHwnd(box.Handle);
+                IntPtr dc = g.GetHdc();
+                try
+                {
+                    IntPtr brush = SendMessage(box.Handle, 0x0138, dc, IntPtr.Zero);
+                    if (brush == IntPtr.Zero || GetBkColor(dc) != ColorTranslator.ToWin32(Theme.Current.Surface2)) throw new InvalidOperationException("gesperrtes Auswahlfeld hat nicht die Farbe des Designs");
+                }
+                finally { g.ReleaseHdc(dc); }
+            }
+            finally { Theme.Current = keep; }
+        }
+
+        [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+        [DllImport("gdi32.dll")] private static extern int GetBkColor(IntPtr dc);
+
         internal static bool Run(TextWriter output)
         {
             try
             {
                 Pause();
                 DigitalModes();
+                LockedCombo();
                 output.WriteLine("Zeichnen: Zwischenstände übersprungen OK");
                 return true;
             }

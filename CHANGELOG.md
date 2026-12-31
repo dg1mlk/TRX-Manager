@@ -61,6 +61,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Icom: Bleibt beim Umschalten der Betriebsart die Antwort auf den eingestellten Filter aus, ändert das Programm nichts mehr. Bisher stellte es dann FIL1 ein.
 - TS-590S: Bleibt eine Antwort zum Datenmodus aus, gilt die Betriebsart als unbekannt und nicht mehr als SSB ohne Datenmodus. Leistung, SWR und ALC werden beim Senden im Datenmodus angezeigt, auch wenn das Gerät dort keinen Sendestatus meldet.
 - FT-991A: Die Einstellung der Auto-Information kommt beim Trennen auch dann zurück, wenn es zwischendurch einen Aussetzer gab.
+- DX-Cluster: Bei dxc.ve7cc.net blieb die Liste leer, weil das Programm das Rufzeichen schon mitten in der Begrüßung schickte und der Cluster es verwarf. Jetzt antwortet es erst auf die wirkliche Frage. „Verbunden“ erscheint erst nach der Anmeldung, und die leere Liste nennt den Grund.
+- DX-Cluster: Das Feld „Cluster“ war im dunklen Design während der Verbindung weiß.
 
 ## [0.23] – 2026-12-30
 
