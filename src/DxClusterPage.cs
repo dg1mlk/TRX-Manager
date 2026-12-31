@@ -204,8 +204,12 @@ namespace Ft991aBackup
             client.Start(host, port, callsign.Text);
         }
 
+        /// <summary>Verbunden und vom Cluster angenommen.</summary>
+        private bool signedIn;
+
         private void ShowState(bool ok, string text)
         {
+            signedIn = ok;
             var t = Theme.Current;
             state.Text = (ok ? "●  " : "○  ") + text;
             state.ForeColor = ok ? t.Success : client.Running ? t.Warn : t.Muted;
@@ -213,7 +217,8 @@ namespace Ft991aBackup
             connect.Kind = client.Running ? ButtonKind.Normal : ButtonKind.Primary;
             connect.FitWidth(); connect.Invalidate();
             address.Enabled = callsign.Enabled = !client.Running;
-            noSpots.Message = client.Running ? L.T("Meldungen erscheinen hier, sobald jemand eine Station meldet.")
+            noSpots.Message = signedIn ? L.T("Angemeldet, aber noch ist keine Meldung eingetroffen. Die nächste erscheint hier von selbst.")
+                : client.Running ? L.T("Noch keine Meldungen: Der Cluster hat die Anmeldung noch nicht bestätigt. Was er schreibt, steht rechts in der Konsole.")
                 : L.T("Hier erscheint, wer weltweit gerade gehört wird. Ein Klick auf eine Meldung stellt das Gerät darauf ein.");
             noSpots.Offer = !client.Running;
         }
@@ -408,7 +413,7 @@ namespace Ft991aBackup
             foreach (Control c in Controls) ColorMuted(c, t);
             Theme.ApplyScrollbars(list, t.IsDark);
             Theme.ApplyScrollbars(console, t.IsDark);
-            ShowState(client.Running, state.Text.Length > 3 ? state.Text.Substring(3) : "");
+            ShowState(signedIn, state.Text.Length > 3 ? state.Text.Substring(3) : "");
             header.Invalidate(); list.Invalidate();
         }
 

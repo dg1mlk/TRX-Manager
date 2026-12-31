@@ -243,6 +243,7 @@ namespace Ft991aBackup
                         ns.ReadTimeout = 5000;
                         var p = Encoding.ASCII.GetBytes("login: "); ns.Write(p, 0, p.Length);
                         ReadLineSkippingIac(ns);
+                        var hello = Encoding.ASCII.GetBytes("Hello DL0TST, this is TEST-2\r\n"); ns.Write(hello, 0, hello.Length);
                         bCommand = ReadLineSkippingIac(ns); bGotCommand.Set();
                         Thread.Sleep(1500);
                     }

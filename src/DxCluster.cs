@@ -212,7 +212,7 @@ namespace Ft991aBackup
     {
         public event Action<DxSpot>? Spot;
         public event Action<string>? Line;
-        /// <summary>(verbunden, Statustext)</summary>
+        /// <summary>(verbunden und angemeldet, Statustext)</summary>
         public event Action<bool, string>? State;
 
         private CancellationTokenSource? cts;
@@ -333,7 +333,7 @@ namespace Ft991aBackup
                         session.Stream = stream;
                         hadSession = true;
                         since = DateTime.UtcNow;
-                        RaiseState(session, true, L.T("Verbunden mit ") + session.Host + ":" + session.Port);
+                        RaiseState(session, false, L.F("Anmeldung bei {0} …", session.Host + ":" + session.Port));
                         await ReadLoopAsync(session, stream, ct).ConfigureAwait(false);
                     }
                 }
@@ -369,30 +369,50 @@ namespace Ft991aBackup
             catch (SocketException) { } // Windows 10 vor Version 1709 kennt diese Zeiten nicht: dann gilt die Vorgabe von Windows
         }
 
+        /// <summary>So lange wird auf Fragen und auf die Eingabezeile geachtet; nach LoginReminder ohne Annahme steht das im Status.</summary>
+        private static readonly TimeSpan Settling = TimeSpan.FromMinutes(3), LoginReminder = TimeSpan.FromSeconds(20);
+
         private async Task ReadLoopAsync(Session session, NetworkStream s, CancellationToken ct)
         {
             var buf = new byte[4096];
             var line = new StringBuilder();
-            bool loggedIn = false, askedHistory = false;
-            var loginDeadline = DateTime.UtcNow.AddSeconds(4);
+            var login = new ClusterLogin(session.Callsign);
+            bool reported = false, reminded = false, askedHistory = false;
+            var watch = System.Diagnostics.Stopwatch.StartNew(); // unabhängig von der PC-Uhr
+            var lastData = TimeSpan.Zero;
+            // Nach jeder Ausgabe: angenommen? Befehle möglich?
+            Action advance = () =>
+            {
+                if (login.Done && !reported) { reported = true; RaiseState(session, true, L.T("Verbunden mit ") + session.Host + ":" + session.Port); }
+                if (login.Ready && !askedHistory) { askedHistory = true; Write(session, HistoryCommand); }
+            };
             int iac = 0; // 0 normal, 1 nach IAC, 2 Optionsbyte erwartet, 3 Subnegotiation
             byte verb = 0;
             var readTask = (Task<int>?)null;
             while (!ct.IsCancellationRequested)
             {
                 readTask ??= s.ReadAsync(buf, 0, buf.Length, ct);
-                var done = await Task.WhenAny(readTask, Task.Delay(1000, ct)).ConfigureAwait(false);
-                if (done != readTask)
+                // Nur bis zur Eingabezeile auf Pausen achten: Frage und Eingabezeile kommen meist ohne Zeilenende. Danach reicht das Warten auf Daten.
+                if (!askedHistory && watch.Elapsed < Settling && await Task.WhenAny(readTask, Task.Delay(ClusterLogin.Quiet, ct)).ConfigureAwait(false) != readTask)
                 {
-                    // Manche Cluster schicken die Login-Aufforderung ohne Zeilenende oder gar nicht
-                    if (!loggedIn && (DateTime.UtcNow > loginDeadline || IsLoginPrompt(line.ToString())))
+                    login.Received(line.ToString());
+                    advance();
+                    if (login.AnswerNow(watch.Elapsed - lastData))
                     {
-                        Login(session); loggedIn = true; line.Clear();
+                        Write(session, session.Callsign);
+                        if (line.Length > 0) { RaiseLine(session, line.ToString()); line.Clear(); } // die Frage selbst auch zeigen
+                        RaiseLine(session, "> " + session.Callsign);
+                    }
+                    if (!login.Done && !reminded && watch.Elapsed > LoginReminder)
+                    {
+                        reminded = true;
+                        RaiseState(session, false, L.T("Noch nicht angemeldet – bitte rechts in der Konsole nachsehen"));
                     }
                     continue;
                 }
                 int n = await readTask.ConfigureAwait(false);
                 readTask = null;
+                lastData = watch.Elapsed;
                 if (n <= 0) throw new IOException(L.T("Der Cluster hat die Verbindung beendet."));
                 for (int i = 0; i < n; i++)
                 {
@@ -418,28 +438,12 @@ namespace Ft991aBackup
                         string text = line.ToString().TrimEnd('\r', '\a');
                         line.Clear();
                         HandleLine(session, text);
-                        if (!loggedIn && IsLoginPrompt(text)) { Login(session); loggedIn = true; }
-                        else if (loggedIn && !askedHistory && text.IndexOf(session.Callsign, StringComparison.OrdinalIgnoreCase) >= 0 && text.TrimEnd().EndsWith(">"))
-                        {
-                            askedHistory = true; Write(session, HistoryCommand);
-                        }
+                        login.Received(text);
+                        advance();
                     }
                     else if (b >= 32 || b == '\t' || b == '\r') line.Append((char)b);
                 }
-                if (!loggedIn && IsLoginPrompt(line.ToString())) { Login(session); loggedIn = true; line.Clear(); }
             }
-        }
-
-        private static bool IsLoginPrompt(string text)
-        {
-            string t = text.ToLowerInvariant();
-            return t.Contains("login:") || t.Contains("call:") || t.Contains("callsign") || t.Contains("your call") || t.EndsWith("call?");
-        }
-
-        private void Login(Session session)
-        {
-            Write(session, session.Callsign);
-            RaiseLine(session, "> " + session.Callsign);
         }
 
         private void HandleLine(Session session, string text)

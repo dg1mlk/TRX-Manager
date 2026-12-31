@@ -75,13 +75,41 @@ namespace Ft991aBackup
 
         private sealed class ComboPainter : NativeWindow
         {
+            [DllImport("gdi32.dll")] private static extern int SetTextColor(IntPtr dc, int color);
+            [DllImport("gdi32.dll")] private static extern int SetBkColor(IntPtr dc, int color);
+            [DllImport("gdi32.dll")] private static extern IntPtr CreateSolidBrush(int color);
+            [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr obj);
+
             private readonly ComboBox box;
+            private IntPtr disabledBrush;
+            private Color brushColor;
+
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+            [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr h, out WinRect r);
+            [StructLayout(LayoutKind.Sequential)] private struct WinRect { public int Left, Top, Right, Bottom; }
+
+            /// <summary>Den schmalen Rand um das gesperrte Eingabefeld füllt Windows ebenfalls weiß.</summary>
+            private void FillAroundEdit(Graphics g, Rectangle all)
+            {
+                IntPtr edit = FindWindowEx(box.Handle, IntPtr.Zero, "EDIT", null);
+                WinRect w;
+                if (edit == IntPtr.Zero || !GetWindowRect(edit, out w)) return; // reine Auswahlliste
+                using (var around = new Region(all))
+                using (var b = new SolidBrush(box.BackColor))
+                {
+                    around.Exclude(box.RectangleToClient(Rectangle.FromLTRB(w.Left, w.Top, w.Right, w.Bottom)));
+                    g.FillRegion(b, around);
+                }
+            }
+
+            private void FreeBrush() { if (disabledBrush != IntPtr.Zero) DeleteObject(disabledBrush); disabledBrush = IntPtr.Zero; }
+
 
             private ComboPainter(ComboBox b)
             {
                 box = b;
                 AssignHandle(b.Handle);
-                b.HandleDestroyed += (s, e) => { ReleaseHandle(); Painted.Remove(b); };
+                b.HandleDestroyed += (s, e) => { ReleaseHandle(); FreeBrush(); Painted.Remove(b); };
             }
 
             public static void Attach(ComboBox b)
@@ -95,6 +123,16 @@ namespace Ft991aBackup
 
             protected override void WndProc(ref Message m)
             {
+                if (m.Msg == 0x0138 /*WM_CTLCOLORSTATIC*/ && !box.Enabled)
+                {
+                    // gesperrtes Eingabefeld: Windows malt es sonst weiß, auch im dunklen Design
+                    var back = box.BackColor;
+                    SetTextColor(m.WParam, ColorTranslator.ToWin32(Theme.Current.Muted));
+                    SetBkColor(m.WParam, ColorTranslator.ToWin32(back));
+                    if (disabledBrush == IntPtr.Zero || brushColor != back) { FreeBrush(); disabledBrush = CreateSolidBrush(ColorTranslator.ToWin32(back)); brushColor = back; }
+                    m.Result = disabledBrush;
+                    return;
+                }
                 base.WndProc(ref m);
                 if (m.Msg == 0x000F /*WM_PAINT*/ || m.Msg == 0x0085 /*WM_NCPAINT*/ || m.Msg == 0x0007 /*WM_SETFOCUS*/ || m.Msg == 0x0008 /*WM_KILLFOCUS*/)
                     Paint();
@@ -109,6 +147,7 @@ namespace Ft991aBackup
                     var r = new Rectangle(0, 0, box.Width, box.Height);
                     int bw = SystemInformation.VerticalScrollBarWidth;
                     var btn = new Rectangle(r.Right - bw - 1, 1, bw, r.Height - 2);
+                    if (!box.Enabled) FillAroundEdit(g, r);
                     bool hot = box.Focused || box.ClientRectangle.Contains(box.PointToClient(Cursor.Position));
                     using (var b = new SolidBrush(BarSurface.On(box) ? BarSurface.Field : box.Enabled ? t.Surface2 : t.Surface)) g.FillRectangle(b, btn);
                     float cx = btn.X + btn.Width / 2f, cy = btn.Y + btn.Height / 2f;

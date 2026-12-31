@@ -26,7 +26,7 @@ internal static class NetworkSelfTest
     public static bool Run(TextWriter output)
     {
         log = output; ok = true;
-        try { ClusterHangsUp(); Download().GetAwaiter().GetResult(); Schedule(); }
+        try { ClusterHangsUp(); ClusterSignsIn(); Download().GetAwaiter().GetResult(); Schedule(); }
         catch (Exception ex) { Check(false, ex.ToString()); }
         log.WriteLine("Netz: Cluster, Update-Download, KW-Hörplan " + (ok ? "OK" : "FEHLER"));
         return ok;
@@ -46,7 +46,60 @@ internal static class NetworkSelfTest
         Check(waiting.Wait(15000), "Cluster, der gleich auflegt, wird ohne wachsende Pause angerufen");
         client.Stop();
         server.Stop();
-        lock (states) Check(states.Count(s => s.StartsWith(L.T("Verbunden mit "), StringComparison.Ordinal)) == 3, "Zahl der Versuche: " + string.Join(" | ", states));
+        lock (states) Check(states.Count(s => s.StartsWith(L.T("Verbinde mit "), StringComparison.Ordinal)) == 3, "Zahl der Versuche: " + string.Join(" | ", states));
+    }
+
+    /// <summary>
+    /// Begrüßung wie bei dxc.ve7cc.net: Das Wort „callsign“ steht schon im Text, gefragt wird erst am Ende, und was vorher kommt, verwirft der Cluster.
+    /// </summary>
+    private static void ClusterSignsIn()
+    {
+        foreach (string text in new[] { "login: ", "Please enter your call:", "Your callsign?", "login:" }) Check(ClusterLogin.IsQuestion(text), "Frage erkannt: " + text);
+        foreach (string text in new[] { "*     Please login with a callsign indicating your country", "Portable calls are ok", "Last login: 30-Dec-2026", "New commands:" }) Check(!ClusterLogin.IsQuestion(text), "keine Frage: " + text);
+        var refused = new ClusterLogin("DL0TST-2");
+        refused.Received("login:"); Check(refused.AnswerNow(ClusterLogin.Quiet) && !refused.AnswerNow(TimeSpan.FromMinutes(1)), "eine Frage, eine Antwort");
+        refused.Received("DL0TST-2"); refused.Received("Sorry DL0TST-2 is an invalid callsign"); Check(!refused.Done, "Echo und Ablehnung sind keine Anmeldung");
+        refused.Received("login:"); Check(refused.AnswerNow(ClusterLogin.Quiet), "erneute Frage beantworten");
+        refused.Received("DL0TST de TEST-1 >"); Check(refused.Done && refused.Ready, "Eingabezeile ohne Zusatz -2");
+
+        var server = new TcpListener(IPAddress.Loopback, 0);
+        server.Start();
+        string early = "", call = "", history = "";
+        bool greenEarly = false;
+        using var signedIn = new ManualResetEventSlim();
+        using var asked = new ManualResetEventSlim();
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                using var c = server.AcceptTcpClient();
+                using var s = c.GetStream();
+                using var r = new StreamReader(s, Encoding.ASCII);
+                void Say(string text) => s.Write(Encoding.ASCII.GetBytes(text));
+                Say("Running CC Cluster software version 3.397\r\n*     Please login with a callsign indicating your country\r\n");
+                Thread.Sleep(700); // Pause mitten in der Begrüßung
+                Say("*     Portable calls are ok\r\nNew commands:\r\n");
+                Thread.Sleep(100);
+                while (s.DataAvailable) early += (char)s.ReadByte();
+                Say("Please enter your call:");
+                call = r.ReadLine() ?? "";
+                greenEarly = signedIn.IsSet;
+                Say("DL0TST de TEST-1 31-Dec-2026 0951Z CCC >"); // Eingabezeile ohne Zeilenende
+                history = r.ReadLine() ?? "";
+                asked.Set();
+                Thread.Sleep(500);
+            }
+            catch (IOException) { }
+            catch (SocketException) { }
+        });
+        using var client = new DxClusterClient();
+        client.State += (ok, _) => { if (ok) signedIn.Set(); };
+        client.Start("127.0.0.1", ((IPEndPoint)server.LocalEndpoint).Port, "DL0TST");
+        Check(asked.Wait(15000), "Anmeldung nach langer Begrüßung kommt nicht zustande");
+        Check(early == "" && call == "DL0TST" && history == DxClusterClient.HistoryCommand, "Anmeldung: zu früh „" + early.Trim() + "“, Rufzeichen „" + call + "“, danach „" + history + "“");
+        Check(!greenEarly && signedIn.IsSet, "„Verbunden“ erst nach der Anmeldung");
+        client.Stop();
+        server.Stop();
     }
 
     /// <summary>Liefert einmal Daten, dann nichts mehr.</summary>
