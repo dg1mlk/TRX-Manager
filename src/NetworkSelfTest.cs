@@ -26,10 +26,38 @@ internal static class NetworkSelfTest
     public static bool Run(TextWriter output)
     {
         log = output; ok = true;
-        try { ClusterHangsUp(); ClusterSignsIn(); Download().GetAwaiter().GetResult(); Schedule(); }
+        try { ClusterHangsUp(); ClusterStopped(); ClusterSignsIn(); Download().GetAwaiter().GetResult(); Schedule(); }
         catch (Exception ex) { Check(false, ex.ToString()); }
         log.WriteLine("Netz: Cluster, Update-Download, KW-Hörplan " + (ok ? "OK" : "FEHLER"));
         return ok;
+    }
+
+    /// <summary>Trennen, während auf die Anmeldefrage gewartet wird: Der abgebrochene Lesevorgang darf nicht als unerwarteter Fehler in fehler.txt landen.</summary>
+    private static void ClusterStopped()
+    {
+        int unseen = 0;
+        EventHandler<UnobservedTaskExceptionEventArgs> count = (_, e) => { if (e.Exception.ToString().Contains("Sockets")) Interlocked.Increment(ref unseen); };
+        var server = new TcpListener(IPAddress.Loopback, 0);
+        server.Start();
+        TaskScheduler.UnobservedTaskException += count;
+        try
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                using var reading = new ManualResetEventSlim();
+                using var client = new DxClusterClient();
+                client.State += (_, text) => { if (text.StartsWith(L.F("Anmeldung bei {0} …", "127.0.0.1").Split("127")[0], StringComparison.Ordinal)) reading.Set(); };
+                client.Start("127.0.0.1", ((IPEndPoint)server.LocalEndpoint).Port, "W9XYZ");
+                using var accepted = server.AcceptTcpClient();
+                Check(reading.Wait(5000), "Cluster: keine Anmeldung");
+                Thread.Sleep(100);
+                client.Stop();
+                Thread.Sleep(50);
+            }
+            for (int i = 0; i < 3; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); }
+            Check(unseen == 0, $"Cluster getrennt: {unseen} abgebrochene Lesevorgänge nicht abgefangen");
+        }
+        finally { TaskScheduler.UnobservedTaskException -= count; server.Stop(); }
     }
 
     /// <summary>Der Cluster nimmt an und legt sofort auf: Die Wartezeit muss trotzdem wachsen.</summary>
