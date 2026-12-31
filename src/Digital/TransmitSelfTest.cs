@@ -2042,7 +2042,8 @@ internal static class TransmitSelfTest
                 refuse(true);
                 live.Set(pwr, "10");
                 string expected = L.F("{0}: Das Gerät hat den Wert beim Senden nicht übernommen, eingestellt ist {1}.", pwr.Label, "|").Split('|')[0];
-                Check(SpinWait.SpinUntil(() => Said(expected), 4000) && Math.Abs(int.Parse(Last("PWR") ?? "0") - int.Parse(wanted)) <= 1, name + ": abgelehnte Leistung nicht gemeldet: " + Last("PWR"));
+                bool Kept() => Math.Abs(int.Parse(Last("PWR") ?? "0") - int.Parse(wanted)) <= 1; // der zurückgelesene Wert kommt gleich nach der Meldung
+                Check(SpinWait.SpinUntil(() => Said(expected) && Kept(), 4000), $"{name}: abgelehnte Leistung nicht gemeldet: {Last("PWR")}, Meldung {Said(expected)}");
                 refuse(false);
             }
             job.Release();

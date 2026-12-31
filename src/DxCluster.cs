@@ -391,7 +391,12 @@ namespace Ft991aBackup
             var readTask = (Task<int>?)null;
             while (!ct.IsCancellationRequested)
             {
-                readTask ??= s.ReadAsync(buf, 0, buf.Length, ct);
+                if (readTask == null)
+                {
+                    readTask = s.ReadAsync(buf, 0, buf.Length, ct);
+                    // Wird während der Pause unten getrennt, wartet niemand mehr darauf: Der Abbruch gilt trotzdem als gesehen und landet nicht in fehler.txt
+                    _ = readTask.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                }
                 // Nur bis zur Eingabezeile auf Pausen achten: Frage und Eingabezeile kommen meist ohne Zeilenende. Danach reicht das Warten auf Daten.
                 if (!askedHistory && watch.Elapsed < Settling && await Task.WhenAny(readTask, Task.Delay(ClusterLogin.Quiet, ct)).ConfigureAwait(false) != readTask)
                 {
