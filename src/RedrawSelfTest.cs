@@ -155,14 +155,17 @@ namespace Ft991aBackup
         private static void DigitalResize()
         {
             using var page = new Digital.DigitalPage(new RigControl(() => null)) { Automatic = false, Visible = true };
-            using var form = Window(page, 1480, 760);
+            // feste Größe unabhängig vom Bildschirm: Windows begrenzt Fenster auf ihn, Behälter darin nicht
+            using var area = new Panel { Size = new Size(1480, 760) };
+            area.Controls.Add(page);
+            using var form = Window(area, 900, 700);
             var bar = Find<Digital.DigitalTransmitPanel>(page)!;
             var viewport = page.Controls.OfType<Panel>().First(p => p.AutoScroll);
             int painted = 0, narrow = 0;
             bar.Paint += (_, _) => painted++;
             foreach (string mode in new[] { "WSPR", "FT8", "CW" })
             {
-                form.Height = 760;
+                area.Height = 760;
                 page.TestSelect(mode);
                 form.Update();
                 int width = viewport.Controls[0].Width;
@@ -171,14 +174,14 @@ namespace Ft991aBackup
                 foreach (int height in new[] { 660, 760 })
                 {
                     painted = narrow = 0;
-                    form.Height = height;
+                    area.Height = height;
                     Check(narrow == 0 && !viewport.VerticalScroll.Visible, $"{mode}, Höhe {height}: Rollbalken erschien");
                     Check(painted == 1, $"{mode}, Höhe {height}: {painted}-mal gezeichnet statt einmal");
                 }
                 viewport.Controls[0].SizeChanged -= sized;
-                form.Height = 300;
+                area.Height = 300;
                 Check(viewport.VerticalScroll.Visible, $"{mode}: Rollbalken fehlt im niedrigen Fenster");
-                form.Height = 400;
+                area.Height = 400;
                 Check(viewport.VerticalScroll.Visible == viewport.Controls[0].Height > viewport.Height, $"{mode}: Rollbalken falsch nach dem Vergrößern");
             }
         }
