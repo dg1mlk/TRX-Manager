@@ -157,7 +157,7 @@ Bedienung:
 - Gesendet wird nur mit Rufzeichen, nur in Amateurfunkbändern und höchstens 3 Minuten. **Esc**, ein anderes Fenster oder ein anderer Reiter beenden das Senden sofort. Der Lautsprecher am PC ist beim Senden stumm.
 - Der Knopf **TX** im Kopf sendet weiter mit dem Mikrofon am Gerät.
 
-Der Live-Betrieb startet nach dem Programmstart von selbst, sobald die Verbindung steht. Der Knopf **„⏸ Live“** oben rechts neben ⏻ pausiert ihn und gibt den COM-Port frei, z. B. für WSJT-X; **„▶ Live“** verbindet wieder. Beim Lesen und Schreiben einer Sicherung pausiert Live automatisch.
+Der Live-Betrieb startet nach dem Programmstart von selbst, sobald die Verbindung steht. Der Knopf **„⏸ Live“** oben rechts neben ⏻ pausiert ihn und gibt den COM-Port frei, z. B. für WSJT-X; **„▶ Live“** verbindet wieder. Der Schalter ⏻ darunter zeigt bei laufendem Live-Betrieb, ob das Gerät ein- oder ausgeschaltet ist, und schaltet es um. Ohne Live-Betrieb steht dort nur das Symbol in Grau, weil der Zustand dann nicht bekannt ist. Beim Lesen und Schreiben einer Sicherung pausiert Live automatisch.
 
 ## DX-Cluster
 Der Reiter zeigt DX-Meldungen eines Clusters (Telnet).

@@ -20,7 +20,7 @@ namespace Ft991aBackup
         private readonly Label lblBy = new Label { Text = "by dg1mlk.de", UseMnemonic = false, AutoSize = true, Cursor = Cursors.Hand, Padding = Padding.Empty, Margin = Padding.Empty };
         private readonly ModernButton btnTheme = new ModernButton("☾  Dunkel", ButtonKind.Ghost);
         /// <summary>Gerät ein-/ausschalten (PS-Befehl über den Live-Betrieb), nur sichtbar solange der Live-Betrieb den Port hält.</summary>
-        private readonly PowerButton btnPower = new PowerButton { Enabled = false };
+        private readonly PowerButton btnPower = new PowerButton();
         /// <summary>Zahnrad oben rechts neben der Verbindungsanzeige: Verbindungseinstellungen (Gerät, Port, WLAN).</summary>
         private readonly ModernButton btnGear = new ModernButton("⚙", ButtonKind.Ghost);
         /// <summary>Gespeichertes Gerät wählen (auch im laufenden Betrieb), oben rechts neben der Verbindungsanzeige.</summary>
@@ -267,6 +267,7 @@ namespace Ft991aBackup
             ThemeControls.Apply(this); // Auswahlfelder, Bildlaufleisten, Unterreiter überall im Programmdesign
             UpdateUi();
             if (ErrorReport.TakeCrash()) Log(L.F("Der TRX Manager wurde beim letzten Mal durch einen Fehler beendet. Einzelheiten stehen in {0}", ErrorReport.FilePath));
+            UpdatePowerButton(); // Hinweise für „Live“ und ⏻ schon vor der ersten Verbindung
             Log(L.T("Willkommen! Daten mit „Aus Gerät lesen“ holen oder eine Sicherung öffnen."));
 
             Load += (s, e) =>
@@ -2263,7 +2264,7 @@ namespace Ft991aBackup
             }
         }
 
-        /// <summary>⏻-Knopf: sichtbar, solange der Live-Betrieb läuft; Beschriftung je nach Gerätezustand.</summary>
+        /// <summary>⏻-Knopf: Beschriftung je nach Gerätezustand, ohne Live-Betrieb nur das Symbol.</summary>
         private void UpdatePowerButton()
         {
             bool running = live != null && live.Running;
@@ -2273,10 +2274,10 @@ namespace Ft991aBackup
             btnLive.Invalidate();
             bool on = running && live.RadioOn != false;
             btnPower.Visible = true;
-            btnPower.Enabled = running; // ohne Live-Betrieb keine Verbindung zum Schalten
+            btnPower.Ready = running; // ohne Live-Betrieb keine Verbindung zum Schalten
             btnPower.On = on;
             btnPower.Invalidate();
-            powerTip.SetToolTip(btnPower, on ? RigProfiles.Brand(L.T("FT-991A ausschalten")) : RigProfiles.Brand(L.T("FT-991A einschalten")));
+            powerTip.SetToolTip(btnPower, !running ? L.T("Gerät ein- und ausschalten: erst „Live“ starten") : on ? RigProfiles.Brand(L.T("FT-991A ausschalten")) : RigProfiles.Brand(L.T("FT-991A einschalten")));
             PlaceHeader();
         }
 
