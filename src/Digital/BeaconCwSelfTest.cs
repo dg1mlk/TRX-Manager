@@ -78,11 +78,19 @@ internal static class BeaconCwSelfTest
         }
         var beacon = Read(Signal("OE3XAC", 6, 4, .05));
         Check(beacon.Count == 4, "Dauerstrich: " + beacon.Count + " von 4 Rufzeichen gelesen: " + beacon.Text);
+        // Schwund im Dauerstrich darf keine Zeichen ergeben, und der Text danach muss vollständig sein
+        const string message = "DE OE3XAC JN57MT PWR 50W";
+        foreach (double seconds in new[] { 5.0, 18 })
+        {
+            var fading = Read(Signal(message, seconds, 3, .03, .7, .8));
+            string expected = string.Join(" ", Enumerable.Repeat(message, 3));
+            Check(fading.Text.Trim() == expected, "Dauerstrich mit Schwund, " + seconds + " s: " + fading.Text);
+        }
         var noise = Read(Signal("", 0, 1, .2, 40));
         Check(noise.Length == 0, "Rauschen ergibt Text: " + noise.Text);
     }
 
-    private static short[] Signal(string text, double carrier, int rounds, double noise, double silence = 1)
+    private static short[] Signal(string text, double carrier, int rounds, double noise, double silence = 1, double fade = 0)
     {
         var random = new Random(5);
         var keyed = text.Length == 0 ? [] : CwEncoder.Audio(text, Rate, 700, 16);
@@ -93,6 +101,8 @@ internal static class BeaconCwSelfTest
         {
             int at = i % one;
             double tone = at < keyed.Length ? keyed[at] / peak : at < keyed.Length + solid ? Math.Sin(2 * Math.PI * 700 * at / Rate) : 0;
+            // Schwund nur im Dauerstrich, rund alle 2,5 s
+            if (at >= keyed.Length) tone *= 1 - fade * (.5 - .5 * Math.Cos(2 * Math.PI * .4 * (at - keyed.Length) / Rate));
             double g = Math.Sqrt(-2 * Math.Log(1 - random.NextDouble())) * Math.Cos(2 * Math.PI * random.NextDouble());
             pcm[i] = (short)Math.Clamp((tone * .3 + g * noise) * 32767, -32767, 32767);
         }

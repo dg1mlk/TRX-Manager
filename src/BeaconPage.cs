@@ -675,7 +675,7 @@ namespace Ft991aBackup
             if (!reader.Running) return heardText + (reader.Problem ?? L.T("Toneingang wird geöffnet …"));
             if (reader.Silent) return heardText + L.T("kein Ton vom Gerät");
             if (!reader.Locked) return heardText + L.T("hört zu, kein CW erkannt");
-            string cw = L.F("CW mit {0} WpM, Ton {1} Hz", reader.Wpm, reader.ToneHz);
+            string cw = L.F("CW mit {0} WpM, Ton {1} Hz", reader.Wpm, reader.ToneHz) + (reader.InCarrier ? "  ·  " + L.T("Dauerträger") : "");
             return heardText + cw + (cwText.Count > 0 ? "" : "  ·  " + L.T("Rufzeichen noch nicht erkannt"));
         }
 

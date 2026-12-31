@@ -898,6 +898,7 @@ Gerät steht auf einer anderen Frequenz¦Radio is on another frequency¦La radio
 kein Toneingang, bitte im Reiter Digital wählen¦no audio input, please select it in the Digital tab¦aucune entrée audio, à choisir dans l'onglet Numérique¦sin entrada de audio, selecciónela en la pestaña Digital¦nessun ingresso audio, selezionarlo nella scheda Digitale
 Toneingang wird geöffnet …¦Opening audio input …¦Ouverture de l'entrée audio …¦Abriendo la entrada de audio …¦Apertura dell'ingresso audio …
 kein Ton vom Gerät¦no sound from the radio¦pas de son de la radio¦sin sonido de la radio¦nessun suono dalla radio
+Dauerträger¦steady carrier¦porteuse continue¦portadora continua¦portante continua
 hört zu, kein CW erkannt¦listening, no CW detected¦à l'écoute, pas de CW détectée¦escuchando, no se detecta CW¦in ascolto, nessun CW rilevato
 CW mit {0} WpM, Ton {1} Hz¦CW at {0} WPM, tone {1} Hz¦CW à {0} mots/min, tonalité {1} Hz¦CW a {0} PPM, tono {1} Hz¦CW a {0} PPM, tono {1} Hz
 Rufzeichen noch nicht erkannt¦callsign not recognised yet¦indicatif pas encore reconnu¦indicativo aún no reconocido¦nominativo non ancora riconosciuto
