@@ -387,7 +387,7 @@ internal sealed class CwReceiver
     /// sonst beginnt der Abschnitt in einer Pause beliebiger Länge. inCarrier: der Abschnitt beginnt in einem Dauerträger.
     /// </summary>
     private static List<Segment> BestPath((double[] Keyed, double[] Carrier) likelihood, double unit, bool afterMark, out double score,
-        bool inCarrier = false)
+        bool inCarrier = false, int carrierAtLeast = 0)
     {
         var (llr, steady) = likelihood;
         var n = llr.Length;
@@ -427,7 +427,7 @@ internal sealed class CwReceiver
                 cost[k][d - low[k]] = .5 * e * e + SegmentCost;
             }
         }
-        var carrierMinimum = (int)Math.Ceiling(CarrierUnits * unit);
+        var carrierMinimum = Math.Max(carrierAtLeast, (int)Math.Ceiling(CarrierUnits * unit));
         var wordMinimum = Math.Max(2, (int)Math.Round(5 * unit));
         for (var t = 1; t <= n; t++)
         {
@@ -509,17 +509,35 @@ internal sealed class CwReceiver
         var short_ = Likelihood(from, 6 / .75);       // 30 ms: schnell genug für 40 WPM
         var long_ = Likelihood(from, 12 / .75);       // 60 ms: für langsames, leises CW
         (double Unit, double Score, int Marks) best = (0, double.MinValue, 0);
+        var top = double.MinValue;
+        // Für alle Tempi gleich, sonst gälten Striche von langsamem CW bei einem hohen Tempo als Dauerträger
+        const int carrier = (int)(.8 / StepSeconds);
         foreach (var wpm in Speeds)
         {
             var unit = 1.2 / wpm / StepSeconds;
-            var path = BestPath(unit >= 16 ? long_ : short_, unit, false, out var score);
-            // Ein Dauerträger sagt nichts über das Tempo und ist kein Grund zum Einrasten
-            foreach (var s in path) if (s.Kind == Kind.Carrier) score -= s.Score - CarrierCost;
-            if (score > best.Score) best = (unit, score, path.Count(s => s.Kind <= Kind.Dash));
+            var path = BestPath(unit >= 16 ? long_ : short_, unit, false, out var score, carrierAtLeast: carrier);
+            // Der lange Filter zählt je Rasterschritt nur halb so viel. Zum Vergleich der Tempi daher überall denselben Maßstab nehmen,
+            // sonst gewinnt bei langsamem CW ein doppelt so hohes Tempo, und aus Punkten werden Striche.
+            var compared = score;
+            foreach (var s in path)
+            {
+                if (s.Kind is not (Kind.Dot or Kind.Dash or Kind.Carrier)) continue;
+                if (unit >= 16)
+                {
+                    var common = s.Kind == Kind.Carrier ? short_.Carrier : short_.Keyed;
+                    compared -= s.Score;
+                    for (var i = s.Start; i < s.End; i++) compared += common[i];
+                }
+                // Ein Dauerträger ist kein Grund zum Einrasten
+                if (s.Kind == Kind.Carrier) score -= s.Score - CarrierCost;
+            }
+            if (compared <= top) continue;
+            top = compared;
+            best = (unit, score, path.Count(s => s.Kind <= Kind.Dash));
         }
         if (best.Marks < 3) return best;
         // Verfeinern aus den gefundenen Längen
-        var fine = BestPath(best.Unit >= 16 ? long_ : short_, best.Unit, false, out _);
+        var fine = BestPath(best.Unit >= 16 ? long_ : short_, best.Unit, false, out _, carrierAtLeast: carrier);
         double length = 0, units = 0;
         foreach (var s in fine)
         {
