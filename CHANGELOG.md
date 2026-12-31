@@ -21,6 +21,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - FT8/FT4: Nach einem Bandwechsel verschwinden die CQ-Kacheln und die vorbereitete Antwort des alten Bandes, nach dem Drehen um mehr als 1 kHz die Kacheln. Bisher ließ sich damit eine Station anrufen, die auf der neuen Frequenz gar nicht zu erreichen ist. Ältere Meldungen in der Liste bleiben zum Nachlesen, ein Klick darauf bereitet nichts mehr vor.
 
 ### Behoben
+- CW: Langsames CW mit 8 bis 10 WpM wurde mit etwa doppeltem Tempo gelesen, es kamen fast nur T und M. Jetzt stimmen Tempo und Text.
 - CW: Der lange Dauerträger einer Bake wurde bei Schwund als Folge von Strichen, „?“ und Bruchstücken gelesen, und vom Text danach fehlte der Anfang. Jetzt bleibt es während des Trägers still, und der Text danach wird wieder von Anfang an gelesen. Auf der Bakenseite steht dann „Dauerträger“. Das gilt auch für CW im Reiter Digital.
 - Protokoll: Beim Auf- und Zuklappen flimmerte die Seite darüber, am stärksten im Reiter Digital. Sie ordnet sich jetzt nur noch einmal neu an, und Digital zeichnet beim Ändern der Fenstergröße nur den fertigen Stand.
 - FT8/FT4: Wechselt die Gegenstation ihren Takt, sendet das Programm jetzt immer in dem Takt, in dem sie zuhört. Bisher konnte es nach einer Rückfrage gleichzeitig mit ihr senden.

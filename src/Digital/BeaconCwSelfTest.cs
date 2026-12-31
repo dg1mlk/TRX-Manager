@@ -86,14 +86,20 @@ internal static class BeaconCwSelfTest
             string expected = string.Join(" ", Enumerable.Repeat(message, 3));
             Check(fading.Text.Trim() == expected, "Dauerstrich mit Schwund, " + seconds + " s: " + fading.Text);
         }
+        // Tempo: Langsames CW darf nicht mit doppeltem Tempo gelesen werden (aus Punkten würden Striche)
+        foreach (double wpm in new[] { 8.0, 10, 14, 25 })
+        {
+            var speed = Read(Signal(message, 0, 1, .03, 3, wpm: wpm));
+            Check(speed.Text.Trim() == message, wpm + " WpM: " + speed.Text);
+        }
         var noise = Read(Signal("", 0, 1, .2, 40));
         Check(noise.Length == 0, "Rauschen ergibt Text: " + noise.Text);
     }
 
-    private static short[] Signal(string text, double carrier, int rounds, double noise, double silence = 1, double fade = 0)
+    private static short[] Signal(string text, double carrier, int rounds, double noise, double silence = 1, double fade = 0, double wpm = 16)
     {
         var random = new Random(5);
-        var keyed = text.Length == 0 ? [] : CwEncoder.Audio(text, Rate, 700, 16);
+        var keyed = text.Length == 0 ? [] : CwEncoder.Audio(text, Rate, 700, wpm);
         float peak = keyed.Length == 0 ? 1 : keyed.Max();
         int solid = (int)(carrier * Rate), pause = (int)(silence * Rate), one = keyed.Length + solid + pause;
         var pcm = new short[one * rounds];
