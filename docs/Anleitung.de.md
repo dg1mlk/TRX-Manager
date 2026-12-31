@@ -362,7 +362,7 @@ Alles Weitere gilt für alle Ansichten, wo nichts anderes steht.
 **Aktuell halten:**
 - Ein Sendeplan liegt dem Programm bei.
 - Ist der gespeicherte Plan älter als 7 Tage oder aus einer anderen Saison, lädt das Programm beim ersten Öffnen den aktuellen Plan.
-- **„Aktualisieren“** lädt ihn sofort.
+- **⟳** (Aktualisieren) oben rechts lädt ihn sofort. Links daneben stehen Quelle und Stand des Plans; ist das Fenster dafür zu schmal, zeigt sie der Hinweis an der Taste.
 - Die Sendepläne wechseln Ende März und Ende Oktober (Sommer- und Winterplan).
 
 ## Baken
@@ -507,7 +507,7 @@ Für ein vollständiges Abbild gibt es die SD-Karten-Sicherung am Gerät.
 
 **Klick auf DX-Meldung oder Sendung tut nichts:** Der Live-Betrieb muss laufen.
 
-**KW-Hörplan lädt nicht:** Ohne Internet bleibt der beiliegende oder zuletzt geladene Plan aktiv. Später „Aktualisieren“.
+**KW-Hörplan lädt nicht:** Ohne Internet bleibt der beiliegende oder zuletzt geladene Plan aktiv. Später oben rechts ⟳ (Aktualisieren) drücken.
 
 **Für Rückfragen:** Das Protokoll unten enthält alle Meldungen; bei Problemen hilft ein Auszug davon.
 

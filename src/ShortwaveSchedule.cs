@@ -369,7 +369,7 @@ namespace Ft991aBackup
         }
 
         /// <summary>Kopfzeile „# EiBi b26, geladen 2026-12-13“ → „EiBi B26, Stand 13.12.2026“.</summary>
-        private static string SourceText(string[] lines)
+        internal static string SourceText(string[] lines)
         {
             var head = lines.FirstOrDefault(l => l.StartsWith("# EiBi ")) ?? "";
             var m = Regex.Match(head, "^# EiBi ([ab]\\d\\d), geladen (\\d{4})-(\\d{2})-(\\d{2})");

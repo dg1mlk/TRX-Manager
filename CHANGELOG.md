@@ -12,6 +12,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Leere Listen (Speicher, Menü-Einstellungen, DX-Cluster, Logbuch) sagen jetzt, was dort erscheint, und bieten den nächsten Schritt als Schaltfläche an. Ohne verbundenes Gerät stehen im Live-Betrieb „Gerät einrichten“ und „Simulation ausprobieren“.
 
 ### Geändert
+- KW-Hörplan: Die Kopfzeile ist aufgeräumt. „Rundfunk“, „Zahlensender“ und „Normalfrequenz“ stehen in einer Umschaltleiste wie im Reiter Digital und sehen nicht mehr aus wie die Hauptreiter. Rechts stehen die Zahl der Sendungen, Quelle und Stand, daneben klein ⟳ zum Aktualisieren. Im schmalen Fenster wird die nächste Zahlensendung nicht mehr abgeschnitten.
 - Der Schalter ⏻ oben rechts zeigt ohne Live-Betrieb nur noch das Symbol statt „AUS“, weil der Zustand des Geräts dann nicht bekannt ist. Der Hinweis dazu sagt, dass zuerst „Live“ laufen muss.
 - Hinweise wie „Gerät nicht verbunden“ nennen die richtige Taste („Live“ oben rechts). Wird kein COM-Port gefunden, steht das jetzt im Live-Betrieb und nicht nur im zugeklappten Protokoll.
 - FT8/FT4: Nach einem Bandwechsel verschwinden die CQ-Kacheln und die vorbereitete Antwort des alten Bandes, nach dem Drehen um mehr als 1 kHz die Kacheln. Bisher ließ sich damit eine Station anrufen, die auf der neuen Frequenz gar nicht zu erreichen ist. Ältere Meldungen in der Liste bleiben zum Nachlesen, ein Klick darauf bereitet nichts mehr vor.
