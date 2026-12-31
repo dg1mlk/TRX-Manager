@@ -52,6 +52,7 @@ namespace Ft991aBackup
             new(1, "Netz", NetworkSelfTest.Run),
             new(1, "Eigene Station", OwnStationSelfTest.Run),
             new(1, "Fensterlage", WindowPlacementSelfTest.Run),
+            new(1, "Wachhalten", KeepAwakeSelfTest.Run),
             new(1, "Bildfenster", Digital.ImageViewSelfTest.Run),
             new(5, "Baken mitlesen", Digital.BeaconCwSelfTest.Run)
         };
