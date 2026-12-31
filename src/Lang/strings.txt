@@ -568,6 +568,7 @@ Zeiten in UTC und Ortszeit¦Times in UTC and local time¦Heures en UTC et heure 
 Daten: EiBi (www.eibispace.de)¦Data: EiBi (www.eibispace.de)¦Données : EiBi (www.eibispace.de)¦Datos: EiBi (www.eibispace.de)¦Dati: EiBi (www.eibispace.de)
 Sendeplan wird geladen …¦Loading schedule …¦Chargement de la grille …¦Cargando horario …¦Caricamento palinsesto …
 Laden fehlgeschlagen¦Loading failed¦Échec du chargement¦Error al cargar¦Caricamento non riuscito
+{0} jetzt auf Sendung¦{0} on air now¦{0} en cours¦{0} en el aire ahora¦{0} in onda ora
 {0} Sendungen, {1} jetzt auf Sendung¦{0} broadcasts, {1} on air now¦{0} émissions, {1} en cours¦{0} emisiones, {1} en el aire ahora¦{0} trasmissioni, {1} in onda ora
 Ortszeit¦Local time¦Heure locale¦Hora local¦Ora locale
 Sender¦Station¦Station¦Emisora¦Emittente
