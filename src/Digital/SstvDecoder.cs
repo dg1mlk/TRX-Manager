@@ -81,6 +81,9 @@ internal sealed class SstvDecoder
     public event Action<string, int, int>? ImageStarted;
     public event Action<int, byte[]>? LineReady;
     public event Action<string>? ModeIdentified;
+    /// <summary>Genug Zeilen mit echtem Synchronimpuls: Das begonnene Bild ist kein Fehlstart (einmal je Bild).</summary>
+    public event Action? ImageProven;
+    private SstvProof _proof = new();
 
     public SstvDecoder(int sampleRate, SstvSettings settings)
     {
@@ -281,6 +284,7 @@ internal sealed class SstvDecoder
         _period = _priorPeriod = PeriodMs(mode) * _rate / 1000 * (1 + _settings.SlantPpm / 1e6);
         _syncs.Clear();
         _missedSyncs = _jumps = 0;
+        _proof = new();
         _robotParity = 0;
         _robotY = _robotChroma = null;
         ImageStarted?.Invoke(mode.Name, mode.Width, mode.Height);
@@ -388,8 +392,9 @@ internal sealed class SstvDecoder
             shares[k] = ToneShare(first + k, length, 1200 + _offset);
             if (shares[k] > shares[best]) best = k;
         }
-        if (shares[best] < .4 || best == 0 || best == shares.Length - 1) { _missedSyncs++; return; }
+        if (shares[best] < .4 || best == 0 || best == shares.Length - 1) { _missedSyncs++; _proof.Add(false); return; }
         _missedSyncs = 0;
+        if (_proof.Add(true)) ImageProven?.Invoke();
         _lastRealSync = _count;
 
         // Feinlage: Sync (1200 Hz) und anschließende Schwarzschulter (1500 Hz) gemeinsam einpassen. Der Sync

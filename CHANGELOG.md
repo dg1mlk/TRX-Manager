@@ -5,6 +5,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ## [Unveröffentlicht]
 
 ### Neu
+- Empfangene Wetterfax- und SSTV-Bilder speichert das Programm immer von selbst als PNG, im Ordner Bilder\TRX-Manager. Der Dateiname nennt Datum, Uhrzeit (UTC), Betriebsart und Frequenz. Auch angefangene Bilder bleiben erhalten, wenn der Empfang abreißt, die Frequenz oder Betriebsart wechselt oder das Programm geschlossen wird. Fehlstarts und Rauschen werden nicht gespeichert, vorhandene Dateien nie überschrieben. Wer ein Bild danach dreht, dreht auch die Datei. „Ordner öffnen“ über dem Bild und im Bildfenster führt dorthin.
+- Wetterfax: Nach 8000 Zeilen (gut einer Stunde) beginnt ein neues Bild. Bisher ging alles Weitere verloren, wenn das Stoppsignal nicht erkannt wurde.
 - Solange der TRX Manager läuft, gehen Notebook und Bildschirm nicht mehr von selbst aus: kein Energiesparmodus, kein Ruhezustand. Nach dem Beenden gelten wieder die Einstellungen von Windows, geändert werden sie nicht. Zuklappen, Ein/Aus-Taste und „Energie sparen“ im Startmenü wirken weiter, ebenso das Abschalten bei leerem Akku.
 - Das Programm öffnet sich so, wie es zuletzt geschlossen wurde: Größe, Lage, Vollbild und Reiter, je Programmfenster eigen. Fehlt der Bildschirm von damals, kommt das Fenster auf den vorhandenen. Beim allerersten Start ist es größer als bisher, damit im Reiter Digital alles Platz hat.
 - Tastenkürzel: Strg+1 bis Strg+8 wechseln den Reiter, Strg+F springt ins Suchfeld des Reiters, Strg+L öffnet die Eingabe der Frequenz im Kopf.
@@ -19,7 +21,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - FT8/FT4: Nach einem Bandwechsel verschwinden die CQ-Kacheln und die vorbereitete Antwort des alten Bandes, nach dem Drehen um mehr als 1 kHz die Kacheln. Bisher ließ sich damit eine Station anrufen, die auf der neuen Frequenz gar nicht zu erreichen ist. Ältere Meldungen in der Liste bleiben zum Nachlesen, ein Klick darauf bereitet nichts mehr vor.
 
 ### Behoben
-- CW: Der lange Dauerträger einer Bake wurde bei Schwund als Folge von Strichen, „?“ und Bruchstücken gelesen, und vom Text danach fehlte der Anfang. Jetzt bleibt es während des Trägers still, und der Text danach kommt vollständig. Auf der Bakenseite steht dann „Dauerträger“. Das gilt auch für CW im Reiter Digital.
+- CW: Der lange Dauerträger einer Bake wurde bei Schwund als Folge von Strichen, „?“ und Bruchstücken gelesen, und vom Text danach fehlte der Anfang. Jetzt bleibt es während des Trägers still, und der Text danach wird wieder von Anfang an gelesen. Auf der Bakenseite steht dann „Dauerträger“. Das gilt auch für CW im Reiter Digital.
+- Protokoll: Beim Auf- und Zuklappen flimmerte die Seite darüber, am stärksten im Reiter Digital. Sie ordnet sich jetzt nur noch einmal neu an, und Digital zeichnet beim Ändern der Fenstergröße nur den fertigen Stand.
 - FT8/FT4: Wechselt die Gegenstation ihren Takt, sendet das Programm jetzt immer in dem Takt, in dem sie zuhört. Bisher konnte es nach einer Rückfrage gleichzeitig mit ihr senden.
 - FT8/FT4: Rückfrage und Ende des Kontakts kommen erst, wenn der Takt der Gegenstation ganz ausgewertet ist. Bisher konnte eine Antwort mit etwas Zeitversatz zu spät kommen, obwohl sie noch gelesen wurde.
 - FT8/FT4: Dauert das Auswerten auf einem langsamen Rechner einmal zu lange, geht dieselbe Meldung im nächsten Takt hinaus. Bisher konnte der Ablauf mit „kein Empfang“ anhalten oder ein wiederholtes RR73 unbeantwortet bleiben.

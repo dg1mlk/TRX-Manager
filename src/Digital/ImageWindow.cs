@@ -11,7 +11,7 @@ internal sealed class ImageWindow : Form
     private readonly ModernButton fit = new(L.T("Einpassen")), original = new(L.T("Originalgröße"));
     private readonly ModernButton smaller = new("−"), larger = new("+");
     private readonly ModernButton left = new(L.T("↺  Links drehen")), right = new(L.T("↻  Rechts drehen"));
-    private readonly ModernButton save = new(L.T("Bild speichern …"));
+    private readonly ModernButton save = new(L.T("Bild speichern …")), folder = new(L.T("Ordner öffnen"));
     private readonly Label scale = new() { AutoSize = false, Width = 56, Height = 34, TextAlign = ContentAlignment.MiddleCenter, Margin = new Padding(0, 0, 8, 0) };
     private readonly FlowLayoutPanel bar = new() { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(10, 8, 2, 8) };
 
@@ -20,6 +20,8 @@ internal sealed class ImageWindow : Form
     /// <summary>Drehknopf: +1 = rechts herum, −1 = links herum.</summary>
     public event Action<int>? RotateRequested;
     public event Action? SaveRequested;
+    /// <summary>Ordner der selbsttätig gespeicherten Bilder zeigen.</summary>
+    public event Action? FolderRequested;
 
     public ImageWindow()
     {
@@ -31,8 +33,8 @@ internal sealed class ImageWindow : Form
         Icon = AppIcon.Shared;
 
         smaller.Width = larger.Width = 38;
-        foreach (var button in new[] { left, right, fit, original, smaller, larger, save }) button.Margin = new Padding(0, 0, 8, 4);
-        bar.Controls.AddRange([left, right, fit, original, smaller, scale, larger, save]);
+        foreach (var button in new[] { left, right, fit, original, smaller, larger, save, folder }) button.Margin = new Padding(0, 0, 8, 4);
+        bar.Controls.AddRange([left, right, fit, original, smaller, scale, larger, save, folder]);
         Controls.AddRange([View, bar]);
         smaller.AccessibleName = L.T("Verkleinern");
         larger.AccessibleName = L.T("Vergrößern");
@@ -44,6 +46,7 @@ internal sealed class ImageWindow : Form
         original.Click += (_, _) => View.ZoomTo(1);
         smaller.Click += (_, _) => View.ZoomBy(1 / 1.25);
         larger.Click += (_, _) => View.ZoomBy(1.25);
+        folder.Click += (_, _) => FolderRequested?.Invoke();
         save.Click += (_, _) => SaveRequested?.Invoke();
         View.ViewChanged += ShowScale;
         HandleCreated += (_, _) => Theme.ApplyTitleBar(this, Theme.Current.IsDark);

@@ -92,6 +92,8 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
 - Sichtbare Texte immer über `L.T("deutscher Text")` bzw. `L.F("… {0} …", wert)` und eine Zeile in
   `src\Lang\strings.txt` (Spalten `de¦en¦fr¦es¦it`). `build\check-lang.ps1` meldet fehlende Zeilen.
   Texte im Selbsttest bleiben deutsch.
+- **Empfangene Bilder (`ImageArchive`):** Wetterfax und SSTV werden immer von selbst in Bilder\TRX-Manager gespeichert (Entscheidung DG1MLK 2026-12-31), ohne Schalter.
+  Nur Bilder, die der Decoder als echt meldet (`ImageProven`); nie überschreiben, was nicht aus demselben Empfang stammt. Im Selbsttest einen eigenen Ordner setzen (`TestArchive`).
 - Leere Listen zeigen mit `EmptyHint`, was dort erscheint, und den nächsten Schritt als Schaltfläche.
 - Rufzeichen und Cluster-Adresse gibt nur der Nutzer ein – nichts vorbelegen.
 - Nur Prozesse beenden, die man selbst gestartet hat.

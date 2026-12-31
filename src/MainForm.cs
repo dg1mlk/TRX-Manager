@@ -97,6 +97,7 @@ namespace Ft991aBackup
         private readonly ModernButton tabMenu = new ModernButton(L.T("Menü-Einstellungen"), ButtonKind.Tab);
 
         private readonly Panel content = new Panel { Dock = DockStyle.Fill, Padding = PagePadding };
+        private PageWithLog body;
         private static readonly Padding PagePadding = new Padding(Areas.Side, 8, Areas.Side, 8);
         private readonly LivePage livePage = new LivePage();
         private LiveController live;
@@ -122,14 +123,12 @@ namespace Ft991aBackup
         private readonly TextBox txtMenuSearch = NewSearchBox();
         private readonly CheckBox chkOnlyChanged = new CheckBox { Text = L.T("Nur geänderte"), AutoSize = true, Margin = new Padding(16, 6, 3, 3), FlatStyle = FlatStyle.Flat };
 
-        private readonly Panel logPanel = new Panel { Dock = DockStyle.Bottom, Height = 130, Padding = new Padding(Areas.Side, 0, Areas.Side, 8) };
         private readonly LogHeader logHeader = new LogHeader { Dock = DockStyle.Top, Height = 26 };
         private readonly TextBox txtLog = new TextBox
         {
             Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, WordWrap = false,
             BorderStyle = BorderStyle.None, Font = new Font("Cascadia Mono", 9f)
         };
-        private readonly Splitter logSplitter = new Splitter { Dock = DockStyle.Bottom, Height = 5, MinSize = 70 };
 
         private readonly Panel statusBar = new Panel { Dock = DockStyle.Bottom, Height = 30, Padding = new Padding(20, 0, 20, 0) };
         private readonly Label lblStatus = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
@@ -243,6 +242,7 @@ namespace Ft991aBackup
                 TxGuard.Blocked -= txBlocked;
                 TxGuard.TxEnabledChanged -= txEnabledChanged;
                 OwnStation.Ask = null;
+                digitalPage.StoreImages(); // auch beim Abmelden von Windows, dort folgt kein Dispose
                 if (liveSubscription != null) { liveSubscription.Dispose(); liveSubscription = null; }
             };
             dxPage = new DxClusterPage(rig);
@@ -252,6 +252,7 @@ namespace Ft991aBackup
             logbookPage = new Logbook.LogbookPage(rig, () => chkSim.Checked);
             logbookPage.Info += (text, problem) => { Log(text); if (problem) Refused(text); };
             digitalPage.Contacts.Completed += logbookPage.Record;
+            digitalPage.ImageInfo += (text, problem) => { Log(text); if (problem) Refused(text); };
             digitalPage.WorkedBefore = logbookPage.WorkedBefore;
             if (!NoAutoConnect) OwnStation.Ask = EditOwnStation; // nicht bei Bildschirmfotos
 
@@ -579,17 +580,13 @@ namespace Ft991aBackup
             content.Controls.Add(memPage);
             content.Controls.Add(menuPage);
 
-            logPanel.Controls.Add(Card(txtLog));
-            logPanel.Controls.Add(logHeader);
-            SetLogOpen(logHeader.Open);
+            body = new PageWithLog(content, logHeader, Card(txtLog));
 
             statusBar.Controls.Add(lblStatus);
             statusBar.Controls.Add(lblChanges);
 
             // Reihenfolge: zuletzt hinzugefügt = zuerst angedockt
-            Controls.Add(content);
-            Controls.Add(logSplitter);
-            Controls.Add(logPanel);
+            Controls.Add(body);
             Controls.Add(progress);
             Controls.Add(statusBar);
             Controls.Add(actionsRow);
@@ -877,9 +874,9 @@ namespace Ft991aBackup
             connBar.BackColor = t.Bg;
             tabBar.Invalidate(); actionsRight.Invalidate();
             content.BackColor = t.Bg;
+            body.ApplyTheme(t.Bg);
             memPage.BackColor = menuPage.BackColor = t.Bg;
             statusBar.BackColor = t.Bg;
-            logPanel.BackColor = logSplitter.BackColor = logHeader.BackColor = t.Bg;
             progress.BackColor = t.Bg;
             lblTitle.ForeColor = t.Text;
             lblStatus.ForeColor = t.Muted;
@@ -2475,19 +2472,10 @@ namespace Ft991aBackup
             Ui(() => { progress.Maximum = total; progress.Value = done; });
         }
 
-        /// <summary>Höhe des aufgeklappten Protokolls (mit der Trennlinie verstellbar).</summary>
-        private int logOpenHeight = 130;
-
         /// <summary>Protokoll auf- oder zuklappen. Zu bleibt nur die Überschrift, der Platz geht an die Reiter; mitgeschrieben wird immer.</summary>
         private void SetLogOpen(bool open)
         {
-            if (!open && logHeader.Open) logOpenHeight = logPanel.Height;
-            logPanel.SuspendLayout();
-            logHeader.Open = open;
-            txtLog.Parent.Visible = logSplitter.Visible = open;
-            logPanel.Padding = new Padding(Areas.Side, 0, Areas.Side, open ? 8 : 0);
-            logPanel.Height = open ? logOpenHeight : logHeader.Height;
-            logPanel.ResumeLayout(true);
+            body.LogOpen = open;
             if (open) { txtLog.SelectionStart = txtLog.TextLength; txtLog.ScrollToCaret(); }
         }
 
