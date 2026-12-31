@@ -1,4 +1,4 @@
-// Selbsttest: Zwischenstände werden nicht gezeichnet (Flackern im Reiter Digital).
+// Selbsttest: Zwischenstände werden nicht gezeichnet (Flackern im Reiter Digital, beim Auf- und Zuklappen des Protokolls).
 #nullable enable
 using System;
 using System.Drawing;
@@ -47,6 +47,8 @@ namespace Ft991aBackup
                 Pause();
                 DigitalModes();
                 LockedCombo();
+                LogToggle();
+                DigitalResize();
                 output.WriteLine("Zeichnen: Zwischenstände übersprungen OK");
                 return true;
             }
@@ -119,6 +121,65 @@ namespace Ft991aBackup
                 painted = top = 0;
                 page.TopRow.Controls[0].Controls.OfType<Button>().First(b => (string?)b.Tag == mode).PerformClick();
                 Check(painted == 1 && top == 1, $"Klick auf {mode}: Bedienzeile {painted}-mal, obere Zeile {top}-mal gezeichnet statt einmal");
+            }
+        }
+
+        /// <summary>Protokoll auf- und zuklappen ordnet die Seite darüber genau einmal neu an.</summary>
+        private static void LogToggle()
+        {
+            using var page = new Panel { Dock = DockStyle.Fill };
+            using var header = new LogHeader { Dock = DockStyle.Top, Height = 26 };
+            using var log = new Panel { Dock = DockStyle.Fill };
+            using var body = new PageWithLog(page, header, log);
+            using var form = Window(body, 800, 600);
+            Check(page.Height == 574 && !log.Visible, $"zugeklappt: Seite {page.Height} hoch");
+            int sized = 0;
+            page.SizeChanged += (_, _) => sized++;
+            for (int i = 0; i < 2; i++)
+            {
+                sized = 0;
+                body.LogOpen = true;
+                Check(sized == 1, $"Protokoll auf: Seite {sized}-mal angeordnet statt einmal");
+                Check(page.Height == 600 - 130 - 5 && log.Visible && log.Width == 800 - 2 * Areas.Side && log.Height == 130 - 26 - 8, $"aufgeklappt: Seite {page.Height} hoch, Protokoll {log.Size}");
+                sized = 0;
+                body.LogOpen = false;
+                Check(sized == 1, $"Protokoll zu: Seite {sized}-mal angeordnet statt einmal");
+                Check(page.Height == 574 && !log.Visible, $"zugeklappt: Seite {page.Height} hoch");
+            }
+        }
+
+        /// <summary>
+        /// Wird der Reiter Digital niedriger, erscheint zwischendurch kein Rollbalken, der alles schmaler macht. Gezeichnet wird einmal.
+        /// Passt der Inhalt wirklich nicht mehr, rollt er.
+        /// </summary>
+        private static void DigitalResize()
+        {
+            using var page = new Digital.DigitalPage(new RigControl(() => null)) { Automatic = false, Visible = true };
+            using var form = Window(page, 1480, 760);
+            var bar = Find<Digital.DigitalTransmitPanel>(page)!;
+            var viewport = page.Controls.OfType<Panel>().First(p => p.AutoScroll);
+            int painted = 0, narrow = 0;
+            bar.Paint += (_, _) => painted++;
+            foreach (string mode in new[] { "WSPR", "FT8", "CW" })
+            {
+                form.Height = 760;
+                page.TestSelect(mode);
+                form.Update();
+                int width = viewport.Controls[0].Width;
+                EventHandler sized = (_, _) => { if (viewport.Controls[0].Width != width) narrow++; };
+                viewport.Controls[0].SizeChanged += sized;
+                foreach (int height in new[] { 660, 760 })
+                {
+                    painted = narrow = 0;
+                    form.Height = height;
+                    Check(narrow == 0 && !viewport.VerticalScroll.Visible, $"{mode}, Höhe {height}: Rollbalken erschien");
+                    Check(painted == 1, $"{mode}, Höhe {height}: {painted}-mal gezeichnet statt einmal");
+                }
+                viewport.Controls[0].SizeChanged -= sized;
+                form.Height = 300;
+                Check(viewport.VerticalScroll.Visible, $"{mode}: Rollbalken fehlt im niedrigen Fenster");
+                form.Height = 400;
+                Check(viewport.VerticalScroll.Visible == viewport.Controls[0].Height > viewport.Height, $"{mode}: Rollbalken falsch nach dem Vergrößern");
             }
         }
 

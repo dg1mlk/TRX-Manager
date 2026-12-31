@@ -103,6 +103,7 @@ internal sealed class DigitalPage : Panel
     private readonly WsprReportsPanel heard;
     private bool wsprOnAir;
     private Action? fitLayout;
+    private Action<int>? shrinkTo;
     /// <summary>
     /// FT8/FT4 im großen Fenster (Wunsch DG1MLK 2026-12-29): Bedienzeilen oben, darunter drei Spalten über die ganze Höhe: Tabelle mit
     /// Kacheln bzw. Kontaktkarte, Spektrum mit eigenem Funkverkehr, Meldungen. underTable und underSpectrum sind die unteren Hälften.
@@ -347,6 +348,7 @@ internal sealed class DigitalPage : Panel
         var viewport = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
         viewport.Controls.Add(layout);
         // Bei wenig Höhe schrumpfen Tabelle (rollt in sich) und Ergebnisse gemeinsam; erst darunter rollt der Bereich
+        int least = 0; // so viel Höhe braucht der Inhalt mindestens, darunter rollt er
         void FitLayout()
         {
             if (viewport.Width <= 0) return;
@@ -395,10 +397,10 @@ internal sealed class DigitalPage : Panel
             }
             int minTop = three ? MinTopHeight + 3 * DigitalModeBar.RowHeight : MinTopHeight;
             int minBelow = three && !reports ? 0 : stacked ? 2 * MinResultHeight : MinResultHeight;
-            int height = Math.Max(minTop + bars + minBelow, viewport.ClientSize.Height);
+            least = wide ? bars + MinTopHeight + MinUnderTable : minTop + bars + minBelow;
+            int height = Math.Max(least, viewport.ClientSize.Height);
             if (wide)
             {
-                height = Math.Max(viewport.ClientSize.Height, bars + MinTopHeight + MinUnderTable);
                 layout.RowStyles[0].Height = bars;
                 layout.RowStyles[1].Height = height - bars;
                 int table = Math.Clamp((height - bars) * 48 / 100, MinTopHeight, Math.Min(MaxTopHeight, height - bars - MinUnderTable));
@@ -428,6 +430,8 @@ internal sealed class DigitalPage : Panel
             if (!viewport.VerticalScroll.Visible) FitLayout();
         }
         fitLayout = FitLayout;
+        // Wird die Seite niedriger, zuerst den Inhalt kürzen: Sonst blitzt der Rollbalken auf und alles ordnet sich dreimal an
+        shrinkTo = height => { if (layout.Height > Math.Max(least, height)) layout.Height = Math.Max(least, height); };
                 modeBar.ContentWidthChanged += FitLayout;
         WsprBelow.ControlAdded += (_, _) => FitLayout();
         viewport.SizeChanged += (_, _) => FitLayout();
@@ -750,6 +754,14 @@ internal sealed class DigitalPage : Panel
 
     /// <summary>Senden und selbsttätigen Ablauf beenden (Esc, auch aus anderen Reitern). true = es gab etwas zu beenden.</summary>
     internal bool StopTransmission() => transmit.StopTransmission();
+
+    /// <summary>Neue Größe (Fenster, Protokoll auf oder zu): Die Bereiche hängen voneinander ab, gezeichnet wird nur die fertige Anordnung.</summary>
+    protected override void OnResize(EventArgs e)
+    {
+        using var pause = new RedrawPause(this);
+        shrinkTo?.Invoke(DisplayRectangle.Height - modeBar.TopRow.Height);
+        base.OnResize(e);
+    }
 
     /// <summary>Esc beendet das Senden, egal wo im Reiter der Eingabefokus steht.</summary>
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
