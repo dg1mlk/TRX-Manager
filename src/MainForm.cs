@@ -243,6 +243,7 @@ namespace Ft991aBackup
                 TxGuard.Blocked -= txBlocked;
                 TxGuard.TxEnabledChanged -= txEnabledChanged;
                 OwnStation.Ask = null;
+                digitalPage.StoreImages(); // auch beim Abmelden von Windows, dort folgt kein Dispose
                 if (liveSubscription != null) { liveSubscription.Dispose(); liveSubscription = null; }
             };
             dxPage = new DxClusterPage(rig);
@@ -252,6 +253,7 @@ namespace Ft991aBackup
             logbookPage = new Logbook.LogbookPage(rig, () => chkSim.Checked);
             logbookPage.Info += (text, problem) => { Log(text); if (problem) Refused(text); };
             digitalPage.Contacts.Completed += logbookPage.Record;
+            digitalPage.ImageInfo += (text, problem) => { Log(text); if (problem) Refused(text); };
             digitalPage.WorkedBefore = logbookPage.WorkedBefore;
             if (!NoAutoConnect) OwnStation.Ask = EditOwnStation; // nicht bei Bildschirmfotos
 

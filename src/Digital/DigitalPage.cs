@@ -57,6 +57,7 @@ internal sealed class DigitalPage : Panel
     private readonly ModernButton openImage = new(L.T("Vergrößern")) { Height = 26, Margin = new Padding(0, 0, 6, 0) };
     private readonly ModernButton turnLeft = new("↺") { Width = 32, Height = 26, Margin = new Padding(0, 0, 6, 0), AccessibleName = L.T("Links drehen") };
     private readonly ModernButton turnRight = new("↻") { Width = 32, Height = 26, Margin = Padding.Empty, AccessibleName = L.T("Rechts drehen") };
+    private readonly ModernButton openFolder = new(L.T("Ordner öffnen")) { Height = 26, Margin = new Padding(6, 0, 0, 0) };
     private readonly ModernButton resultText = new(L.T("Text"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
     private readonly ModernButton resultImage = new(L.T("Bild"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
     private readonly ModernButton resultWspr = new("WSPR", ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
@@ -225,14 +226,19 @@ internal sealed class DigitalPage : Panel
         text.MouseUp += (_, e) => { if (e.Button == MouseButtons.Left && text.SelectionLength == 0) AnswerText(TextIndexAt(e.Location)); };
         resultTabs.Controls.AddRange([resultText, resultImage, resultWspr, resultFtx]);
         resultFtx.Width = TextRenderer.MeasureText(resultFtx.Text, resultFtx.Font).Width + 24;
-        imageTools.Controls.AddRange([openImage, turnLeft, turnRight]);
+        imageTools.Controls.AddRange([openImage, turnLeft, turnRight, openFolder]);
         resultTabs.Controls.Add(imageTools);
+        resultTabs.SizeChanged += (_, _) => FitImageTools();
         openImage.Click += (_, _) => OpenImageWindow();
         image.DoubleClick += (_, _) => OpenImageWindow();
         turnLeft.Click += (_, _) => TurnImage(-1);
         turnRight.Click += (_, _) => TurnImage(1);
         var imageTips = new ModernTip();
         imageTips.SetToolTip(openImage, L.T("Bild in einem eigenen Fenster zeigen, auch während des Empfangs (oder Doppelklick auf das Bild)."));
+        openFolder.Click += (_, _) => OpenImageFolder();
+        imageTips.SetToolTip(openFolder, L.T("Empfangene Wetterfax- und SSTV-Bilder werden von selbst gespeichert. Hier öffnet sich der Ordner."));
+        keepTimer.Tick += (_, _) => WatchImage(Environment.TickCount64);
+        archive.Saved += OnImageSaved;
         imageTips.SetToolTip(turnLeft, L.T("Links drehen"));
         imageTips.SetToolTip(turnRight, L.T("Rechts drehen"));
         resultFtx.Click += (_, _) => ShowView(3);
@@ -736,6 +742,7 @@ internal sealed class DigitalPage : Panel
         };
         engine.SstvImageStarted += (format, width, height) =>
             Report(() => StartImage(width, height, format));
+        engine.ImageProven += () => Report(() => { if (kept is not null) kept.Proven = true; });
         engine.SstvLineReady += (row, data) => Report(() => AddImageLine(row, data));
 
         int frames = 0;
@@ -1282,6 +1289,7 @@ internal sealed class DigitalPage : Panel
 
     private void ResetRecognition(bool clearSpectrum = true)
     {
+        KeepImage(); // Der Decoder beginnt neu, das Bild geht nicht weiter
         js8.Log.Interrupt();
         detection = null;
         UpdateModeLabel();
@@ -1427,6 +1435,7 @@ internal sealed class DigitalPage : Panel
             retryAt = stopping ? 0 : Environment.TickCount64 + RetryMs;
             running.Stop.Dispose();
             capture = null;
+            KeepImage();
             UpdateModeLabel();
             UpdateButtons();
             Watch();
@@ -1435,13 +1444,17 @@ internal sealed class DigitalPage : Panel
 
     internal void StartImage(int width, int height, string caption)
     {
+        KeepImage(); // das bisherige, bevor es verschwindet
         if (fax != (height == 0)) image.Turns = 0; // Drehung bleibt von Bild zu Bild, aber nicht zwischen Fax und SSTV
         fax = height == 0;
         imageRows = 0;
         var bitmap = new Bitmap(width, fax ? 400 : height, PixelFormat.Format24bppRgb);
         using (var graphics = Graphics.FromImage(bitmap)) graphics.Clear(fax ? Color.White : Color.Black);
         ReplaceImage(bitmap);
-        resultImage.Text = selection.Mode == "SSTV" && !fax ? L.F("Empfangen: {0}, {1} UTC", caption, TimeSync.UtcNow.ToString("HH:mm", CultureInfo.InvariantCulture)) : caption;
+        string time = TimeSync.UtcNow.ToString("HH:mm", CultureInfo.InvariantCulture);
+        imageCaption = selection.Mode == "SSTV" && !fax ? (L.F("Empfangen: {0}, {1} UTC", caption, time), $"{caption}, {time} UTC") : (caption, caption);
+        FitImageTools();
+        kept = new KeptImage(new ArchivedImage(ImageArchive.NameFor(TimeSync.UtcNow, fax ? "Wetterfax" : "SSTV " + caption, rig.CurrentFrequencyHz)));
         ShowImageTitle();
         ShowResult(true);
     }
@@ -1486,6 +1499,7 @@ internal sealed class DigitalPage : Panel
         qso.Visible = m is not ("SSTV" or "JS8"); // dort stehen Sendebild bzw. Gespräch
         ArrangeFtx();
         FitSplit();
+        FitImageTools();
         resultText.Visible = txt; resultImage.Visible = img; resultWspr.Visible = wspr; resultFtx.Visible = ftx;
         js8.Visible = m == "JS8";
         if (m == "JS8") { ShowView(4); js8.ShowSummary(); }
@@ -1861,12 +1875,12 @@ internal sealed class DigitalPage : Panel
 
     internal void AddImageLine(int row, byte[] pixels)
     {
-        if (picture is not { } bitmap || row < 0 || row >= 8000 || pixels.Length != bitmap.Width * (fax ? 1 : 3))
+        if (picture is not { } bitmap || row < 0 || row >= DecoderEngine.MaxFaxRows || pixels.Length != bitmap.Width * (fax ? 1 : 3))
             return;
 
         if (fax && row >= bitmap.Height)
         {
-            var larger = new Bitmap(bitmap.Width, Math.Min(8000, Math.Max(row + 1, bitmap.Height + 400)), PixelFormat.Format24bppRgb);
+            var larger = new Bitmap(bitmap.Width, Math.Min(DecoderEngine.MaxFaxRows, Math.Max(row + 1, bitmap.Height + 400)), PixelFormat.Format24bppRgb);
             using (var graphics = Graphics.FromImage(larger))
             {
                 graphics.Clear(Color.White);
@@ -1891,9 +1905,100 @@ internal sealed class DigitalPage : Panel
         imageRows = Math.Max(imageRows, row + 1);
         HaveImage(true);
         image.RowsReceived(imageRows);
-        if (imageWindow is null) return;
-        imageWindow.CanSave = true;
-        imageWindow.View.RowsReceived(imageRows);
+        if (imageWindow is not null)
+        {
+            imageWindow.CanSave = true;
+            imageWindow.View.RowsReceived(imageRows);
+        }
+        if (kept is null) return;
+        (kept.NewRows, kept.LastRow) = (true, Environment.TickCount64);
+        if (!fax && row == bitmap.Height - 1) KeepImage(); // vollständig
+        else keepTimer.Start();
+    }
+
+    // ---------------------------------------------------------------- Empfangene Bilder von selbst speichern (Wunsch DG1MLK 2026-12-31)
+
+    /// <summary>Das angezeigte Bild und was davon noch nicht in seiner Datei steht.</summary>
+    private sealed class KeptImage(ArchivedImage file)
+    {
+        public readonly ArchivedImage File = file;
+        /// <summary>Kein Fehlstart; nur dann wird gespeichert.</summary>
+        public bool Proven;
+        public bool NewRows, Turned;
+        public long LastRow = Environment.TickCount64, LastSave = Environment.TickCount64, TurnedAt;
+    }
+
+    /// <summary>So lange ohne neue Zeile gilt der Empfang des Bildes als beendet; die langsamste Zeile dauert 2 s.</summary>
+    private const int ImagePauseMs = 5000;
+    /// <summary>Ein Wetterfax dauert bis zu einer Stunde: Zwischenstände, damit auch bei Absturz oder Stromausfall fast alles da ist.</summary>
+    private const int InterimMs = 120_000, RetrySaveMs = 30_000, TurnPauseMs = 1000;
+    private readonly System.Windows.Forms.Timer keepTimer = new() { Interval = 1000 };
+    private KeptImage? kept;
+    private ImageArchive archive = new(ImageArchive.DefaultFolder);
+
+    /// <summary>Text fürs Protokoll; true = es ging etwas schief. Kommt aus dem Hintergrund.</summary>
+    internal event Action<string, bool>? ImageInfo;
+
+    /// <summary>Was vom angezeigten Bild noch nicht in der Datei steht, zum Speichern geben. Schreibt im Hintergrund.</summary>
+    private void KeepImage(ImageSaving reason = ImageSaving.Full)
+    {
+        if (kept is not { Proven: true } now || picture is not { } bitmap || imageRows == 0) return;
+        if (!now.NewRows && !now.File.Behind)
+        {
+            if (!now.Turned) return;
+            reason = ImageSaving.Turned;
+        }
+        now.NewRows = now.Turned = now.File.Behind = false;
+        now.LastSave = Environment.TickCount64;
+        try { archive.Save(now.File, bitmap.Clone(new Rectangle(0, 0, bitmap.Width, fax ? imageRows : bitmap.Height), bitmap.PixelFormat), image.Turns, reason); }
+        catch (Exception ex) when (ex is OutOfMemoryException or ExternalException) { now.File.Behind = true; } // GDI+ ohne Speicher: gleich noch einmal
+    }
+
+    /// <summary>Jede Sekunde, solange etwas offen ist: Bild zu Ende, Zwischenstand fällig, gedreht oder vorhin nicht gelungen.</summary>
+    internal void WatchImage(long time)
+    {
+        if (kept is not { } now) { keepTimer.Stop(); return; }
+        if (now.NewRows)
+        {
+            if (time - now.LastRow >= ImagePauseMs) KeepImage();
+            else if (fax && time - now.LastSave >= InterimMs) KeepImage(ImageSaving.Interim);
+        }
+        else if (now.File.Behind) { if (time - now.LastSave >= RetrySaveMs) KeepImage(); }
+        else if (now.Turned) { if (time - now.TurnedAt >= TurnPauseMs) KeepImage(); }
+        else if (time - now.LastSave >= RetrySaveMs) keepTimer.Stop();
+        // Fehlstart ohne weitere Zeilen: nichts mehr zu tun
+        if (!now.Proven && time - now.LastRow >= ImagePauseMs) keepTimer.Stop();
+    }
+
+    /// <summary>Beim Beenden: Rest speichern und warten, bis er auf dem Datenträger ist.</summary>
+    internal void StoreImages()
+    {
+        KeepImage();
+        archive.Flush(10_000);
+    }
+
+    private void OnImageSaved(ImageSaved result)
+    {
+        if (result.First) ImageInfo?.Invoke(result.Text, result.Problem);
+        if (!result.First && !result.Problem) return;
+        try
+        {
+            // Statuszeile nur, solange die Betriebsart Bilder zeigt
+            if (IsHandleCreated) BeginInvoke(() => { if (!IsDisposed && selection.Mode is "FAX" or "SSTV" or "AUTO") ShowModeStatus(result.Text); });
+        }
+        catch (InvalidOperationException) { } // Fenster schließt gerade
+    }
+
+    private void OpenImageFolder()
+    {
+        try { archive.Open(kept?.File); }
+        catch (Exception ex) { ShowModeStatus(L.F("Der Ordner {0} lässt sich nicht öffnen: {1}", archive.Folder, ex.Message)); }
+    }
+
+    /// <summary>Für den Selbsttest: anderer Ordner statt „Bilder“.</summary>
+    internal ImageArchive TestArchive
+    {
+        set { archive.Saved -= OnImageSaved; archive = value; archive.Saved += OnImageSaved; }
     }
 
     /// <summary>Bild im eigenen Fenster zeigen; ist es schon offen, nach vorn holen.</summary>
@@ -1909,6 +2014,7 @@ internal sealed class DigitalPage : Panel
         imageWindow = window;
         window.RotateRequested += TurnImage;
         window.SaveRequested += () => SaveImage(window);
+        window.FolderRequested += OpenImageFolder;
         window.FormClosed += (_, _) => { if (imageWindow == window) imageWindow = null; };
         window.View.Turns = image.Turns;
         window.View.SetImage(picture, imageRows);
@@ -1919,7 +2025,23 @@ internal sealed class DigitalPage : Panel
 
     private void ShowImageTitle()
     {
-        if (imageWindow is not null) imageWindow.Text = resultImage.Text + " – TRX-Manager";
+        if (imageWindow is not null) imageWindow.Text = imageCaption.Full + " – TRX-Manager";
+    }
+
+    private (string Full, string Short) imageCaption = (L.T("Bild"), L.T("Bild"));
+
+    /// <summary>Im schmalen Fenster kürzere Beschriftungen, damit „Ordner“ nicht rechts herausfällt.</summary>
+    private void FitImageTools()
+    {
+        int others = selection.Mode == "AUTO" ? resultText.Width + resultWspr.Width + resultFtx.Width : 0;
+        (string Tab, string Folder)[] steps = [(imageCaption.Full, L.T("Ordner öffnen")), (imageCaption.Full, L.T("Ordner")), (imageCaption.Short, L.T("Ordner"))];
+        foreach (var step in steps)
+        {
+            if (resultImage.Text != step.Tab) resultImage.Text = step.Tab;
+            if (openFolder.Text != step.Folder) openFolder.Text = step.Folder;
+            int tools = imageTools.Margin.Horizontal + imageTools.Controls.Cast<Control>().Sum(c => c.Width + c.Margin.Horizontal);
+            if (others + resultImage.Width + tools <= resultTabs.ClientSize.Width) return;
+        }
     }
 
     /// <summary>Anzeige im Reiter und im eigenen Fenster gemeinsam drehen (+1 = Viertel rechts herum).</summary>
@@ -1927,6 +2049,9 @@ internal sealed class DigitalPage : Panel
     {
         image.Turns += quarters;
         if (imageWindow is not null) imageWindow.View.Turns = image.Turns;
+        if (kept is null) return;
+        (kept.Turned, kept.TurnedAt) = (true, Environment.TickCount64);
+        keepTimer.Start();
     }
 
     /// <summary>Empfangener Teil des Bildes, gedreht wie angezeigt.</summary>
@@ -2030,6 +2155,8 @@ internal sealed class DigitalPage : Panel
                     }, TaskScheduler.Default);
                 }
             }
+            StoreImages();
+            keepTimer.Dispose();
             imageWindow?.Dispose();
             imageWindow = null;
             ReplaceImage(null);
