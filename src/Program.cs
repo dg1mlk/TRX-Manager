@@ -13,6 +13,7 @@ namespace Ft991aBackup
         private static int Main(string[] args)
         {
             L.Init();
+            if (args.Length > 0 && args[0] == "--probe") return Digital.TransmitSelfTest.Probe() ? 0 : 1;
             if (args.Length > 0 && args[0] == "--selftest") return SelfTestPlan.Run(args.Length > 1 ? args[1] : null, Console.Out);
             if (args.Length > 1 && args[0] == "--wspr-zyklus") { Digital.WsprDecoder.DecodeSavedCycle(args[1], Console.Out); return 0; } // Entwickler: gespeicherten WSPR-Zyklus prüfen
             if (args.Length > 3 && args[0] == "--readtest")

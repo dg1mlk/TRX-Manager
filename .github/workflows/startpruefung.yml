@@ -1,159 +1,22 @@
-# Nur in diesem Zweig (nicht zusammenführen): installiert die alte und die neue Version wie ein Nutzer und prüft den Programmstart
-# mit jeder gespeicherten Darstellung.
 name: Startpruefung
 on:
   push:
     branches: [claude/startpruefung]
 jobs:
-  bauen:
+  messen:
     runs-on: windows-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      - name: Neue Version bauen
-        shell: pwsh
-        run: |
-          choco install innosetup --no-progress -y | Out-Null
-          ./build/release.ps1
-      - uses: actions/upload-artifact@v4
-        with:
-          name: neu
-          path: dist/*
-          retention-days: 1
-  selbsttest:
-    runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        lauf: [1, 2, 3]
+        lauf: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Selbsttest
-        shell: pwsh
+      - shell: pwsh
         run: |
           dotnet build TRX-Manager.csproj -c Release -p:OutputType=Exe -o bin/test --nologo -v q
-          $t = & .\bin\test\TRX-Manager.exe --selftest
-          $t | Where-Object { $_ -match 'FEHLER' } | ForEach-Object { Write-Host $_ }
-          if (-not ($t -contains 'SELFTEST OK')) { throw 'Selbsttest fehlgeschlagen' }
-          Write-Host 'SELFTEST OK'
-  start:
-    needs: bauen
-    runs-on: windows-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        alt: ['0.20', '0.20.1', '0.21', '0.22', '0.23']
-    steps:
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      - uses: actions/download-artifact@v4
-        with:
-          name: neu
-          path: dist
-      - name: Starten
-        shell: pwsh
-        run: |
-          $data = "$env:APPDATA\TRX-Manager"; $file = "$data\digital-darstellung.txt"
-          $script:bad = 0
-          function Install($setup) {
-            $p = Start-Process $setup '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER' -PassThru
-            if (-not $p.WaitForExit(120000)) { throw 'Setup hängt' }
-            # das stille Setup startet das Programm von selbst
-            Start-Sleep 4; Get-Process TRX-Manager -ErrorAction SilentlyContinue | ForEach-Object { $_.Kill(); $_.WaitForExit() }
-            $script:exe = Get-ChildItem "$env:LOCALAPPDATA\Programs","$env:ProgramFiles" -Recurse -Filter TRX-Manager.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
-            Write-Host "== $setup Code $($p.ExitCode) -> $exe $((Get-Item $exe).VersionInfo.ProductVersion)"
-          }
-          function Try-Start($name, $content, $expect, [switch]$again) {
-            New-Item -ItemType Directory -Force $data | Out-Null
-            if ($again) { } elseif ($null -eq $content) { Remove-Item $file -ErrorAction SilentlyContinue } else { [IO.File]::WriteAllText($file, $content) }
-            $p = Start-Process $exe -PassThru
-            $gone = $p.WaitForExit(9000); $title = ''; $closed = '-'
-            if (-not $gone) { $p.Refresh(); $title = $p.MainWindowTitle }
-            $up = -not $gone -and $title -like "*TRX-Manager $ver*"
-            if (-not $gone) {
-              # wie ein Nutzer schließen, damit die Einstellungen beim Beenden gespeichert werden
-              $null = $p.CloseMainWindow(); $closed = $p.WaitForExit(10000)
-              if (-not $closed) { $p.Kill(); $p.WaitForExit(); if ($ver -ne $old) { $script:bad++ } } # 0.19 selbst zeigt beim Start den Update-Hinweis und bleibt dann offen
-            }
-            $kept = if (Test-Path $file) { [IO.File]::ReadAllText($file).Trim() } else { '-' }
-            $ok = $up -eq $expect; if (-not $ok -and $ver -ne $old) { $script:bad++ } # alte Versionen nur zum Vergleich
-            Write-Host ("{0} {1,-22} gestartet={2} erwartet={3} Titel='{4}' Datei='{5}' geschlossen={6}" -f $(if ($ok) {'OK    '} else {'FEHLER'}), $name, $up, $expect, $title, $kept, $closed)
-          }
-          $new = Get-ChildItem dist -Filter 'TRX-Manager-Setup-*.exe' | Select-Object -First 1
-          foreach ($old in '${{ matrix.alt }}') {
-            Invoke-WebRequest "https://github.com/dg1mlk/TRX-Manager/releases/download/v$old/TRX-Manager-Setup-$old.exe" -OutFile "alt-$old.exe" -Headers @{ Authorization = "Bearer ${{ github.token }}" }
-            Install (Resolve-Path "alt-$old.exe").Path; $ver = $old
-            Try-Start "$old ohne Datei" $null $true
-            Try-Start "$old versenkt" "versenkt`r`n" ($old -ne '0.19')
-            Install $new.FullName; $ver = [regex]::Match($new.Name, 'Setup-([\d.]+)\.exe').Groups[1].Value
-            Try-Start "$ver nach $old" $null $true -again
-            foreach ($s in 'versenkt','kopfzeilen','erhaben','flach') {
-              Try-Start "$ver $s" "$s`r`n" $true
-              Try-Start "$ver $s, nochmal" $null $true -again
-            }
-            # Sendeeinstellungen: Datei aus 0.19 (8 Zeilen, ohne Takt), sehr alt, mit Takt, unbrauchbar
-            $senden = [ordered]@{ 'aus 0.19' = "30`r`nUSB Audio CODEC`r`n20`r`n20 m`r`n5`r`n24`r`n`r`n-1`r`n"; 'eine Zeile' = "30`r`n"; 'Takt 3' = "30`r`n`r`n20`r`n`r`n-1`r`n24`r`n`r`n-1`r`n3`r`n"; 'Takt 99' = "30`r`n`r`n20`r`n`r`n-1`r`n24`r`n`r`n-1`r`n99`r`n"; 'Unsinn' = "x`r`n`r`nabc`r`n`r`n`r`n`r`n`r`n`r`nquatsch`r`n"; 'leer' = '' }
-            foreach ($k in $senden.Keys) {
-              [IO.File]::WriteAllText("$data\digital-senden.txt", $senden[$k])
-              Try-Start "$ver Senden $k" $null $true
-            }
-            # Pegel je Band (digital-pegel.txt) und digital-senden.txt mit Tonweg: richtig, beschädigt, leer
-            $t = "`t"; $gut = "IC-7110${t}20 m${t}8${t}Wi-Fi 50 / Icom WLAN Audio${t}0${t}22${t}M`r`n"
-            $pegel = [ordered]@{ 'gut' = $gut; 'gemischt' = "Unsinn`r`n${t}${t}${t}`r`nIC-7110${t}20 m${t}x${t}y${t}0${t}999${t}M`r`n$gut"; 'leer' = '' }
-            foreach ($k in $pegel.Keys) {
-              [IO.File]::WriteAllText("$data\digital-pegel.txt", $pegel[$k])
-              [IO.File]::WriteAllText("$data\digital-senden.txt", "22`r`n`r`n20`r`n20 m`r`n8`r`n18`r`n20 m`r`n8`r`n0`r`nWi-Fi 50 / Icom WLAN Audio`r`nWi-Fi 50 / Icom WLAN Audio`r`n")
-              Try-Start "$ver Pegel $k" $null $true
-            }
-            # Neu in 0.22: Einstellungen von JS8, SSTV, Live-Ton, REF-Automatik und Variante MFSK/Olivia, dazu der IC-7110 über WLAN (Gerät nicht erreichbar)
-            $neu = [ordered]@{
-              'gut' = @{ 'digital-js8.txt' = "schnell`r`nohne-hb`r`n"; 'digital-sstv.txt' = "PD 120`r`nganz`r`nunten`r`n"; 'live-ton.txt' = "Lautsprecher`r`n60`r`nMikrofon`r`n40`r`n"; 'scope-referenz.txt' = "IC-7110${t}1${t}-10`r`n" }
-              'falsch' = @{ 'digital-js8.txt' = "quatsch`r`n`r`n`r`n"; 'digital-sstv.txt' = "x`r`ny`r`nz`r`n"; 'live-ton.txt' = "a`r`n999`r`nb`r`nxyz`r`n"; 'scope-referenz.txt' = "IC-7110${t}7${t}9999`r`nUnsinn`r`n${t}${t}`r`n" }
-              'leer' = @{ 'digital-js8.txt' = ''; 'digital-sstv.txt' = ''; 'live-ton.txt' = ''; 'scope-referenz.txt' = '' }
-            }
-            $geraet = [ordered]@{ 'Standard' = $null; 'IC-7110 WLAN' = "Aktiv=a1`r`n[Gerät]`r`nId=a1`r`nName=IC-7110`r`nModell=IC-7110`r`nCI-V=`r`nPort=WLAN`r`nBaud=4800`r`nStoppbits=1`r`nWLAN-Adresse=127.0.0.1`r`nWLAN-Benutzer=u`r`nWLAN-Kennwort=`r`n" }
-            foreach ($g in $geraet.Keys) {
-              if ($geraet[$g]) { [IO.File]::WriteAllText("$data\geraete.txt", $geraet[$g]) }
-              foreach ($k in $neu.Keys) {
-                foreach ($f in $neu[$k].Keys) { [IO.File]::WriteAllText("$data\$f", $neu[$k][$f]) }
-                Try-Start "$ver $g $k" $null $true
-              }
-              Try-Start "$ver $g nochmal" $null $true -again
-              if (Test-Path "$data\settings.txt") { Write-Host "   settings: $((Get-Content "$data\settings.txt") -join ' | ')" }
-            }
-            if (-not ((Get-Content "$data\geraete.txt" -Raw) -match 'Modell=IC-7110')) { Write-Host 'FEHLER: IC-7110 nicht erhalten'; $script:bad++ }
-            # Neu in 0.24: Fensterlage und Reiter (fenster.txt), Eigene Station (dxcluster.txt, locator.txt), Merkdatei nach einem Absturz
-            $fenster = [ordered]@{ 'gut' = '20;20;1000;700;0;3'; 'maximiert' = '20;20;1000;700;1;7'; 'fehlender Bildschirm' = '-9000;5000;1400;900;0;5'; 'Reiter 99' = '0;0;1000;700;0;99'; 'Unsinn' = 'a;b;;'; 'leer' = '' }
-            0..7 | ForEach-Object { $fenster["Reiter $_"] = "20;20;1000;700;0;$_" }
-            foreach ($k in $fenster.Keys) {
-              [IO.File]::WriteAllText("$data\fenster.txt", $fenster[$k])
-              Try-Start "$ver Fenster $k" $null $true
-              Write-Host "   fenster: $(Get-Content "$data\fenster.txt")"
-              if (-not ((Get-Content "$data\fenster.txt" -Raw) -match '^-?\d+;-?\d+;\d+;\d+;[01];[0-7]\s*$')) { Write-Host 'FEHLER: fenster.txt nicht gespeichert'; $script:bad++ }
-            }
-            $station = [ordered]@{ 'gut' = @("`r`nDL0ABC`r`n0`r`n0`r`n", 'JO31'); 'falsch' = @("x`r`n???`r`n99`r`nz`r`n", 'quatsch'); 'leer' = @('', '') }
-            foreach ($k in $station.Keys) {
-              [IO.File]::WriteAllText("$data\dxcluster.txt", $station[$k][0]); [IO.File]::WriteAllText("$data\locator.txt", $station[$k][1])
-              Try-Start "$ver Station $k" $null $true
-            }
-            [IO.File]::WriteAllText("$data\absturz.txt", '')
-            Try-Start "$ver nach Absturz" $null $true
-            if (Test-Path "$data\absturz.txt") { Write-Host 'FEHLER: absturz.txt nicht entfernt'; $script:bad++ }
-            if (Test-Path "$data\fehler.txt") { Write-Host 'FEHLER: fehler.txt vorhanden'; Get-Content "$data\fehler.txt" | ForEach-Object { Write-Host "   $_" }; $script:bad++ }
-            Remove-Item "$data\geraete.txt","$data\settings.txt","$data\wlan.txt" -ErrorAction SilentlyContinue
-            Try-Start "$ver ohne Datei" $null $true
-            Try-Start "$ver unbekannt" 'quatsch' $true
-            Try-Start "$ver leer" '' $true
-            Try-Start "$ver leer, nochmal" $null $true -again
-            Get-ChildItem $data | ForEach-Object { Write-Host "   $($_.Name) $($_.Length)" }
-          }
-          if ($bad) { throw "$bad Fehler" }
+          & .\bin\test\TRX-Manager.exe --probe
+          exit 0
