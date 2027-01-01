@@ -58,6 +58,8 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
 - C# WinForms, **.NET 10** (`net10.0-windows`).
 - Testbuild: `dotnet build TRX-Manager.csproj -c Release -p:OutputType=Exe -o bin\test`
 - Selbsttest: `bin\test\TRX-Manager.exe --selftest` muss mit `SELFTEST OK` enden. Vor jeder Freigabe ausführen.
+  Auf GitHub laufen die Prüfungen in fünf gleichzeitigen Teilen (`--selftest 2/5`). Neue Prüfung: eine Zeile in `src\SelfTestPlan.cs`, am besten in der schnellsten Gruppe
+  (Dauer steht am Ende jedes Laufs). Andere Anzahl von Gruppen: auch `matrix.teil` in `release.yml` ändern.
 - **Neues Gerät = auch Menü-Einstellungen** (Dauerregel DG1MLK 2026-12-29): Menüliste `src\Data\menues\<Geräte-Id>.txt` nur aus dem Handbuch
   anlegen, nichts raten; gibt das Gerät keine Menüs heraus, `RigProfile.MenusUnavailableText` setzen. Dazu `<Geräte-Id>.hilfe.txt` mit kurzer
   Beschreibung (de/en, eigene Worte) und Werkseinstellung je Punkt; ein nicht belegter Werkswert bleibt leer. Der Selbsttest prüft das.
@@ -68,7 +70,7 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
   gemeinsame nur mit `SafeFile` schreiben, Lesen–Ändern–Schreiben in `SafeFile.Exclusive`.
 - **Senden nur mit Rufzeichen:** `src\TxGuard.cs` sperrt an der Schnittstelle jeden Sendebefehl (CAT TX1/TX2/MX1/VX1,
   CI-V 1C 00 01, 1C 01 02, 17, 28 …, Kenwood TX, KY, PB, AC111, VX1), solange kein gültiges Rufzeichen eingegeben ist (Entscheidung DG1MLK 2026-12-13;
-  Eingabe im Reiter DX-Cluster, `TxGuard.SetCallsign`). Nicht umgehen, kein Rufzeichen vorbelegen.
+  Eingabe über `OwnStation` hinter dem Zahnrad oder im Reiter DX-Cluster, `TxGuard.SetCallsign`). Nicht umgehen, kein Rufzeichen vorbelegen.
   Keine Speicher-Schreibbefehle (`MW`, `AM`, `VM`, CI-V 09/0B/1A 00/1A 05, Kenwood MW/EX/QI/SV/SR) beim Abstimmen;
   Icom-/Kenwood-Speicher und -Menüs nur beim Wiederherstellen. Ausnahmen (Entscheidungen DG1MLK 2026-12-29):
   - Einstellungen aus `RigProfile.MenuSwitches` (Icom DATA MOD, Averaging), nur nach Klick auf einen Knopf (`TxGuard.WithMenuWrite`).
@@ -90,5 +92,8 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
 - Sichtbare Texte immer über `L.T("deutscher Text")` bzw. `L.F("… {0} …", wert)` und eine Zeile in
   `src\Lang\strings.txt` (Spalten `de¦en¦fr¦es¦it`). `build\check-lang.ps1` meldet fehlende Zeilen.
   Texte im Selbsttest bleiben deutsch.
+- **Empfangene Bilder (`ImageArchive`):** Wetterfax und SSTV werden immer von selbst in Bilder\TRX-Manager gespeichert (Entscheidung DG1MLK 2026-12-31), ohne Schalter.
+  Nur Bilder, die der Decoder als echt meldet (`ImageProven`); nie überschreiben, was nicht aus demselben Empfang stammt. Im Selbsttest einen eigenen Ordner setzen (`TestArchive`).
+- Leere Listen zeigen mit `EmptyHint`, was dort erscheint, und den nächsten Schritt als Schaltfläche.
 - Rufzeichen und Cluster-Adresse gibt nur der Nutzer ein – nichts vorbelegen.
 - Nur Prozesse beenden, die man selbst gestartet hat.

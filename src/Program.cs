@@ -13,7 +13,7 @@ namespace Ft991aBackup
         private static int Main(string[] args)
         {
             L.Init();
-            if (args.Length > 0 && args[0] == "--selftest") return SelfTest();
+            if (args.Length > 0 && args[0] == "--selftest") return SelfTestPlan.Run(args.Length > 1 ? args[1] : null, Console.Out);
             if (args.Length > 1 && args[0] == "--wspr-zyklus") { Digital.WsprDecoder.DecodeSavedCycle(args[1], Console.Out); return 0; } // Entwickler: gespeicherten WSPR-Zyklus prüfen
             if (args.Length > 3 && args[0] == "--readtest")
             {
@@ -67,10 +67,15 @@ namespace Ft991aBackup
                 return 0;
             }
             if (args.Length > 2 && args[0] == "--snapshot-transfer") return MemoryTransferSelfTest.Snapshot(args[1], int.Parse(args[2])); // Entwickler: Bild des Assistenten (Schritt 1–5)
+            ErrorReport.Install();
             string station = null; // weiteres Fenster: --geraet <Id aus geraete.txt>
             if (args.Length > 1 && args[0] == StationArg) { station = args[1]; args = args.Skip(2).ToArray(); }
             if (!LoadRigSelection(station)) return 0; // Gerät aus settings.txt (fehlt die Zeile: FT-991A); Selbsttest und Snapshot bleiben beim FT-991A
-            Application.Run(new MainForm(args.Length > 0 ? args[0] : null));
+            PortFinder.Prepare();
+            MainForm window;
+            try { window = new MainForm(args.Length > 0 ? args[0] : null); }
+            catch (Exception ex) { ErrorReport.StartFailed(ex); RadioLock.Own.ReleaseAll(); return 1; }
+            using (new KeepAwake()) Application.Run(window); // Rechner und Bildschirm wach halten, solange das Fenster offen ist
             RadioLock.Own.ReleaseAll();
             return 0;
         }
@@ -144,7 +149,7 @@ namespace Ft991aBackup
         }
 
         /// <summary>Sichern → Gerät verändern → Wiederherstellen → vergleichen (mit simuliertem Gerät).</summary>
-        private static int SelfTest()
+        internal static bool SelfTestBasics()
         {
             var sim = new SimulatedRadio();
             var originalMenus = sim.Menus.ToDictionary(k => k.Key, k => k.Value);
@@ -581,36 +586,6 @@ namespace Ft991aBackup
             Console.WriteLine("Menü-Erklärungen: " + helpCount + " von " + MenuData.Items.Length + ", " + (helpOk ? "OK" : "FEHLER"));
             ok &= helpOk;
 
-            // DX-Cluster (Parser, Bandplan, Gerätesteuerung, Anmeldung) und digitale Decoder (synthetische Signale)
-            ok &= DxSelfTest.Run(Console.Out);
-            ok &= Digital.DigitalSelfTest.Run(Console.Out);
-            // Icom CI-V (IC-7300/IC-705/IC-7110): Rahmen, BCD, Betriebsarten, Sendesperre, Simulation; FT-991A bleibt Standard
-            ok &= CivSelfTest.Run(Console.Out);
-            // Kenwood TS-590S: Betriebsarten, Messwerte, Sendesperre, Simulation, Sicherung
-            ok &= KenwoodSelfTest.Run(Console.Out);
-            // Menülisten aller Geräte (Bezeichnungen und Klartextwerte im Reiter Menü-Einstellungen)
-            ok &= RigMenuSelfTest.Run(Console.Out);
-            ok &= MenuChangesSelfTest.Run(Console.Out);
-            ok &= DigitalFilterSelfTest.Run(Console.Out);
-            ok &= MemoryTransferSelfTest.Run(Console.Out);
-            ok &= MultiWindowSelfTest.Run(Console.Out);
-            ok &= BackupFeedSelfTest.Run(Console.Out);
-            ok &= LiveMemorySelfTest.Run(Console.Out);
-            ok &= FrequencyCheckSelfTest.Run(Console.Out);
-            ok &= RobustSelfTest.Run(Console.Out);
-            ok &= RedrawSelfTest.Run(Console.Out);
-            ok &= LiveAudioSelfTest.Run(Console.Out);
-            // Senden in digitalen Betriebsarten: nur simulierte Geräte, nichts geht auf Sendung
-            ok &= Digital.TransmitSelfTest.Run(Console.Out);
-            ok &= Digital.QsoSelfTest.Run(Console.Out);
-            ok &= Digital.SpecialCallSelfTest.Run(Console.Out);
-            ok &= Digital.DxpeditionSelfTest.Run(Console.Out);
-            ok &= Digital.Js8SelfTest.Run(Console.Out);
-            ok &= Digital.WsprReportsSelfTest.Run(Console.Out);
-            ok &= Logbook.LogbookSelfTest.Run(Console.Out);
-            ok &= Digital.ImageViewSelfTest.Run(Console.Out);
-            ok &= Digital.BeaconCwSelfTest.Run(Console.Out);
-
             // Programmsymbol: eigene Zeichnung für den Fenstertitel (16) und die Taskleiste (24) vorhanden
             bool icon;
             try
@@ -623,8 +598,7 @@ namespace Ft991aBackup
             Console.WriteLine("Programmsymbol 16/24/32: " + (icon ? "OK" : "FEHLER"));
             ok &= icon;
 
-            Console.WriteLine(ok ? "SELFTEST OK" : "SELFTEST FEHLGESCHLAGEN");
-            return ok ? 0 : 1;
+            return ok;
         }
     }
 }

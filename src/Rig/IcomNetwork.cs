@@ -191,25 +191,28 @@ namespace Ft991aBackup
         private Thread reader;
         private Timer idleTimer, pingTimer;
         private volatile bool closing;
-        private DateTime lastTracked = DateTime.MinValue;
+        private long lastTracked = long.MinValue / 2;
         /// <summary>Zeitpunkt des letzten Pakets der Gegenseite (sie sendet laufend Ping- und Leerlaufpakete).</summary>
-        public DateTime LastSeen = DateTime.UtcNow;
+        private long lastSeen = Environment.TickCount64;
+        /// <summary>So lange hat sich die Gegenseite nicht gemeldet, in ms.</summary>
+        public long SilentMs { get { return Environment.TickCount64 - Volatile.Read(ref lastSeen); } }
         /// <summary>Alle übrigen Pakete (nicht Ping, nicht Wiederholungsanfrage) für den Steuer- bzw. CI-V-Teil.</summary>
         public Action<byte[]> Received;
         private readonly Queue<byte[]> handshake = new Queue<byte[]>();
         private readonly object hsLock = new object();
-        private bool connected;
+        private volatile bool connected;
 
         private readonly string host;
+        private readonly CancellationToken cancel;
 
-        public IcomNetStream(string name, string host, int port)
+        /// <param name="cancel">bricht das Warten beim Verbinden ab</param>
+        public IcomNetStream(string name, string host, int port, CancellationToken cancel = default)
         {
-            Name = name; this.host = host + ":" + port;
-            udp = new UdpClient(0);
-            udp.Client.ReceiveTimeout = 200;
+            Name = name; this.host = host + ":" + port; this.cancel = cancel;
+            udp = new UdpClient(0); // ohne ReceiveTimeout: Läuft er genau beim Eintreffen eines Pakets ab, kann es unter Windows verloren gehen. Close beendet das Warten.
             // Windows: ICMP „Port nicht erreichbar“ nicht als Fehler beim nächsten Empfang melden
             try { udp.Client.IOControl(unchecked((int)0x9800000C), new byte[4], null); } catch { }
-            udp.Connect(host, port);
+            try { udp.Connect(host, port); } catch { udp.Dispose(); throw; }
             // Eigene Kennung aus Adresse und Port wie beim Original (die Gegenseite schickt sie in jedem Paket zurück)
             var lep = udp.Client.LocalEndPoint as IPEndPoint;
             byte[] ip = lep != null ? lep.Address.MapToIPv4().GetAddressBytes() : new byte[4];
@@ -223,9 +226,9 @@ namespace Ft991aBackup
         /// <summary>Kanal öffnen: „bist du da?“ bis „ich bin da“ kommt, dann „bereit?“ – „bereit“.</summary>
         public void Open(int timeoutMs)
         {
-            var end = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+            var end = Deadline.After(timeoutMs);
             byte[] r = null;
-            while (r == null && DateTime.UtcNow < end)
+            while (r == null && !end.Passed)
             {
                 SendTwice(IcomNet.Header(16, IcomNet.TAreYouThere, 0, MyId, PeerId));
                 r = WaitHandshake(IcomNet.TIAmHere, 500);
@@ -233,7 +236,7 @@ namespace Ft991aBackup
             if (r == null) throw new IcomNetException(L.F("WLAN: Keine Antwort von {0}. Stimmen IP-Adresse und Port, ist „Network Control“ am Gerät eingeschaltet?", host));
             Array.Copy(r, 8, PeerId, 0, 4);
             r = null;
-            while (r == null && DateTime.UtcNow < end)
+            while (r == null && !end.Passed)
             {
                 SendTwice(IcomNet.Header(16, IcomNet.TReady, 1, MyId, PeerId));
                 r = WaitHandshake(IcomNet.TReady, 500);
@@ -244,7 +247,7 @@ namespace Ft991aBackup
 
         private byte[] WaitHandshake(ushort type, int ms)
         {
-            var end = DateTime.UtcNow.AddMilliseconds(ms);
+            var end = Deadline.After(ms);
             lock (hsLock)
             {
                 while (true)
@@ -254,9 +257,10 @@ namespace Ft991aBackup
                         var p = handshake.Dequeue();
                         if (IcomNet.Type(p) == type) return p;
                     }
-                    int left = (int)(end - DateTime.UtcNow).TotalMilliseconds;
+                    int left = end.LeftMs;
                     if (left <= 0) return null;
-                    Monitor.Wait(hsLock, left);
+                    cancel.ThrowIfCancellationRequested();
+                    Monitor.Wait(hsLock, Math.Min(left, 100));
                 }
             }
         }
@@ -277,7 +281,7 @@ namespace Ft991aBackup
         private int idleDivider;
         private void SendIdle()
         {
-            bool busyRecently = (DateTime.UtcNow - lastTracked).TotalMilliseconds < 1000;
+            bool busyRecently = Environment.TickCount64 - Volatile.Read(ref lastTracked) < 1000;
             if (!busyRecently && ++idleDivider % 10 != 0) return; // ruhig: nur jede Sekunde
             SendTracked(IcomNet.Header(16, IcomNet.TData, 0, MyId, PeerId), false);
         }
@@ -292,7 +296,7 @@ namespace Ft991aBackup
         }
 
         /// <summary>Paket mit fortlaufender Folgenummer senden; es bleibt kurz gespeichert, falls die Gegenseite es neu anfordert.</summary>
-        public void SendTracked(byte[] p, bool isData = true)
+        public void SendTracked(byte[] p, bool isData = true, bool twice = false)
         {
             lock (sendLock)
             {
@@ -301,14 +305,20 @@ namespace Ft991aBackup
                 sent[s] = p;
                 sentOrder.Enqueue(s);
                 while (sentOrder.Count > 400) sent.Remove(sentOrder.Dequeue());
-                if (isData) lastTracked = DateTime.UtcNow;
+                if (isData) Volatile.Write(ref lastTracked, Environment.TickCount64);
                 Send(p);
+                if (twice) Send(p); // gleiche Folgenummer: Das Gerät wertet es nur einmal aus
             }
         }
 
+        /// <summary>
+        /// Paket senden. Steht der Kanal, gilt ein Sendefehler (WLAN kurz weg, „Port nicht erreichbar“) wie ein unterwegs verlorenes Paket: Ob die
+        /// Verbindung noch besteht, entscheidet allein, ob vom Gerät noch etwas kommt (IcomNetCivPort.Alive). Nur beim Aufbau wird er gemeldet.
+        /// </summary>
         public void Send(byte[] p)
         {
-            try { udp.Send(p, p.Length); } catch (Exception) { if (!closing) throw; }
+            try { udp.Send(p, p.Length); }
+            catch (Exception ex) when (closing || connected && ex is SocketException) { }
         }
 
         public void SendTwice(byte[] p) { Send(p); Send(p); }
@@ -320,38 +330,48 @@ namespace Ft991aBackup
             {
                 byte[] r;
                 try { r = udp.Receive(ref any); }
-                catch (SocketException) { continue; } // Zeitüberschreitung bzw. ICMP „nicht erreichbar“
+                catch (SocketException)
+                {
+                    // ICMP „nicht erreichbar“ oder Netz abgeschaltet: Der Fehler kommt sofort wieder, nicht im Kreis laufen
+                    if (!closing) Thread.Sleep(20);
+                    continue;
+                }
                 catch (ObjectDisposedException) { return; }
                 if (r.Length < 16 || IcomNet.Len(r) != r.Length) continue;
-                LastSeen = DateTime.UtcNow;
-                ushort type = IcomNet.Type(r);
-                if (r.Length == 16 && (type == IcomNet.TIAmHere || type == IcomNet.TReady || type == IcomNet.TAreYouThere))
-                {
-                    lock (hsLock) { handshake.Enqueue(r); Monitor.PulseAll(hsLock); }
-                    continue;
-                }
-                if (r.Length == 21 && type == IcomNet.TPing)
-                {
-                    if (r[16] == 0x00)
-                    {
-                        // Ping der Gegenseite beantworten: gleiche Folgenummer, Kennzeichen 1, Inhalt zurück
-                        var a = IcomNet.Header(21, IcomNet.TPing, IcomNet.Seq(r), MyId, PeerId);
-                        a[16] = 0x01; Array.Copy(r, 17, a, 17, 4);
-                        Send(a);
-                    }
-                    continue;
-                }
-                if (type == IcomNet.TRetransmit && r.Length == 16) { Resend(IcomNet.Seq(r), IcomNet.Seq(r)); continue; }
-                if (type == IcomNet.TRetransmit && r.Length > 16)
-                {
-                    for (int i = 16; i + 4 <= r.Length; i += 4)
-                        Resend((ushort)(r[i] | r[i + 1] << 8), (ushort)(r[i + 2] | r[i + 3] << 8));
-                    continue;
-                }
-                if (type == IcomNet.TDisconnect) { Disconnected = true; }
-                var h = Received;
-                if (h != null) try { h(r); } catch { }
+                Volatile.Write(ref lastSeen, Environment.TickCount64);
+                try { Handle(r); } catch (SocketException) { } // Antwort während des Aufbaus nicht gesendet: Der Aufbau wiederholt oder meldet es
             }
+        }
+
+        private void Handle(byte[] r)
+        {
+            ushort type = IcomNet.Type(r);
+            if (r.Length == 16 && (type == IcomNet.TIAmHere || type == IcomNet.TReady || type == IcomNet.TAreYouThere))
+            {
+                lock (hsLock) { handshake.Enqueue(r); Monitor.PulseAll(hsLock); }
+                return;
+            }
+            if (r.Length == 21 && type == IcomNet.TPing)
+            {
+                if (r[16] == 0x00)
+                {
+                    // Ping der Gegenseite beantworten: gleiche Folgenummer, Kennzeichen 1, Inhalt zurück
+                    var a = IcomNet.Header(21, IcomNet.TPing, IcomNet.Seq(r), MyId, PeerId);
+                    a[16] = 0x01; Array.Copy(r, 17, a, 17, 4);
+                    Send(a);
+                }
+                return;
+            }
+            if (type == IcomNet.TRetransmit && r.Length == 16) { Resend(IcomNet.Seq(r), IcomNet.Seq(r)); return; }
+            if (type == IcomNet.TRetransmit && r.Length > 16)
+            {
+                for (int i = 16; i + 4 <= r.Length; i += 4)
+                    Resend((ushort)(r[i] | r[i + 1] << 8), (ushort)(r[i + 2] | r[i + 3] << 8));
+                return;
+            }
+            if (type == IcomNet.TDisconnect) { Disconnected = true; }
+            var h = Received;
+            if (h != null) try { h(r); } catch { }
         }
 
         /// <summary>Fehlendes Paket bei der Gegenseite nachfordern (zweimal wie beim Original, falls auch die Anfrage verloren geht).</summary>
@@ -406,6 +426,9 @@ namespace Ft991aBackup
         private int loginState; // 0 warten, 1 OK, -1 abgelehnt
         private bool authOk, streamOk;
         private string failText;
+        /// <summary>Das Gerät hat die stehende Verbindung beendet (Text der Meldung).</summary>
+        private volatile string lostText;
+        private readonly CancellationToken cancel;
         private readonly Queue<byte> input = new Queue<byte>();
         private readonly CivParser scopeParser = new CivParser();
         private readonly Queue<ushort> seenOrder = new Queue<ushort>();
@@ -417,15 +440,18 @@ namespace Ft991aBackup
         public string RadioName { get { return radioName ?? fallbackName; } }
         public string Host { get; private set; }
 
-        public IcomNetCivPort(IcomNetSettings s, string modelName)
+        /// <param name="cancel">bricht den Verbindungsaufbau ab (Live-Betrieb beendet, Programm geschlossen)</param>
+        public IcomNetCivPort(IcomNetSettings s, string modelName, CancellationToken cancel = default)
         {
+            this.cancel = cancel;
+            gaps = new IcomGaps(seq => serial.RequestResend(seq));
             if (s == null || !s.IsComplete) throw new IcomNetException(L.T("WLAN: IP-Adresse und Netzwerk-Benutzer fehlen – bitte unter „WLAN …“ eintragen."));
             Host = s.Host.Trim();
             user = s.User; password = s.Password; serialPort = s.SerialPort; audioPort = s.AudioPort; fallbackName = modelName;
             var tr = new byte[2]; new Random().NextBytes(tr); authId[0] = tr[0]; authId[1] = tr[1];
             try
             {
-                control = new IcomNetStream("Steuerkanal", Host, s.ControlPort);
+                control = new IcomNetStream("Steuerkanal", Host, s.ControlPort, cancel);
                 control.Received = OnControl;
                 control.Open(3000);
                 Login();
@@ -470,8 +496,11 @@ namespace Ft991aBackup
             p[19] = 0x30; p[20] = 0x01; p[21] = magic;
             lock (stateLock) { p[23] = (byte)innerSeq; p[24] = (byte)(innerSeq >> 8); innerSeq++; }
             lock (stateLock) Array.Copy(authId, 0, p, 26, 6);
-            control.SendTracked(p);
+            control.SendTracked(p, twice: magic == Logout);
         }
+
+        /// <summary>Abmelden: zweimal, weil danach niemand mehr nachfordern kann. Geht es verloren, bleibt das Gerät für die nächste Verbindung belegt.</summary>
+        private const byte Logout = 0x01;
 
         /// <summary>CI-V-Kanal anfordern. Ton: 48 kHz; Senden von Ton nur, wenn beim Verbinden ein Rufzeichen eingetragen ist.</summary>
         private void SendStreamRequest()
@@ -527,6 +556,7 @@ namespace Ft991aBackup
                         failText = L.T("WLAN: Anmeldung vom Gerät verworfen – ggf. Gerät aus- und wieder einschalten.");
                     else if (r[48] == 0 && r[49] == 0 && r[50] == 0 && r[64] == 0x01)
                         failText = L.T("WLAN: Das Gerät hat die Verbindung getrennt.");
+                    if (streamOk && failText != null) lostText = failText;
                 }
                 Monitor.PulseAll(stateLock);
             }
@@ -534,14 +564,15 @@ namespace Ft991aBackup
 
         private bool WaitFor(Func<bool> cond, int ms)
         {
-            var end = DateTime.UtcNow.AddMilliseconds(ms);
+            var end = Deadline.After(ms);
             lock (stateLock)
             {
                 while (!cond())
                 {
-                    int left = (int)(end - DateTime.UtcNow).TotalMilliseconds;
+                    int left = end.LeftMs;
                     if (left <= 0) return false;
-                    Monitor.Wait(stateLock, left);
+                    cancel.ThrowIfCancellationRequested();
+                    Monitor.Wait(stateLock, Math.Min(left, 100));
                 }
             }
             return true;
@@ -549,7 +580,7 @@ namespace Ft991aBackup
 
         private void OpenSerial()
         {
-            serial = new IcomNetStream("CI-V-Kanal", Host, serialPort);
+            serial = new IcomNetStream("CI-V-Kanal", Host, serialPort, cancel);
             serial.Received = OnSerial;
             serial.Open(3000);
             SendOpenClose(true);
@@ -561,14 +592,14 @@ namespace Ft991aBackup
         {
             try
             {
-                audio = new IcomNetStream("Ton", Host, audioPort);
+                audio = new IcomNetStream("Ton", Host, audioPort, cancel);
                 audioOrder = new IcomAudioOrder(IcomNetAudio.Publish, audio.RequestResend);
                 audio.Received = OnAudio;
                 audio.Open(2000);
                 audio.StartPingOnly();
                 AudioProblem = null;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 AudioProblem = ex.Message;
                 if (audio != null) { try { audio.Dispose(); } catch { } audio = null; }
@@ -627,11 +658,15 @@ namespace Ft991aBackup
             p[16] = 0xC0; p[17] = 0x01; p[18] = 0x00;
             lock (stateLock) { p[19] = (byte)(civSeq >> 8); p[20] = (byte)civSeq; civSeq++; }
             p[21] = open ? (byte)0x05 : (byte)0x00;
-            serial.SendTracked(p);
+            serial.SendTracked(p, twice: !open);
         }
+
+        private readonly IcomGaps gaps;
 
         private void OnSerial(byte[] r)
         {
+            if (IcomNet.Type(r) != IcomNet.TData) return;
+            gaps.Add(IcomNet.Seq(r));
             // Länge steht in r[17] (unteres Byte): Scope-Rahmen (27 00) sind über 255 Byte lang
             if (r.Length < 22 || r[16] != 0xC1 || r[17] != (byte)(r.Length - 21)) return;
             ushort seq = IcomNet.Seq(r);
@@ -658,15 +693,15 @@ namespace Ft991aBackup
         {
             get
             {
-                return !disposed && !control.Disconnected && serial != null && !serial.Disconnected
-                    && (DateTime.UtcNow - serial.LastSeen).TotalSeconds < 6 && (DateTime.UtcNow - control.LastSeen).TotalSeconds < 6;
+                return !disposed && lostText == null && !control.Disconnected && serial != null && !serial.Disconnected
+                    && serial.SilentMs < 6000 && control.SilentMs < 6000;
             }
         }
 
         public bool Write(byte[] frame)
         {
             if (!TxGuard.AllowCiv(frame)) return false; // zentrale Sendesperre wie am USB-Port
-            if (!Alive) throw new IOException(L.T("WLAN-Verbindung zum Gerät unterbrochen."));
+            if (!Alive) throw Lost();
             var p = IcomNet.Header(0x15 + frame.Length, IcomNet.TData, 0, serial.MyId, serial.PeerId);
             p[16] = 0xC1; p[17] = (byte)frame.Length; p[18] = 0x00;
             lock (stateLock) { p[19] = (byte)(civSeq >> 8); p[20] = (byte)civSeq; civSeq++; }
@@ -675,18 +710,20 @@ namespace Ft991aBackup
             return true;
         }
 
+        private IOException Lost() { return new IOException(lostText ?? L.T("WLAN-Verbindung zum Gerät unterbrochen.")); }
+
         /// <summary>Über das Netz braucht es keine Weckzeichen: Bei „Power OFF Setting (for Remote Control)“ = Standby bleibt das WLAN an.</summary>
         public bool WriteWake(byte[] frame) { return Write(frame); }
 
         public int Read(byte[] buffer, int timeoutMs)
         {
-            var end = DateTime.UtcNow.AddMilliseconds(Math.Max(1, timeoutMs));
+            var end = Deadline.After(timeoutMs);
             lock (input)
             {
                 while (input.Count == 0)
                 {
-                    int left = (int)(end - DateTime.UtcNow).TotalMilliseconds;
-                    if (left <= 0) { if (!Alive) throw new IOException(L.T("WLAN-Verbindung zum Gerät unterbrochen.")); return 0; }
+                    int left = end.LeftMs;
+                    if (left <= 0) { if (!Alive) throw Lost(); return 0; }
                     Monitor.Wait(input, Math.Min(left, 100));
                 }
                 int n = 0;
@@ -703,7 +740,7 @@ namespace Ft991aBackup
             disposed = true;
             if (reauth != null) reauth.Dispose();
             try { if (serial != null) { SendOpenClose(false); Thread.Sleep(50); } } catch { }
-            try { if (control != null && loginState > 0) { SendToken(0x01); Thread.Sleep(100); } } catch { }
+            try { if (control != null && loginState > 0) { SendToken(Logout); Thread.Sleep(100); } } catch { }
             IcomNetAudio.Detach(this);
             if (audio != null) audio.Dispose();
             if (serial != null) serial.Dispose();

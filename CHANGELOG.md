@@ -2,7 +2,87 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … bis 0.0.18, ab dann zweistellig: 0.19, 0.20, …
 
-## [Unveröffentlicht]
+## [0.24] – 2027-01-01
+
+### Hinweis
+- Die Neuerungen dieser Version sind bisher nur mit simulierten Geräten und erzeugten Signalen geprüft, nicht am Funkgerät. Das gilt besonders für das Senden und für das Wiederverbinden nach einem Aussetzer: Bitte zuerst mit kleiner Leistung oder an einer Kunstantenne senden.
+
+### Neu
+- Empfangene Wetterfax- und SSTV-Bilder speichert das Programm immer von selbst als PNG, im Ordner Bilder\TRX-Manager. Der Dateiname nennt Datum, Uhrzeit (UTC), Betriebsart und Frequenz. Auch angefangene Bilder bleiben erhalten, wenn der Empfang abreißt, die Frequenz oder Betriebsart wechselt oder das Programm geschlossen wird. Fehlstarts und Rauschen werden nicht gespeichert, vorhandene Dateien nie überschrieben. Wer ein Bild danach dreht, dreht auch die Datei. „Ordner öffnen“ über dem Bild und im Bildfenster führt dorthin.
+- Wetterfax: Nach 8000 Zeilen (gut einer Stunde) beginnt ein neues Bild. Bisher ging alles Weitere verloren, wenn das Stoppsignal nicht erkannt wurde.
+- Solange der TRX Manager läuft, gehen Notebook und Bildschirm nicht mehr von selbst aus: kein Energiesparmodus, kein Ruhezustand. Nach dem Beenden gelten wieder die Einstellungen von Windows, geändert werden sie nicht. Zuklappen, Ein/Aus-Taste und „Energie sparen“ im Startmenü wirken weiter, ebenso das Abschalten bei leerem Akku.
+- Das Programm öffnet sich so, wie es zuletzt geschlossen wurde: Größe, Lage, Vollbild und Reiter, je Programmfenster eigen. Fehlt der Bildschirm von damals, kommt das Fenster auf den vorhandenen. Beim allerersten Start ist es größer als bisher, damit im Reiter Digital alles Platz hat.
+- Tastenkürzel: Strg+1 bis Strg+8 wechseln den Reiter, Strg+F springt ins Suchfeld des Reiters, Strg+L öffnet die Eingabe der Frequenz im Kopf.
+- Eigenes Rufzeichen und Locator stehen jetzt an einer Stelle: Zahnrad oben rechts, „Eigene Station“. Fehlt das Rufzeichen beim Druck auf TX, VOX, PTT oder „Senden“, fragt das Programm gleich dort danach, statt in den Reiter DX-Cluster zu verweisen. Auch ein Klick auf den Hinweis in der Sendezeile öffnet die Eingabe. Gesendet wird danach nicht von selbst, erst mit dem nächsten Druck.
+- Bei Verbindung über WLAN verbindet sich das Programm nach der ersten Eingabe des Rufzeichens einmal neu, weil das Gerät den Sendeweg nur beim Verbinden freigibt.
+- Leere Listen (Speicher, Menü-Einstellungen, DX-Cluster, Logbuch) sagen jetzt, was dort erscheint, und bieten den nächsten Schritt als Schaltfläche an. Ohne verbundenes Gerät stehen im Live-Betrieb „Gerät einrichten“ und „Simulation ausprobieren“.
+
+### Geändert
+- KW-Hörplan: Die Kopfzeile ist aufgeräumt. „Rundfunk“, „Zahlensender“ und „Normalfrequenz“ stehen in einer Umschaltleiste wie im Reiter Digital und sehen nicht mehr aus wie die Hauptreiter. Rechts stehen die Zahl der Sendungen, Quelle und Stand, daneben klein ⟳ zum Aktualisieren. Im schmalen Fenster wird die nächste Zahlensendung nicht mehr abgeschnitten.
+- Der Schalter ⏻ oben rechts zeigt ohne Live-Betrieb nur noch das Symbol statt „AUS“, weil der Zustand des Geräts dann nicht bekannt ist. Der Hinweis dazu sagt, dass zuerst „Live“ laufen muss.
+- Hinweise wie „Gerät nicht verbunden“ nennen die richtige Taste („Live“ oben rechts). Wird kein COM-Port gefunden, steht das jetzt im Live-Betrieb und nicht nur im zugeklappten Protokoll.
+- FT8/FT4: Nach einem Bandwechsel verschwinden die CQ-Kacheln und die vorbereitete Antwort des alten Bandes, nach dem Drehen um mehr als 1 kHz die Kacheln. Bisher ließ sich damit eine Station anrufen, die auf der neuen Frequenz gar nicht zu erreichen ist. Ältere Meldungen in der Liste bleiben zum Nachlesen, ein Klick darauf bereitet nichts mehr vor.
+
+### Behoben
+- DX-Cluster: Trennen während der Anmeldung, auch beim Beenden des Programms, hinterlässt keinen Eintrag mehr in der Fehlerdatei.
+- CW: Langsames CW mit 8 bis 10 WpM wurde mit etwa doppeltem Tempo gelesen, es kamen fast nur T und M. Jetzt stimmen Tempo und Text.
+- CW: Der lange Dauerträger einer Bake wurde bei Schwund als Folge von Strichen, „?“ und Bruchstücken gelesen, und vom Text danach fehlte der Anfang. Jetzt bleibt es während des Trägers still, und der Text danach wird wieder von Anfang an gelesen. Auf der Bakenseite steht dann „Dauerträger“. Das gilt auch für CW im Reiter Digital.
+- Protokoll: Beim Auf- und Zuklappen flimmerte die Seite darüber, am stärksten im Reiter Digital. Sie ordnet sich jetzt nur noch einmal neu an, und Digital zeichnet beim Ändern der Fenstergröße nur den fertigen Stand.
+- FT8/FT4: Wechselt die Gegenstation ihren Takt, sendet das Programm jetzt immer in dem Takt, in dem sie zuhört. Bisher konnte es nach einer Rückfrage gleichzeitig mit ihr senden.
+- FT8/FT4: Rückfrage und Ende des Kontakts kommen erst, wenn der Takt der Gegenstation ganz ausgewertet ist. Bisher konnte eine Antwort mit etwas Zeitversatz zu spät kommen, obwohl sie noch gelesen wurde.
+- FT8/FT4: Dauert das Auswerten auf einem langsamen Rechner einmal zu lange, geht dieselbe Meldung im nächsten Takt hinaus. Bisher konnte der Ablauf mit „kein Empfang“ anhalten oder ein wiederholtes RR73 unbeantwortet bleiben.
+- WSPR: Fiel schon die erste Sendung einer Serie aus, weil das Gerät gerade nicht antwortete, sendete die Serie nie, obwohl sie als laufend angezeigt wurde.
+- Digital: Beim Drehen am Abstimmknopf schob sich der empfangene Text mit vielen Leerzeilen aus dem Bild.
+- SSTV senden: Bei Robot 72 hat die kurze Pause vor dem Blauanteil jetzt den vorgeschriebenen Ton (1500 statt 1900 Hz).
+- Logbuch: War die Datei nach einem Absturz oder Stromausfall leer oder beschädigt, überschrieb der nächste Eintrag auch noch die gute Tagessicherung. Jetzt holt das Programm fehlende Kontakte aus der Sicherung zurück, legt die beschädigte Datei beiseite und sagt es im Reiter Logbuch und im Protokoll.
+- Logbuch: Kontakte ohne Angabe des Bandes, etwa aus einer von Hand bearbeiteten Datei, bekommen das Band aus der Frequenz und werden nicht mehr doppelt eingetragen.
+- Geräteliste: Eine unlesbare Datei wird vor dem Überschreiben als Kopie aufgehoben. Geräte, die erst eine neuere Programmfassung kennt, gehen beim Speichern nicht mehr verloren.
+- Speicherkanäle (FT-991A): Enthält eine Sicherung Kanäle, die sich nicht lesen lassen, sagt das Programm das und ersetzt die Datei beim Speichern nicht durch die gekürzte Fassung.
+- Speicherkanäle: „CSV“ stürzte ab, wenn die Datei noch in Excel geöffnet war, und ließ Kanäle mit fehlerhaften Angaben ohne Hinweis weg. Jetzt erscheint in beiden Fällen eine Meldung.
+- Speicherkanäle: Eine sehr lange Zahl als Frequenz oder ein nicht erreichbarer Ordner Dokumente löst keinen Absturz mehr aus.
+- Sprache, Bandspeicher und Spaltenbreite werden wie alle anderen Einstellungen geschützt gespeichert.
+- DX-Cluster: Legt ein Cluster gleich nach dem Verbinden wieder auf, rief ihn das Programm endlos alle 5 Sekunden an. Jetzt wächst die Pause bis auf 2 Minuten.
+- DX-Cluster: Nach Standby oder einem Netzausfall blieb „Verbunden“ stehen, obwohl nichts mehr kam. Das Programm merkt das jetzt nach etwa anderthalb Minuten und verbindet neu.
+- Update: Blieb das Herunterladen hängen, war das Programm bis zum Neustart gesperrt. Jetzt bricht es nach 30 Sekunden ohne Daten mit einer Meldung ab, und „Abbrechen“ wirkt.
+- Update: Ging die PC-Uhr einmal vor, suchte das Programm danach nicht mehr von selbst nach neuen Versionen.
+- KW-Hörplan: Während des Aktualisierens konnte die Liste kurz falsche oder fehlende Standorte zeigen. Eine unvollständig geladene oder veränderte Beschreibung von EiBi ersetzt die vorhandene nicht mehr.
+- Unerwartete Fehler: Statt des englischen Fensters von Windows erscheint eine Meldung in der eingestellten Sprache, mit der Wahl zwischen Weiterarbeiten und Beenden. Einzelheiten stehen in der Datei fehler.txt im Datenordner, verschickt wird nichts. Scheitert schon der Start, sagt das Programm das, statt kommentarlos zu verschwinden.
+- Programmstart: Die Suche nach COM-Ports läuft schon, während das Fenster entsteht, und der KW-Hörplan wird erst beim Öffnen seines Reiters gelesen.
+- KW-Hörplan: Im schmalen Fenster fehlte der Name des Senders, Überschriften lagen übereinander und „Aktualisieren“ war abgeschnitten. Jetzt behält der Sender seinen Platz, und andere Spalten entfallen; sie stehen weiterhin unter der Liste.
+- Baken: Im schmalen Fenster fehlten die Spalte „Sendung auf …“, die Tasten für 2 m und 70 cm und das Feld „Mein Locator“. DX-Cluster: Dort bekommt die Liste jetzt mehr Platz als die Konsole.
+- KW-Hörplan: Ohne Internet gilt nach einem Programmupdate der mitgelieferte Plan, wenn er neuer ist als der gespeicherte.
+- DX-Cluster: Spots gleich nach Mitternacht (UTC) galten als 24 Stunden alt, wenn die PC-Uhr etwas nachging. „fm“ im Kommentar („tnx fm JA“) gilt auf Kurzwelle nicht mehr als Betriebsart FM, und FT4 auf 40 m wird auf 7047,5 kHz eingestellt.
+- KW-Hörplan und Baken: Der K-Index blieb immer auf dem Vorgabewert, weil die NOAA den Aufbau ihrer Daten geändert hat. Die Schätzung der Ausbreitung rechnet jetzt wieder mit dem aktuellen Wert. Nach einem Netzfehler versucht es das Programm nach 10 Minuten statt nach einer Stunde wieder.
+- KW-Hörplan: Sendungen über Mitternacht fehlten nach 0 Uhr UTC am letzten Tag ihres Zeitraums. Die Suche nach einer Frequenz versteht auch das Komma („5815,5“). Ein im Reiter Baken geänderter Locator erscheint auch hier.
+- Baken: Der Zeitplan richtet sich wie das Mitlesen nach der genauen Zeit, auch wenn die PC-Uhr falsch geht.
+- Protokoll: Im Dauerbetrieb wuchs der Text ohne Grenze. Jetzt entfällt ab 500.000 Zeichen das älteste Drittel.
+- Sicherung: Geht beim Lesen eine Antwort verloren, fragt das Programm noch einmal nach. Bisher war die ganze Sicherung dann unvollständig und das Schreiben gesperrt.
+- Sicherung TS-590S: Fehlte bei einem Split-Kanal die Antwort zur Sendefrequenz, stand er als Simplex-Kanal in der Sicherung. Jetzt gilt er als nicht gelesen. Eine verspätete Antwort landet nicht mehr unter der falschen Kanalnummer.
+- Sicherung IC-R8500: Blieb hinter Kanal 39 einer Bank eine Antwort aus, fehlte der Rest der Bank ohne Hinweis.
+- Sicherung: Verstummt das Gerät beim Lesen, hört das Programm nach zehn Abfragen auf. Beim IC-7110 lief es bisher über eine Stunde weiter.
+- Ton am PC: Wird das Wiedergabegerät abgezogen (Kopfhörer, Bluetooth), geht der Ton auf dem Standardgerät weiter. Bisher blieb es still, obwohl der Knopf leuchtete.
+- WLAN (IC-7110, IC-705): Geht eine Antwort des Geräts unterwegs verloren, fordert das Programm sie sofort nach. Das war die Ursache hinter „Gerät antwortet nicht“ und „Betriebsart ?0“; bisher wurde nur noch einmal gefragt.
+- WLAN: Ein kurzer Netzausfall beendet die Verbindung nicht mehr und kann das Programm nicht mehr abstürzen lassen.
+- Live-Betrieb: Reißt die Verbindung ab (Kabel gezogen, WLAN weg, Rechner war im Ruhezustand), verbindet sich das Programm von selbst wieder, bis der Live-Betrieb angehalten wird. Bisher musste man ihn neu starten.
+- Live-Betrieb: Ein einzelner Aussetzer schaltet „Ton am PC“ nicht mehr ab und leert den Wasserfall nicht mehr.
+- WLAN: Die Abmeldung beim Trennen geht doppelt hinaus. Ging sie verloren, konnte das Gerät für die nächste Verbindung noch belegt sein.
+- WLAN: Das Fenster schließt sofort, auch wenn das Programm gerade noch eine Verbindung aufbaut.
+- Senden: Reißt die Verbindung ab, während das Gerät sendet, blieb es womöglich auf Sendung, denn nach sechs vergeblichen Versuchen kam kein Befehl mehr. Jetzt merkt sich das Programm das und schickt das Gerät beim nächsten Kontakt als Erstes zurück auf Empfang, auch nach einem neuen Verbinden. Bis zur Bestätigung bleibt der Knopf TX rot, und es wird nichts Neues gesendet.
+- Senden: Ein Klick auf „Senden“ oder TX, während das Gerät ausgeschaltet ist oder gerade gelesen wird, wird sofort abgelehnt. Bisher konnte der Durchgang erst viel später losgehen, sobald das Gerät wieder da oder das Lesen fertig war.
+- Senden: Zeitgrenzen hängen nicht mehr an der Uhr des PCs. Wurde sie gestellt, etwa für den FT8-Takt oder bei der Zeitumstellung, konnte eine Abfrage hängen bleiben oder die WLAN-Verbindung als unterbrochen gelten.
+- Icom: Bleibt beim Umschalten der Betriebsart die Antwort auf den eingestellten Filter aus, ändert das Programm nichts mehr. Bisher stellte es dann FIL1 ein.
+- TS-590S: Bleibt eine Antwort zum Datenmodus aus, gilt die Betriebsart als unbekannt und nicht mehr als SSB ohne Datenmodus. Leistung, SWR und ALC werden beim Senden im Datenmodus angezeigt, auch wenn das Gerät dort keinen Sendestatus meldet.
+- FT-991A: Die Einstellung der Auto-Information kommt beim Trennen auch dann zurück, wenn es zwischendurch einen Aussetzer gab.
+- DX-Cluster: Bei dxc.ve7cc.net blieb die Liste leer, weil das Programm das Rufzeichen schon mitten in der Begrüßung schickte und der Cluster es verwarf. Jetzt antwortet es erst auf die wirkliche Frage. „Verbunden“ erscheint erst nach der Anmeldung, und die leere Liste nennt den Grund.
+- DX-Cluster: Das Feld „Cluster“ war im dunklen Design während der Verbindung weiß.
+
+## [0.23] – 2026-12-30
+
+### Neu
+- Digital, FT8 und FT4: Arbeitet die angerufene Station gerade mit jemand anderem, heißt die Schaltfläche jetzt „Warten, bis Station wieder frei ist“. Bisher rief das Programm nach dem Klick sofort weiter. Jetzt sendet es nichts, bis die Station ihren Kontakt beendet (RR73, RRR, 73) oder CQ ruft, und ruft sie dann von selbst an, höchstens dreimal. Nimmt sie gleich den Nächsten, wartet es weiter. Nach 10 Minuten, oder wenn die Station drei Minuten (FT4: anderthalb) nicht mehr zu lesen ist, fragt es nach. „Abbrechen“, Esc, ein anderer Kontakt, ein Wechsel von Frequenz oder Betriebsart und eine getrennte Verbindung beenden das Warten. Mit simuliertem Gerät geprüft, noch nicht am Funkgerät.
+
+### Behoben
+- Digital: Nach dem Wechsel der Betriebsart blieb die Meldung der vorherigen stehen, etwa „WSPR: Zyklus … hat schon begonnen“ über dem SSTV-Bild. Jetzt steht dort immer nur, was zur gewählten Betriebsart gehört. Das gilt auch für den Filterhinweis in der Sendezeile und den Hinweis auf eine falsch gehende PC-Uhr.
 
 ## [0.22] – 2026-12-30
 

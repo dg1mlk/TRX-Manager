@@ -206,7 +206,7 @@ namespace Ft991aBackup
             public readonly ConcurrentQueue<string> Commands = new ConcurrentQueue<string>();
             /// <summary>Neueste Reglerwerte beim Ziehen (je Funktion nur der letzte) – gehen vor der Warteschlange raus.</summary>
             public readonly Dictionary<string, string> LiveLatest = new Dictionary<string, string>();
-            public readonly Dictionary<string, DateTime> HoldUntil = new Dictionary<string, DateTime>();
+            public readonly Dictionary<string, Deadline> HoldUntil = new Dictionary<string, Deadline>();
             /// <summary>Weckt die Leseschleife, sobald etwas zu senden ist (statt bis zu 120 ms zu warten).</summary>
             public readonly AutoResetEvent Wake = new AutoResetEvent(false);
             /// <summary>Wird gesetzt, wenn der Thread beendet und die Verbindung freigegeben ist.</summary>
@@ -275,6 +275,23 @@ namespace Ft991aBackup
             RadioOn = on;
             if (s != session) return;
             var h = PowerChanged; if (h != null) h(on);
+        }
+
+        /// <summary>Das Gerät hat die letzte Rückkehr auf Empfang noch nicht bestätigt. MainForm setzt hier den Stand des Geräts ein, der auch neue Verbindungen überdauert.</summary>
+        public PendingRelease Release = new PendingRelease();
+
+        /// <summary>
+        /// Nach einem Abriss beim Senden kann das Gerät noch auf Sendung sein: bei Kontakt als Erstes zurück auf Empfang, bis es das bestätigt.
+        /// false = weiterhin offen.
+        /// </summary>
+        private bool SettleRelease(Session s, Ft991a radio, int tries)
+        {
+            if (!Release.Open) return true;
+            if (!Unkey(radio, tries)) return false;
+            Release.Set(false);
+            log("▼ " + L.T("Das Gerät hat die Rückkehr auf Empfang jetzt bestätigt."));
+            Raise(s, true, "Live"); // Anzeige des Knopfs TX zurücksetzen
+            return true;
         }
 
         /// <summary>Kurz prüfen, ob das Gerät antwortet, und dann wie beim Start verbinden (Auto-Information aus).</summary>
@@ -409,7 +426,7 @@ namespace Ft991aBackup
         /// Beim Senden eingestellte Werte (z. B. RF PWR, Mic Gain) ans Gerät geben. Kommt kurz danach nichts Neues mehr, wird zurückgelesen: Die Anzeige
         /// zeigt dann, was wirklich eingestellt ist, und ein abgelehnter Wert steht im Protokoll.
         /// </summary>
-        private void SendLiveValues(Session s, Ft991a radio, Dictionary<string, string> sent, ref DateTime checkAt, ref int powerW)
+        private void SendLiveValues(Session s, Ft991a radio, Dictionary<string, string> sent, ref Deadline checkAt, ref int powerW)
         {
             KeyValuePair<string, string>[] values;
             lock (s.LiveLatest) { values = s.LiveLatest.ToArray(); s.LiveLatest.Clear(); }
@@ -425,9 +442,9 @@ namespace Ft991aBackup
                 if (v.Value == "VX0;") s.VoxAfterTx = false;
                 radio.SendCommand(v.Value);
                 sent[v.Key] = v.Value;
-                checkAt = DateTime.UtcNow.AddMilliseconds(500);
+                checkAt = Deadline.After(500);
             }
-            if (sent.Count == 0 || DateTime.UtcNow < checkAt) return;
+            if (sent.Count == 0 || !checkAt.Passed) return;
             foreach (var v in sent)
             {
                 var f = FuncByKey(v.Key);
@@ -452,7 +469,7 @@ namespace Ft991aBackup
         public Task<TxResult> TransmitAsync(TxJob job)
         {
             var s = Active;
-            string error = s == null ? L.T("Gerät nicht verbunden – bitte im Reiter Live-Betrieb „Live starten“.")
+            string error = s == null ? L.T("Gerät nicht verbunden – bitte oben rechts „Live“ drücken.")
                 : !rig.CanTransmit ? L.T("Dieses Gerät ist ein reiner Empfänger.")
                 : !TxGuard.TxEnabled ? L.T("Senden gesperrt – kein gültiges Rufzeichen eingegeben.")
                 : Interlocked.CompareExchange(ref s.Tx, job, null) != null ? L.T("Es wird bereits gesendet.") : null;
@@ -462,10 +479,19 @@ namespace Ft991aBackup
             return job.Completion;
         }
 
-        private static void FailTransmit(Session s)
+        /// <summary>Vorgemerkten Durchgang ablehnen, statt ihn später unerwartet nachzuholen.</summary>
+        private static void FailTransmit(Session s, string error = null)
         {
             var job = Interlocked.Exchange(ref s.Tx, null);
-            if (job != null) job.Complete(new TxResult { Error = L.T("Abgebrochen.") });
+            if (job != null) job.Complete(new TxResult { Error = error ?? L.T("Abgebrochen."), Missed = error != null });
+        }
+
+        /// <summary>Verbindung weg: nichts, was senden würde, für später aufheben (vorgemerkter Durchgang, VOX nach dem Senden).</summary>
+        private void DropTransmit(Session s)
+        {
+            string error = L.T("Nicht gesendet: Das Gerät antwortet gerade nicht. Bitte Verbindung prüfen und noch einmal „Senden“ drücken.");
+            FailTransmit(s, error);
+            if (s.VoxAfterTx) RefuseVox(s, L.T("Das Gerät antwortet gerade nicht."));
         }
 
         /// <summary>Sendet das Gerät? null = nicht feststellbar. TX2 heißt beim FT-991A: am Gerät getastet, nicht vom Programm.</summary>
@@ -488,10 +514,10 @@ namespace Ft991aBackup
         /// Zurück auf Empfang: mehrfach versuchen, bis das Gerät es bestätigt. false = nicht bestätigt.
         /// Kann das Gerät die Abfrage nicht beantworten („?;“), genügen zwei fehlerfrei gesendete Befehle.
         /// </summary>
-        private static bool Unkey(Ft991a radio)
+        private static bool Unkey(Ft991a radio, int tries = 6)
         {
             int sent = 0;
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < tries; i++)
             {
                 if (i > 0) Thread.Sleep(80 * i);
                 try
@@ -514,7 +540,7 @@ namespace Ft991aBackup
         private int RunTransmit(Session s, Ft991a radio, ref bool connected, bool off, TxJob job, int powerW)
         {
             var adjusted = new Dictionary<string, string>();
-            var checkAt = DateTime.MinValue;
+            var checkAt = default(Deadline);
             s.ExclusiveActive = true;
             var result = new TxResult();
             RadioStatus before = null;
@@ -542,6 +568,7 @@ namespace Ft991aBackup
                         if (Ending(s, job)) return powerW;
                         throw new TxMissedException(L.T("Nicht gesendet: Das Gerät antwortet gerade nicht. Bitte Verbindung prüfen und noch einmal „Senden“ drücken."));
                     }
+                    if (!SettleRelease(s, radio, 6)) throw new InvalidOperationException(L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!"));
                     Drain(s, radio); // vorher angeforderte Befehle (z. B. Frequenz) noch ausführen
                     var reading = System.Diagnostics.Stopwatch.StartNew();
                     var st = ReadIfSure(radio);
@@ -549,7 +576,7 @@ namespace Ft991aBackup
                     if (!s.LiveOk) Raise(s, true, "Live"); // die Schleife, die das sonst meldet, kommt erst nach der Sendung wieder dran
                     if (job.ExpectedHz > 0 && st.FrequencyHz != job.ExpectedHz) throw new InvalidOperationException(L.T("Nicht gesendet: Die Frequenz wurde inzwischen geändert."));
                     txShift = ReadShift(radio, 3);
-                    if (txShift is { Known: false }) nextDataMod = DateTime.MinValue; // gleich danach neu lesen
+                    if (txShift is { Known: false }) nextDataMod = default; // gleich danach neu lesen
                     double readMs = reading.ElapsedMilliseconds;
                     var plan = TxPlan.For(st, job, txShift);
                     if (plan.Error != null && txShift is { Known: false }) throw new TxMissedException(plan.Error);
@@ -605,6 +632,7 @@ namespace Ft991aBackup
                     {
                         RefuseIfTooLate(job, answerMs); // das Warten kann länger gedauert haben als geplant
                         result.WasKeyed = true; // ab hier gilt das Gerät als sendend, auch wenn der Befehl scheitert
+                        Release.Set(true);
                         var clock = System.Diagnostics.Stopwatch.StartNew();
                         radio.SendCommand(job.Manual ? rig.ManualKeyCommand : "TX1;");
                         var keyState = QueryKeyed(radio);
@@ -662,6 +690,7 @@ namespace Ft991aBackup
                     if (result.WasKeyed)
                     {
                         result.MayStillTransmit = !Unkey(radio);
+                        Release.Set(result.MayStillTransmit);
                         if (result.MayStillTransmit) log("⚠ " + L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!"));
                         else log("▼ " + L.T("Senden beendet, Empfang."));
                         report(result.MayStillTransmit, result.MayStillTransmit);
@@ -713,8 +742,7 @@ namespace Ft991aBackup
         /// </summary>
         private bool Reconnect(Session s, Ft991a radio, TxJob job)
         {
-            var end = DateTime.UtcNow.AddSeconds(job.Manual ? 1.5 : 3);
-            if (job.LatestKeyUtc < end) end = job.LatestKeyUtc;
+            var end = Deadline.After(job.Manual ? 1500 : 3000);
             while (!Ending(s, job))
             {
                 if (TryConnect(radio))
@@ -723,7 +751,7 @@ namespace Ft991aBackup
                     log(L.T("Gerät antwortet wieder – Live-Betrieb läuft."));
                     return true;
                 }
-                if (DateTime.UtcNow >= end) return false;
+                if (end.Passed || DateTime.UtcNow >= job.LatestKeyUtc) return false;
                 WaitForEnd(s, job, 200);
             }
             return false;
@@ -829,7 +857,7 @@ namespace Ft991aBackup
             log("→ " + text);
             var now = ReadShift(radio, 3);
             log(now is { State: TxShift.Kind.None } ? "✓ " + L.T("Gerät bestätigt") : "⚠ " + L.T("Das Gerät hat DUP bzw. Split nicht ausgeschaltet. Bitte am Gerät ausschalten."));
-            nextDataMod = DateTime.MinValue; // Anzeige sofort auffrischen
+            nextDataMod = default; // Anzeige sofort auffrischen
         }
 
         /// <summary>Beim Einstellen einer Frequenz: noch eingeschaltete Ablage (z. B. vom Speicherkanal davor) ausschalten, mit split auch Split.</summary>
@@ -840,7 +868,7 @@ namespace Ft991aBackup
             radio.SendCommand(TxShift.Command + "0;");
             var now = ReadShift(radio, 3);
             log(now is { State: TxShift.Kind.None } ? "✓ " + TxShift.ClearedText(was) : "⚠ " + L.T("Das Gerät hat DUP bzw. Split nicht ausgeschaltet. Bitte am Gerät ausschalten."));
-            nextDataMod = DateTime.MinValue;
+            nextDataMod = default;
         }
 
         private static bool Ending(Session s, TxJob job) { return s.Stop || job.Released || !TxGuard.TxEnabled; }
@@ -898,6 +926,7 @@ namespace Ft991aBackup
                     Attach(x, radio);
                     x.ThrowIfCanceled(); // während des Verbindungsaufbaus abgebrochen
                     radio.Connect();
+                    SettleRelease(s, radio, 6);
                     x.ThrowIfCanceled();
                     x.Work(radio);
                 }
@@ -917,11 +946,15 @@ namespace Ft991aBackup
         private void RunExclusive(Session s, Ft991a radio, ref bool connected, Exclusive x)
         {
             s.ExclusiveActive = true;
+            // Lesen und Schreiben dauert bis zu Minuten: ein kurz vorher angeforderter Durchgang würde sonst danach unerwartet gesendet
+            string busy = L.T("Nicht gesendet: Das Gerät wird gerade gelesen oder beschrieben.");
+            FailTransmit(s, busy);
             try
             {
                 x.ThrowIfCanceled();
                 if (!connected) connected = TryConnect(radio);
                 if (!connected) throw new RadioSilentException(L.T("Das Gerät antwortet nicht – vermutlich ausgeschaltet. Mit ⏻ oben rechts lässt es sich einschalten."));
+                SettleRelease(s, radio, 2);
                 Drain(s, radio); // laufende Befehlsgruppe abschließen
                 x.ThrowIfCanceled();
                 var op = new Ft991a(radio.Transport, x.Log, MessageProfile) { OwnsTransport = false };
@@ -931,7 +964,7 @@ namespace Ft991aBackup
                 x.Done.TrySetResult(true);
             }
             catch (Exception ex) { x.Done.TrySetException(ex); }
-            finally { s.ExclusiveActive = false; if (currentOp == x) currentOp = null; }
+            finally { FailTransmit(s, busy); s.ExclusiveActive = false; if (currentOp == x) currentOp = null; }
         }
 
         private static void FailPending(Session s, Func<Exception> error = null)
@@ -973,7 +1006,7 @@ namespace Ft991aBackup
         {
             var s = Active ?? TxSession(f);
             if (s == null) return;
-            lock (s.HoldUntil) s.HoldUntil[f.Key] = DateTime.Now.AddMilliseconds(1500);
+            lock (s.HoldUntil) s.HoldUntil[f.Key] = Deadline.After(1500);
             lock (s.LiveLatest) s.LiveLatest[f.Key] = f.SetCommand(value);
             s.Wake.Set();
         }
@@ -1002,7 +1035,7 @@ namespace Ft991aBackup
             var tx = TxSession(f);
             if (tx != null)
             {
-                lock (tx.HoldUntil) tx.HoldUntil[f.Key] = DateTime.Now.AddMilliseconds(1500);
+                lock (tx.HoldUntil) tx.HoldUntil[f.Key] = Deadline.After(1500);
                 lock (tx.LiveLatest) tx.LiveLatest[f.Key] = f.SetCommand(value);
                 tx.Wake.Set();
                 log("→ " + f.Label + " → " + f.Display(value) + "   (" + f.SetCommand(value) + ")");
@@ -1014,7 +1047,7 @@ namespace Ft991aBackup
             if (s != null)
             {
                 lock (s.LiveLatest) s.LiveLatest.Remove(f.Key);
-                lock (s.HoldUntil) s.HoldUntil[f.Key] = DateTime.Now.AddMilliseconds(1500);
+                lock (s.HoldUntil) s.HoldUntil[f.Key] = Deadline.After(1500);
             }
             Enqueue(f.SetCommand(value), f.Label + " → " + f.Display(value));
             var h = ValueChanged; if (h != null) h(f.Key, value);
@@ -1023,7 +1056,7 @@ namespace Ft991aBackup
                 {
                     var o = FuncByKey(k);
                     if (o == null || o.Options == null) continue;
-                    if (s != null) lock (s.HoldUntil) s.HoldUntil[k] = DateTime.Now.AddMilliseconds(1500); // nicht vom alten Wert der Abfrage überschreiben lassen
+                    if (s != null) lock (s.HoldUntil) s.HoldUntil[k] = Deadline.After(1500); // nicht vom alten Wert der Abfrage überschreiben lassen
                     if (h != null) h(k, o.Options[0][0]);
                 }
         }
@@ -1094,10 +1127,10 @@ namespace Ft991aBackup
         /// <summary>RIT mitlesen; nur an, solange die Frequenzkontrolle misst (sonst bleibt die Abfrage so schnell wie bisher).</summary>
         public volatile bool WatchRit;
         private int? rit;
-        private DateTime nextRit;
+        private Deadline nextRit;
         private TxShift txShift;
         private long shiftHz;
-        private DateTime nextDataMod;
+        private Deadline nextDataMod;
 
         /// <summary>Icom: Modulationseingang für den Datenmodus lesen; null = Gerät ohne belegte Menünummer oder keine Antwort.</summary>
         private DataMod ReadDataMod(Ft991a radio) { return DataMod.Menu(rig) == 0 ? null : DataMod.Parse(rig, radio.QueryFast("ZQ;", "ZQ")); }
@@ -1207,7 +1240,7 @@ namespace Ft991aBackup
                 if (after != null) MenuChanges.Observe(key, now = after);
                 log(after == wanted ? "✓ " + L.T("Gerät bestätigt") + "   (" + name + " " + MenuSwitch.Text(rig, key, after) + ")" : "⚠ " + L.F("Das Gerät hat {0} nicht übernommen.", name));
             }
-            nextDataMod = DateTime.MinValue; // Anzeige DATA MOD sofort auffrischen
+            nextDataMod = default; // Anzeige DATA MOD sofort auffrischen
             var f = rig.LiveFuncs.FirstOrDefault(x => x.Prefix == MenuSwitch.Prefix + key);
             if (f != null && s == session) { var h = ValueChanged; if (h != null) h(f.Key, now ?? "?"); }
         }
@@ -1266,17 +1299,16 @@ namespace Ft991aBackup
         }
 
         /// <summary>
-        /// Gerät aus und COM-Port verschwunden (manche Icom-/Kenwood-Geräte nehmen ihn beim Aus-/Einschalten mit): Port freigeben und
-        /// neu öffnen, sobald er wieder da ist. null = noch nicht da.
+        /// Port verschwunden (Kabel, WLAN; manche Icom-/Kenwood-Geräte nehmen ihn beim Aus-/Einschalten mit): neu öffnen, sobald er wieder
+        /// da ist. null = noch nicht da.
         /// </summary>
-        private Ft991a Reopen(Session s, Ft991a old)
+        private Ft991a Reopen(Session s, int waitMs)
         {
-            if (old != null) try { old.Dispose(); } catch { }
-            s.Wake.WaitOne(1500);
+            s.Wake.WaitOne(waitMs);
             if (s.Stop) return null;
             try { var r = new Ft991a(open(s.Cancel.Token), x => { }, MessageProfile); if (s.Stop) { r.Dispose(); return null; } return r; }
             catch (OperationCanceledException) when (s.Stop) { return null; }
-            catch (Exception ex) { if (!IsPortGone(ex)) throw; return null; }
+            catch (Exception ex) { if (!IsPortGone(ex) || ex is IcomNetException { Refused: true }) throw; return null; }
         }
 
         private void Loop(Session s)
@@ -1288,7 +1320,9 @@ namespace Ft991aBackup
                 if (s.Stop) return; // während des Verbindens beendet (finally räumt auf)
                 RadioOn = null;
                 bool connected = TryConnect(radio), offSent = false;
-                int misses = 0, modeMisses = 0;
+                int misses = 0, modeMisses = 0, reopens = 0;
+                // je Durchlauf reihum abgefragte Funktionen (das Profil der Sitzung ändert sich nicht)
+                var readable = rig.LiveFuncs.Where(f => f.Kind != LiveKind.Fixed).ToList();
                 char lastMode = '0';
                 if (connected) { SetPower(s, true); Raise(s, true, "Live"); log(L.T("Live-Betrieb gestartet – Werte werden laufend vom Gerät gelesen.")); }
                 else
@@ -1305,7 +1339,13 @@ namespace Ft991aBackup
                     {
                     if (radio == null && !s.Exclusives.IsEmpty)
                         FailPending(s, () => new RadioSilentException(L.T("Das Gerät antwortet nicht – vermutlich ausgeschaltet. Mit ⏻ oben rechts lässt es sich einschalten.")));
-                    if (radio == null && (radio = Reopen(s, null)) == null) continue;
+                    if (radio == null)
+                    {
+                        DropTransmit(s); ClearQueue(s);
+                        // anfangs alle 1,5 s, nach einer halben Minute seltener
+                        if ((radio = Reopen(s, ++reopens <= 20 ? 1500 : 5000)) == null) continue;
+                        reopens = 0;
+                    }
                     Exclusive ex1;
                     if (s.Exclusives.TryDequeue(out ex1)) { RunExclusive(s, radio, ref connected, ex1); if (connected) { misses = 0; SetPower(s, true); } continue; }
                     var txJob = Volatile.Read(ref s.Tx);
@@ -1315,6 +1355,7 @@ namespace Ft991aBackup
                         s.PowerOffRequested = false;
                         offSent = true; connected = false;
                         radio.PowerOff();
+                        Release.Set(false);
                         log("→ " + L.T("Gerät ausschalten") + "   (" + rig.PowerCommandText(false) + ")");
                         SetPower(s, false); Raise(s, false, "Gerät aus");
                     }
@@ -1329,12 +1370,14 @@ namespace Ft991aBackup
                     {
                         // ausgeschaltet oder stumm: Befehle verwerfen, ab und zu nachsehen, ob es wieder antwortet
                         ClearQueue(s);
+                        if (s.VoxAfterTx) RefuseVox(s, L.T("Das Gerät antwortet gerade nicht."));
                         connected = TryConnect(radio);
                         if (!connected) { s.Wake.WaitOne(1500); continue; }
                         misses = 0; offSent = false;
                         SetPower(s, true); Raise(s, true, "Live");
                         log(L.T("Gerät antwortet wieder – Live-Betrieb läuft."));
                     }
+                    SettleRelease(s, radio, 2);
                     Drain(s, radio);
 
                     var st = radio.ReadIf();
@@ -1342,8 +1385,9 @@ namespace Ft991aBackup
                     {
                         // nach drei Fehlversuchen gilt das Gerät als aus (auch am Gerät selbst ausgeschaltet)
                         if (++misses >= 3) { connected = false; SetPower(s, false); }
-                        Raise(s, false, offSent || misses >= 3 ? "Gerät aus" : "keine Antwort");
-                        Thread.Sleep(500); continue;
+                        // Ein einzelner Aussetzer ändert die Anzeige nicht: Sonst wäre der Wasserfall jedes Mal leer
+                        if (offSent || misses >= 2) Raise(s, false, offSent || misses >= 3 ? "Gerät aus" : "keine Antwort");
+                        s.Wake.WaitOne(misses == 1 ? 50 : 500); continue;
                     }
                     misses = 0;
                     // Betriebsart fehlt: erst beim dritten Mal in Folge als unbekannt anzeigen, eine Antwort kann verloren gehen
@@ -1359,16 +1403,16 @@ namespace Ft991aBackup
                     st.PoRaw = ReadMeter(radio, "RM5");
                     st.Transmitting = rig.CanTransmit && (OnAir(radio.QueryFast("TX;", "TX")) == true || st.PoRaw > 8);
                     if (st.Transmitting) { st.SwrRaw = ReadMeter(radio, "RM6"); st.AlcRaw = ReadMeter(radio, "RM4"); }
-                    if (DateTime.UtcNow >= nextDataMod) { dataMod = ReadDataMod(radio); if (!st.Transmitting) PollShift(radio); nextDataMod = DateTime.UtcNow.AddSeconds(2); }
+                    if (nextDataMod.Passed) { dataMod = ReadDataMod(radio); if (!st.Transmitting) PollShift(radio); nextDataMod = Deadline.After(2000); }
                     // Ablage: Beim Abstimmen wandert die Sendefrequenz mit
                     if (txShift is { Active: true } && !st.Transmitting && st.FrequencyHz != shiftHz) PollShift(radio);
                     shiftHz = st.FrequencyHz;
                     st.DataMod = dataMod;
-                    if (!WatchRit) nextRit = DateTime.MinValue;
+                    if (!WatchRit) nextRit = default;
                     else
                     {
                         // steht eine Sendung an, keine zusätzliche Abfrage davor
-                        if (DateTime.UtcNow >= nextRit && Volatile.Read(ref s.Tx) == null) { rit = Rit.Read(rig, radio); nextRit = DateTime.UtcNow.AddSeconds(2); }
+                        if (nextRit.Passed && Volatile.Read(ref s.Tx) == null) { rit = Rit.Read(rig, radio); nextRit = Deadline.After(2000); }
                         st.RitHz = rit;
                     }
                     st.Shift = txShift;
@@ -1384,13 +1428,12 @@ namespace Ft991aBackup
                     if (s == session) { var sh = StatusChanged; if (sh != null) sh(st); }
 
                     // pro Durchlauf drei Funktionen lesen (rundum)
-                    var readable = rig.LiveFuncs.Where(f => f.Kind != LiveKind.Fixed).ToList();
                     for (int i = 0; i < 3 && !s.Stop && s.Commands.IsEmpty && Volatile.Read(ref s.Tx) == null; i++)
                     {
                         Drain(s, radio);
                         var f = readable[next++ % readable.Count];
                         bool hold;
-                        lock (s.HoldUntil) { DateTime until; hold = s.HoldUntil.TryGetValue(f.Key, out until) && until > DateTime.Now; }
+                        lock (s.HoldUntil) { Deadline until; hold = s.HoldUntil.TryGetValue(f.Key, out until) && !until.Passed; }
                         if (hold) continue;
                         string a = radio.QueryFast(f.ReadCmd + ";", f.Prefix);
                         string v = a == null ? null : a == "?;" ? "?" : a.Substring(f.Prefix.Length).TrimEnd(';');
@@ -1404,14 +1447,18 @@ namespace Ft991aBackup
                     }
                     catch (Exception ex)
                     {
-                        // nur wenn das Gerät gerade aus ist oder startet; sonst endet der Live-Betrieb wie bisher (Kabel gezogen)
-                        if (connected || !rig.PortMayVanish || !IsPortGone(ex)) throw;
+                        if (s.Stop || !IsPortGone(ex) || ex is IcomNetException { Refused: true }) throw;
                         if (radio != null) try { radio.Dispose(); } catch { }
                         radio = null;
-                        SetPower(s, false); Raise(s, false, "Gerät aus");
+                        SetPower(s, false);
+                        // Kabel gezogen oder WLAN weg: von selbst wieder verbinden, bis der Live-Betrieb angehalten wird
+                        if (!offSent) log(L.F("Verbindung unterbrochen: {0} Das Programm verbindet sich von selbst wieder, sobald es geht.", ex.Message));
+                        Raise(s, false, offSent ? "Gerät aus" : "getrennt");
+                        connected = false; misses = 0;
                     }
                 }
                 // Beenden mit eingeschaltetem DXpedition-Modus: Sendebandbreite zurück. Gelingt es nicht, holt es die nächste Verbindung nach
+                if (connected && radio != null) SettleRelease(s, radio, 6);
                 if (s.TxBandOn && connected && radio != null) TxBandNow(s, radio, false);
             }
             catch (OperationCanceledException) when (s.Stop) { } // Verbindungsaufbau wegen Stop abgebrochen

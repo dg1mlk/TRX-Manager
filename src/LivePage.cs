@@ -214,7 +214,11 @@ namespace Ft991aBackup
         // oben
         private readonly Panel top = new Panel { Dock = DockStyle.Top, Height = 44 };
         public readonly ModernButton BtnLive = new ModernButton(L.T("▶  Live starten"), ButtonKind.Primary);
-        private readonly Label lblState = new Label { AutoSize = true, Text = L.T("Live-Betrieb pausiert – der COM-Port ist frei.") };
+        private readonly Label lblState = new Label { Text = L.T("Noch kein Gerät verbunden."), AutoEllipsis = true };
+        /// <summary>Neben der Statuszeile, solange kein Gerät läuft: der nächste Schritt.</summary>
+        private readonly ModernButton btnSetup = new ModernButton(L.T("Gerät einrichten …")) { Height = 30 }, btnSim = new ModernButton(L.T("Simulation ausprobieren")) { Height = 30 };
+        private readonly EmptyHint noMemories;
+        private bool wasLive, busy;
         private readonly TextBox txtSearch = new TextBox { Width = 200, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 10f) };
         private readonly Label lblSearch = new Label { AutoSize = true, Text = L.T("Funktion suchen") };
 
@@ -256,21 +260,29 @@ namespace Ft991aBackup
         private readonly ContextMenuStrip choiceMenu = new ContextMenuStrip();
         private readonly ToolTip tip = new ModernTip();
 
+        internal TextBox Search { get { return txtSearch; } }
+
         public LiveController Controller;
         public event Action<string> Info;
+        /// <summary>Schaltflächen für den ersten Schritt: Gerät einrichten, Simulation starten, Speicher aus dem Gerät lesen.</summary>
+        public event Action SetupPressed, SimulationPressed, ReadPressed;
 
         public LivePage()
         {
+            noMemories = new EmptyHint(L.T("Hier stehen die Speicherkanäle des Geräts, ein Klick ruft sie auf."), (L.T("Aus Gerät lesen …"), () => ReadPressed?.Invoke()));
             Dock = DockStyle.Fill;
             choiceMenu.Renderer = new ToolStripProfessionalRenderer(new ThemedColorTable());
 
             // oben
             // Live starten/pausieren sitzt oben rechts im Kopfbereich (MainForm); hier nur die Statuszeile
-            lblState.Location = new Point(0, 13);
             top.Controls.Add(lblState);
+            top.Controls.Add(btnSetup);
+            top.Controls.Add(btnSim);
+            btnSetup.Click += (s, e) => SetupPressed?.Invoke();
+            btnSim.Click += (s, e) => SimulationPressed?.Invoke();
             top.Controls.Add(lblSearch);
             top.Controls.Add(txtSearch);
-            top.Resize += (s, e) => { txtSearch.Location = new Point(top.Width - txtSearch.Width, 8); lblSearch.Location = new Point(txtSearch.Left - lblSearch.Width - 8, 12); };
+            top.Resize += (s, e) => { txtSearch.Location = new Point(top.Width - txtSearch.Width, 8); lblSearch.Location = new Point(txtSearch.Left - lblSearch.Width - 8, 12); PlaceState(); };
             txtSearch.TextChanged += (s, e) => ApplySearch();
 
             // links
@@ -298,6 +310,7 @@ namespace Ft991aBackup
             btnDown.Click += (s, e) => StepChannel(-1);
             memButtons.Controls.Add(btnUp);
             memButtons.Controls.Add(btnDown);
+            left.Controls.Add(noMemories);
             left.Controls.Add(list);
             left.Controls.Add(lblMemHint);
             left.Controls.Add(memButtons);
@@ -340,6 +353,7 @@ namespace Ft991aBackup
             Controls.Add(rightCol);
             Controls.Add(gap);
             LoadMemWidth();
+            UpdateHint();
             gap.SplitterMoved += (s, e) => SaveMemWidth();
             Controls.Add(leftCard);
             Controls.Add(top);
@@ -620,6 +634,7 @@ namespace Ft991aBackup
         /// <summary>Für den Selbsttest: angezeigte Kanäle, hervorgehobener Kanal, Hinweis; Bandauswahl.</summary>
         internal string[] ListedKeys { get { return list.Items.Cast<MemItem>().Select(m => m.Key).ToArray(); } }
         internal string CurrentKey { get { return currentChannel; } }
+        internal bool ShowsEmptyHint { get { return noMemories.Present; } }
         internal string MemoryHint { get { return lblMemHint.Text; } }
         internal void SelectBand(string band) { bandFilter = band; FillList(); }
 
@@ -634,10 +649,14 @@ namespace Ft991aBackup
 
         private void UpdateHint()
         {
+            noMemories.Present = memories.Count == 0;
+            lblMemHint.Visible = memories.Count > 0; // sonst steht der Hinweis in der Liste
             lblMemHint.Text = (rememberedNote != null && memories.Count > 0 ? rememberedNote + "\n" : "") + (memories.Count == 0 ? L.T("Noch keine Kanäle – „Aus Gerät lesen“ oder eine Sicherung öffnen.")
                 : list.Items.Count == 0 ? L.F("Kein Kanal in diesem Band. Unter „Alle“ stehen {0}.", memories.Count)
                 : L.T("Klick = Kanal am Gerät aufrufen") + "   ·   " + L.F("{0} Kanäle", list.Items.Count));
         }
+
+        private static readonly Font ChannelFont = new Font("Segoe UI Semibold", 9.5f), ModeFont = new Font("Segoe UI", 8.5f);
 
         private void DrawMemItem(object sender, DrawItemEventArgs e)
         {
@@ -649,12 +668,11 @@ namespace Ft991aBackup
             Color bg = cur ? t.Selection : sel ? t.Hover : list.BackColor;
             using (var b = new SolidBrush(bg)) e.Graphics.FillRectangle(b, e.Bounds);
             var r = e.Bounds;
-            var f1 = new Font("Segoe UI Semibold", 9.5f);
-            TextRenderer.DrawText(e.Graphics, m.Label, f1, new Rectangle(r.X + 8, r.Y, 50, r.Height), t.Accent, TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(e.Graphics, m.Label, ChannelFont, new Rectangle(r.X + 8, r.Y, 50, r.Height), t.Accent, TextFormatFlags.VerticalCenter);
             string freq = (m.FrequencyHz / 1e6).ToString("0.0000", CultureInfo.GetCultureInfo("de-DE"));
             TextRenderer.DrawText(e.Graphics, freq, list.Font, new Rectangle(r.X + 52, r.Y, 86, r.Height), t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
             TextRenderer.DrawText(e.Graphics, m.Name ?? "", list.Font, new Rectangle(r.X + 146, r.Y, r.Width - 218, r.Height), t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-            TextRenderer.DrawText(e.Graphics, m.Mode, new Font("Segoe UI", 8.5f), new Rectangle(r.Right - 72, r.Y, 68, r.Height), t.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
+            TextRenderer.DrawText(e.Graphics, m.Mode, ModeFont, new Rectangle(r.Right - 72, r.Y, 68, r.Height), t.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
         }
 
         /// <summary>Aktueller Gerätezustand: Kanal in der Liste hervorheben.</summary>
@@ -680,16 +698,41 @@ namespace Ft991aBackup
         public void SetLive(bool on, string text)
         {
             liveOn = on;
+            wasLive |= on;
             BtnLive.Text = on ? L.T("⏸  Live pausieren") : L.T("▶  Live starten");
             BtnLive.Kind = on ? ButtonKind.Normal : ButtonKind.Primary;
             BtnLive.Invalidate();
-            lblState.Text = text ?? (on ? L.T("● Live – Werte werden laufend vom Gerät gelesen") : L.T("Live-Betrieb pausiert – der COM-Port ist frei."));
+            lblState.Text = text ?? (on ? L.T("● Live – Werte werden laufend vom Gerät gelesen") : !wasLive ? L.T("Noch kein Gerät verbunden.") : L.T("Live-Betrieb pausiert – der COM-Port ist frei."));
             lblState.ForeColor = on ? Theme.Current.Success : Theme.Current.Muted;
+            btnSetup.Visible = !on && !busy && (!wasLive || text != null);
+            btnSim.Visible = !on && !busy && !wasLive;
+            PlaceState();
             if (!on)
             {
                 currentChannel = null;
                 list.Invalidate();
             }
+        }
+
+        /// <summary>Während einer Übertragung (Verbinden, Lesen, Schreiben) keine Schaltflächen für den ersten Schritt.</summary>
+        internal void SetBusy(bool on)
+        {
+            busy = on;
+            noMemories.Allow(!on);
+            if (liveOn) return;
+            btnSetup.Visible = btnSim.Visible = !on && !wasLive;
+            PlaceState();
+        }
+
+        /// <summary>Statuszeile so breit wie ihr Text, die Schaltflächen direkt dahinter; bei wenig Platz wird der Text gekürzt.</summary>
+        private void PlaceState()
+        {
+            bool setup = !liveOn && !busy && (!wasLive || btnSetup.Visible), sim = !liveOn && !busy && !wasLive;
+            int room = lblSearch.Left - 16, buttons = (setup ? btnSetup.Width + 8 : 0) + (sim ? btnSim.Width + 8 : 0);
+            int width = Math.Max(60, Math.Min(TextRenderer.MeasureText(lblState.Text, lblState.Font).Width + 6, room - buttons - 8));
+            lblState.SetBounds(0, 13, width, 22);
+            btnSetup.Location = new Point(width + 8, 7);
+            btnSim.Location = new Point(btnSetup.Right + 8, 7);
         }
 
         private void ApplySearch()
@@ -731,7 +774,7 @@ namespace Ft991aBackup
 
         private void SaveMemWidth()
         {
-            try { System.IO.File.WriteAllText(MemWidthFile, leftCard.Width.ToString(CultureInfo.InvariantCulture)); }
+            try { SafeFile.WriteAllLines(MemWidthFile, new[] { leftCard.Width.ToString(CultureInfo.InvariantCulture) }); }
             catch { /* Breite ist nur Komfort */ }
         }
 
@@ -763,6 +806,7 @@ namespace Ft991aBackup
             bandBar.BackColor = memButtons.BackColor = t.Surface;
             list.BackColor = t.Surface;
             list.ForeColor = t.Text;
+            noMemories.ApplyTheme(t);
             lblMem.ForeColor = t.Text;
             lblMemHint.ForeColor = lblSearch.ForeColor = t.Muted;
             txtSearch.BackColor = t.Surface2; txtSearch.ForeColor = t.Text;

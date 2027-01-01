@@ -363,6 +363,13 @@ namespace Ft991aBackup
             this.profile = profile ?? (cb != null ? (RigProfile)cb.Profile : RigProfiles.Ft991a);
         }
 
+        /// <summary>Lässt sich der Kanal in der Tabelle des FT-991A zeigen?</summary>
+        public static bool IsKnown(MemoryEntry m)
+        {
+            var f = MemoryFields.Parse(m.Raw);
+            return f != null && f.Channel >= MemFirst && f.Channel <= MemLast;
+        }
+
         // ---------------------------------------------------------------- Grundfunktionen
 
         private string Query(string command, string expectedPrefix)
@@ -371,13 +378,13 @@ namespace Ft991aBackup
             {
                 io.DiscardInput();
                 io.Send(command);
-                DateTime end = DateTime.Now.AddMilliseconds(1500);
-                while (DateTime.Now < end)
+                var end = Deadline.After(1500);
+                while (!end.Passed)
                 {
-                    string a = io.ReadAnswer(1500);
+                    string a = io.ReadAnswer(end.LeftMs);
                     if (a == null) break;
                     if (a == "?;") return "?;";
-                    if (a.StartsWith(expectedPrefix)) return a;
+                    if (a.StartsWith(expectedPrefix, StringComparison.Ordinal)) return a;
                     // unerwartete Antwort (z. B. Auto-Information) ignorieren
                 }
             }
@@ -398,13 +405,13 @@ namespace Ft991aBackup
         {
             io.DiscardInput();
             io.Send(command);
-            DateTime end = DateTime.Now.AddMilliseconds(timeoutMs);
-            while (DateTime.Now < end)
+            var end = Deadline.After(timeoutMs);
+            while (!end.Passed)
             {
-                string a = io.ReadAnswer(timeoutMs);
+                string a = io.ReadAnswer(end.LeftMs);
                 if (a == null) return null;
                 if (a == "?;") return a;
-                if (a.StartsWith(expectedPrefix)) return a;
+                if (a.StartsWith(expectedPrefix, StringComparison.Ordinal)) return a;
             }
             return null;
         }
@@ -483,8 +490,9 @@ namespace Ft991aBackup
             log(profile.ConnectedLog(RadioId));
 
             // Auto-Information abschalten, damit keine unaufgeforderten Meldungen dazwischenfunken
+            // (nach einem Aussetzer verbindet sich dieselbe Sitzung noch einmal: Dann steht hier schon das eigene AI0, gemerkt bleibt der erste Wert)
             string ai = Query("AI;", "AI");
-            originalAi = (ai != null && ai.Length == 4) ? ai : null;
+            originalAi = originalAi ?? ((ai != null && ai.Length == 4) ? ai : null);
             Write("AI0;");
         }
 
@@ -507,6 +515,7 @@ namespace Ft991aBackup
             int done = 0;
             var feed = Feed ?? new BackupFeed();
             feed.Start(data.RadioId, data.Created);
+            var silence = new SilenceGuard(() => Query("ID;", "ID") != null);
 
             if (menus)
             {
@@ -526,6 +535,7 @@ namespace Ft991aBackup
                         log(L.T("  Lese Menü ") + MenuText(key) + " = " + data.Menus[key]);
                     }
                     else { data.MenuGaps[key] = MenuGap.Refused; feed.Gap(key, MenuGap.Refused); }
+                    silence.Count(a != null);
                     feed.StepMenus(i - MenuFirst + 1, MenuLast - MenuFirst + 1);
                     progress(++done, total);
                 }
@@ -551,6 +561,7 @@ namespace Ft991aBackup
                     else if (a == null) { data.NoAnswer++; log(L.T("  Lese Kanal ") + ChannelLabel(i) + L.T(" … keine Antwort")); }
                     else if (a == "?;" || IsEmptyAnswer(a)) log(L.T("  Lese Kanal ") + ChannelLabel(i) + L.T(" … leer"));
                     else log(L.T("  Lese Kanal ") + ChannelLabel(i) + L.T(" … Antwort nicht erkannt: ") + a);
+                    silence.Count(a != null);
                     feed.StepMemories(i - MemFirst + 1, MemLast - MemFirst + 1);
                     progress(++done, total);
                 }

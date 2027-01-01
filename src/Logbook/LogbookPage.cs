@@ -17,9 +17,11 @@ internal sealed class LogbookPage : Panel
     private readonly LogStore store;
     private readonly Func<bool> simulation;
     private readonly DataGridView grid = MainForm.NewGrid();
+    internal TextBox Search => search;
     private readonly TextBox search = new() { Width = 170, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 9.5f), Margin = new Padding(0, 6, 12, 0) };
     private readonly ModernButton add = new(L.T("Neuer Eintrag …")), edit = new(L.T("Bearbeiten …")), remove = new(L.T("Löschen")),
         exportNew = new(L.T("Neue als ADIF ausgeben …"), ButtonKind.Primary), exportAll = new(L.T("Alle ausgeben …")), import = new(L.T("ADIF einlesen …"));
+    private readonly EmptyHint noContacts;
     private readonly Label count = new() { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly CardPanel card = new();
     private readonly Timer poll = new() { Interval = 2000 };
@@ -65,6 +67,10 @@ internal sealed class LogbookPage : Panel
             else if (e.KeyCode == Keys.Delete) { e.Handled = true; Remove(); }
         };
         card.Controls.Add(grid);
+        noContacts = new EmptyHint(L.T("Noch keine Kontakte. Fertige Verbindungen aus dem Reiter Digital erscheinen hier von selbst."),
+            (L.T("Neuer Eintrag …"), New), (L.T("ADIF einlesen …"), Import));
+        card.Controls.Add(noContacts);
+        noContacts.BringToFront();
         Controls.AddRange([card, count, top]);
 
         search.TextChanged += (_, _) => ShowList();
@@ -129,6 +135,11 @@ internal sealed class LogbookPage : Panel
             all = store.Load().OrderByDescending(r => r.Start ?? DateTime.MinValue).ToList();
             stamp = now;
             loaded = true;
+            var (unreadable, recovered) = store.Damage;
+            string text = unreadable == 0 ? "" : recovered > 0 ? L.F("Die Logbuchdatei war beschädigt. {0} Kontakte kommen aus der Tagessicherung zurück, bitte die Liste ansehen.", recovered)
+                : L.T("Die Logbuchdatei ist beschädigt. Kontakte können fehlen, bitte die Liste ansehen.");
+            if (text.Length > 0 && text != damageText) Info?.Invoke(text, true);
+            damageText = text;
         }
         catch (Exception ex) when (SafeFile.IsFileError(ex))
         {
@@ -151,10 +162,15 @@ internal sealed class LogbookPage : Panel
         if (selected.Count > 0) for (int i = 0; i < shown.Count; i++) if (selected.Contains(shown[i].Id)) grid.Rows[i].Selected = true;
         grid.Invalidate();
         int fresh = all.Count(r => !r.Exported);
-        count.Text = all.Count == 0 ? L.T("Noch keine Kontakte. Fertige Verbindungen aus dem Reiter Digital erscheinen hier von selbst.")
+        noContacts.Present = all.Count == 0;
+        count.Text = all.Count == 0 ? ""
             : L.F("{0} Kontakte, davon {1} noch nicht ausgegeben", all.Count, fresh) + (words.Length > 0 ? "   ·   " + L.F("{0} gefunden", shown.Count) : "");
+        if (damageText.Length > 0) count.Text = "⚠  " + damageText;
         UpdateButtons();
     }
+
+    /// <summary>Hinweis auf eine beschädigte Logbuchdatei, leer = keiner. Er bleibt, bis die Datei mit dem nächsten Eintrag neu geschrieben ist.</summary>
+    private string damageText = "";
 
     private List<QsoRecord> Selected() => grid.SelectedRows.Cast<DataGridViewRow>().Where(r => r.Index >= 0 && r.Index < shown.Count).Select(r => shown[r.Index]).ToList();
 
@@ -174,6 +190,7 @@ internal sealed class LogbookPage : Panel
         count.ForeColor = t.Muted;
         search.BackColor = t.Surface2; search.ForeColor = t.Text;
         MainForm.StyleGrid(grid, t);
+        noContacts.ApplyTheme(t);
         Theme.ApplyScrollbars(grid, t.IsDark);
         grid.Invalidate();
     }
@@ -347,7 +364,6 @@ internal sealed class LogbookPage : Panel
     internal (int Added, int Known, int Unusable) ImportFrom(string file)
     {
         var records = Adif.Parse(Adif.Decode(File.ReadAllBytes(file)), out int damaged);
-        foreach (var r in records) if (r.Band.Length == 0 && r.FrequencyHz > 0) r.Band = Adif.BandOf(r.FrequencyHz);
         var good = records.Where(r => r.Call.Length > 0 && r.Start is not null && r.Band.Length > 0 && r.Mode.Length > 0).ToList();
         var (added, known) = store.Import(good);
         return (added, known, damaged + records.Count - good.Count);

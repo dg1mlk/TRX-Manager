@@ -70,7 +70,7 @@ namespace Ft991aBackup
         {
             (this.microphone, listInputs, listOutputs, this.settings) = (microphone, inputs, outputs, settings);
             settings.Load();
-            voice = new VoiceTransmitter(job => LiveFuncStrip.Controller() is { } c ? c.TransmitAsync(job) : Task.FromResult(new TxResult { Error = L.T("Gerät nicht verbunden – bitte im Reiter Live-Betrieb „Live starten“.") }), openLink);
+            voice = new VoiceTransmitter(job => LiveFuncStrip.Controller() is { } c ? c.TransmitAsync(job) : Task.FromResult(new TxResult { Error = L.T("Gerät nicht verbunden – bitte oben rechts „Live“ drücken.") }), openLink);
             microphone.Samples += voice.Feed;
             microphone.Failed += text => Ui(() => { Microphone.SelectedIndex = 0; Show(text); });
 
@@ -155,7 +155,7 @@ namespace Ft991aBackup
 
         private async void Begin()
         {
-            if (!TxGuard.TxEnabled) { Show(ReceiverBar.LockedText); return; }
+            if (!TxGuard.TxEnabled) { Show(ReceiverBar.LockedText); BeginInvoke(() => OwnStation.Edit()); return; } // erst die Taste loslassen
             if (microphone.Device == null) { Show(L.T("Zuerst ein Mikrofon wählen.")); return; }
             if (voice.Active) return;
             message = null;
@@ -185,7 +185,7 @@ namespace Ft991aBackup
             var c = LiveFuncStrip.Controller();
             bool seen = Visible && FindForm() is { WindowState: not FormWindowState.Minimized };
             if (voice.Active && !seen) voice.Abort(); // Reiter gewechselt oder Fenster minimiert
-            rxLevel.Set(WlanAudioPlayer.LevelDb, WlanAudioPlayer.Muted ? L.T("stumm beim Senden") : WlanAudioPlayer.Running ? null : L.T("aus"));
+            rxLevel.Set(WlanAudioPlayer.LevelDb, WlanAudioPlayer.Muted ? L.T("stumm beim Senden") : !WlanAudioPlayer.Running ? L.T("aus") : WlanAudioPlayer.Silent ? L.T("kein Wiedergabegerät") : null);
             rxNote.Text = L.T("Ein und aus mit der Taste „Ton am PC“ oben. AF am Gerät bleibt unberührt.");
             if (!canTransmit) return;
 

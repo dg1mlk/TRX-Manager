@@ -88,7 +88,7 @@ internal sealed class BeaconCwReader
         public readonly ConcurrentQueue<string> Text = new();
         public required AudioInputDevice Device;
         public long LastSamples = Environment.TickCount64;
-        public volatile bool Locked, Ended;
+        public volatile bool Locked, InCarrier, Ended;
         public volatile int Wpm, ToneHz;
         public volatile string? Problem;
     }
@@ -99,6 +99,8 @@ internal sealed class BeaconCwReader
     public AudioInputDevice? Device => _session?.Device;
     /// <summary>CW-Signal eingerastet (das kann auch eine andere Station sein).</summary>
     public bool Locked => _session is { Locked: true, Ended: false };
+    /// <summary>Die Bake sendet gerade ihren Dauerträger, es kommt also kein Text.</summary>
+    public bool InCarrier => Locked && _session is { InCarrier: true };
     public int Wpm => _session?.Wpm ?? 0;
     public int ToneHz => _session?.ToneHz ?? 0;
     public bool Silent => _session is { } s && Environment.TickCount64 - Interlocked.Read(ref s.LastSamples) > SilenceMs;
@@ -145,6 +147,7 @@ internal sealed class BeaconCwReader
                 receiver.Process(samples);
                 if (session.Locked && !receiver.IsLocked) session.Text.Enqueue("\n");
                 session.Locked = receiver.IsLocked;
+                session.InCarrier = receiver.InCarrier;
             });
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { session.Problem = ex.Message; } // z. B. USB-Kabel gezogen

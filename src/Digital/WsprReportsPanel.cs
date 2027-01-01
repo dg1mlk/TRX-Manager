@@ -69,6 +69,7 @@ internal sealed class WsprReportsPanel : Panel
         title.Width = TextRenderer.MeasureText(title.Text, title.Font).Width + 12;
         top.Controls.AddRange([state, refresh, title]);
         Controls.AddRange([list, empty, head, top]);
+        empty.Click += (_, _) => { if (noCall) OwnStation.Edit(); };
         list.AccessibleName = title.Text;
         var tips = new ModernTip { AutoPopDelay = 20000 };
         tips.SetToolTip(refresh, L.T("Fragt wspr.live nach den Meldungen der letzten 24 Stunden. Übertragen wird nur das eigene Rufzeichen."));
@@ -91,6 +92,8 @@ internal sealed class WsprReportsPanel : Panel
     internal IReadOnlyList<WsprReport> Reports => reports;
     internal string StateText => state.Text;
     internal string EmptyText => empty.Text;
+    /// <summary>Es fehlt das eigene Rufzeichen; ein Klick auf den Hinweis fragt danach.</summary>
+    private bool noCall;
     internal WsprReportPlan Plan => plan;
 
     /// <summary>Eine eigene WSPR-Sendung ist vollständig hinausgegangen.</summary>
@@ -157,10 +160,10 @@ internal sealed class WsprReportsPanel : Panel
     /// <summary>Zeile über der Liste; ohne Rapporte steht der Grund groß an ihrer Stelle.</summary>
     private void ShowState()
     {
-        bool noCall = WsprLive.Query(TxGuard.Callsign) is null;
+        noCall = WsprLive.Query(TxGuard.Callsign) is null;
         string next = plan.Next is { } due ? L.F("Nächste Abfrage um {0:HH:mm} UTC.", due.UtcDateTime.AddSeconds(59)) : "";
         string text;
-        if (noCall) text = L.T("Bitte zuerst im Reiter DX-Cluster das eigene Rufzeichen eintragen.");
+        if (noCall) text = L.T("Hier klicken und das eigene Rufzeichen eintragen.");
         else if (busy) text = L.T("Rapporte werden abgefragt …");
         else if (problem.Length > 0) text = Join(problem, next);
         else if (loadedAt is null) text = Join(plan.Next is null ? L.T("Noch nicht abgefragt.") : L.T("Sendung beendet, die Empfänger melden erst nach einigen Minuten."), next);
@@ -171,6 +174,7 @@ internal sealed class WsprReportsPanel : Panel
         empty.Text = text;
         list.Visible = head.Visible = reports.Count > 0;
         empty.Visible = reports.Count == 0;
+        empty.Cursor = noCall ? Cursors.Hand : Cursors.Default;
         refresh.Enabled = !busy && !noCall;
     }
 

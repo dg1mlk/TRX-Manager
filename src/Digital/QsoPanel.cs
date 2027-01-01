@@ -22,11 +22,11 @@ internal sealed class QsoPanel : Panel
     private readonly Dictionary<QsoStep, ModernButton> buttons = [];
     private readonly ListBox list = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 22, BorderStyle = BorderStyle.None, IntegralHeight = false, Cursor = Cursors.Hand };
 
-    // Rückfrage nach drei Versuchen: bleibt stehen, bis sie beantwortet ist; solange wird nicht gesendet
-    private readonly Panel question = new() { Dock = DockStyle.Top, Height = 38, Visible = false, Padding = new Padding(8, 4, 4, 4) };
-    private readonly Label questionText = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
-    private readonly ModernButton resume = new(L.T("Weiter versuchen")) { Dock = DockStyle.Right };
-    private readonly ModernButton cancel = new(L.T("Abbrechen")) { Dock = DockStyle.Right };
+    // Rückfrage nach drei Versuchen: bleibt stehen, bis sie beantwortet ist; solange wird nicht gesendet. Auch der Wartezustand steht hier
+    private readonly Panel question = new() { Dock = DockStyle.Top, Height = 38, Visible = false };
+    private readonly Label questionText = new() { TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+    private readonly ModernButton resume = new(L.T("Weiter versuchen"));
+    private readonly ModernButton cancel = new(L.T("Abbrechen"));
     private readonly QsoRunner runner;
 
     // FT8/FT4: Kontaktkarte, daneben der Verlauf als Sprechblasen; in der Kachelansicht oder bei wenig Platz kompakt über der Liste
@@ -80,6 +80,8 @@ internal sealed class QsoPanel : Panel
         question.Controls.AddRange([questionText, resume, cancel]);
         resume.Click += (_, _) => ResumeClicked?.Invoke();
         cancel.Click += (_, _) => CancelClicked?.Invoke();
+        var questionTip = new ModernTip();
+        resume.MouseEnter += (_, _) => questionTip.SetToolTip(resume, runner.AsksToWait ? L.F("Sendet jetzt nichts. Beendet die Station ihren Kontakt oder ruft sie CQ, wird sie von selbst angerufen, höchstens {0}-mal. Gewartet wird höchstens {1} Minuten. Esc beendet das Warten.", QsoRunner.MaxAttempts, QsoRunner.MaxWaitMinutes) : "");
         Controls.AddRange([list, bubbles, gap, card, question, steps, station]);
         ShowFlow();
     }
@@ -176,9 +178,9 @@ internal sealed class QsoPanel : Panel
         SetPadding();
         int width = ClientSize.Width - Padding.Horizontal;
         // mit Rahmen bleibt darunter ein Streifen frei
-        question.Padding = new Padding(8, 4, 4, ftx ? 4 + Under : 4);
-        question.Height = (width < 560 ? 52 : 38) + (ftx ? Under : 0); // schmal: Rückfrage zweizeilig, damit sie ganz zu lesen ist
-        int height = ClientSize.Height - (runner.Pause is null ? 0 : question.Height);
+        question.Height = QuestionHeight(width);
+        PlaceQuestion(width);
+        int height = ClientSize.Height - (Asks ? question.Height : 0);
         bool apart = ftx && cardHost is not null && view == FtxView.Contact;
         BubblesShown = apart || ftx && view == FtxView.Contact && width >= LadderMinWidth + CardGap + BubblesMinWidth && height >= QsoCard.LadderMinHeight;
         SuspendLayout();
@@ -208,6 +210,20 @@ internal sealed class QsoPanel : Panel
 
     private static int Under => Areas.Edge + 3;
 
+    // Rückfrage: Text neben den Knöpfen, wenn beides in eine Zeile passt, sonst darüber
+    private int QuestionButtons => cancel.Width + 8 + (runner.Pause is not null ? resume.Width + 6 : 0);
+    private bool QuestionStacked(int width) => TextRenderer.MeasureText(questionText.Text, questionText.Font).Width + 20 + QuestionButtons > width;
+    private int QuestionHeight(int width) => (QuestionStacked(width) ? 66 : 38) + (QsoFlow.IsFtx(flow.Mode) ? Under : 0);
+
+    private void PlaceQuestion(int width)
+    {
+        bool stacked = QuestionStacked(width);
+        int top = stacked ? 30 : 4;
+        cancel.SetBounds(width - 4 - cancel.Width, top, cancel.Width, 30);
+        resume.SetBounds(cancel.Left - 6 - resume.Width, top, resume.Width, 30);
+        questionText.SetBounds(8, stacked ? 4 : 0, (stacked ? width : width - QuestionButtons) - 12, stacked ? 24 : 38);
+    }
+
     /// <summary>Gegenstation und gewählten Schritt anzeigen.</summary>
     internal void ShowFlow()
     {
@@ -221,22 +237,49 @@ internal sealed class QsoPanel : Panel
         }
         station.Text = Describe();
         bool asked = question.Visible;
-        question.Visible = runner.Pause is not null;
+        question.Visible = Asks;
         questionText.Text = runner.Pause switch
         {
             not null when runner.AnsweredLate => L.F("{0} hat doch noch geantwortet. Weitermachen?", flow.Partner),
             QsoPause.NoAnswer => L.F("{0} antwortet nicht. Weiter versuchen?", flow.Partner),
-            QsoPause.Busy => L.F("{0} arbeitet gerade mit {1}. Weiter versuchen?", flow.Partner, runner.BusyWith),
+            QsoPause.Busy => L.F("{0} arbeitet gerade mit {1}. Danach wieder anrufen?", flow.Partner, runner.BusyWith),
+            QsoPause.NotFree => L.F("{0} wurde in {1} Minuten nicht frei. Weiter warten?", flow.Partner, QsoRunner.MaxWaitMinutes),
+            QsoPause.Lost => L.F("{0} ist nicht mehr zu lesen. Weiter warten?", flow.Partner),
             QsoPause.NoReception when flow.Dxpedition => L.F("{0} ist nicht mehr zu lesen. Weiter versuchen?", flow.Partner),
             QsoPause.NoReception => L.T("Angehalten: kein Empfang. Weiter versuchen?"),
-            _ => ""
+            _ => runner.Waiting ? WaitingText : ""
         };
-        if (asked != (runner.Pause is not null) || card.Visible != QsoFlow.IsFtx(flow.Mode)) Arrange();
+        resume.Text = runner.AsksToWait ? L.T("Warten, bis Station wieder frei ist") : L.T("Weiter versuchen");
+        resume.Visible = runner.Pause is not null;
+        var back = runner.Waiting ? Theme.Mix(Theme.Current.Bg, Theme.Current.Accent, 0.3f) : Theme.Mix(Theme.Current.Bg, Theme.Current.Warn, 0.45f);
+        if (question.BackColor != back) question.BackColor = back;
+        if (asked != Asks || question.Visible && question.Height != QuestionHeight(ClientSize.Width - Padding.Horizontal) || card.Visible != QsoFlow.IsFtx(flow.Mode)) Arrange();
+        PlaceQuestion(ClientSize.Width - Padding.Horizontal);
         card.Invalidate();
     }
 
-    /// <summary>Für den Selbsttest: Text der sichtbaren Rückfrage, sonst leer.</summary>
-    internal string Question => runner.Pause is null ? "" : questionText.Text;
+    /// <summary>Rückfrage oder Wartezustand ist zu sehen.</summary>
+    private bool Asks => runner.Pause is not null || runner.Waiting;
+
+    private string WaitingText => L.F("Wartet, bis {0} frei ist (noch {1} min).", flow.Partner, runner.WaitMinutes(TimeSync.UtcNow));
+
+    /// <summary>Restzeit beim Warten erneuern.</summary>
+    internal void ShowWait() { if (runner.Waiting) questionText.Text = WaitingText; }
+
+    /// <summary>Für den Selbsttest: Text der sichtbaren Rückfrage oder des Wartezustands, sonst leer; Aufschrift des linken Knopfs.</summary>
+    internal string Question => Asks ? questionText.Text : "";
+    internal string ResumeText => runner.Pause is null ? "" : resume.Text;
+    /// <summary>Für den Selbsttest: Schrift und Knöpfe überdecken sich nicht und sind ganz zu sehen.</summary>
+    internal bool QuestionFits
+    {
+        get
+        {
+            var room = questionText.ClientSize;
+            var need = TextRenderer.MeasureText(questionText.Text, questionText.Font, new Size(room.Width, 1000), TextFormatFlags.WordBreak);
+            return need.Width <= room.Width && need.Height <= room.Height && cancel.Right <= question.Width && (runner.Pause is null || resume.Left >= 0 && resume.Right <= cancel.Left && resume.Width >= TextRenderer.MeasureText(resume.Text, resume.Font).Width)
+                && (questionText.Bottom <= cancel.Top || questionText.Right <= (runner.Pause is not null ? resume.Left : cancel.Left));
+        }
+    }
     internal void TestAnswer(bool go) { if (go) ResumeClicked?.Invoke(); else CancelClicked?.Invoke(); }
 
     private string Describe()
@@ -342,7 +385,6 @@ internal sealed class QsoPanel : Panel
         steps.BackColor = Areas.Field;
         station.BackColor = Areas.Field;
         station.ForeColor = t.Text;
-        question.BackColor = Theme.Mix(t.Bg, t.Warn, 0.45f);
         questionText.ForeColor = t.Text;
         list.BackColor = Areas.Field;
         list.ForeColor = t.Text;
@@ -353,7 +395,7 @@ internal sealed class QsoPanel : Panel
         bubbles.ForeColor = t.Text;
         Theme.ApplyScrollbars(bubbles, t.IsDark);
         bubbles.Invalidate();
-        card.Invalidate();
+        ShowFlow();
         Arrange();
     }
 }

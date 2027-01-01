@@ -89,7 +89,7 @@ namespace Ft991aBackup
             table.ResumeLayout();
             note.ForeColor = entries.Count > 0 && !connected ? t.Warn : t.Muted;
             note.Text = entries.Count == 0 ? L.T("Zurzeit ist nichts geändert.")
-                : !connected ? L.T("Zum Zurückstellen bitte zuerst das Gerät verbinden („Live starten“).")
+                : !connected ? L.T("Zum Zurückstellen bitte zuerst das Gerät verbinden (oben rechts „Live“).")
                 : entries.Any(e => Factory(e) == null) ? L.T("„Werkseinstellung nicht bekannt“: Der Wert steht in keinem vorliegenden Handbuch.") : "";
             note.Visible = note.Text.Length > 0;
             allBefore.Visible = allFactory.Visible = entries.Count > 1;

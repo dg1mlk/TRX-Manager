@@ -99,10 +99,10 @@ namespace Ft991aBackup
             var frame = CivFrame.Build(profile.Address, CivFrame.Controller, payload);
             LastSent = frame;
             if (!port.Write(frame)) return Result.Blocked;
-            DateTime end = DateTime.Now.AddMilliseconds(TimeoutMs);
+            var end = Deadline.After(TimeoutMs);
             while (true)
             {
-                int left = (int)(end - DateTime.Now).TotalMilliseconds;
+                int left = end.LeftMs;
                 if (left <= 0) return Result.NoAnswer;
                 int n = port.Read(rx, left);
                 if (n <= 0) { if (port.IsSimulation) return Result.NoAnswer; continue; }
@@ -130,7 +130,7 @@ namespace Ft991aBackup
             parser.Clear();
             for (int i = 0; i < 64; i++)
             {
-                int n = port.Read(rx, 1);
+                int n = port.Read(rx, 0);
                 if (n <= 0) break;
                 foreach (var f in parser.Feed(rx, n)) IsScope(f);
                 if (port.IsSimulation) break;
@@ -401,7 +401,8 @@ namespace Ft991aBackup
             byte mode; bool data;
             if (!CivMode.ToCiv(code, out mode, out data)) return false;
             var cur = ReadModeRaw();
-            byte fil = cur != null && cur.Length >= 2 && cur[1] >= 1 && cur[1] <= 3 ? cur[1] : (byte)0x01;
+            if (cur == null) return false; // Filter unbekannt: lieber nichts umstellen, als FIL2 oder FIL3 auf FIL1 zu verstellen
+            byte fil = cur.Length >= 2 && cur[1] >= 1 && cur[1] <= 3 ? cur[1] : (byte)0x01;
             if (!SetTwice(0x06, mode, fil)) return false;
             if (!CivMode.HasDataMode(mode)) return true;
             return SetTwice(0x1A, 0x06, data ? (byte)0x01 : (byte)0x00, data ? fil : (byte)0x00);
@@ -452,11 +453,17 @@ namespace Ft991aBackup
 
         // ------------------------------------------------------------ Rohzugriff für Sicherung/Wiederherstellung (IcomBackup)
 
-        /// <summary>Abfrage mit beliebiger Payload: Daten nach der Payload, oder null (NG/keine Antwort). ng = Gerät meldet NG.</summary>
+        private bool rawAnswered = true;
+
+        /// <summary>
+        /// Abfrage mit beliebiger Payload: Daten nach der Payload, oder null (NG/keine Antwort). ng = Gerät meldet NG. Bleibt eine Antwort aus, wird
+        /// einmal nachgefragt; war das Gerät schon bei der vorigen Abfrage stumm, nicht (das verdoppelt nur die Wartezeit).
+        /// </summary>
         public byte[] RawQuery(byte[] payload, out bool ng)
         {
             byte[] data;
-            var r = Exchange(payload, true, out data);
+            var r = rawAnswered ? QueryTwice(payload, out data) : Exchange(payload, true, out data);
+            rawAnswered = r != Result.NoAnswer;
             ng = r == Result.Ng;
             return r == Result.Data ? data : null;
         }

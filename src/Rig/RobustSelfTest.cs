@@ -22,6 +22,26 @@ namespace Ft991aBackup
             if (!cond) { ok = false; o.WriteLine("  Robustheit FEHLER: " + what); }
         }
 
+        /// <summary>Fehlerdatei: gleicher Fehler nur einmal, begrenzte Größe, gesperrte Datei stört nicht.</summary>
+        private static void ErrorFile()
+        {
+            Exception Caught(string text) { try { throw new InvalidOperationException(text); } catch (InvalidOperationException ex) { return ex; } }
+            Exception first = Caught("eins"), again = Caught("zwei");
+            Check(ErrorReport.IsNew(first) && !ErrorReport.IsNew(again), "Fehlerdatei: gleicher Fehler an gleicher Stelle nur einmal melden");
+            string dir = Path.Combine(Path.GetTempPath(), "trx-fehler-" + Guid.NewGuid().ToString("N")), file = Path.Combine(dir, "fehler.txt");
+            try
+            {
+                ErrorReport.Write(file, first);
+                Check(File.ReadAllText(file).Contains("eins") && File.ReadAllText(file).Contains(AppInfo.Version), "Fehlerdatei: Inhalt");
+                File.WriteAllText(file, string.Concat(Enumerable.Repeat("alte Zeile\n", 30000)));
+                ErrorReport.Write(file, again);
+                string text = File.ReadAllText(file);
+                Check(text.Length < 120000 && text.StartsWith("alte Zeile\n") && text.Contains("zwei"), "Fehlerdatei: begrenzte Größe");
+                using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None)) ErrorReport.Write(file, first); // darf nicht werfen
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+        }
+
         public static bool Run(TextWriter output)
         {
             o = output; ok = true;
@@ -47,6 +67,7 @@ namespace Ft991aBackup
                 SliderCoalescing();
                 CloseWaitsAsync();
                 FilesAndStations();
+                ErrorFile();
                 SessionProfile();
             }
             catch (Exception ex) { ok = false; o.WriteLine("  Robustheit FEHLER: " + ex); }
@@ -96,7 +117,7 @@ namespace Ft991aBackup
                 var port = new RecordingCivPort();
                 SerialProbe.Open = (r, p, b, s) => new CivCatBridge(port, (IcomProfile)r) { TimeoutMs = 1 };
                 IcomProfile netProfile = null;
-                var f = new RadioConnectionFactory(r => null, s => { }, (icom, s) => { netProfile = icom; return new CivCatBridge(new RecordingCivPort(), icom) { TimeoutMs = 1 }; });
+                var f = new RadioConnectionFactory(r => null, s => { }, (icom, s, ct) => { netProfile = icom; return new CivCatBridge(new RecordingCivPort(), icom) { TimeoutMs = 1 }; });
 
                 var o = new ConnectionOptions(ic, "COM9", 19200, StopBits.One, false, null);
                 ic.Address = 0xA5; // z. B. neue CI-V-Adresse eingegeben, gilt erst ab der nächsten Verbindung
@@ -135,7 +156,7 @@ namespace Ft991aBackup
             var logs = new System.Collections.Generic.List<string>();
             int netCalls = 0;
             var f = new RadioConnectionFactory(r => { simCalls++; return simInstance ?? (simInstance = new SimulatedRadio()); }, logs.Add,
-                (icom, s) => { netCalls++; return new AnswerAtTransport { Baud = 1, AnswerBaud = 1 }; });
+                (icom, s, ct) => { netCalls++; return new AnswerAtTransport { Baud = 1, AnswerBaud = 1 }; });
 
             // Reihenfolge: gewünschte Baudrate zuerst, dann die übrigen; Antwort auf der zweiten
             var c = f.Open(new ConnectionOptions(rig, "COM9", 4800, StopBits.One, false, null), false);
@@ -558,6 +579,10 @@ namespace Ft991aBackup
                 store.SaveCsv(new BackupData { Memories = { new MemoryEntry { Channel = "001", Label = "001", Frequency = "7,1000", Mode = "LSB", Name = "N", Shift = "" } } }, csv);
                 var bytes = File.ReadAllBytes(csv);
                 Check(bytes.Length > 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF, "CSV ohne BOM");
+                // Kanäle einer Datei, die die Tabelle des FT-991A nicht zeigen kann
+                Check(Ft991a.IsKnown(new MemoryEntry { Raw = new MemoryFields { Channel = 117, FrequencyHz = 7100000 }.ToRaw() })
+                    && !Ft991a.IsKnown(new MemoryEntry { Raw = new MemoryFields { Channel = 118, FrequencyHz = 7100000 }.ToRaw() }) && !Ft991a.IsKnown(new MemoryEntry { Raw = "MT001?;" }), "nicht darstellbare Kanäle erkennen");
+                Check(MainForm.TryParseMHz("145,60625", out long hz) && hz == 145606250 && !MainForm.TryParseMHz(new string('9', 20), out _), "überlange Frequenz");
             }
             finally { try { Directory.Delete(dir, true); } catch { } }
 
@@ -783,12 +808,33 @@ namespace Ft991aBackup
             public void Dispose() { }
         }
 
+        /// <summary>Beantwortet nur die Frequenz (03).</summary>
+        private sealed class NoMenusPort : ICivPort
+        {
+            private byte[] answer;
+            public bool Write(byte[] frame)
+            {
+                answer = frame[4] == 0x03 ? CivFrame.Build(CivFrame.Controller, frame[2], [0x03, 0x00, 0x40, 0x07, 0x14, 0x00]) : null;
+                return true;
+            }
+            public bool WriteWake(byte[] frame) { return true; }
+            public int Read(byte[] buffer, int timeoutMs) { if (answer is not { } a) return 0; a.CopyTo(buffer, 0); answer = null; return a.Length; }
+            public void DiscardInput() { }
+            public bool IsSimulation { get { return true; } }
+            public void Dispose() { }
+        }
+
         private static void IncompleteBackup()
         {
             RigProfiles.Current = RigProfiles.Ic7300;
             var bridge = new CivCatBridge(new DeadCivPort(), RigProfiles.Ic7300) { TimeoutMs = 1 };
+            bool stopped = false;
+            try { new IcomBackup(bridge, RigProfiles.Ic7300, s => { }).Backup(true, false, (a, b) => { }); } catch (IOException) { stopped = true; }
+            Check(stopped, "Sicherung ohne Antworten läuft weiter");
+            // lebt noch, beantwortet aber keine Menüs: weiterlesen und als unvollständig erkennen
+            bridge = new CivCatBridge(new NoMenusPort(), RigProfiles.Ic7300) { TimeoutMs = 1 };
             var data = new IcomBackup(bridge, RigProfiles.Ic7300, s => { }).Backup(true, false, (a, b) => { });
-            Check(data.NoAnswer > 0 && data.Menus.Count == 0, "Sicherung ohne Antworten nicht als unvollständig erkannt");
+            Check(data.NoAnswer > 100 && data.Menus.Count == 0, "Sicherung ohne Antworten nicht als unvollständig erkannt");
             bool refused = false;
             try { BackupService.RequireComplete(data); } catch (IOException) { refused = true; }
             Check(refused, "Schreiben trotz unvollständiger Vorab-Sicherung erlaubt");

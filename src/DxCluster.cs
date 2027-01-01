@@ -55,9 +55,9 @@ namespace Ft991aBackup
             (21070, 21150), (24915, 24929), (28070, 28190), (50100, 50400), (70100, 70250), (144150, 144400), (432100, 432400)
         };
 
-        /// <summary>Übliche Dial-Frequenzen (kHz) für FT8 und FT4.</summary>
-        private static readonly long[] Ft8Dial = { 1840, 3573, 5357, 7074, 10136, 14074, 18100, 21074, 24915, 28074, 50313, 70154, 144174, 432174 };
-        private static readonly long[] Ft4Dial = { 3575, 7047, 10140, 14080, 18104, 21140, 24919, 28180, 50318, 144170 };
+        /// <summary>Übliche Dial-Frequenzen (Hz) für FT8 und FT4.</summary>
+        private static readonly long[] Ft8Dial = { 1840000, 3573000, 5357000, 7074000, 10136000, 14074000, 18100000, 21074000, 24915000, 28074000, 50313000, 70154000, 144174000, 432174000 };
+        private static readonly long[] Ft4Dial = { 3575000, 7047500, 10140000, 14080000, 18104000, 21140000, 24919000, 28180000, 50318000, 144170000 };
 
         public static readonly string[] BandNames = Bands.Select(b => b.Band).ToArray();
 
@@ -68,7 +68,8 @@ namespace Ft991aBackup
         }
 
         /// <summary>Betriebsart aus dem Kommentar; leer, wenn dort nichts steht.</summary>
-        public static string ModeFromComment(string comment)
+        /// <remarks>„fm“ heißt in Kommentaren auf Kurzwelle meist „from“ („tnx fm JA“), die Betriebsart gibt es erst ab 29 MHz.</remarks>
+        public static string ModeFromComment(string comment, long hz)
         {
             string c = " " + (comment ?? "").ToUpperInvariant() + " ";
             if (Regex.IsMatch(c, @"\bFT8\b")) return "FT8";
@@ -79,7 +80,7 @@ namespace Ft991aBackup
             if (Regex.IsMatch(c, @"\bSSTV\b")) return "SSTV";
             if (Regex.IsMatch(c, @"\bCW\b|\bWPM\b")) return "CW";
             if (Regex.IsMatch(c, @"\bSSB\b|\bUSB\b|\bLSB\b")) return "SSB";
-            if (Regex.IsMatch(c, @"\bFM\b")) return "FM";
+            if (hz >= 29000000 && Regex.IsMatch(c, @"\bFM\b")) return "FM";
             if (Regex.IsMatch(c, @"\bAM\b")) return "AM";
             return "";
         }
@@ -92,7 +93,7 @@ namespace Ft991aBackup
             {
                 if (hz < Bands[i].Lo || hz > Bands[i].Hi) continue;
                 if (khz < Segments[i].CwTo) return "CW";
-                if (khz < Segments[i].DigiTo) return NearAny(khz, Ft8Dial, 3) ? "FT8" : NearAny(khz, Ft4Dial, 3) ? "FT4" : "DIGI";
+                if (khz < Segments[i].DigiTo) return NearAny(hz, Ft8Dial, 3999) ? "FT8" : NearAny(hz, Ft4Dial, 3999) ? "FT4" : "DIGI";
                 if (hz >= 144500000 || (hz >= 29500000 && hz < 29700000) || hz >= 433000000) return "FM";
                 return "SSB";
             }
@@ -101,7 +102,7 @@ namespace Ft991aBackup
 
         public static string ModeOf(DxSpot s)
         {
-            string m = ModeFromComment(s.Comment);
+            string m = ModeFromComment(s.Comment, s.FrequencyHz);
             return m != "" ? m : ModeFromBandPlan(s.FrequencyHz);
         }
 
@@ -111,15 +112,15 @@ namespace Ft991aBackup
         /// </summary>
         public static TunePlan Plan(DxSpot s)
         {
-            long hz = s.FrequencyHz, khz = hz / 1000;
+            long hz = s.FrequencyHz;
             switch (s.Mode)
             {
                 case "FT8":
                 case "FT4":
                     long[] table = s.Mode == "FT8" ? Ft8Dial : Ft4Dial;
-                    long best = table.OrderBy(d => Math.Abs(d - khz)).First();
-                    if (Math.Abs(best - khz) <= 5)
-                        return new TunePlan { DialHz = best * 1000, RigMode = "DATA-USB", Note = L.F("{0}-Frequenz {1} kHz", s.Mode, best) };
+                    long best = table.OrderBy(d => Math.Abs(d - hz)).First();
+                    if (Math.Abs(best - hz) < 6000)
+                        return new TunePlan { DialHz = best, RigMode = "DATA-USB", Note = L.F("{0}-Frequenz {1} kHz", s.Mode, (best / 1000m).ToString("0.#", CultureInfo.CurrentCulture)) };
                     return new TunePlan { DialHz = hz - 1500, RigMode = "DATA-USB", Note = L.T("Signal bei 1500 Hz") };
                 case "PSK":
                 case "JS8":
@@ -137,9 +138,9 @@ namespace Ft991aBackup
             }
         }
 
-        private static bool NearAny(long khz, long[] list, long tol)
+        private static bool NearAny(long hz, long[] list, long tol)
         {
-            foreach (long d in list) if (Math.Abs(d - khz) <= tol) return true;
+            foreach (long d in list) if (Math.Abs(d - hz) <= tol) return true;
             return false;
         }
     }
@@ -163,7 +164,8 @@ namespace Ft991aBackup
             if (string.IsNullOrWhiteSpace(line)) return null;
             var m = Live.Match(line);
             DateTime date = nowUtc.Date;
-            if (!m.Success)
+            bool live = m.Success; // nur mit Uhrzeit, der Tag ergibt sich aus der jetzigen Zeit
+            if (!live)
             {
                 m = History.Match(line);
                 if (!m.Success) return null;
@@ -183,6 +185,7 @@ namespace Ft991aBackup
             {
                 time = date.AddHours(hh).AddMinutes(mm);
                 if (time > nowUtc.AddMinutes(10)) time = time.AddDays(-1); // Spot von gestern kurz vor Mitternacht
+                else if (live && time < nowUtc.AddDays(-1).AddMinutes(10)) time = time.AddDays(1); // Spot von gleich nach Mitternacht, die PC-Uhr geht etwas nach
             }
 
             var s = new DxSpot
@@ -209,10 +212,15 @@ namespace Ft991aBackup
     {
         public event Action<DxSpot>? Spot;
         public event Action<string>? Line;
-        /// <summary>(verbunden, Statustext)</summary>
+        /// <summary>(verbunden und angemeldet, Statustext)</summary>
         public event Action<bool, string>? State;
 
         private CancellationTokenSource? cts;
+
+        /// <summary>Wartezeiten bis zum nächsten Versuch in Sekunden; die letzte gilt für alle weiteren.</summary>
+        internal int[] RetrySeconds = { 5, 10, 30, 60, 120 };
+        /// <summary>Erst eine Verbindung, die so lange hält, lässt das Warten wieder von vorn beginnen: Ein Cluster, der gleich auflegt, wird sonst alle paar Sekunden angerufen.</summary>
+        private static readonly TimeSpan Stable = TimeSpan.FromMinutes(1);
 
         public string Host { get; private set; } = "";
         public int Port { get; private set; }
@@ -303,11 +311,11 @@ namespace Ft991aBackup
         private async Task RunAsync(Session session)
         {
             var ct = session.Cts.Token;
-            int[] backoff = { 5, 10, 30, 60, 120 };
             int attempt = 0;
             while (!ct.IsCancellationRequested)
             {
                 bool hadSession = false;
+                var since = DateTime.UtcNow;
                 try
                 {
                     RaiseState(session, false, L.T("Verbinde mit ") + session.Host + ":" + session.Port + " …");
@@ -320,11 +328,12 @@ namespace Ft991aBackup
                             await client.ConnectAsync(session.Host, session.Port, timeout.Token).ConfigureAwait(false);
                         }
                         client.NoDelay = true;
+                        KeepAlive(client.Client);
                         var stream = client.GetStream();
                         session.Stream = stream;
                         hadSession = true;
-                        attempt = 0;
-                        RaiseState(session, true, L.T("Verbunden mit ") + session.Host + ":" + session.Port);
+                        since = DateTime.UtcNow;
+                        RaiseState(session, false, L.F("Anmeldung bei {0} …", session.Host + ":" + session.Port));
                         await ReadLoopAsync(session, stream, ct).ConfigureAwait(false);
                     }
                 }
@@ -335,7 +344,8 @@ namespace Ft991aBackup
                 }
                 finally { session.Stream = null; session.Tcp = null; }
                 if (ct.IsCancellationRequested) break;
-                int wait = backoff[Math.Min(attempt++, backoff.Length - 1)];
+                if (hadSession && DateTime.UtcNow - since >= Stable) attempt = 0;
+                int wait = RetrySeconds[Math.Min(attempt++, RetrySeconds.Length - 1)];
                 RaiseState(session, false, L.F("{0} – neuer Versuch in {1} s", hadSession ? L.T("Verbindung getrennt") : L.T("Keine Verbindung"), wait));
                 try { await Task.Delay(wait * 1000, ct).ConfigureAwait(false); } catch (OperationCanceledException) { break; }
             }
@@ -343,30 +353,71 @@ namespace Ft991aBackup
             if (current == null || ReferenceEquals(current, session)) { var h = State; if (h != null) h(false, L.T("Getrennt")); }
         }
 
+        /// <summary>
+        /// Nach etwa anderthalb Minuten ohne Lebenszeichen die Verbindung als getrennt melden. Sonst bliebe nach Standby oder einem Netzausfall
+        /// „Verbunden“ stehen, ohne dass je wieder eine Meldung kommt.
+        /// </summary>
+        private static void KeepAlive(Socket socket)
+        {
+            socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
+            try
+            {
+                socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime, 60);
+                socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, 10);
+                socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount, 3);
+            }
+            catch (SocketException) { } // Windows 10 vor Version 1709 kennt diese Zeiten nicht: dann gilt die Vorgabe von Windows
+        }
+
+        /// <summary>So lange wird auf Fragen und auf die Eingabezeile geachtet; nach LoginReminder ohne Annahme steht das im Status.</summary>
+        private static readonly TimeSpan Settling = TimeSpan.FromMinutes(3), LoginReminder = TimeSpan.FromSeconds(20);
+
         private async Task ReadLoopAsync(Session session, NetworkStream s, CancellationToken ct)
         {
             var buf = new byte[4096];
             var line = new StringBuilder();
-            bool loggedIn = false, askedHistory = false;
-            var loginDeadline = DateTime.UtcNow.AddSeconds(4);
+            var login = new ClusterLogin(session.Callsign);
+            bool reported = false, reminded = false, askedHistory = false;
+            var watch = System.Diagnostics.Stopwatch.StartNew(); // unabhängig von der PC-Uhr
+            var lastData = TimeSpan.Zero;
+            // Nach jeder Ausgabe: angenommen? Befehle möglich?
+            Action advance = () =>
+            {
+                if (login.Done && !reported) { reported = true; RaiseState(session, true, L.T("Verbunden mit ") + session.Host + ":" + session.Port); }
+                if (login.Ready && !askedHistory) { askedHistory = true; Write(session, HistoryCommand); }
+            };
             int iac = 0; // 0 normal, 1 nach IAC, 2 Optionsbyte erwartet, 3 Subnegotiation
             byte verb = 0;
             var readTask = (Task<int>?)null;
             while (!ct.IsCancellationRequested)
             {
-                readTask ??= s.ReadAsync(buf, 0, buf.Length, ct);
-                var done = await Task.WhenAny(readTask, Task.Delay(1000, ct)).ConfigureAwait(false);
-                if (done != readTask)
+                if (readTask == null)
                 {
-                    // Manche Cluster schicken die Login-Aufforderung ohne Zeilenende oder gar nicht
-                    if (!loggedIn && (DateTime.UtcNow > loginDeadline || IsLoginPrompt(line.ToString())))
+                    readTask = s.ReadAsync(buf, 0, buf.Length, ct);
+                    // Wird während der Pause unten getrennt, wartet niemand mehr darauf: Der Abbruch gilt trotzdem als gesehen und landet nicht in fehler.txt
+                    _ = readTask.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                }
+                // Nur bis zur Eingabezeile auf Pausen achten: Frage und Eingabezeile kommen meist ohne Zeilenende. Danach reicht das Warten auf Daten.
+                if (!askedHistory && watch.Elapsed < Settling && await Task.WhenAny(readTask, Task.Delay(ClusterLogin.Quiet, ct)).ConfigureAwait(false) != readTask)
+                {
+                    login.Received(line.ToString());
+                    advance();
+                    if (login.AnswerNow(watch.Elapsed - lastData))
                     {
-                        Login(session); loggedIn = true; line.Clear();
+                        Write(session, session.Callsign);
+                        if (line.Length > 0) { RaiseLine(session, line.ToString()); line.Clear(); } // die Frage selbst auch zeigen
+                        RaiseLine(session, "> " + session.Callsign);
+                    }
+                    if (!login.Done && !reminded && watch.Elapsed > LoginReminder)
+                    {
+                        reminded = true;
+                        RaiseState(session, false, L.T("Noch nicht angemeldet – bitte rechts in der Konsole nachsehen"));
                     }
                     continue;
                 }
                 int n = await readTask.ConfigureAwait(false);
                 readTask = null;
+                lastData = watch.Elapsed;
                 if (n <= 0) throw new IOException(L.T("Der Cluster hat die Verbindung beendet."));
                 for (int i = 0; i < n; i++)
                 {
@@ -392,28 +443,12 @@ namespace Ft991aBackup
                         string text = line.ToString().TrimEnd('\r', '\a');
                         line.Clear();
                         HandleLine(session, text);
-                        if (!loggedIn && IsLoginPrompt(text)) { Login(session); loggedIn = true; }
-                        else if (loggedIn && !askedHistory && text.IndexOf(session.Callsign, StringComparison.OrdinalIgnoreCase) >= 0 && text.TrimEnd().EndsWith(">"))
-                        {
-                            askedHistory = true; Write(session, HistoryCommand);
-                        }
+                        login.Received(text);
+                        advance();
                     }
                     else if (b >= 32 || b == '\t' || b == '\r') line.Append((char)b);
                 }
-                if (!loggedIn && IsLoginPrompt(line.ToString())) { Login(session); loggedIn = true; line.Clear(); }
             }
-        }
-
-        private static bool IsLoginPrompt(string text)
-        {
-            string t = text.ToLowerInvariant();
-            return t.Contains("login:") || t.Contains("call:") || t.Contains("callsign") || t.Contains("your call") || t.EndsWith("call?");
-        }
-
-        private void Login(Session session)
-        {
-            Write(session, session.Callsign);
-            RaiseLine(session, "> " + session.Callsign);
         }
 
         private void HandleLine(Session session, string text)

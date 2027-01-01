@@ -58,7 +58,30 @@ namespace Ft991aBackup
         public static string Label(int ch) { return ch < 100 ? ch.ToString("00") : "P" + (ch - 100); }
 
         private static string MenuCmd(int n) { return "EX" + n.ToString("000") + "0000"; }
-        private static string ReadCmd(int ch, bool second) { return "MR" + (second ? "1" : "0") + ch.ToString("000"); }
+
+        /// <summary>
+        /// Eine Hälfte des Kanals lesen. record = null: nichts darin. false = keine Antwort zu genau diesem Kanal; eine verspätete Antwort zum Kanal davor
+        /// darf nie unter der falschen Nummer in die Sicherung.
+        /// </summary>
+        private bool Read(int ch, bool second, out string record)
+        {
+            string half = second ? "MR1" : "MR0", a = null;
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                a = bridge.RawQuery(half + ch.ToString("000"), half);
+                if (a == null || IsChannel(a, ch)) break;
+                a = null;
+            }
+            record = Record(a);
+            return a != null || bridge.LastRefused;
+        }
+
+        /// <summary>Kanalnummer der Antwort: Stellen 3–5, die Hunderterstelle darf ein Leerzeichen sein.</summary>
+        private static bool IsChannel(string answer, int ch)
+        {
+            int n;
+            return answer.Length >= 6 && int.TryParse(answer.Substring(3, 3).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out n) && n == ch;
+        }
 
         /// <summary>Datensatz (43 Zeichen ab P4) aus einer MR-Antwort „MR0 05…;“; null = keine gültige Antwort.</summary>
         public static string Record(string answer)
@@ -108,6 +131,7 @@ namespace Ft991aBackup
             int total = (menus ? MenuLast + 1 : 0) + (memories ? LastChannel + 1 : 0), done = 0;
             var feed = Feed ?? new BackupFeed();
             feed.Start(data.RadioId, data.Created);
+            var silence = new SilenceGuard(() => bridge.RawQuery("ID", "ID") != null);
 
             if (menus)
             {
@@ -127,6 +151,7 @@ namespace Ft991aBackup
                         var gap = a != null ? MenuGap.Empty : bridge.LastRefused ? MenuGap.Refused : MenuGap.NoAnswer;
                         data.MenuGaps[key] = gap; feed.Gap(key, gap);
                     }
+                    silence.Count(a != null || bridge.LastRefused);
                     feed.StepMenus(i + 1, MenuLast + 1);
                     progress(++done, total);
                 }
@@ -140,11 +165,12 @@ namespace Ft991aBackup
                 for (int ch = 0; ch <= LastChannel; ch++)
                 {
                     CheckCancel();
-                    string q0 = bridge.RawQuery(ReadCmd(ch, false), "MR");
-                    if (q0 == null && !bridge.LastRefused) data.NoAnswer++;
-                    string r0 = Record(q0);
-                    string r1 = RecordHz(r0) > 0 ? Record(bridge.RawQuery(ReadCmd(ch, true), "MR")) : null;
-                    var m = Decode(ch, r0, r1);
+                    string r0, r1 = null;
+                    bool answered = Read(ch, false, out r0) && (RecordHz(r0) <= 0 || Read(ch, true, out r1));
+                    // Fehlt die zweite Hälfte, fehlt der ganze Kanal: Als Simplex gesichert, ginge beim Wiederherstellen seine Sendefrequenz verloren
+                    if (!answered) { data.NoAnswer++; log(L.T("  Lese Kanal ") + Label(ch) + L.T(" … keine Antwort")); }
+                    var m = answered ? Decode(ch, r0, r1) : null;
+                    silence.Count(answered);
                     if (m != null) { data.Memories.Add(m); feed.Memory(m); log(L.T("  Lese Kanal ") + m.Label + ": " + m.Frequency + " MHz " + m.Mode + (m.Name.Length > 0 ? " \"" + m.Name + "\"" : "")); }
                     feed.StepMemories(ch + 1, LastChannel + 1);
                     progress(++done, total);
@@ -213,7 +239,7 @@ namespace Ft991aBackup
                     bridge.RawSet("MW0" + ch.ToString("000") + want0);
                     if (want1 != null) bridge.RawSet("MW1" + ch.ToString("000") + want1);
                     if (Same(ch, want0, want1)) { r.Written++; log(L.T("  Kanal ") + label + L.T(" ✓ geschrieben")); }
-                    else { r.Failed++; log(L.T("  Kanal ") + label + L.T(" FEHLER, Gerät meldet ") + (Record(bridge.RawQuery(ReadCmd(ch, false), "MR")) ?? L.T("nichts"))); }
+                    else { r.Failed++; log(L.T("  Kanal ") + label + L.T(" FEHLER, Gerät meldet ") + (Read(ch, false, out string now) && now != null ? now : L.T("nichts"))); }
                 }
             return r;
         }
@@ -221,9 +247,8 @@ namespace Ft991aBackup
         /// <summary>Kanal im Gerät entspricht der Sicherung (beide Hälften).</summary>
         private bool Same(int ch, string want0, string want1)
         {
-            string r0 = Record(bridge.RawQuery(ReadCmd(ch, false), "MR"));
-            if (r0 != want0) return false;
-            string r1 = Record(bridge.RawQuery(ReadCmd(ch, true), "MR"));
+            string r0, r1;
+            if (!Read(ch, false, out r0) || r0 != want0 || !Read(ch, true, out r1)) return false;
             bool second = r1 != null && r1 != r0 && RecordHz(r1) > 0;
             return want1 == null ? !second : r1 == want1;
         }

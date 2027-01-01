@@ -51,6 +51,9 @@ namespace Ft991aBackup
             return !m.Success || (utc.Year - int.Parse(m.Groups[2].Value)) * 12 + utc.Month - int.Parse(m.Groups[1].Value) <= 24;
         }
 
+        /// <summary>Beginnt die Frequenz in kHz so? Mit Punkt oder Komma, wie es in der Liste steht.</summary>
+        public bool KhzStartsWith(string text) { return Khz.ToString(CultureInfo.InvariantCulture).StartsWith(text.Replace(',', '.'), StringComparison.Ordinal); }
+
         public long Hz { get { return (long)Math.Round(Khz * 1000); } }
         /// <summary>Anzeige am Gerät: bei Normalfrequenzsendern unter dem Träger, damit er als Ton zu hören ist.</summary>
         public long DialHz { get { return IsStandard ? Hz - StandardStations.ToneHz : Hz; } }
@@ -80,7 +83,7 @@ namespace Ft991aBackup
                 inTime = now >= StartMin || now < EndMin;
                 if (now < EndMin) day = day.AddDays(-1);
             }
-            return inTime && ActiveInSeason(utc) && DayMatches(day) && DateMatches(utc.Date);
+            return inTime && ActiveInSeason(utc) && DayMatches(day) && DateMatches(day);
         }
 
         /// <summary>Sendung läuft rund um die Uhr (0000–2400)?</summary>
@@ -251,48 +254,51 @@ namespace Ft991aBackup
         /// <summary>Kurzwellen-Einträge aller Sprachen aus einer EiBi-CSV (Spalten durch „;“ getrennt); ohne reine Zeitzeichen/CW/RTTY („-TS“, „-CW“ …).</summary>
         /// <remarks>DRM-Sendungen (Programmname endet auf „DIGITAL“) werden nicht angezeigt – das FT-991A kann DRM nicht dekodieren.
         /// Mit <paramref name="withDrm"/> = true bleiben sie erhalten (zum Speichern der unveränderten Rohdaten).</remarks>
-        public static List<Broadcast> Parse(IEnumerable<string> lines, bool withDrm = false) { return ParseRows(lines, withDrm, false); }
+        public static List<Broadcast> Parse(IEnumerable<string> lines, bool withDrm = false) { return Sorted(Rows(lines, withDrm).Where(b => !b.IsNumbers)); }
 
         /// <summary>Zahlensender und Kuriositäten aus derselben EiBi-Datei (gleiche Auswahl wie die Seite „Zahlensender“ auf dg1mlk.de), doppelte Zeilen nur einmal.</summary>
         public static List<Broadcast> ParseNumbers(IEnumerable<string> lines)
         {
-            return ParseRows(lines, false, true).GroupBy(b => b.Key + "|" + b.Days + "|" + b.StartDate + "|" + b.StopDate).Select(g => g.First()).ToList();
+            return DistinctNumbers(Rows(lines, false)); }
+
+        private static List<Broadcast> DistinctNumbers(IEnumerable<Broadcast> rows)
+        {
+            return Sorted(rows.Where(b => b.IsNumbers)).GroupBy(b => b.Key + "|" + b.Days + "|" + b.StartDate + "|" + b.StopDate).Select(g => g.First()).ToList();
         }
 
         /// <summary>Zahlensender am Namen erkennen („E11 Polish Spy Numbers“, „The Buzzer“, „The Pip (Kaplya) Rostov“).</summary>
         public static bool IsNumbersStation(string station) { return Regex.IsMatch(station ?? "", "\\b(Numbers|Buzzer|Pip)\\b"); }
 
-        private static List<Broadcast> ParseRows(IEnumerable<string> lines, bool withDrm, bool numbers)
+        private static List<Broadcast> Sorted(IEnumerable<Broadcast> rows) { return rows.OrderBy(b => b.StartMin).ThenBy(b => b.Khz).ToList(); }
+
+        private static IEnumerable<Broadcast> Rows(IEnumerable<string> lines, bool withDrm) { return lines.Select(l => Row(l, withDrm)).Where(b => b != null); }
+
+        /// <summary>Eine Zeile der EiBi-Datei; null = keine Sendung oder eine, die der Reiter nicht zeigt.</summary>
+        private static Broadcast Row(string raw, bool withDrm)
         {
-            var list = new List<Broadcast>();
-            foreach (var raw in lines)
+            if (string.IsNullOrWhiteSpace(raw) || raw.StartsWith("kHz", StringComparison.OrdinalIgnoreCase) || raw[0] == '#') return null;
+            var c = raw.Split(';');
+            if (c.Length < 9) return null;
+            double khz;
+            if (!double.TryParse(c[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out khz) || khz < MinKhz || khz > MaxKhz) return null;
+            bool numbers = IsNumbersStation(c[4]);
+            if (!numbers && !c[5].Split(',').Select(x => x.Trim()).Any(x => x.Length > 0 && x[0] != '-')) return null; // Buzzer und Pip haben keine Sprache
+            var tm = Regex.Match(c[1].Trim(), "^([0-9]{2})([0-9]{2})-([0-9]{2})([0-9]{2})$");
+            if (!tm.Success) return null;
+            int s = int.Parse(tm.Groups[1].Value) * 60 + int.Parse(tm.Groups[2].Value);
+            int e = int.Parse(tm.Groups[3].Value) * 60 + int.Parse(tm.Groups[4].Value);
+            if (s > 1440 || e > 1440) return null;
+            int p; int.TryParse(c[8].Trim(), out p);
+            if (p % 90 == 8 || (p >= 90 && !numbers)) return null; // inaktiv bzw. Versorgungsfunk
+            if (!withDrm && IsDrm(c[4])) return null;
+            return new Broadcast
             {
-                if (string.IsNullOrWhiteSpace(raw) || raw.StartsWith("kHz", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("#")) continue;
-                var c = raw.Split(';');
-                if (c.Length < 9) continue;
-                double khz;
-                if (!double.TryParse(c[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out khz) || khz < MinKhz || khz > MaxKhz) continue;
-                var langs = c[5].Split(',').Select(x => x.Trim()).ToArray();
-                if (IsNumbersStation(c[4]) != numbers) continue;
-                if (!numbers && !langs.Any(x => x.Length > 0 && x[0] != '-')) continue; // Buzzer und Pip haben keine Sprache
-                var tm = Regex.Match(c[1].Trim(), "^(\\d{2})(\\d{2})-(\\d{2})(\\d{2})$");
-                if (!tm.Success) continue;
-                int s = int.Parse(tm.Groups[1].Value) * 60 + int.Parse(tm.Groups[2].Value);
-                int e = int.Parse(tm.Groups[3].Value) * 60 + int.Parse(tm.Groups[4].Value);
-                if (s > 1440 || e > 1440) continue;
-                int p; int.TryParse(c[8].Trim(), out p);
-                if (p % 90 == 8 || (p >= 90 && !numbers)) continue; // inaktiv bzw. Versorgungsfunk
-                if (!withDrm && IsDrm(c[4])) continue;
-                list.Add(new Broadcast
-                {
-                    Khz = khz, StartMin = s, EndMin = e,
-                    Days = Clean(c[2], 12), Itu = Clean(c[3], 6), Station = Clean(c[4], 60), Languages = Clean(c[5], 20),
-                    Target = Clean(c[6], 12), Site = Clean(c[7], 20), Persistence = p,
-                    StartDate = c.Length > 9 ? Clean(c[9], 4) : "", StopDate = c.Length > 10 ? Clean(c[10], 4) : "",
-                    IsNumbers = numbers, Heard = numbers && c.Length > 10 ? HeardText(c[10]) : ""
-                });
-            }
-            return list.OrderBy(b => b.StartMin).ThenBy(b => b.Khz).ToList();
+                Khz = khz, StartMin = s, EndMin = e,
+                Days = Clean(c[2], 12), Itu = Clean(c[3], 6), Station = Clean(c[4], 60), Languages = Clean(c[5], 20),
+                Target = Clean(c[6], 12), Site = Clean(c[7], 20), Persistence = p,
+                StartDate = c.Length > 9 ? Clean(c[9], 4) : "", StopDate = c.Length > 10 ? Clean(c[10], 4) : "",
+                IsNumbers = numbers, Heard = numbers && c.Length > 10 ? HeardText(c[10]) : ""
+            };
         }
 
         /// <summary>„3110[0924]“ → „09/2024“, ohne Angabe leer.</summary>
@@ -320,23 +326,37 @@ namespace Ft991aBackup
         /// <summary>Plan laden: gespeicherter Stand aus dem Internet, sonst der im Programm enthaltene.</summary>
         public static List<Broadcast> Load(out string source, out List<Broadcast> numbers)
         {
-            try
-            {
-                if (File.Exists(CacheFile))
-                {
-                    var lines = File.ReadAllLines(CacheFile, Encoding.UTF8);
-                    // älterer Stand nur mit deutschen Sendungen -> mitgelieferten Plan nehmen, bis neu geladen ist
-                    if (!(lines.FirstOrDefault() ?? "").Contains(AllLanguagesMark)) throw new InvalidDataException();
-                    var list = Parse(lines);
-                    if (list.Count > 0) { source = SourceText(lines); numbers = ParseNumbers(lines); return list; }
-                }
-            }
-            catch { }
-            var builtIn = BuiltIn();
-            source = SourceText(builtIn);
-            numbers = ParseNumbers(builtIn);
-            return Parse(builtIn);
+            var lines = new string[0];
+            try { if (File.Exists(CacheFile)) lines = File.ReadAllLines(CacheFile, Encoding.UTF8); }
+            catch (Exception ex) when (SafeFile.IsFileError(ex)) { }
+            return Choose(lines, BuiltIn(), out source, out numbers);
         }
+
+        /// <summary>
+        /// Gespeicherten Plan nehmen, außer er enthält nur deutsche Sendungen (ältere Fassung), ist leer oder älter als der mitgelieferte
+        /// (Programm aktualisiert, seither kein Internet).
+        /// </summary>
+        internal static List<Broadcast> Choose(string[] saved, string[] builtIn, out string source, out List<Broadcast> numbers)
+        {
+            string head = saved.FirstOrDefault() ?? "";
+            if (head.Contains(AllLanguagesMark) && string.CompareOrdinal(LoadedOn(head), LoadedOn(builtIn.FirstOrDefault(l => l.StartsWith("# EiBi ")))) >= 0)
+            {
+                var list = Read(saved, out source, out numbers);
+                if (list.Count > 0) return list;
+            }
+            return Read(builtIn, out source, out numbers);
+        }
+
+        private static List<Broadcast> Read(string[] lines, out string source, out List<Broadcast> numbers)
+        {
+            var rows = Rows(lines, false).ToList();
+            source = SourceText(lines);
+            numbers = DistinctNumbers(rows);
+            return Sorted(rows.Where(b => !b.IsNumbers));
+        }
+
+        /// <summary>Tag aus der Kopfzeile („2026-12-13“), "" ohne Angabe.</summary>
+        private static string LoadedOn(string head) { return Regex.Match(head ?? "", "geladen ([0-9]{4}-[0-9]{2}-[0-9]{2})").Groups[1].Value; }
 
         public static string[] BuiltIn()
         {
@@ -349,7 +369,7 @@ namespace Ft991aBackup
         }
 
         /// <summary>Kopfzeile „# EiBi b26, geladen 2026-12-13“ → „EiBi B26, Stand 13.12.2026“.</summary>
-        private static string SourceText(string[] lines)
+        internal static string SourceText(string[] lines)
         {
             var head = lines.FirstOrDefault(l => l.StartsWith("# EiBi ")) ?? "";
             var m = Regex.Match(head, "^# EiBi ([ab]\\d\\d), geladen (\\d{4})-(\\d{2})-(\\d{2})");
@@ -375,7 +395,7 @@ namespace Ft991aBackup
                 var text = Encoding.Latin1.GetString(bytes); // EiBi-Dateien sind ISO-8859-1
                 var all = text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
                 if (all.Length == 0 || !all[0].StartsWith("kHz", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException(L.T("Unerwartetes Dateiformat"));
-                var german = all.Where(l => Parse(new[] { l }, true).Count > 0 || ParseNumbers(new[] { l }).Count > 0).ToList(); // Rohdaten samt DRM speichern, ausgeblendet wird beim Lesen
+                var german = all.Where(l => Row(l, true) != null).ToList(); // Rohdaten samt DRM speichern, ausgeblendet wird beim Lesen
                 if (german.Count == 0) throw new InvalidDataException(L.T("Keine Sendungen gefunden"));
                 german.Insert(0, "# EiBi " + season + ", geladen " + DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + " – Quelle: www.eibispace.de – " + AllLanguagesMark + NumbersMark);
                 SafeFile.WriteAllLines(CacheFile, german);
