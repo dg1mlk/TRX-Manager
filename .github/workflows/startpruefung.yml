@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alt: ['0.20', '0.20.1', '0.21', '0.22']
+        alt: ['0.20', '0.20.1', '0.21', '0.22', '0.23']
     steps:
       - uses: actions/setup-dotnet@v4
         with:
@@ -131,6 +131,24 @@ jobs:
               if (Test-Path "$data\settings.txt") { Write-Host "   settings: $((Get-Content "$data\settings.txt") -join ' | ')" }
             }
             if (-not ((Get-Content "$data\geraete.txt" -Raw) -match 'Modell=IC-7110')) { Write-Host 'FEHLER: IC-7110 nicht erhalten'; $script:bad++ }
+            # Neu in 0.24: Fensterlage und Reiter (fenster.txt), Eigene Station (dxcluster.txt, locator.txt), Merkdatei nach einem Absturz
+            $fenster = [ordered]@{ 'gut' = '20;20;1000;700;0;3'; 'maximiert' = '20;20;1000;700;1;7'; 'fehlender Bildschirm' = '-9000;5000;1400;900;0;5'; 'Reiter 99' = '0;0;1000;700;0;99'; 'Unsinn' = 'a;b;;'; 'leer' = '' }
+            0..7 | ForEach-Object { $fenster["Reiter $_"] = "20;20;1000;700;0;$_" }
+            foreach ($k in $fenster.Keys) {
+              [IO.File]::WriteAllText("$data\fenster.txt", $fenster[$k])
+              Try-Start "$ver Fenster $k" $null $true
+              Write-Host "   fenster: $(Get-Content "$data\fenster.txt")"
+              if (-not ((Get-Content "$data\fenster.txt" -Raw) -match '^-?\d+;-?\d+;\d+;\d+;[01];[0-7]\s*$')) { Write-Host 'FEHLER: fenster.txt nicht gespeichert'; $script:bad++ }
+            }
+            $station = [ordered]@{ 'gut' = @("`r`nDL0ABC`r`n0`r`n0`r`n", 'JO31'); 'falsch' = @("x`r`n???`r`n99`r`nz`r`n", 'quatsch'); 'leer' = @('', '') }
+            foreach ($k in $station.Keys) {
+              [IO.File]::WriteAllText("$data\dxcluster.txt", $station[$k][0]); [IO.File]::WriteAllText("$data\locator.txt", $station[$k][1])
+              Try-Start "$ver Station $k" $null $true
+            }
+            [IO.File]::WriteAllText("$data\absturz.txt", '')
+            Try-Start "$ver nach Absturz" $null $true
+            if (Test-Path "$data\absturz.txt") { Write-Host 'FEHLER: absturz.txt nicht entfernt'; $script:bad++ }
+            if (Test-Path "$data\fehler.txt") { Write-Host 'FEHLER: fehler.txt vorhanden'; Get-Content "$data\fehler.txt" | ForEach-Object { Write-Host "   $_" }; $script:bad++ }
             Remove-Item "$data\geraete.txt","$data\settings.txt","$data\wlan.txt" -ErrorAction SilentlyContinue
             Try-Start "$ver ohne Datei" $null $true
             Try-Start "$ver unbekannt" 'quatsch' $true
