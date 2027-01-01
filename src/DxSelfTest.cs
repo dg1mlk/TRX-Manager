@@ -40,6 +40,15 @@ namespace Ft991aBackup
             Check(SpotParser.Parse("DG1MLK de VE7CC-1 12-Dec-2026 2210Z >", now) == null, "Prompt ist kein Spot");
             Check(SpotParser.Parse("DG1MLK de VE7CC-1 12-Dec-2026 2210Z   CCC >", now) == null, "Prompt des CC Clusters ist kein Spot");
             Check(SpotParser.Parse("WWV de W0MU <18>:   SFI=150, A=5, K=1", now) == null, "WWV ist kein Spot");
+            var beforeMidnight = new DateTime(2026, 12, 12, 23, 59, 30, DateTimeKind.Utc);
+            Check(SpotParser.Parse("DX de X1X:  14025.0  K1ABC  CW  0000Z", beforeMidnight)?.TimeUtc == new DateTime(2026, 12, 13, 0, 0, 0), "Spot gleich nach Mitternacht, PC-Uhr geht nach");
+            Check(SpotParser.Parse("DX de X1X:  14205.0  K1ABC  tnx fm JA  2210Z", now)?.Mode == "SSB" && SpotParser.Parse("DX de X1X:  29600.0  K1ABC  fm  2210Z", now)?.Mode == "FM", "„fm“ auf Kurzwelle ist keine Betriebsart");
+            Check(BandPlan.Plan(SpotParser.Parse("DX de X1X:   7048.2  K1ABC  FT4  2210Z", now)!).DialHz == 7047500, "FT4 auf 40 m: 7047,5 kHz");
+            using (var box = new System.Windows.Forms.TextBox { Multiline = true, MaxLength = 0 })
+            {
+                for (int i = 0; i < 500; i++) TextLog.Append(box, "Zeile " + i.ToString("000"), 2000);
+                Check(box.TextLength < 2050 && box.Text.StartsWith("Zeile ") && box.Text.EndsWith("Zeile 499\r\n"), "Laufende Ausgabe bleibt begrenzt, behält das Ende und beginnt mit einer ganzen Zeile");
+            }
             var bad = SpotParser.Parse("DX de X1X:  14025.0  K1ABC  CW  2360Z", now);
             Check(bad != null && bad.TimeUtc == now, "ungültige Uhrzeit 2360Z -> Empfangszeit");
             Check(SpotParser.Parse("DX de X1X:  14025.0  K1ABC  CW  2500Z", now)?.TimeUtc == now, "ungültige Stunde 2500Z -> Empfangszeit");
@@ -234,6 +243,7 @@ namespace Ft991aBackup
                         ns.ReadTimeout = 5000;
                         var p = Encoding.ASCII.GetBytes("login: "); ns.Write(p, 0, p.Length);
                         ReadLineSkippingIac(ns);
+                        var hello = Encoding.ASCII.GetBytes("Hello DL0TST, this is TEST-2\r\n"); ns.Write(hello, 0, hello.Length);
                         bCommand = ReadLineSkippingIac(ns); bGotCommand.Set();
                         Thread.Sleep(1500);
                     }

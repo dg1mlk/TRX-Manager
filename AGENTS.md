@@ -70,7 +70,7 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
   gemeinsame nur mit `SafeFile` schreiben, Lesen–Ändern–Schreiben in `SafeFile.Exclusive`.
 - **Senden nur mit Rufzeichen:** `src\TxGuard.cs` sperrt an der Schnittstelle jeden Sendebefehl (CAT TX1/TX2/MX1/VX1,
   CI-V 1C 00 01, 1C 01 02, 17, 28 …, Kenwood TX, KY, PB, AC111, VX1), solange kein gültiges Rufzeichen eingegeben ist (Entscheidung DG1MLK 2026-12-13;
-  Eingabe im Reiter DX-Cluster, `TxGuard.SetCallsign`). Nicht umgehen, kein Rufzeichen vorbelegen.
+  Eingabe über `OwnStation` hinter dem Zahnrad oder im Reiter DX-Cluster, `TxGuard.SetCallsign`). Nicht umgehen, kein Rufzeichen vorbelegen.
   Keine Speicher-Schreibbefehle (`MW`, `AM`, `VM`, CI-V 09/0B/1A 00/1A 05, Kenwood MW/EX/QI/SV/SR) beim Abstimmen;
   Icom-/Kenwood-Speicher und -Menüs nur beim Wiederherstellen. Ausnahmen (Entscheidungen DG1MLK 2026-12-29):
   - Einstellungen aus `RigProfile.MenuSwitches` (Icom DATA MOD, Averaging), nur nach Klick auf einen Knopf (`TxGuard.WithMenuWrite`).
@@ -92,5 +92,8 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
 - Sichtbare Texte immer über `L.T("deutscher Text")` bzw. `L.F("… {0} …", wert)` und eine Zeile in
   `src\Lang\strings.txt` (Spalten `de¦en¦fr¦es¦it`). `build\check-lang.ps1` meldet fehlende Zeilen.
   Texte im Selbsttest bleiben deutsch.
+- **Empfangene Bilder (`ImageArchive`):** Wetterfax und SSTV werden immer von selbst in Bilder\TRX-Manager gespeichert (Entscheidung DG1MLK 2026-12-31), ohne Schalter.
+  Nur Bilder, die der Decoder als echt meldet (`ImageProven`); nie überschreiben, was nicht aus demselben Empfang stammt. Im Selbsttest einen eigenen Ordner setzen (`TestArchive`).
+- Leere Listen zeigen mit `EmptyHint`, was dort erscheint, und den nächsten Schritt als Schaltfläche.
 - Rufzeichen und Cluster-Adresse gibt nur der Nutzer ein – nichts vorbelegen.
 - Nur Prozesse beenden, die man selbst gestartet hat.

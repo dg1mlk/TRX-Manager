@@ -28,6 +28,25 @@ namespace Ft991aBackup
     }
 
     /// <summary>
+    /// Bricht das Lesen ab, wenn das Gerät ganz verstummt ist (Kabel gezogen, ausgeschaltet). Sonst liefe es mit vollen Wartezeiten durch alle
+    /// Einträge, beim IC-7110 über eine Stunde. Einzelne Lücken zählen nicht: Vor dem Abbruch wird gefragt, ob das Gerät überhaupt noch antwortet.
+    /// </summary>
+    internal sealed class SilenceGuard(Func<bool> alive)
+    {
+        internal const int Limit = 10;
+        private int missing;
+
+        /// <summary>Nach jeder Abfrage aufrufen.</summary>
+        internal void Count(bool answered)
+        {
+            if (answered) { missing = 0; return; }
+            if (++missing < Limit) return;
+            if (!alive()) throw new System.IO.IOException(L.T("Das Gerät antwortet nicht mehr. Das Lesen wurde abgebrochen."));
+            missing = 0;
+        }
+    }
+
+    /// <summary>
     /// Zwischenstand beim Lesen aus dem Gerät: Der Geräte-Thread liefert jeden Menüpunkt und Kanal sofort, das Fenster holt sie
     /// gebündelt ab. Nach einem Abbruch steht hier, was bis dahin gelesen wurde (<see cref="Partial"/>).
     /// </summary>

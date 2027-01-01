@@ -58,9 +58,8 @@ internal static class TransmitSelfTest
             Cycle();
             Power();
             // Signale und Geräteabläufe sind unabhängig voneinander: gleichzeitig prüfen
-            Task[] tests = [Task.Run(RoundTrips), Task.Run(Rigs), Task.Run(Failures), Task.Run(ReleaseRetries), Task.Run(Network), Task.Run(Voice), Task.Run(ModInput), Task.Run(Calibrate), Task.Run(KeyedAtRadio), Task.Run(Shifted), Task.Run(LevelWhileSending), Task.Run(PowerWhileSending)];
-            Task.WaitAll(tests);
-            Task.WaitAll(Task.Run(SlowRadio), Task.Run(SlowKeying), Task.Run(KnownKeyingBeforeSlot), Task.Run(IcomMemoryWhileSending), Task.Run(LostAnswers));
+            Together(RoundTrips, Rigs, Failures, ReleaseRetries, Network, Voice, ModInput, Calibrate, KeyedAtRadio, Shifted, LevelWhileSending, PowerWhileSending);
+            Together(SlowRadio, SlowKeying, KnownKeyingBeforeSlot, IcomMemoryWhileSending, LostAnswers);
             SilenceWhileSending(); // rechnet lange auf allen Kernen und würde die Zeitprüfungen stören
             SpectrumTempo();
             Pairs();
@@ -85,6 +84,13 @@ internal static class TransmitSelfTest
     {
         return All(output, "Senden: WSPR-Serie ", () => { if (OperatingSystem.IsWindows()) WsprSeries(); });
     }
+
+    /// <summary>
+    /// Gleichzeitig, jede Prüfung in einem eigenen Thread. Sie warten viel; aus dem Thread-Pool genommen, fehlten dessen Threads auf Rechnern mit wenigen
+    /// Kernen dem Sendeablauf selbst: Der Ton begann Sekunden zu spät.
+    /// </summary>
+    private static void Together(params Action[] tests)
+        => Task.WaitAll(tests.Select(test => Task.Factory.StartNew(test, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray());
 
     private static bool All(TextWriter output, string what, Action tests)
     {
@@ -852,7 +858,8 @@ internal static class TransmitSelfTest
         {
             var tx = new DigitalTransmitter(live.TransmitAsync, _ => new FakeSink { OnPlay = c => { playing.Set(); c.WaitHandle.WaitOne(20000); } });
             var task = tx.SendAsync(psk, Device, 0.5);
-            Check(playing.Wait(5000) && sim.Transmitting && live.Transmitting, "Stopp: vorher auf Senden");
+            bool heard = playing.Wait(5000);
+            Check(heard && sim.Transmitting && live.Transmitting, $"Stopp: vorher auf Senden (Ton {heard}, Gerät {sim.Transmitting}, Live {live.Transmitting}, {(task.IsCompleted ? "beendet: " + task.Result.Error : "läuft noch")}, Pool-Threads {ThreadPool.ThreadCount}, wartend {ThreadPool.PendingWorkItemCount})");
             Check(tx.SendAsync(psk, Device, 0.5).GetAwaiter().GetResult().Error != null, "zweiter Durchgang gleichzeitig");
             live.Enqueue("FA007000000;", "Test"); // Befehle während des Sendens werden verworfen
             var clock = Stopwatch.StartNew();
@@ -2035,7 +2042,8 @@ internal static class TransmitSelfTest
                 refuse(true);
                 live.Set(pwr, "10");
                 string expected = L.F("{0}: Das Gerät hat den Wert beim Senden nicht übernommen, eingestellt ist {1}.", pwr.Label, "|").Split('|')[0];
-                Check(SpinWait.SpinUntil(() => Said(expected), 4000) && Math.Abs(int.Parse(Last("PWR") ?? "0") - int.Parse(wanted)) <= 1, name + ": abgelehnte Leistung nicht gemeldet: " + Last("PWR"));
+                bool Kept() => Math.Abs(int.Parse(Last("PWR") ?? "0") - int.Parse(wanted)) <= 1; // der zurückgelesene Wert kommt gleich nach der Meldung
+                Check(SpinWait.SpinUntil(() => Said(expected) && Kept(), 4000), $"{name}: abgelehnte Leistung nicht gemeldet: {Last("PWR")}, Meldung {Said(expected)}");
                 refuse(false);
             }
             job.Release();
@@ -2292,7 +2300,8 @@ internal static class TransmitSelfTest
             using var page = new DigitalPage(rig) { Visible = true };
             form.Controls.Add(page);
             form.Show();
-            live = Live(new CivCatBridge(sim, RigProfiles.Ic7110), RigProfiles.Ic7110);
+            var line = new QsoSelfTest.MuteTransport(new CivCatBridge(sim, RigProfiles.Ic7110));
+            live = Live(line, RigProfiles.Ic7110);
             live.StatusChanged += st => { try { form.BeginInvoke(() => rig.OnStatus(st)); } catch (InvalidOperationException) { } };
             bool Until(Func<bool> done, int ms = 8000) { var clock = Stopwatch.StartNew(); while (!done() && clock.ElapsedMilliseconds < ms) { System.Windows.Forms.Application.DoEvents(); Thread.Sleep(5); } return done(); }
             int Keyed() => sim.Written.ToArray().Count(w => w == "1C 00 01");
@@ -2308,6 +2317,19 @@ internal static class TransmitSelfTest
             Check(Until(() => rig.LastStatus?.FrequencyHz == 14095600), "WSPR-Serie: kein Gerätestand");
 
             void Start(string text = "W9XYZ JO31 37") { bar.TestType(text); bar.TestSend(Device); }
+            // Gerät antwortet gerade bei der ersten Sendung nicht: Die Serie geht im nächsten Takt weiter
+            var normal = bar.SeriesSignal;
+            bar.SeriesSignal = s => normal(s) with { Period = 2 };
+            line.Mute = true;
+            Start();
+            Check(Until(() => !bar.Active && bar.StatusText == DigitalTransmitPanel.MissedText, 10000) && bar.SeriesOn && Keyed() == 0, "WSPR-Serie: erste Sendung fällt nicht aus: " + bar.StatusText);
+            line.Mute = false;
+            Check(Until(() => bar.SeriesSentCount == 1, 12000) && Keyed() == 1, "WSPR-Serie: geht nach einem Ausfall der ersten Sendung nicht weiter: " + bar.StatusText);
+            bar.StopTransmission();
+            bar.SeriesSignal = normal;
+            Until(() => false, 1100);
+            sim.Written.Clear();
+
             Start();
             Check(bar.SeriesOn && bar.SendButton.Stops, "WSPR-Serie beginnt nicht: " + bar.StatusText);
             Check(Until(() => bar.SeriesSentCount == 1) && !bar.Active && !sim.Transmitting && bar.SendButton.Stops && bar.SendButton.Enabled && bar.StatusText.Contains(L.F("Sendung {0} von {1}", 2, 5)), "WSPR-Serie: Empfang nach der ersten Sendung: " + bar.StatusText);

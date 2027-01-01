@@ -38,6 +38,8 @@ namespace Ft991aBackup
         /// <summary>Steht über der Liste, wenn Meldungen da sind, die Filter aber alle ausblenden.</summary>
         private readonly FlowLayoutPanel filteredNotice = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, WrapContents = false, Visible = false };
         private readonly Label filteredText = new Label { AutoSize = true, Margin = new Padding(8, 8, 6, 0), Font = new Font("Segoe UI", 9.5f) };
+        /// <summary>Solange noch keine Meldung da ist: was hier erscheint und wie man anfängt.</summary>
+        private readonly EmptyHint noSpots;
         private readonly LinkLabel resetFilters = new LinkLabel { AutoSize = true, Margin = new Padding(0, 8, 0, 0), Font = new Font("Segoe UI", 9.5f), Text = L.T("Filter zurücksetzen") };
         private readonly Label hint = new Label { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
         private readonly TextBox console = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, Font = new Font("Consolas", 9f), WordWrap = false };
@@ -84,8 +86,10 @@ namespace Ft991aBackup
             filters.Controls.Add(recentOnly);
 
             // Liste der Meldungen
+            noSpots = new EmptyHint("", (L.T("▶  Verbinden"), ToggleConnection));
             var listCard = new CardPanel();
             var listInner = new Panel { Dock = DockStyle.Fill };
+            listInner.Controls.Add(noSpots);
             listInner.Controls.Add(list);
             filteredNotice.Controls.Add(filteredText);
             filteredNotice.Controls.Add(resetFilters);
@@ -112,6 +116,7 @@ namespace Ft991aBackup
             body.Controls.Add(listCard);
             body.Controls.Add(gap);
             body.Controls.Add(consoleCard);
+            body.SizeChanged += (s, e) => consoleCard.Width = Math.Clamp(body.ClientSize.Width - 660, 200, 380); // schmales Fenster: Die Meldungen gehen vor
 
             Controls.Add(body);
             Controls.Add(filters);
@@ -154,14 +159,21 @@ namespace Ft991aBackup
             client.Line += l => BeginInvokeSafe(() => AppendConsole(l));
             client.State += (ok, text) => BeginInvokeSafe(() => ShowState(ok, text));
 
+            noSpots.Present = true;
+            hint.Visible = false;
             LoadSettings();
             // Cluster-Adresse und Rufzeichen sofort merken (nicht erst beim Verbinden), damit sie nach einem Neustart wieder da sind
-            address.TextChanged += (s, e) => SaveSettings();
-            address.SelectedIndexChanged += (s, e) => SaveSettings();
-            callsign.TextChanged += (s, e) => { SaveSettings(); TxGuard.SetCallsign(callsign.Text); };
+            saveTimer.Tick += (s, e) => SaveSettings();
+            address.TextChanged += (s, e) => SaveSoon();
+            callsign.TextChanged += (s, e) => { SaveSoon(); TxGuard.SetCallsign(callsign.Text); };
             TxGuard.SetCallsign(callsign.Text); // gespeichertes Rufzeichen hebt die Sendesperre beim Start auf
             ShowState(false, L.T("Nicht verbunden"));
         }
+
+        /// <summary>Eigenes Rufzeichen, wie es hier steht (auch mit Zusatz -2 für den Cluster). Setzen speichert es und gibt das Senden frei.</summary>
+        internal string OwnCall { get { return callsign.Text.Trim(); } set { if (value != OwnCall) callsign.Text = value; } }
+
+        internal TextBox Search { get { return search; } }
 
         private Label MutedLabel(string text)
         {
@@ -182,19 +194,22 @@ namespace Ft991aBackup
             if (!DxClusterClient.TryParseAddress(address.Text, out host, out port))
             {
                 MessageBox.Show(this, L.T("Bitte die Cluster-Adresse als „host:port“ eingeben, z. B. dxc.ve7cc.net:23."), "DX-Cluster", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                address.Focus(); return;
+                address.Focus(); address.DroppedDown = true; return; // die Vorschläge gleich zeigen
             }
             if (!DxClusterClient.IsValidCall(callsign.Text))
             {
-                MessageBox.Show(this, L.T("Bitte dein Rufzeichen eingeben – damit meldet sich das Programm beim Cluster an."), "DX-Cluster", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                callsign.Focus(); return;
+                if (!OwnStation.Edit() || !DxClusterClient.IsValidCall(callsign.Text)) { callsign.Focus(); return; }
             }
             SaveSettings();
             client.Start(host, port, callsign.Text);
         }
 
+        /// <summary>Verbunden und vom Cluster angenommen.</summary>
+        private bool signedIn;
+
         private void ShowState(bool ok, string text)
         {
+            signedIn = ok;
             var t = Theme.Current;
             state.Text = (ok ? "●  " : "○  ") + text;
             state.ForeColor = ok ? t.Success : client.Running ? t.Warn : t.Muted;
@@ -202,10 +217,15 @@ namespace Ft991aBackup
             connect.Kind = client.Running ? ButtonKind.Normal : ButtonKind.Primary;
             connect.FitWidth(); connect.Invalidate();
             address.Enabled = callsign.Enabled = !client.Running;
+            noSpots.Message = signedIn ? L.T("Angemeldet, aber noch ist keine Meldung eingetroffen. Die nächste erscheint hier von selbst.")
+                : client.Running ? L.T("Noch keine Meldungen: Der Cluster hat die Anmeldung noch nicht bestätigt. Was er schreibt, steht rechts in der Konsole.")
+                : L.T("Hier erscheint, wer weltweit gerade gehört wird. Ein Klick auf eine Meldung stellt das Gerät darauf ein.");
+            noSpots.Offer = !client.Running;
         }
 
         public void Shutdown()
         {
+            if (saveTimer.Enabled) SaveSettings();
             client.Stop();
         }
 
@@ -239,6 +259,8 @@ namespace Ft991aBackup
         private void ApplyFilter()
         {
             var wanted = spots.OrderByDescending(x => x.TimeUtc).ThenByDescending(x => x.ReceivedUtc).Where(Matches).ToList();
+            noSpots.Present = spots.Count == 0;
+            hint.Visible = spots.Count > 0;
             ShowFilteredNotice(wanted.Count == 0 ? spots.Count : 0);
             // Unverändert? Dann nichts anfassen – das war die Hauptursache für das Flimmern
             if (wanted.Count == list.Items.Count)
@@ -290,7 +312,7 @@ namespace Ft991aBackup
             var t = Theme.Current;
             e.Graphics.Clear(t.Header);
             string[] titles = { "UTC", "Frequenz", "DX", "Mode", "Band", "Kommentar", "Spotter" };
-            int w = header.Width;
+            int w = list.ClientSize.Width;
             var x = Columns(w);
             using (var f = new Font("Segoe UI Semibold", 8.5f))
                 for (int i = 0; i < titles.Length; i++)
@@ -304,6 +326,8 @@ namespace Ft991aBackup
             x[6] = Math.Max(x[5] + 120, width - 110);
             return x;
         }
+
+        private static readonly Font FrequencyFont = new Font("Bahnschrift", 10f), CallFont = new Font("Segoe UI Semibold", 10f), ModeFont = new Font("Segoe UI Semibold", 8f);
 
         private void DrawSpot(object sender, DrawItemEventArgs e)
         {
@@ -327,10 +351,8 @@ namespace Ft991aBackup
                 TextRenderer.DrawText(e.Graphics, text, font ?? list.Font, new Rectangle(r.X + x[i], r.Y, (i + 1 < x.Length ? x[i + 1] : r.Width) - x[i] - 8, r.Height), color, flags);
 
             cell(0, s.TimeUtc.ToString("HH:mm", CultureInfo.InvariantCulture), timeColor, null);
-            using (var mono = new Font("Bahnschrift", 10f))
-                cell(1, (s.FrequencyHz / 1000.0).ToString("#,##0.0", CultureInfo.GetCultureInfo("de-DE")), t.Text, mono);
-            using (var bold = new Font("Segoe UI Semibold", 10f))
-                cell(2, s.Call, t.Accent, bold);
+            cell(1, (s.FrequencyHz / 1000.0).ToString("#,##0.0", CultureInfo.GetCultureInfo("de-DE")), t.Text, FrequencyFont);
+            cell(2, s.Call, t.Accent, CallFont);
             // Mode als kleine Marke
             var modeRect = new Rectangle(r.X + x[3], r.Y + 5, 46, r.Height - 10);
             using (var path = Theme.RoundRect(modeRect, 4))
@@ -339,8 +361,7 @@ namespace Ft991aBackup
                 e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
                 e.Graphics.FillPath(b, path);
             }
-            using (var small = new Font("Segoe UI Semibold", 8f))
-                TextRenderer.DrawText(e.Graphics, s.Mode, small, modeRect, t.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(e.Graphics, s.Mode, ModeFont, modeRect, t.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             cell(4, s.Band, t.Muted, null);
             cell(5, s.Comment, t.Text, null);
             cell(6, s.Spotter, t.Muted, null);
@@ -360,8 +381,7 @@ namespace Ft991aBackup
 
         private void AppendConsole(string line)
         {
-            if (console.TextLength > 60000) console.Text = console.Text.Substring(console.TextLength - 40000);
-            console.AppendText(line + "\r\n");
+            TextLog.Append(console, line, 60000);
         }
 
         private void BeginInvokeSafe(Action a)
@@ -377,6 +397,7 @@ namespace Ft991aBackup
             foreach (var c in cards)
                 foreach (Control inner in c.Controls) inner.BackColor = t.Surface;
             list.BackColor = t.Surface; list.ForeColor = t.Text;
+            noSpots.ApplyTheme(t);
             hint.BackColor = t.Surface; hint.ForeColor = t.Muted;
             filteredNotice.BackColor = filteredText.BackColor = resetFilters.BackColor = t.Surface; filteredText.ForeColor = t.Text;
             resetFilters.LinkColor = resetFilters.VisitedLinkColor = t.Accent; resetFilters.ActiveLinkColor = t.AccentHover;
@@ -392,7 +413,7 @@ namespace Ft991aBackup
             foreach (Control c in Controls) ColorMuted(c, t);
             Theme.ApplyScrollbars(list, t.IsDark);
             Theme.ApplyScrollbars(console, t.IsDark);
-            ShowState(client.Running, state.Text.Length > 3 ? state.Text.Substring(3) : "");
+            ShowState(signedIn, state.Text.Length > 3 ? state.Text.Substring(3) : "");
             header.Invalidate(); list.Invalidate();
         }
 
@@ -431,8 +452,18 @@ namespace Ft991aBackup
 
         private bool loadingSettings;
 
+        /// <summary>Beim Tippen erst speichern, wenn kurz nichts mehr kommt, sonst schreibt jeder Buchstabe die Datei neu.</summary>
+        private readonly Timer saveTimer = new Timer { Interval = 600 };
+
+        private void SaveSoon()
+        {
+            if (loadingSettings) return;
+            saveTimer.Stop(); saveTimer.Start();
+        }
+
         private void SaveSettings()
         {
+            saveTimer.Stop();
             try
             {
                 if (loadingSettings) return; // beim Laden nicht mit halb gefüllten Feldern überschreiben
@@ -471,7 +502,7 @@ namespace Ft991aBackup
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { client.Dispose(); refreshTimer.Dispose(); spotTimer.Dispose(); }
+            if (disposing) { if (saveTimer.Enabled) SaveSettings(); saveTimer.Dispose(); client.Dispose(); refreshTimer.Dispose(); spotTimer.Dispose(); }
             base.Dispose(disposing);
         }
     }

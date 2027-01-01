@@ -27,6 +27,8 @@ internal sealed class QsoRunner(QsoFlow flow)
     internal const int MaxSilentSlots = 12;
 
     private bool armed, answered;
+    /// <summary>Hatte die Gegenstation vor der letzten Entscheidung an mich gesendet?</summary>
+    private bool answeredLast;
     /// <summary>Seit „Warten, bis Station wieder frei ist“: Ist sie nach einem Anruf wieder beschäftigt, wird weiter gewartet statt gefragt.</summary>
     private bool patient;
     private QsoStep step;
@@ -102,7 +104,7 @@ internal sealed class QsoRunner(QsoFlow flow)
             Active = true;
             step = flow.Step;
             Attempts = total = misses = 0;
-            answered = patient = false;
+            answered = answeredLast = patient = false;
             lastSlot = busySlot = heardSlot = mineSlot = freeSlot = long.MinValue;
             Parity = (int)(TxSignal.SlotIndex(start, period) % 2);
         }
@@ -127,6 +129,8 @@ internal sealed class QsoRunner(QsoFlow flow)
     {
         if ((QsoFlow.Parse(message) ?? Unknown(message)) is not { } m || m.From != flow.Partner) return;
         heardSlot = TxSignal.SlotIndex(spot.Time, period);
+        // Immer in dem Takt senden, in dem sie zuhört, auch wenn sie ihren gewechselt hat
+        Parity = (int)((heardSlot + 1) % 2);
         if (spot.Time > heardAt) heardAt = spot.Time;
         if (m.To == myCall) { answered = true; AnsweredLate = Pause is not null; busySlot = long.MinValue; mineSlot = heardSlot; return; }
         // CQ: hat mich nicht gehört. RR73/73 an andere: ist gleich wieder frei. Sonst läuft dort ein Kontakt
@@ -145,14 +149,15 @@ internal sealed class QsoRunner(QsoFlow flow)
     /// <summary>Frei in diesem Takt: Kontakt beendet oder CQ, und nicht im selben Takt eine Meldung an den Nächsten (Mehrfachsendung).</summary>
     private bool FreeIn(long slot) => freeSlot == slot && busySlot != slot;
 
-    /// <summary>Ein Takt ist ausgewertet (die Vorab-Auswertung zählt, die am Taktende danach nicht mehr).</summary>
-    internal QsoAction SlotDecoded(DateTimeOffset time)
+    /// <summary>
+    /// Ein Takt ist ausgewertet. Die Vorab-Auswertung (final = false) entscheidet schon, damit die nächste Meldung rechtzeitig hinausgeht, die am
+    /// Taktende danach nicht mehr. Ginge ohne Meldung der Gegenstation nichts mehr hinaus, eilt es nicht: Dann entscheidet erst das Taktende.
+    /// </summary>
+    internal QsoAction SlotDecoded(DateTimeOffset time, bool final = true)
     {
         long slot = TxSignal.SlotIndex(time, period);
         if (Waiting && (FreeIn(slot) || answered && mineSlot == slot))
         {
-            // Kann inzwischen im anderen Takt arbeiten: immer im Takt danach rufen
-            Parity = (int)((slot + 1) % 2);
             Waiting = false;
             Active = true;
             lastActivity = time;
@@ -162,8 +167,9 @@ internal sealed class QsoRunner(QsoFlow flow)
         // DXpedition nur anrufen, solange sie zu lesen ist. Der Takt bleibt offen, vielleicht findet sie erst die Auswertung am Taktende;
         // ist sie eine Minute lang nicht zu lesen, hält Tick an
         if (flow.Dxpedition && flow.Step == QsoStep.Call && heardSlot != slot && Attempts < LimitFor(QsoStep.Call)) return QsoAction.None;
+        if (!final && heardSlot != slot && !answered && SilenceEnds) return QsoAction.None;
         lastSlot = slot;
-        bool heard = answered;
+        bool heard = answeredLast = answered;
         answered = false;
         if (heard) patient = false; // der Kontakt läuft: ab jetzt wieder die üblichen Rückfragen
         if (flow.Step != step) { step = flow.Step; Attempts = 0; }
@@ -180,6 +186,19 @@ internal sealed class QsoRunner(QsoFlow flow)
             return QsoAction.Wait;
         }
         return Attempts >= LimitFor(step) || total >= MaxTotal ? Ask(QsoPause.NoAnswer) : QsoAction.Send;
+    }
+
+    /// <summary>Kommt in diesem Takt nichts von der Gegenstation, ist der Kontakt zu Ende oder es wird gefragt.</summary>
+    private bool SilenceEnds => total >= MaxTotal || flow.Step == step && (Attempts >= LimitFor(step) || Attempts > 0 && step is QsoStep.Rr73 or QsoStep.Bye);
+
+    /// <summary>
+    /// Für <see cref="QsoAction.Send"/> war es in diesem Takt schon zu spät (langsamer Rechner): im nächsten noch einmal. Empfangen wird ja, und eine
+    /// Wiederholung der Gegenstation wartet weiter auf die Antwort.
+    /// </summary>
+    internal void TooLate(DateTimeOffset now)
+    {
+        lastActivity = now;
+        answered |= answeredLast;
     }
 
     private QsoAction Finish()
@@ -212,7 +231,6 @@ internal sealed class QsoRunner(QsoFlow flow)
         bool free = freeSlot > busySlot && TxSignal.SlotIndex(now, period) - freeSlot <= 3;
         Waiting = patient && !free;
         Active = !Waiting;
-        if (patient && free) Parity = (int)((freeSlot + 1) % 2);
         Pause = null;
         waitUntil = now.AddMinutes(MaxWaitMinutes);
         heardAt = now;

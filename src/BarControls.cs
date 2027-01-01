@@ -62,11 +62,11 @@ namespace Ft991aBackup
         }
     }
 
-    /// <summary>Textfeld mit einem Knopf am rechten Ende.</summary>
+    /// <summary>Textfeld im Programmdesign, wahlweise mit einem Knopf am rechten Ende.</summary>
     internal sealed class TextField : FieldPanel
     {
         private readonly TextBox box;
-        private readonly Control button;
+        private readonly Control? button;
         private string note = "";
 
         /// <summary>Kurze Angabe rechts im Feld vor dem Knopf, z. B. „4 Teile · 1:00“.</summary>
@@ -77,17 +77,21 @@ namespace Ft991aBackup
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            if (note.Length > 0) TextRenderer.DrawText(e.Graphics, note, NoteFont, new Rectangle(button.Left - NoteWidth, 0, NoteWidth - 7, Height), BarSurface.Caption,
+            if (note.Length > 0) TextRenderer.DrawText(e.Graphics, note, NoteFont, new Rectangle(End - NoteWidth, 0, NoteWidth - 7, Height), BarSurface.Caption,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Right | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
         }
 
-        public TextField(TextBox box, Control button)
+        /// <summary>Hier endet der Platz für Schrift und Angabe.</summary>
+        private int End => button?.Left ?? Width;
+
+        public TextField(TextBox box, Control? button = null)
         {
             (this.box, this.button) = (box, button);
             box.BorderStyle = BorderStyle.None;
             Controls.Add(box);
-            Controls.Add(button);
             box.FontChanged += (s, e) => PerformLayout();
+            if (button is null) return;
+            Controls.Add(button);
             button.SizeChanged += (s, e) => PerformLayout();
         }
 
@@ -96,9 +100,9 @@ namespace Ft991aBackup
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e);
-            if (box is null || button is null) return;
-            button.SetBounds(Math.Max(0, Width - button.Width - 4), 4, button.Width, Height - 8);
-            box.SetBounds(9, (Height - box.Height) / 2, Math.Max(10, button.Left - 15 - NoteWidth), box.Height);
+            if (box is null) return;
+            button?.SetBounds(Math.Max(0, Width - button.Width - 4), 4, button.Width, Height - 8);
+            box.SetBounds(9, (Height - box.Height) / 2, Math.Max(10, End - 15 - NoteWidth), box.Height);
         }
 
         public override void ApplyTheme()

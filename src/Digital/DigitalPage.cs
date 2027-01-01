@@ -57,6 +57,7 @@ internal sealed class DigitalPage : Panel
     private readonly ModernButton openImage = new(L.T("Vergrößern")) { Height = 26, Margin = new Padding(0, 0, 6, 0) };
     private readonly ModernButton turnLeft = new("↺") { Width = 32, Height = 26, Margin = new Padding(0, 0, 6, 0), AccessibleName = L.T("Links drehen") };
     private readonly ModernButton turnRight = new("↻") { Width = 32, Height = 26, Margin = Padding.Empty, AccessibleName = L.T("Rechts drehen") };
+    private readonly ModernButton openFolder = new(L.T("Ordner öffnen")) { Height = 26, Margin = new Padding(6, 0, 0, 0) };
     private readonly ModernButton resultText = new(L.T("Text"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
     private readonly ModernButton resultImage = new(L.T("Bild"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
     private readonly ModernButton resultWspr = new("WSPR", ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
@@ -103,6 +104,7 @@ internal sealed class DigitalPage : Panel
     private readonly WsprReportsPanel heard;
     private bool wsprOnAir;
     private Action? fitLayout;
+    private Action<int>? shrinkTo;
     /// <summary>
     /// FT8/FT4 im großen Fenster (Wunsch DG1MLK 2026-12-29): Bedienzeilen oben, darunter drei Spalten über die ganze Höhe: Tabelle mit
     /// Kacheln bzw. Kontaktkarte, Spektrum mit eigenem Funkverkehr, Meldungen. underTable und underSpectrum sind die unteren Hälften.
@@ -225,14 +227,19 @@ internal sealed class DigitalPage : Panel
         text.MouseUp += (_, e) => { if (e.Button == MouseButtons.Left && text.SelectionLength == 0) AnswerText(TextIndexAt(e.Location)); };
         resultTabs.Controls.AddRange([resultText, resultImage, resultWspr, resultFtx]);
         resultFtx.Width = TextRenderer.MeasureText(resultFtx.Text, resultFtx.Font).Width + 24;
-        imageTools.Controls.AddRange([openImage, turnLeft, turnRight]);
+        imageTools.Controls.AddRange([openImage, turnLeft, turnRight, openFolder]);
         resultTabs.Controls.Add(imageTools);
+        resultTabs.SizeChanged += (_, _) => FitImageTools();
         openImage.Click += (_, _) => OpenImageWindow();
         image.DoubleClick += (_, _) => OpenImageWindow();
         turnLeft.Click += (_, _) => TurnImage(-1);
         turnRight.Click += (_, _) => TurnImage(1);
         var imageTips = new ModernTip();
         imageTips.SetToolTip(openImage, L.T("Bild in einem eigenen Fenster zeigen, auch während des Empfangs (oder Doppelklick auf das Bild)."));
+        openFolder.Click += (_, _) => OpenImageFolder();
+        imageTips.SetToolTip(openFolder, L.T("Empfangene Wetterfax- und SSTV-Bilder werden von selbst gespeichert. Hier öffnet sich der Ordner."));
+        keepTimer.Tick += (_, _) => WatchImage(Environment.TickCount64);
+        archive.Saved += OnImageSaved;
         imageTips.SetToolTip(turnLeft, L.T("Links drehen"));
         imageTips.SetToolTip(turnRight, L.T("Rechts drehen"));
         resultFtx.Click += (_, _) => ShowView(3);
@@ -347,6 +354,7 @@ internal sealed class DigitalPage : Panel
         var viewport = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
         viewport.Controls.Add(layout);
         // Bei wenig Höhe schrumpfen Tabelle (rollt in sich) und Ergebnisse gemeinsam; erst darunter rollt der Bereich
+        int least = 0; // so viel Höhe braucht der Inhalt mindestens, darunter rollt er
         void FitLayout()
         {
             if (viewport.Width <= 0) return;
@@ -395,10 +403,10 @@ internal sealed class DigitalPage : Panel
             }
             int minTop = three ? MinTopHeight + 3 * DigitalModeBar.RowHeight : MinTopHeight;
             int minBelow = three && !reports ? 0 : stacked ? 2 * MinResultHeight : MinResultHeight;
-            int height = Math.Max(minTop + bars + minBelow, viewport.ClientSize.Height);
+            least = wide ? bars + MinTopHeight + MinUnderTable : minTop + bars + minBelow;
+            int height = Math.Max(least, viewport.ClientSize.Height);
             if (wide)
             {
-                height = Math.Max(viewport.ClientSize.Height, bars + MinTopHeight + MinUnderTable);
                 layout.RowStyles[0].Height = bars;
                 layout.RowStyles[1].Height = height - bars;
                 int table = Math.Clamp((height - bars) * 48 / 100, MinTopHeight, Math.Min(MaxTopHeight, height - bars - MinUnderTable));
@@ -428,6 +436,8 @@ internal sealed class DigitalPage : Panel
             if (!viewport.VerticalScroll.Visible) FitLayout();
         }
         fitLayout = FitLayout;
+        // Wird die Seite niedriger, zuerst den Inhalt kürzen: Sonst blitzt der Rollbalken auf und alles ordnet sich dreimal an
+        shrinkTo = height => { if (layout.Height > Math.Max(least, height)) layout.Height = Math.Max(least, height); };
                 modeBar.ContentWidthChanged += FitLayout;
         WsprBelow.ControlAdded += (_, _) => FitLayout();
         viewport.SizeChanged += (_, _) => FitLayout();
@@ -636,7 +646,7 @@ internal sealed class DigitalPage : Panel
         var running = new ReceptionSession(selection, device);
         capture = running;
         textFormatter.Reset();
-        if (text.TextLength > 0) text.AppendText(Environment.NewLine);
+        StartLine();
         ShowSelectedAudio();
         detection = null;
         noSound = false;
@@ -713,7 +723,7 @@ internal sealed class DigitalPage : Panel
         engine.FtxClockSuspect += _ => Report(() => CheckClock(true));
         engine.WsprSpotDecoded += spot => Report(() => AddWsprSpot(spot));
         engine.FtxSpotDecoded += spot => Report(() => AddFtxSpot(spot));
-        engine.FtxSlotDecoded += time => Report(() => OnSlotDecoded(time));
+        engine.FtxSlotDecoded += (time, final) => Report(() => OnSlotDecoded(time, final));
         engine.FaxStatusChanged += Status;
         engine.SstvStatusChanged += Status;
         engine.TextDecoded += value => Report(() => textFormatter.Append(value, pendingText));
@@ -736,6 +746,7 @@ internal sealed class DigitalPage : Panel
         };
         engine.SstvImageStarted += (format, width, height) =>
             Report(() => StartImage(width, height, format));
+        engine.ImageProven += () => Report(() => { if (kept is not null) kept.Proven = true; });
         engine.SstvLineReady += (row, data) => Report(() => AddImageLine(row, data));
 
         int frames = 0;
@@ -750,6 +761,14 @@ internal sealed class DigitalPage : Panel
 
     /// <summary>Senden und selbsttätigen Ablauf beenden (Esc, auch aus anderen Reitern). true = es gab etwas zu beenden.</summary>
     internal bool StopTransmission() => transmit.StopTransmission();
+
+    /// <summary>Neue Größe (Fenster, Protokoll auf oder zu): Die Bereiche hängen voneinander ab, gezeichnet wird nur die fertige Anordnung.</summary>
+    protected override void OnResize(EventArgs e)
+    {
+        using var pause = new RedrawPause(this);
+        shrinkTo?.Invoke(DisplayRectangle.Height - modeBar.TopRow.Height);
+        base.OnResize(e);
+    }
 
     /// <summary>Esc beendet das Senden, egal wo im Reiter der Eingabefokus steht.</summary>
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -772,7 +791,7 @@ internal sealed class DigitalPage : Panel
         else if (signal.Mode != "WSPR")
         {
             qso.Add(spot);
-            if (text.TextLength > 0) text.AppendText(Environment.NewLine);
+            StartLine();
             text.AppendText($"[{SentMark}{now:HH:mm}] {signal.Text}{Environment.NewLine}");
             textFormatter.Reset();
         }
@@ -813,7 +832,7 @@ internal sealed class DigitalPage : Panel
 
     private static string AskHint => L.T("Es wird nichts mehr gesendet, bis du rechts die Rückfrage beantwortest.");
 
-    private void OnSlotDecoded(DateTimeOffset time)
+    private void OnSlotDecoded(DateTimeOffset time, bool final = true)
     {
         if (selection.Mode == "JS8") { js8.Log.Expire(time); return; }
         if (transmit.Active) return;
@@ -823,7 +842,7 @@ internal sealed class DigitalPage : Panel
             if (!runner.Waiting || (TimeSync.UtcNow - time).TotalSeconds > 3 * TxSignal.PeriodOf(selection.Mode)) return; // z. B. nach dem Ruhezustand: veraltet
         }
         bool waited = runner.Waiting;
-        var action = runner.SlotDecoded(time);
+        var action = runner.SlotDecoded(time, final);
         if (waited && !runner.Waiting) ShowRunner();
         switch (action)
         {
@@ -833,8 +852,11 @@ internal sealed class DigitalPage : Panel
                 break;
             case QsoAction.Send:
                 if (flow.Dxpedition && flow.Step == QsoStep.RogerReport) transmit.SetFtxTone(FoxTone.Answer(foxHz, runner.Step == flow.Step ? runner.Attempts : 0));
-                if (transmit.SendNext(flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), runner.Parity) == false)
-                    StopRunner(); // Grund steht in der Statuszeile
+                switch (transmit.SendNext(flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), runner.Parity))
+                {
+                    case false: StopRunner(); break; // Grund steht in der Statuszeile
+                    case null: runner.TooLate(TimeSync.UtcNow); break;
+                }
                 break;
             case QsoAction.Finish:
                 flow.Finish();
@@ -972,6 +994,7 @@ internal sealed class DigitalPage : Panel
     {
         if (spot.Message.StartsWith(SentMark, StringComparison.Ordinal)) return false;
         if (spot.Mode != selection.Mode) { transmit.Say(L.F("Das ist eine {0}-Meldung: Zum Antworten oben {0} wählen.", spot.Mode)); return false; }
+        if (spot.Time < bandSince) { transmit.Say(L.T("Diese Meldung ist älter als der letzte Bandwechsel. Bitte eine neuere anklicken.")); return false; }
         if (!transmit.CheckReady()) return false;
         // Anrufer der DXpedition sind keine Gegenstation
         if (flow.Dxpedition && !spot.Message.StartsWith("CQ ", StringComparison.Ordinal) && !QsoFlow.IsFor(spot.Message, TxGuard.Callsign) && FtxLocator(spot.Message).Length > 0)
@@ -1039,9 +1062,13 @@ internal sealed class DigitalPage : Panel
 
     /// <summary>Für den Selbsttest: Meldung empfangen bzw. anklicken.</summary>
     internal void TestReceive(FtxSpot spot) => AddFtxSpot(spot);
+    /// <summary>Für den Selbsttest: empfangener Text.</summary>
+    internal string ReceivedText => text.Text;
+    internal void TestText(string value) => text.AppendText(value);
     internal void TestSlot(DateTimeOffset time) => OnSlotDecoded(time);
     internal QsoPanel Contact => qso;
     internal QsoRunner Runner => runner;
+    internal QsoFlow Flow => flow;
     internal void TestClick(FtxSpot spot) => AnswerSpot(spot);
     internal void TestTick() => TickRunner();
     /// <summary>Für den Selbsttest: eigene FT8-Sendung vermerken, ohne zu senden.</summary>
@@ -1231,6 +1258,7 @@ internal sealed class DigitalPage : Panel
         {
             if (receiveHz != 0 && receiveHz != state.FrequencyHz && (runner.Active || runner.Waiting || runner.Pause is not null)) StopRunner(L.T("Ablauf angehalten: Die Frequenz wurde geändert."));
             if (runner.Waiting && lastTuning is { } tuned && tuned.Mode != state.Mode) StopRunner(L.T("Warten beendet: Die Betriebsart am Gerät wurde geändert."));
+            if (receiveHz != 0) OnRetuned(receiveHz, state.FrequencyHz);
             receiveHz = state.FrequencyHz;
         }
         if (lastTuning?.Mode != state.Mode && filterWanted is null)
@@ -1247,8 +1275,33 @@ internal sealed class DigitalPage : Panel
         if (changed) ResetRecognition();
     }
 
+    /// <summary>Empfangener Text beginnt in einer neuen Zeile. Ohne Leerzeilen: Beim Drehen am Abstimmknopf kommt das vielmals hintereinander.</summary>
+    private void StartLine()
+    {
+        if (text.Text is { Length: > 0 } now && now[^1] != '\n') text.AppendText(Environment.NewLine);
+    }
+
+    /// <summary>
+    /// Andere Frequenz (FT8, FT4): Die Rufer dort sind hier nicht zu erreichen, ihre Kacheln verschwinden. Auf einem anderen Band gilt auch die
+    /// vorbereitete Antwort nicht mehr; der Verlauf bleibt.
+    /// </summary>
+    private void OnRetuned(long from, long to)
+    {
+        if (!QsoFlow.IsFtx(selection.Mode) || Math.Abs(to - from) < 1000) return;
+        tiles.Clear();
+        tileCall = "";
+        if (DigitalPresets.HamBand(from) == DigitalPresets.HamBand(to)) return;
+        bandSince = TimeSync.UtcNow;
+        flow.Reset(selection.Mode);
+        transmit.ClearPrepared();
+        qso.ShowFlow();
+    }
+    /// <summary>Letzter Bandwechsel in FT8/FT4: Ältere Meldungen in der Liste lassen sich nicht mehr beantworten.</summary>
+    private DateTimeOffset bandSince = DateTimeOffset.MinValue;
+
     private void ResetRecognition(bool clearSpectrum = true)
     {
+        KeepImage(); // Der Decoder beginnt neu, das Bild geht nicht weiter
         js8.Log.Interrupt();
         detection = null;
         UpdateModeLabel();
@@ -1256,7 +1309,7 @@ internal sealed class DigitalPage : Panel
         running.Reset(selection);
         if (clearSpectrum) spectrum.Reset();
         ShowSelectedAudio();
-        if (text.TextLength > 0) text.AppendText(Environment.NewLine);
+        StartLine();
         textFormatter.Reset();
     }
 
@@ -1394,6 +1447,7 @@ internal sealed class DigitalPage : Panel
             retryAt = stopping ? 0 : Environment.TickCount64 + RetryMs;
             running.Stop.Dispose();
             capture = null;
+            KeepImage();
             UpdateModeLabel();
             UpdateButtons();
             Watch();
@@ -1402,18 +1456,21 @@ internal sealed class DigitalPage : Panel
 
     internal void StartImage(int width, int height, string caption)
     {
+        KeepImage(); // das bisherige, bevor es verschwindet
         if (fax != (height == 0)) image.Turns = 0; // Drehung bleibt von Bild zu Bild, aber nicht zwischen Fax und SSTV
         fax = height == 0;
         imageRows = 0;
         var bitmap = new Bitmap(width, fax ? 400 : height, PixelFormat.Format24bppRgb);
         using (var graphics = Graphics.FromImage(bitmap)) graphics.Clear(fax ? Color.White : Color.Black);
         ReplaceImage(bitmap);
-        resultImage.Text = selection.Mode == "SSTV" && !fax ? L.F("Empfangen: {0}, {1} UTC", caption, TimeSync.UtcNow.ToString("HH:mm", CultureInfo.InvariantCulture)) : caption;
+        string time = TimeSync.UtcNow.ToString("HH:mm", CultureInfo.InvariantCulture);
+        imageCaption = selection.Mode == "SSTV" && !fax ? (L.F("Empfangen: {0}, {1} UTC", caption, time), $"{caption}, {time} UTC") : (caption, caption);
+        FitImageTools();
+        kept = new KeptImage(new ArchivedImage(ImageArchive.NameFor(TimeSync.UtcNow, fax ? "Wetterfax" : "SSTV " + caption, rig.CurrentFrequencyHz)));
         ShowImageTitle();
         ShowResult(true);
     }
 
-    /// <summary>Nur die Ergebnis-Reiter zeigen, die zur Betriebsart passen: Text (CW, RTTY, PSK31, FT8, FT4), Bild (Fax, SSTV), WSPR-Liste (WSPR); Automatik zeigt alle.</summary>
     /// <summary>
     /// Nur Knöpfe zeigen, die in der Betriebsart etwas nützen. WSPR, FT8 und FT4 werten im festen Takt aus und beginnen bei einem
     /// Frequenzwechsel selbst neu; ein Neustart von Hand würde nur den laufenden Durchgang verwerfen.
@@ -1437,6 +1494,7 @@ internal sealed class DigitalPage : Panel
         ShowTools();
     }
 
+    /// <summary>Nur die Ergebnis-Reiter zeigen, die zur Betriebsart passen: Text (CW, RTTY, PSK31, FT8, FT4), Bild (Fax, SSTV), WSPR-Liste (WSPR); Automatik zeigt alle.</summary>
     private void UpdateResultTabs()
     {
         string m = selection.Mode;
@@ -1453,6 +1511,7 @@ internal sealed class DigitalPage : Panel
         qso.Visible = m is not ("SSTV" or "JS8"); // dort stehen Sendebild bzw. Gespräch
         ArrangeFtx();
         FitSplit();
+        FitImageTools();
         resultText.Visible = txt; resultImage.Visible = img; resultWspr.Visible = wspr; resultFtx.Visible = ftx;
         js8.Visible = m == "JS8";
         if (m == "JS8") { ShowView(4); js8.ShowSummary(); }
@@ -1667,14 +1726,6 @@ internal sealed class DigitalPage : Panel
         }
     }
 
-    private void ClearFtx()
-    {
-        ftxSpots.Clear();
-        ftxList.Items.Clear();
-        resultFtx.Text = L.T("Meldungen");
-        resultFtx.Width = TextRenderer.MeasureText(resultFtx.Text, resultFtx.Font).Width + 24;
-    }
-
     /// <summary>Locator (4-stellig) am Ende einer FT8/FT4-Nachricht, z. B. „CQ DX SP2WMU JO92“; "" wenn keiner (RR73 zählt nicht).</summary>
     internal static string FtxLocator(string message)
     {
@@ -1836,12 +1887,12 @@ internal sealed class DigitalPage : Panel
 
     internal void AddImageLine(int row, byte[] pixels)
     {
-        if (picture is not { } bitmap || row < 0 || row >= 8000 || pixels.Length != bitmap.Width * (fax ? 1 : 3))
+        if (picture is not { } bitmap || row < 0 || row >= DecoderEngine.MaxFaxRows || pixels.Length != bitmap.Width * (fax ? 1 : 3))
             return;
 
         if (fax && row >= bitmap.Height)
         {
-            var larger = new Bitmap(bitmap.Width, Math.Min(8000, Math.Max(row + 1, bitmap.Height + 400)), PixelFormat.Format24bppRgb);
+            var larger = new Bitmap(bitmap.Width, Math.Min(DecoderEngine.MaxFaxRows, Math.Max(row + 1, bitmap.Height + 400)), PixelFormat.Format24bppRgb);
             using (var graphics = Graphics.FromImage(larger))
             {
                 graphics.Clear(Color.White);
@@ -1866,9 +1917,100 @@ internal sealed class DigitalPage : Panel
         imageRows = Math.Max(imageRows, row + 1);
         HaveImage(true);
         image.RowsReceived(imageRows);
-        if (imageWindow is null) return;
-        imageWindow.CanSave = true;
-        imageWindow.View.RowsReceived(imageRows);
+        if (imageWindow is not null)
+        {
+            imageWindow.CanSave = true;
+            imageWindow.View.RowsReceived(imageRows);
+        }
+        if (kept is null) return;
+        (kept.NewRows, kept.LastRow) = (true, Environment.TickCount64);
+        if (!fax && row == bitmap.Height - 1) KeepImage(); // vollständig
+        else keepTimer.Start();
+    }
+
+    // ---------------------------------------------------------------- Empfangene Bilder von selbst speichern (Wunsch DG1MLK 2026-12-31)
+
+    /// <summary>Das angezeigte Bild und was davon noch nicht in seiner Datei steht.</summary>
+    private sealed class KeptImage(ArchivedImage file)
+    {
+        public readonly ArchivedImage File = file;
+        /// <summary>Kein Fehlstart; nur dann wird gespeichert.</summary>
+        public bool Proven;
+        public bool NewRows, Turned;
+        public long LastRow = Environment.TickCount64, LastSave = Environment.TickCount64, TurnedAt;
+    }
+
+    /// <summary>So lange ohne neue Zeile gilt der Empfang des Bildes als beendet; die langsamste Zeile dauert 2 s.</summary>
+    private const int ImagePauseMs = 5000;
+    /// <summary>Ein Wetterfax dauert bis zu einer Stunde: Zwischenstände, damit auch bei Absturz oder Stromausfall fast alles da ist.</summary>
+    private const int InterimMs = 120_000, RetrySaveMs = 30_000, TurnPauseMs = 1000;
+    private readonly System.Windows.Forms.Timer keepTimer = new() { Interval = 1000 };
+    private KeptImage? kept;
+    private ImageArchive archive = new(ImageArchive.DefaultFolder);
+
+    /// <summary>Text fürs Protokoll; true = es ging etwas schief. Kommt aus dem Hintergrund.</summary>
+    internal event Action<string, bool>? ImageInfo;
+
+    /// <summary>Was vom angezeigten Bild noch nicht in der Datei steht, zum Speichern geben. Schreibt im Hintergrund.</summary>
+    private void KeepImage(ImageSaving reason = ImageSaving.Full)
+    {
+        if (kept is not { Proven: true } now || picture is not { } bitmap || imageRows == 0) return;
+        if (!now.NewRows && !now.File.Behind)
+        {
+            if (!now.Turned) return;
+            reason = ImageSaving.Turned;
+        }
+        now.NewRows = now.Turned = now.File.Behind = false;
+        now.LastSave = Environment.TickCount64;
+        try { archive.Save(now.File, bitmap.Clone(new Rectangle(0, 0, bitmap.Width, fax ? imageRows : bitmap.Height), bitmap.PixelFormat), image.Turns, reason); }
+        catch (Exception ex) when (ex is OutOfMemoryException or ExternalException) { now.File.Behind = true; } // GDI+ ohne Speicher: gleich noch einmal
+    }
+
+    /// <summary>Jede Sekunde, solange etwas offen ist: Bild zu Ende, Zwischenstand fällig, gedreht oder vorhin nicht gelungen.</summary>
+    internal void WatchImage(long time)
+    {
+        if (kept is not { } now) { keepTimer.Stop(); return; }
+        if (now.NewRows)
+        {
+            if (time - now.LastRow >= ImagePauseMs) KeepImage();
+            else if (fax && time - now.LastSave >= InterimMs) KeepImage(ImageSaving.Interim);
+        }
+        else if (now.File.Behind) { if (time - now.LastSave >= RetrySaveMs) KeepImage(); }
+        else if (now.Turned) { if (time - now.TurnedAt >= TurnPauseMs) KeepImage(); }
+        else if (time - now.LastSave >= RetrySaveMs) keepTimer.Stop();
+        // Fehlstart ohne weitere Zeilen: nichts mehr zu tun
+        if (!now.Proven && time - now.LastRow >= ImagePauseMs) keepTimer.Stop();
+    }
+
+    /// <summary>Beim Beenden: Rest speichern und warten, bis er auf dem Datenträger ist.</summary>
+    internal void StoreImages()
+    {
+        KeepImage();
+        archive.Flush(10_000);
+    }
+
+    private void OnImageSaved(ImageSaved result)
+    {
+        if (result.First) ImageInfo?.Invoke(result.Text, result.Problem);
+        if (!result.First && !result.Problem) return;
+        try
+        {
+            // Statuszeile nur, solange die Betriebsart Bilder zeigt
+            if (IsHandleCreated) BeginInvoke(() => { if (!IsDisposed && selection.Mode is "FAX" or "SSTV" or "AUTO") ShowModeStatus(result.Text); });
+        }
+        catch (InvalidOperationException) { } // Fenster schließt gerade
+    }
+
+    private void OpenImageFolder()
+    {
+        try { archive.Open(kept?.File); }
+        catch (Exception ex) { ShowModeStatus(L.F("Der Ordner {0} lässt sich nicht öffnen: {1}", archive.Folder, ex.Message)); }
+    }
+
+    /// <summary>Für den Selbsttest: anderer Ordner statt „Bilder“.</summary>
+    internal ImageArchive TestArchive
+    {
+        set { archive.Saved -= OnImageSaved; archive = value; archive.Saved += OnImageSaved; }
     }
 
     /// <summary>Bild im eigenen Fenster zeigen; ist es schon offen, nach vorn holen.</summary>
@@ -1884,6 +2026,7 @@ internal sealed class DigitalPage : Panel
         imageWindow = window;
         window.RotateRequested += TurnImage;
         window.SaveRequested += () => SaveImage(window);
+        window.FolderRequested += OpenImageFolder;
         window.FormClosed += (_, _) => { if (imageWindow == window) imageWindow = null; };
         window.View.Turns = image.Turns;
         window.View.SetImage(picture, imageRows);
@@ -1894,7 +2037,23 @@ internal sealed class DigitalPage : Panel
 
     private void ShowImageTitle()
     {
-        if (imageWindow is not null) imageWindow.Text = resultImage.Text + " – TRX-Manager";
+        if (imageWindow is not null) imageWindow.Text = imageCaption.Full + " – TRX-Manager";
+    }
+
+    private (string Full, string Short) imageCaption = (L.T("Bild"), L.T("Bild"));
+
+    /// <summary>Im schmalen Fenster kürzere Beschriftungen, damit „Ordner“ nicht rechts herausfällt.</summary>
+    private void FitImageTools()
+    {
+        int others = selection.Mode == "AUTO" ? resultText.Width + resultWspr.Width + resultFtx.Width : 0;
+        (string Tab, string Folder)[] steps = [(imageCaption.Full, L.T("Ordner öffnen")), (imageCaption.Full, L.T("Ordner")), (imageCaption.Short, L.T("Ordner"))];
+        foreach (var step in steps)
+        {
+            if (resultImage.Text != step.Tab) resultImage.Text = step.Tab;
+            if (openFolder.Text != step.Folder) openFolder.Text = step.Folder;
+            int tools = imageTools.Margin.Horizontal + imageTools.Controls.Cast<Control>().Sum(c => c.Width + c.Margin.Horizontal);
+            if (others + resultImage.Width + tools <= resultTabs.ClientSize.Width) return;
+        }
     }
 
     /// <summary>Anzeige im Reiter und im eigenen Fenster gemeinsam drehen (+1 = Viertel rechts herum).</summary>
@@ -1902,6 +2061,9 @@ internal sealed class DigitalPage : Panel
     {
         image.Turns += quarters;
         if (imageWindow is not null) imageWindow.View.Turns = image.Turns;
+        if (kept is null) return;
+        (kept.Turned, kept.TurnedAt) = (true, Environment.TickCount64);
+        keepTimer.Start();
     }
 
     /// <summary>Empfangener Teil des Bildes, gedreht wie angezeigt.</summary>
@@ -2005,6 +2167,8 @@ internal sealed class DigitalPage : Panel
                     }, TaskScheduler.Default);
                 }
             }
+            StoreImages();
+            keepTimer.Dispose();
             imageWindow?.Dispose();
             imageWindow = null;
             ReplaceImage(null);

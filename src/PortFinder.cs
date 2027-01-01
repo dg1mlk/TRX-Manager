@@ -4,6 +4,8 @@ using System.IO.Ports;
 using System.Linq;
 using System.Management;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Ft991aBackup
 {
@@ -40,7 +42,19 @@ namespace Ft991aBackup
     /// </summary>
     public static class PortFinder
     {
+        private static Task<List<PortItem>> prepared;
+
+        /// <summary>Beim Programmstart schon suchen, während das Fenster entsteht: Die Abfrage der Gerätenamen bei Windows dauert spürbar.</summary>
+        public static void Prepare() { prepared = Task.Run(Search); }
+
         public static List<PortItem> Find()
+        {
+            var first = Interlocked.Exchange(ref prepared, null); // gilt nur für die erste Anzeige
+            if (first != null) try { return first.GetAwaiter().GetResult(); } catch (Exception) { } // dann noch einmal, wie bisher
+            return Search();
+        }
+
+        private static List<PortItem> Search()
         {
             var items = SerialPort.GetPortNames().Distinct()
                 .Select(p => new PortItem { Name = p })

@@ -67,11 +67,13 @@ internal sealed class DecoderEngine
     public event Action<string>? SstvStatusChanged;
     public event Action<string, int, int>? SstvImageStarted;
     public event Action<int, byte[]>? SstvLineReady;
+    /// <summary>Das zuletzt begonnene Bild (Wetterfax oder SSTV) ist ein echtes und kein Fehlstart; einmal je Bild.</summary>
+    public event Action? ImageProven;
     public event Action<string>? WsprStatusChanged;
     public event Action<WsprSpot>? WsprSpotDecoded;
     public event Action<string>? FtxStatusChanged;
     public event Action<FtxSpot>? FtxSpotDecoded;
-    public event Action<DateTimeOffset>? FtxSlotDecoded;
+    public event Action<DateTimeOffset, bool>? FtxSlotDecoded;
     public event Action<double>? FtxClockSuspect;
     public event Action<string>? AutoStatusChanged;
     public event Action<AutoDetectionResult>? AutoModeDetected;
@@ -215,6 +217,7 @@ internal sealed class DecoderEngine
         decoder.SstvStatusChanged += text => SstvStatusChanged?.Invoke(text);
         decoder.SstvImageStarted += (mode, width, height) => SstvImageStarted?.Invoke(mode, width, height);
         decoder.SstvLineReady += (line, pixels) => SstvLineReady?.Invoke(line, pixels);
+        decoder.ImageProven += () => ImageProven?.Invoke();
         decoder.WsprStatusChanged += text => WsprStatusChanged?.Invoke(text);
         decoder.WsprSpotDecoded += spot => WsprSpotDecoded?.Invoke(spot);
         _autoDecoder = decoder;
@@ -255,7 +258,7 @@ internal sealed class DecoderEngine
             _ftx.TextDecoded += text => TextDecoded?.Invoke(text);
             _ftx.StatusChanged += text => FtxStatusChanged?.Invoke(text);
             _ftx.SpotDecoded += spot => FtxSpotDecoded?.Invoke(spot);
-            _ftx.SlotDecoded += time => FtxSlotDecoded?.Invoke(time);
+            _ftx.SlotDecoded += (time, final) => FtxSlotDecoded?.Invoke(time, final);
             _ftx.ClockSuspect += dt => FtxClockSuspect?.Invoke(dt);
             FtxStatusChanged?.Invoke(L.F("{0}: warte auf den nächsten Takt …", protocol.Name));
         }
@@ -270,7 +273,7 @@ internal sealed class DecoderEngine
             foreach (var decoder in _js8)
             {
                 decoder.SpotDecoded += spot => FtxSpotDecoded?.Invoke(spot);
-                decoder.SlotDecoded += time => FtxSlotDecoded?.Invoke(time);
+                decoder.SlotDecoded += (time, final) => FtxSlotDecoded?.Invoke(time, final);
                 decoder.ClockSuspect += dt => FtxClockSuspect?.Invoke(dt);
             }
             FtxStatusChanged?.Invoke(L.F("{0}: warte auf den nächsten Takt …", "JS8"));
@@ -288,6 +291,7 @@ internal sealed class DecoderEngine
             _sstv.StatusChanged += text => SstvStatusChanged?.Invoke(text);
             _sstv.ImageStarted += (mode, width, height) => SstvImageStarted?.Invoke(mode, width, height);
             _sstv.LineReady += (line, pixels) => SstvLineReady?.Invoke(line, pixels);
+            _sstv.ImageProven += () => ImageProven?.Invoke();
         }
         _sstv.Process(samples);
     }
@@ -377,9 +381,12 @@ internal sealed class DecoderEngine
     {
         _faxReceiver ??= new FaxReceiver(_settings,
             width => FaxImageStarted?.Invoke(width), line => FaxLineReady?.Invoke(line),
-            text => FaxStatusChanged?.Invoke(text));
+            text => FaxStatusChanged?.Invoke(text), () => ImageProven?.Invoke());
         _faxReceiver.Process(samples);
     }
+
+    /// <summary>Längstes Wetterfax in Zeilen; danach beginnt ein neues Bild, damit bei verpasstem Stoppsignal nichts verloren geht.</summary>
+    internal const int MaxFaxRows = 8000;
 
     // Independent fractional sample clock: a sample straddling a pixel boundary
     // contributes to both pixels. Never round each pixel's duration upward.
@@ -389,6 +396,9 @@ internal sealed class DecoderEngine
         private readonly Action<int> _started;
         private readonly Action<byte[]> _lineReady;
         private readonly Action<string> _status;
+        private readonly Action _proven;
+        private FaxProof _proof = new(false);
+        private int _rows;
         private readonly int _width;
         private readonly double _lineSamples, _pixelSamples;
         private readonly FaxLowPass _i1, _i2, _q1, _q2;
@@ -408,9 +418,9 @@ internal sealed class DecoderEngine
         private readonly Queue<byte[]> _pending = new();
 
         internal FaxReceiver(DecoderSettings settings, Action<int> started,
-            Action<byte[]> lineReady, Action<string> status)
+            Action<byte[]> lineReady, Action<string> status, Action proven)
         {
-            _settings = settings; _started = started; _lineReady = lineReady; _status = status;
+            _settings = settings; _started = started; _lineReady = lineReady; _status = status; _proven = proven;
             _width = Math.Max(1, (int)Math.Floor(Math.PI * Math.Clamp(settings.FaxIoc, 288, 576)));
             _lineSamples = settings.SampleRate * 60.0 / Math.Max(30, settings.FaxLpm);
             _pixelSamples = _lineSamples / _width;
@@ -615,7 +625,7 @@ internal sealed class DecoderEngine
             {
                 // Once synchronized, even an all-white/gray first image row
                 // is picture content. Do not lose a uniform chart header.
-                BeginImage(); _lineReady(row); return;
+                BeginImage(); Emit(row); return;
             }
             if (!_settings.FaxAutoStart && !_active) BeginImage();
             if (!_active)
@@ -644,14 +654,22 @@ internal sealed class DecoderEngine
                 _pending.Enqueue(row);
                 if (_pending.Count < 2) return;
                 BeginImage();
-                while (_pending.Count > 0) _lineReady(_pending.Dequeue());
+                while (_pending.Count > 0) Emit(_pending.Dequeue());
                 return;
             }
+            Emit(row);
+        }
+
+        private void Emit(byte[] row)
+        {
+            if (_rows >= MaxFaxRows) BeginImage();
+            _rows++;
             _lineReady(row);
+            if (_proof.Add(row)) _proven();
         }
 
         private void BeginImage()
-        { _active = true; _phasing = _awaitPhasing = false; _started(_width); _status(L.F("FAX-Bildempfang · IOC {0} · {1} Pixel · {2} LPM", _settings.FaxIoc, _width, _settings.FaxLpm)); }
+        { _proof = new(_phasing); _rows = 0; _active = true; _phasing = _awaitPhasing = false; _started(_width); _status(L.F("FAX-Bildempfang · IOC {0} · {1} Pixel · {2} LPM", _settings.FaxIoc, _width, _settings.FaxLpm)); }
     }
 
     private sealed class FaxLowPass

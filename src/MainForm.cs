@@ -20,7 +20,7 @@ namespace Ft991aBackup
         private readonly Label lblBy = new Label { Text = "by dg1mlk.de", UseMnemonic = false, AutoSize = true, Cursor = Cursors.Hand, Padding = Padding.Empty, Margin = Padding.Empty };
         private readonly ModernButton btnTheme = new ModernButton("☾  Dunkel", ButtonKind.Ghost);
         /// <summary>Gerät ein-/ausschalten (PS-Befehl über den Live-Betrieb), nur sichtbar solange der Live-Betrieb den Port hält.</summary>
-        private readonly PowerButton btnPower = new PowerButton { Enabled = false };
+        private readonly PowerButton btnPower = new PowerButton();
         /// <summary>Zahnrad oben rechts neben der Verbindungsanzeige: Verbindungseinstellungen (Gerät, Port, WLAN).</summary>
         private readonly ModernButton btnGear = new ModernButton("⚙", ButtonKind.Ghost);
         /// <summary>Gespeichertes Gerät wählen (auch im laufenden Betrieb), oben rechts neben der Verbindungsanzeige.</summary>
@@ -53,6 +53,7 @@ namespace Ft991aBackup
         private readonly ModernButton btnConn = new ModernButton(L.T("⚙  Verbindung"), ButtonKind.Ghost);
         private readonly ModernButton btnHelp = new ModernButton(L.T("❔  Hilfe"), ButtonKind.Ghost);
         private int currentPage;
+        private const int PageCount = 8;
         private TuningPanel tuning;
         /// <summary>Band-Scope des Geräts (nur Icom, CI-V 27 00); null bei FT-991A und Kenwood.</summary>
         private BandScopePanel bandScope;
@@ -96,6 +97,7 @@ namespace Ft991aBackup
         private readonly ModernButton tabMenu = new ModernButton(L.T("Menü-Einstellungen"), ButtonKind.Tab);
 
         private readonly Panel content = new Panel { Dock = DockStyle.Fill, Padding = PagePadding };
+        private PageWithLog body;
         private static readonly Padding PagePadding = new Padding(Areas.Side, 8, Areas.Side, 8);
         private readonly LivePage livePage = new LivePage();
         private LiveController live;
@@ -121,14 +123,12 @@ namespace Ft991aBackup
         private readonly TextBox txtMenuSearch = NewSearchBox();
         private readonly CheckBox chkOnlyChanged = new CheckBox { Text = L.T("Nur geänderte"), AutoSize = true, Margin = new Padding(16, 6, 3, 3), FlatStyle = FlatStyle.Flat };
 
-        private readonly Panel logPanel = new Panel { Dock = DockStyle.Bottom, Height = 130, Padding = new Padding(Areas.Side, 0, Areas.Side, 8) };
         private readonly LogHeader logHeader = new LogHeader { Dock = DockStyle.Top, Height = 26 };
         private readonly TextBox txtLog = new TextBox
         {
             Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, WordWrap = false,
             BorderStyle = BorderStyle.None, Font = new Font("Cascadia Mono", 9f)
         };
-        private readonly Splitter logSplitter = new Splitter { Dock = DockStyle.Bottom, Height = 5, MinSize = 70 };
 
         private readonly Panel statusBar = new Panel { Dock = DockStyle.Bottom, Height = 30, Padding = new Padding(20, 0, 20, 0) };
         private readonly Label lblStatus = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
@@ -241,6 +241,8 @@ namespace Ft991aBackup
                 ui.Close();
                 TxGuard.Blocked -= txBlocked;
                 TxGuard.TxEnabledChanged -= txEnabledChanged;
+                OwnStation.Ask = null;
+                digitalPage.StoreImages(); // auch beim Abmelden von Windows, dort folgt kein Dispose
                 if (liveSubscription != null) { liveSubscription.Dispose(); liveSubscription = null; }
             };
             dxPage = new DxClusterPage(rig);
@@ -250,7 +252,9 @@ namespace Ft991aBackup
             logbookPage = new Logbook.LogbookPage(rig, () => chkSim.Checked);
             logbookPage.Info += (text, problem) => { Log(text); if (problem) Refused(text); };
             digitalPage.Contacts.Completed += logbookPage.Record;
+            digitalPage.ImageInfo += (text, problem) => { Log(text); if (problem) Refused(text); };
             digitalPage.WorkedBefore = logbookPage.WorkedBefore;
+            if (!NoAutoConnect) OwnStation.Ask = EditOwnStation; // nicht bei Bildschirmfotos
 
             BuildHeader();
             BuildBars();
@@ -263,12 +267,14 @@ namespace Ft991aBackup
             ApplyTheme();
             ThemeControls.Apply(this); // Auswahlfelder, Bildlaufleisten, Unterreiter überall im Programmdesign
             UpdateUi();
+            if (ErrorReport.TakeCrash()) Log(L.F("Der TRX Manager wurde beim letzten Mal durch einen Fehler beendet. Einzelheiten stehen in {0}", ErrorReport.FilePath));
+            UpdatePowerButton(); // Hinweise für „Live“ und ⏻ schon vor der ersten Verbindung
             Log(L.T("Willkommen! Daten mit „Aus Gerät lesen“ holen oder eine Sicherung öffnen."));
 
             Load += (s, e) =>
             {
                 LoadSettings();
-                if (AppPaths.WindowId != null) Location = new Point(Left + 48, Top + 48); // weiteres Fenster nicht genau über das erste legen
+                if (!NoAutoConnect) RestorePlacement();
             };
             Shown += (s, e) =>
             {
@@ -429,7 +435,11 @@ namespace Ft991aBackup
             tabBar.Controls.Add(tabBeacon);
             tabBar.Controls.Add(tabMem);
             tabBar.Controls.Add(tabMenu);
-            foreach (ModernButton b in tabBar.Controls) b.Height = TabStrip.BarHeight - 4;
+            foreach (ModernButton b in tabBar.Controls)
+            {
+                b.Height = TabStrip.BarHeight - 4;
+                powerTip.SetToolTip(b, L.F("Strg+{0}", tabBar.Controls.IndexOf(b) + 1));
+            }
             btnCancel.Height = btnUpdate.Height = TabStrip.BarHeight - 8;
             tabBar.SizeChanged += (s, e) => FitTabs();
             tabLive.Margin = tabDx.Margin = tabDigital.Margin = tabLog.Margin = tabKw.Margin = tabBeacon.Margin = tabMem.Margin = tabMenu.Margin = new Padding(0, 0, 4, 0);
@@ -508,6 +518,14 @@ namespace Ft991aBackup
             return card;
         }
 
+        /// <summary>Hinweise in den leeren Tabellen für Speicher und Menü.</summary>
+        private readonly List<EmptyHint> emptyHints = new List<EmptyHint>();
+
+        private EmptyHint ReadHint(string text, DataGridView grid)
+        {
+            return new EmptyHint(text, (L.T("Aus Gerät lesen …"), ReadFromRadio), (L.T("Sicherung öffnen …"), OpenFileDialogAndLoad)).Over(grid);
+        }
+
         private void BuildLayout()
         {
             // Seite Speicherkanäle
@@ -515,7 +533,7 @@ namespace Ft991aBackup
             memTop.Controls.Add(Muted(L.T("Suchen"), new Padding(0, 7, 8, 0)));
             memTop.Controls.Add(txtMemSearch);
             if (rigView == null) memTop.Controls.Add(chkOnlyUsed);
-            lblMemHint = Muted(rigView != null ? L.T("Nur Anzeige   ·   Zurückschreiben über eine gespeicherte Sicherung") : L.T("Gelb = geändert   ·   Rot = ungültig   ·   Rechtsklick für Kopieren/Einfügen/Leeren   ·   CTCSS-Ton/DCS-Code nur am Gerät"),
+            lblMemHint = Muted(rigView != null ? L.T("Nur Anzeige   ·   Zurückschreiben über eine gespeicherte Sicherung") : L.T("Gelb = geändert   ·   Rot = ungültig   ·   Rechtsklick für Kopieren/Einfügen/Leeren"),
                 new Padding(20, 7, 0, 0));
             memTop.Controls.Add(lblMemHint);
             if (MemoryTransfer.IsTarget(RigProfiles.Current) || MemoryTransfer.IsSource(RigProfiles.Current))
@@ -527,6 +545,7 @@ namespace Ft991aBackup
             }
             memPage.Controls.Add(Card(rigView != null ? rigView.Memories : gridMem));
             memPage.Controls.Add(memTop);
+            if (rigView != null) emptyHints.Add(ReadHint(L.T("Hier stehen die Speicherkanäle des Geräts."), rigView.Memories)); // FT-991A: leere Zeilen zum Ausfüllen
 
             // Seite Menü
             var menuTop = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, WrapContents = false, Padding = new Padding(0, 2, 0, 6) };
@@ -546,7 +565,11 @@ namespace Ft991aBackup
             }
             bool noMenus = rigView != null && rigView.MenusUnavailable != null;
             menuPage.Controls.Add(Card(noMenus ? rigView.MenusUnavailable : rigView != null ? rigView.MenuPanel : menuPanel));
-            if (!noMenus) menuPage.Controls.Add(menuTop);
+            if (!noMenus)
+            {
+                menuPage.Controls.Add(menuTop);
+                emptyHints.Add(ReadHint(L.T("Hier stehen die Menü-Einstellungen des Geräts mit Erklärung und Werkseinstellung."), rigView != null ? rigView.Menus : gridMenu));
+            }
 
             content.Controls.Add(livePage);
             content.Controls.Add(dxPage);
@@ -557,17 +580,13 @@ namespace Ft991aBackup
             content.Controls.Add(memPage);
             content.Controls.Add(menuPage);
 
-            logPanel.Controls.Add(Card(txtLog));
-            logPanel.Controls.Add(logHeader);
-            SetLogOpen(logHeader.Open);
+            body = new PageWithLog(content, logHeader, Card(txtLog));
 
             statusBar.Controls.Add(lblStatus);
             statusBar.Controls.Add(lblChanges);
 
             // Reihenfolge: zuletzt hinzugefügt = zuerst angedockt
-            Controls.Add(content);
-            Controls.Add(logSplitter);
-            Controls.Add(logPanel);
+            Controls.Add(body);
             Controls.Add(progress);
             Controls.Add(statusBar);
             Controls.Add(actionsRow);
@@ -586,7 +605,7 @@ namespace Ft991aBackup
             btnCsv.Click += (s, e) => ExportCsv();
             btnRead.Click += (s, e) => ReadFromRadio();
             btnWrite.Click += (s, e) => WriteToRadio();
-            btnCancel.Click += (s, e) => { var c = opController; if (c != null) { c.CancelExclusive(); Log(L.T("Abbruch angefordert …")); } };
+            btnCancel.Click += (s, e) => { updateCancel?.Cancel(); var c = opController; if (c != null) { c.CancelExclusive(); Log(L.T("Abbruch angefordert …")); } };
             btnRefresh.Click += (s, e) => RefreshPorts(true);
             btnNet.Click += (s, e) => EditNetwork();
             cbPort.SelectedIndexChanged += (s, e) => UpdatePortFields();
@@ -611,6 +630,9 @@ namespace Ft991aBackup
             tabBeacon.Click += (s, e) => ShowPage(6);
             tabLog.Click += (s, e) => ShowPage(7);
             btnConn.Click += (s, e) => ShowConnectionDialog();
+            livePage.SetupPressed += ManageStations;
+            livePage.SimulationPressed += () => { chkSim.Checked = true; StartLive(); };
+            livePage.ReadPressed += ReadFromRadio;
             btnGear.Click += (s, e) => ManageStations();
             btnLang.Click += (s, e) => ShowLanguageMenu();
             btnHelp.Click += (s, e) => HelpDialog.ShowAt(this, HelpDialog.ChapterForTab[currentPage]);
@@ -681,6 +703,9 @@ namespace Ft991aBackup
                 if (e.Control && e.KeyCode == Keys.S) { Save(false); e.Handled = true; }
                 else if (e.Control && e.KeyCode == Keys.O) { OpenFileDialogAndLoad(); e.Handled = true; }
                 else if (e.KeyCode == Keys.Escape && (digitalPage.StopTransmission() | receiverBar.StopTransmission() | (liveAudio != null && liveAudio.StopTransmission()))) { e.Handled = e.SuppressKeyPress = true; }
+                else if (e.Modifiers == Keys.Control && TabForKey(e.KeyCode) is { } tab) { tab.PerformClick(); e.Handled = e.SuppressKeyPress = true; }
+                else if (e.Modifiers == Keys.Control && e.KeyCode == Keys.F && SearchField() is { } field) { field.Focus(); field.SelectAll(); e.Handled = e.SuppressKeyPress = true; }
+                else if (e.Modifiers == Keys.Control && e.KeyCode == Keys.L) { display.BeginEdit(); e.Handled = e.SuppressKeyPress = true; }
                 else if (e.KeyCode == Keys.F1) { HelpDialog.ShowAt(this, HelpDialog.ChapterForTab[currentPage]); e.Handled = true; }
             };
             DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
@@ -699,6 +724,7 @@ namespace Ft991aBackup
                     if (busy) { MessageBox.Show(this, L.T("Bitte warten, bis der laufende Vorgang beendet ist (oder Abbrechen).")); e.Cancel = true; return; }
                     if (!switchingRig && !ConfirmDiscard()) { e.Cancel = true; return; } // beim Gerätewechsel wurde schon gefragt
                     if (!switchingRig) SaveSettings();
+                    SavePlacement(); // auch beim Gerätewechsel: Das neu gestartete Programm öffnet an derselben Stelle
                     if (liveSubscription != null && live != null && live.Running) liveSubscription.EndUpdates();
                 }
                 if (!closeGuard.Handle(e)) return;
@@ -709,6 +735,43 @@ namespace Ft991aBackup
                 deviceTimer.Stop();
                 if (!busy) RefreshPorts(true);
             };
+        }
+
+        /// <summary>Strg+1 bis Strg+8: Reiter in der Reihenfolge der Leiste; null = andere Taste.</summary>
+        private ModernButton TabForKey(Keys key)
+        {
+            int i = key >= Keys.D1 && key <= Keys.D9 ? key - Keys.D1 : key >= Keys.NumPad1 && key <= Keys.NumPad9 ? key - Keys.NumPad1 : -1;
+            return i >= 0 && i < tabBar.Controls.Count ? tabBar.Controls[i] as ModernButton : null;
+        }
+
+        /// <summary>Suchfeld des offenen Reiters (Strg+F); null = der Reiter hat keines.</summary>
+        private TextBox SearchField()
+        {
+            return currentPage switch { 0 => livePage.Search, 1 => dxPage.Search, 3 => txtMemSearch, 4 => txtMenuSearch, 5 => kwPage.Search, 7 => logbookPage.Search, _ => null };
+        }
+
+        /// <summary>Fenster wie beim letzten Mal: Größe, Lage, maximiert und Reiter.</summary>
+        private void RestorePlacement()
+        {
+            var areas = Screen.AllScreens.Select(x => x.WorkingArea).ToArray();
+            var last = WindowPlacement.Parse(SafeFile.ReadLinesOrEmpty(WindowPlacement.File).FirstOrDefault(), PageCount);
+            if (last != null) Bounds = WindowPlacement.Fit(last.Bounds, areas, MinimumSize);
+            else
+            {
+                Bounds = WindowPlacement.First(Screen.FromControl(this).WorkingArea, MinimumSize);
+                if (AppPaths.WindowId != null) Location = new Point(Left + 48, Top + 48); // weiteres Fenster nicht genau über das erste legen
+            }
+            if (last == null) return;
+            if (last.Maximized) WindowState = FormWindowState.Maximized;
+            if (last.Page != currentPage) ShowPage(last.Page);
+        }
+
+        private void SavePlacement()
+        {
+            if (NoAutoConnect) return;
+            var normal = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            try { SafeFile.WriteAllLines(WindowPlacement.File, new[] { new WindowPlacement(normal, WindowState == FormWindowState.Maximized, currentPage).ToLine() }); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
         }
 
         /// <summary>USB-Geräte an-/abgesteckt: Portliste neu einlesen.</summary>
@@ -811,12 +874,13 @@ namespace Ft991aBackup
             connBar.BackColor = t.Bg;
             tabBar.Invalidate(); actionsRight.Invalidate();
             content.BackColor = t.Bg;
+            body.ApplyTheme(t.Bg);
             memPage.BackColor = menuPage.BackColor = t.Bg;
             statusBar.BackColor = t.Bg;
-            logPanel.BackColor = logSplitter.BackColor = logHeader.BackColor = t.Bg;
             progress.BackColor = t.Bg;
             lblTitle.ForeColor = t.Text;
             lblStatus.ForeColor = t.Muted;
+            foreach (var h in emptyHints) h.ApplyTheme(t);
             lblChanges.ForeColor = t.Warn;
             foreach (var l in mutedLabels) l.ForeColor = t.Muted;
             UpdateHints();
@@ -1608,7 +1672,14 @@ namespace Ft991aBackup
                 }
                 else if (data.RadioId != null && RigProfiles.ById(data.RadioId) != null && RigProfiles.ById(data.RadioId) != RigProfiles.Ft991a)
                     throw new InvalidDataException(L.F("Das ist eine Sicherung von „{0}“. Sie wird mit „Ins Gerät schreiben“ zurückgespielt (Gerät {0} wählen); die Tabellen zeigen nur FT-991A-Daten.", data.RadioId));
-                LoadDocument(data, "Datei", file);
+                int lost = rigView == null ? data.Memories.Count(m => !Ft991a.IsKnown(m)) : 0;
+                LoadDocument(data, "Datei", lost > 0 ? null : file); // ohne Dateinamen: „Speichern“ fragt und ersetzt die Datei nicht durch die gekürzte Fassung
+                if (lost > 0)
+                {
+                    string text = L.F("{0} Kanäle der Datei lassen sich nicht lesen und fehlen in der Tabelle. Damit nichts verloren geht, bleibt die Datei unverändert; „Speichern“ fragt nach einem neuen Namen.", lost);
+                    Log("⚠ " + text);
+                    MessageBox.Show(this, text, Path.GetFileName(file), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
                 Log(L.F("Geöffnet: {0} ({1} Menüpunkte, {2} Kanäle)", file, data.Menus.Count, data.Memories.Count));
             }
             catch (Exception ex)
@@ -1663,8 +1734,10 @@ namespace Ft991aBackup
 
         private void ExportCsv()
         {
+            gridMem.EndEdit(); gridMenu.EndEdit();
             var errors = new List<string>();
             var data = BuildDocument(errors);
+            if (errors.Count > 0) { ShowErrors(errors, L.T("Speichern nicht möglich")); return; } // sonst fehlten diese Kanäle in der Liste
             using (var dlg = new SaveFileDialog
             {
                 Filter = L.T("CSV für Excel (*.csv)|*.csv"), InitialDirectory = DefaultFolder,
@@ -1672,7 +1745,12 @@ namespace Ft991aBackup
             })
             {
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
-                backupFiles.SaveCsv(data, dlg.FileName);
+                try { backupFiles.SaveCsv(data, dlg.FileName); }
+                catch (Exception ex) when (SafeFile.IsFileError(ex)) // meist ist die Datei noch in Excel offen
+                {
+                    MessageBox.Show(this, ex.Message, L.T("Fehler beim Speichern"), MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
                 Log(L.T("Kanalliste exportiert: ") + dlg.FileName);
             }
         }
@@ -1693,7 +1771,8 @@ namespace Ft991aBackup
             get
             {
                 string d = AppPaths.Documents;
-                Directory.CreateDirectory(d);
+                try { Directory.CreateDirectory(d); }
+                catch (Exception ex) when (SafeFile.IsFileError(ex)) { } // Dokumente nicht erreichbar: Der Dialog öffnet woanders, das Speichern selbst meldet den Fehler
                 return d;
             }
         }
@@ -1800,7 +1879,7 @@ namespace Ft991aBackup
                 return;
             }
             if (MessageBox.Show(this, L.F("{0} Kanäle sind gesichert. Jetzt zum {1} wechseln und dort weitermachen? Das Programm startet dafür neu.", n, targets[0].Title), btnTransfer.Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-            try { SafeFile.WriteAllText(TransferNote, file, new System.Text.UTF8Encoding(false)); } catch (IOException) { } // dann geht es dort mit dem Knopf weiter
+            try { SafeFile.WriteAllText(TransferNote, file, new System.Text.UTF8Encoding(false)); } catch (Exception ex) when (SafeFile.IsFileError(ex)) { } // dann geht es dort mit dem Knopf weiter
             SwitchStation(targets[0]);
         }
 
@@ -1816,7 +1895,7 @@ namespace Ft991aBackup
                 File.Delete(TransferNote);
                 if (!fresh || !File.Exists(file)) return;
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { return; }
+            catch (Exception ex) when (SafeFile.IsFileError(ex)) { return; }
             if (!MemoryTransfer.IsTarget(RigProfiles.Current)) return;
             ShowPage(3);
             TransferFromFile(file);
@@ -1946,7 +2025,10 @@ namespace Ft991aBackup
             ShowUpdate(r);
         }
 
-        private void ShowUpdate(ReleaseInfo r)
+        /// <summary>Bricht das laufende Herunterladen eines Updates ab; null = es läuft keines.</summary>
+        private System.Threading.CancellationTokenSource updateCancel;
+
+        private async void ShowUpdate(ReleaseInfo r)
         {
             updateTimer.Interval = 15 * 60 * 1000;
             pendingUpdate = r;
@@ -1963,22 +2045,20 @@ namespace Ft991aBackup
             if (!ConfirmDiscard()) return;
             Log(L.F("Lade Update {0} herunter …", r.Display));
             SetBusy(true);
-            Task.Factory.StartNew(() =>
+            bool quit = false;
+            string problem = null;
+            using (updateCancel = new System.Threading.CancellationTokenSource())
             {
-                try
-                {
-                    bool quit = Updater.DownloadAndRun(this, r, pct => SetProgress(pct, 100));
-                    Ui(() =>
-                    {
-                        SetBusy(false);
-                        if (quit) { Log(L.T("Setup gestartet – das Programm wird beendet und danach neu gestartet.")); dirty = false; Close(); } // Schließen wartet auf die Freigabe der Verbindung
-                    });
-                }
-                catch (Exception ex)
-                {
-                    Ui(() => { SetBusy(false); Log(L.T("Update fehlgeschlagen: ") + ex.Message); MessageBox.Show(this, ex.Message, "Update", MessageBoxButtons.OK, MessageBoxIcon.Warning); });
-                }
-            });
+                var cancel = updateCancel.Token;
+                try { quit = await Task.Run(() => Updater.DownloadAndRunAsync(r, pct => SetProgress(pct, 100), cancel)); }
+                catch (OperationCanceledException) when (cancel.IsCancellationRequested) { problem = ""; Log(L.T("Update abgebrochen.")); }
+                catch (Exception ex) { problem = ex.Message; }
+                updateCancel = null;
+            }
+            if (IsDisposed) return;
+            SetBusy(false);
+            if (quit) { Log(L.T("Setup gestartet – das Programm wird beendet und danach neu gestartet.")); dirty = false; Close(); } // Schließen wartet auf die Freigabe der Verbindung
+            else if (!string.IsNullOrEmpty(problem)) { Log(L.T("Update fehlgeschlagen: ") + problem); MessageBox.Show(this, problem, "Update", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
 
         // ================================================================ Live-Betrieb
@@ -1991,8 +2071,10 @@ namespace Ft991aBackup
             if (!simulate && pi != null && pi.IsNetwork && !NetworkReady()) return;
             if (!simulate && pi == null)
             {
-                Log(RigProfiles.Current.Protocol == RigProtocol.YaesuCat ? L.T("Live-Betrieb: kein COM-Port gefunden – ist der FT-991A per USB angeschlossen und eingeschaltet?")
-                    : L.F("Live-Betrieb: kein COM-Port gefunden – ist das {0} per USB angeschlossen und eingeschaltet?", RigProfiles.Current.Name));
+                string missing = RigProfiles.Current.Protocol == RigProtocol.YaesuCat ? L.T("Live-Betrieb: kein COM-Port gefunden – ist der FT-991A per USB angeschlossen und eingeschaltet?")
+                    : L.F("Live-Betrieb: kein COM-Port gefunden – ist das {0} per USB angeschlossen und eingeschaltet?", RigProfiles.Current.Name);
+                Log(missing);
+                livePage.SetLive(false, missing); // das Protokoll ist meist zugeklappt
                 return;
             }
             if (!ClaimRadio()) return;
@@ -2009,6 +2091,7 @@ namespace Ft991aBackup
                 Ui(() => { if (IsCurrentLive(lc)) { liveConnText = text; SetConn(true, text); } });
                 return c.Transport;
             }, Log, opts.Rig);
+            if (!opts.Simulate) lc.Release = OpenRelease();
             if (!opts.Simulate) lc.MenuChanges = OpenMenuChanges(); // Simulation: nur im Speicher
             if (!opts.Simulate) lc.Filters = rig.SavedFilters = OpenFilters();
             lc.FilterChanged += r => Ui(() => { if (IsCurrentLive(lc)) rig.OnFilter(r); });
@@ -2073,6 +2156,16 @@ namespace Ft991aBackup
             if (!ok) { display.TxOff(); meter.SetValues(false, -1, -1, -1); meterBars.SetValues(false, -1, -1, -1); }
             if (simulate && ok) SetConn(true, L.T("Simulation live"));
         }
+
+        /// <summary>Hat das gewählte Gerät die letzte Rückkehr auf Empfang bestätigt? Überdauert jede Verbindung dieses Programmlaufs.</summary>
+        private PendingRelease OpenRelease()
+        {
+            string key = RigProfiles.Current.Id + "/" + (Stations.Loaded ? Stations.ActiveId : "");
+            PendingRelease r;
+            if (!releases.TryGetValue(key, out r)) releases[key] = r = new PendingRelease();
+            return r;
+        }
+        private readonly Dictionary<string, PendingRelease> releases = new Dictionary<string, PendingRelease>();
 
         /// <summary>Gemerkte Filterwerte (Reiter Digital) des gewählten Geräts in diesem Fenster.</summary>
         private static FilterMemory OpenFilters()
@@ -2168,7 +2261,7 @@ namespace Ft991aBackup
             }
         }
 
-        /// <summary>⏻-Knopf: sichtbar, solange der Live-Betrieb läuft; Beschriftung je nach Gerätezustand.</summary>
+        /// <summary>⏻-Knopf: Beschriftung je nach Gerätezustand, ohne Live-Betrieb nur das Symbol.</summary>
         private void UpdatePowerButton()
         {
             bool running = live != null && live.Running;
@@ -2178,10 +2271,10 @@ namespace Ft991aBackup
             btnLive.Invalidate();
             bool on = running && live.RadioOn != false;
             btnPower.Visible = true;
-            btnPower.Enabled = running; // ohne Live-Betrieb keine Verbindung zum Schalten
+            btnPower.Ready = running; // ohne Live-Betrieb keine Verbindung zum Schalten
             btnPower.On = on;
             btnPower.Invalidate();
-            powerTip.SetToolTip(btnPower, on ? RigProfiles.Brand(L.T("FT-991A ausschalten")) : RigProfiles.Brand(L.T("FT-991A einschalten")));
+            powerTip.SetToolTip(btnPower, !running ? L.T("Gerät ein- und ausschalten: erst „Live“ starten") : on ? RigProfiles.Brand(L.T("FT-991A ausschalten")) : RigProfiles.Brand(L.T("FT-991A einschalten")));
             PlaceHeader();
         }
 
@@ -2238,6 +2331,7 @@ namespace Ft991aBackup
             if (!quiet) Log("── " + L.T(title) + (simulate ? L.T(" (Simulation)") : net != null ? L.T(" über ") + net : L.T(" über ") + port + ", " + baud + L.T(" Baud")) + " ──");
             int used = baud;
             var lc = inLive ? live : new LiveController(ct => { var c = connections.Open(opts, false, ct); used = c.UsedBaud; return c.Transport; }, Log, opts.Rig);
+            if (!inLive && !simulate) lc.Release = OpenRelease();
             opController = lc;
             Action<Ft991a> step = radio =>
             {
@@ -2359,6 +2453,8 @@ namespace Ft991aBackup
             UpdatePortFields();
             cbRig.Enabled = txtCiv.Enabled = !b;
             btnCancel.Visible = b;
+            livePage.SetBusy(b);
+            foreach (var h in emptyHints) h.Allow(!b);
             gridMem.ReadOnly = gridMenu.ReadOnly = b;
             if (!b)
             {
@@ -2376,19 +2472,10 @@ namespace Ft991aBackup
             Ui(() => { progress.Maximum = total; progress.Value = done; });
         }
 
-        /// <summary>Höhe des aufgeklappten Protokolls (mit der Trennlinie verstellbar).</summary>
-        private int logOpenHeight = 130;
-
         /// <summary>Protokoll auf- oder zuklappen. Zu bleibt nur die Überschrift, der Platz geht an die Reiter; mitgeschrieben wird immer.</summary>
         private void SetLogOpen(bool open)
         {
-            if (!open && logHeader.Open) logOpenHeight = logPanel.Height;
-            logPanel.SuspendLayout();
-            logHeader.Open = open;
-            txtLog.Parent.Visible = logSplitter.Visible = open;
-            logPanel.Padding = new Padding(Areas.Side, 0, Areas.Side, open ? 8 : 0);
-            logPanel.Height = open ? logOpenHeight : logHeader.Height;
-            logPanel.ResumeLayout(true);
+            body.LogOpen = open;
             if (open) { txtLog.SelectionStart = txtLog.TextLength; txtLog.ScrollToCaret(); }
         }
 
@@ -2400,7 +2487,7 @@ namespace Ft991aBackup
             string time = DateTime.Now.ToString("HH:mm:ss"), line = time + "   " + text;
             Action a = () =>
             {
-                txtLog.AppendText(line + Environment.NewLine);
+                TextLog.Append(txtLog, line, 500000);
                 logHeader.Report(time, text, false);
                 if (busy) lblStatus.Text = text.Trim();
             };
@@ -2425,8 +2512,8 @@ namespace Ft991aBackup
             if (rigView != null) { used = rigView.Memories.Rows.Count; menuRows = rigView.MenuCount; }
 
             string where = currentFile != null ? Path.GetFileName(currentFile) : menusIncomplete || memoriesIncomplete ? L.T("Unvollständig gelesen") : sourceText == "Gerät" ? L.T("aus dem Gerät gelesen (noch nicht gespeichert)") : L.T("neu");
-            if (!busy)
-                lblStatus.Text = menuRows == 0 && used == 0 ? L.T("Keine Daten geladen – „Aus Gerät lesen“ oder „Öffnen“")
+            if (!busy) // ohne Daten sagt es der Hinweis in der leeren Liste
+                lblStatus.Text = menuRows == 0 && used == 0 ? ""
                     : where + "   ·   " + L.F("{0} belegte Kanäle", used) + "   ·   " + L.F("{0} Menüpunkte", menuRows);
             lblChanges.Text = memChanged + menuChanged > 0 ? L.F("● Geändert: {0} Kanäle, {1} Menüpunkte", memChanged, menuChanged) : "";
             tabMem.Text = L.T("Speicherkanäle  ") + used + (memChanged > 0 ? "  •" : "");
@@ -2452,12 +2539,12 @@ namespace Ft991aBackup
             return (hz / 1e6).ToString(hz % 100 == 0 ? "0.0000" : "0.0000##", CultureInfo.GetCultureInfo("de-DE"));
         }
 
-        private static bool TryParseMHz(string text, out long hz)
+        internal static bool TryParseMHz(string text, out long hz)
         {
             hz = 0;
             decimal mhz;
             string t = text.Replace(" ", "").Replace("MHz", "").Replace("mhz", "").Replace(',', '.');
-            if (!decimal.TryParse(t, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out mhz)) return false;
+            if (!decimal.TryParse(t, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out mhz) || mhz > 1000000m) return false; // weit außerhalb jedes Geräts, sonst läuft hz über
             hz = (long)Math.Round(mhz * 1000000m);
             return true;
         }
@@ -2744,6 +2831,27 @@ namespace Ft991aBackup
             SetConn(false, L.T("in anderem Fenster geöffnet"));
             RadioInUse(st);
             return false;
+        }
+
+        /// <summary>Eigenes Rufzeichen und Locator abfragen; true = übernommen.</summary>
+        private bool EditOwnStation()
+        {
+            using (var d = new OwnStationDialog(dxPage.OwnCall, ShortwaveInfo.MyLocator))
+            {
+                if (d.ShowDialog(ActiveForm ?? this) != DialogResult.OK) return false;
+                bool locked = !TxGuard.TxEnabled;
+                dxPage.OwnCall = d.Call.Text.Trim();
+                if (d.Locator.Text.Trim() != ShortwaveInfo.MyLocator) ShortwaveInfo.MyLocator = d.Locator.Text;
+                if (locked && TxGuard.TxEnabled) ReconnectForTransmit();
+                return true;
+            }
+        }
+
+        /// <summary>Über WLAN gibt das Gerät den Sendeweg nur beim Verbinden frei: nach dem ersten Rufzeichen einmal neu verbinden.</summary>
+        private async void ReconnectForTransmit()
+        {
+            if (busy || liveStopping || live == null || !live.Running || !IcomNetAudio.Selected) return;
+            if (await StopLiveAsync()) StartLive();
         }
 
         private void ManageStations()

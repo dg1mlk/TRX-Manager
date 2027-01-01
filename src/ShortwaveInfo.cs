@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -24,28 +25,40 @@ namespace Ft991aBackup
     /// </summary>
     public static class ShortwaveInfo
     {
-        private static readonly Dictionary<string, string> Countries = new Dictionary<string, string>();
-        private static readonly Dictionary<string, string> Languages = new Dictionary<string, string>();
-        private static readonly Dictionary<string, List<TxSite>> Sites = new Dictionary<string, List<TxSite>>();
-        private static bool loaded;
+        /// <summary>
+        /// Ein vollständig eingelesener Stand, danach unverändert. Ein neuer Stand entsteht im Hintergrund und wird als Ganzes ausgetauscht:
+        /// Die Oberfläche liest währenddessen weiter.
+        /// </summary>
+        private sealed class Data
+        {
+            public readonly Dictionary<string, string> Countries = new Dictionary<string, string>();
+            public readonly Dictionary<string, string> Languages = new Dictionary<string, string>();
+            public readonly Dictionary<string, List<TxSite>> Sites = new Dictionary<string, List<TxSite>>();
+            /// <summary>Schon ermittelte Landesnamen.</summary>
+            public readonly ConcurrentDictionary<string, string> Names = new ConcurrentDictionary<string, string>();
+        }
+
+        private static volatile Data current;
+        private static Data Current { get { return current ?? (current = Load()); } }
 
         public const string ReadmeUrl = "http://www.eibispace.de/dx/README.TXT";
         public static string CacheFile { get { return Path.Combine(Path.GetDirectoryName(ShortwaveSchedule.CacheFile), "kw-eibi-info.txt"); } }
 
         // ------------------------------------------------------------ Laden
 
-        public static void EnsureLoaded()
+        /// <summary>Gespeicherter Stand aus dem Internet, sonst der mitgelieferte.</summary>
+        private static Data Load()
         {
-            if (loaded) return;
-            loaded = true;
             string text = null;
-            try { if (File.Exists(CacheFile)) text = File.ReadAllText(CacheFile, Encoding.UTF8); } catch { }
-            if (text == null || !text.Contains("Transmitter site codes")) text = BuiltIn();
-            Parse(text);
+            try { if (File.Exists(CacheFile)) text = File.ReadAllText(CacheFile, Encoding.UTF8); }
+            catch (Exception ex) when (SafeFile.IsFileError(ex)) { }
+            var builtIn = Parse(BuiltIn());
+            var saved = text == null ? null : Parse(text);
+            return saved != null && Usable(saved, builtIn) ? saved : builtIn;
         }
 
-        /// <summary>Nach dem Herunterladen neu einlesen.</summary>
-        public static void Reload() { loaded = false; nameCache.Clear(); Countries.Clear(); Languages.Clear(); Sites.Clear(); EnsureLoaded(); }
+        /// <summary>Hat EiBi den Aufbau der Datei geändert oder kam sie nur halb an, fehlen Standorte oder Länder: Dann gilt der bisherige Stand.</summary>
+        private static bool Usable(Data fresh, Data known) { return fresh.Sites.Count * 2 >= known.Sites.Count && fresh.Countries.Count * 2 >= known.Countries.Count && fresh.Languages.Count * 2 >= known.Languages.Count; }
 
         private static string BuiltIn()
         {
@@ -57,8 +70,9 @@ namespace Ft991aBackup
         }
 
         /// <summary>README.TXT auswerten (Abschnitte I Sprachen, II Länder, IV Standorte).</summary>
-        public static void Parse(string text)
+        private static Data Parse(string text)
         {
+            var data = new Data();
             var lines = text.Replace("\r\n", "\n").Split('\n');
             int section = 0;
             string siteCountry = null;
@@ -74,12 +88,12 @@ namespace Ft991aBackup
                 if (section == 1)
                 {
                     var m = Regex.Match(line, @"^\s{3}(-?[A-Z][A-Za-z0-9-]*)\s{2,}([^:\[]+?)(?::|\s{2,}|\[|$)");
-                    if (m.Success && !Languages.ContainsKey(m.Groups[1].Value)) Languages[m.Groups[1].Value] = m.Groups[2].Value.Trim();
+                    if (m.Success && !data.Languages.ContainsKey(m.Groups[1].Value)) data.Languages[m.Groups[1].Value] = m.Groups[2].Value.Trim();
                 }
                 else if (section == 2)
                 {
                     var m = Regex.Match(line, @"^\s{3}([A-Z]{1,3})\s{2,}(\S.*)$");
-                    if (m.Success) Countries[m.Groups[1].Value] = m.Groups[2].Value.Trim();
+                    if (m.Success) data.Countries[m.Groups[1].Value] = m.Groups[2].Value.Trim();
                 }
                 else if (section == 4)
                 {
@@ -88,12 +102,13 @@ namespace Ft991aBackup
                     if (c.Success) { siteCountry = c.Groups[1].Value; entry = c.Groups[2].Value; }
                     else if (siteCountry != null && Regex.IsMatch(line, @"^\s{8}\S")) entry = line.Trim();
                     else { if (line.Length > 0 && !char.IsWhiteSpace(line[0])) siteCountry = null; continue; }
-                    AddSite(siteCountry, entry);
+                    AddSite(data.Sites, siteCountry, entry);
                 }
             }
+            return data;
         }
 
-        private static void AddSite(string country, string entry)
+        private static void AddSite(Dictionary<string, List<TxSite>> sites, string country, string entry)
         {
             var site = new TxSite { Country = country };
             var code = Regex.Match(entry, @"^([A-Za-z0-9]{1,3})-(\S.*)$");
@@ -112,7 +127,7 @@ namespace Ft991aBackup
             site.Name = Regex.Replace(entry, @"\s+", " ").Trim(' ', ',', ';');
             if (site.Name.Length == 0) return;
             List<TxSite> list;
-            if (!Sites.TryGetValue(country, out list)) Sites[country] = list = new List<TxSite>();
+            if (!sites.TryGetValue(country, out list)) sites[country] = list = new List<TxSite>();
             list.Add(site);
         }
 
@@ -130,13 +145,12 @@ namespace Ft991aBackup
         public static TxSite SiteOf(Broadcast b)
         {
             if (b.FixedSite != null) return b.FixedSite;
-            EnsureLoaded();
             string country = b.Itu, code = (b.Site ?? "").Trim();
             var host = Regex.Match(code, @"^/([A-Z]{1,3})(?:-([A-Za-z0-9]{1,3}))?");
             if (host.Success) { country = host.Groups[1].Value; code = host.Groups[2].Value; }
             else if (!Regex.IsMatch(code, @"^[A-Za-z0-9]{1,3}$")) code = "";
             List<TxSite> list;
-            if (string.IsNullOrEmpty(country) || !Sites.TryGetValue(country, out list)) return null;
+            if (string.IsNullOrEmpty(country) || !Current.Sites.TryGetValue(country, out list)) return null;
             if (code.Length > 0) return list.FirstOrDefault(s => s.Code == code) ?? list.FirstOrDefault(s => string.Equals(s.Code, code, StringComparison.OrdinalIgnoreCase));
             var main = list.Where(s => s.Code.Length == 0).ToList();
             return main.Count >= 1 ? main[0] : list.Count == 1 ? list[0] : null;
@@ -146,25 +160,25 @@ namespace Ft991aBackup
         public static string CountryName(string itu)
         {
             if (string.IsNullOrEmpty(itu)) return "";
+            var data = Current;
             string cached;
-            if (nameCache.TryGetValue(itu, out cached)) return cached;
-            EnsureLoaded();
+            if (data.Names.TryGetValue(itu, out cached)) return cached;
             string name = LocalCountryName(itu);
-            if (name == null && !Countries.TryGetValue(itu, out name)) name = itu;
+            if (name == null && !data.Countries.TryGetValue(itu, out name)) name = itu;
             name = Regex.Replace(name, @"\s*\(.*?\)", "").Trim(); // Zusätze wie „(capital Brazzaville)“ weglassen
-            nameCache[itu] = name;
+            data.Names[itu] = name;
             return name;
         }
 
         /// <summary>Sprachen in Klartext („D,E“ → „Deutsch, Englisch“).</summary>
         public static string LanguageNames(string codes)
         {
-            EnsureLoaded();
+            var names = Current.Languages;
             return string.Join(", ", (codes ?? "").Split(',').Select(c => c.Trim()).Where(c => c.Length > 0).Select(c =>
             {
                 var known = ShortwaveSchedule.LanguageChoices.FirstOrDefault(l => l[0] == c);
                 if (known != null) return L.T(known[1]);
-                string n; return Languages.TryGetValue(c, out n) ? n : c;
+                string n; return names.TryGetValue(c, out n) ? n : c;
             }));
         }
 
@@ -189,8 +203,7 @@ namespace Ft991aBackup
             if (string.IsNullOrEmpty(code)) return "";
             string n;
             if (TargetNames.TryGetValue(code, out n)) return L.T(n);
-            EnsureLoaded();
-            if (Countries.ContainsKey(code)) return CountryName(code);
+            if (Current.Countries.ContainsKey(code)) return CountryName(code);
             return code;
         }
 
@@ -212,7 +225,6 @@ namespace Ft991aBackup
         [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
         private static extern int GetLocaleInfoEx(string localeName, uint lcType, StringBuilder data, int size);
         private const uint LOCALE_SLOCALIZEDCOUNTRYNAME = 0x00000006;
-        private static readonly Dictionary<string, string> nameCache = new Dictionary<string, string>();
 
         private static string LocalCountryName(string itu)
         {
@@ -267,11 +279,35 @@ namespace Ft991aBackup
 
         public static string LocatorFile { get { return Path.Combine(Path.GetDirectoryName(ShortwaveSchedule.CacheFile), "locator.txt"); } }
 
+        /// <summary>
+        /// Zuletzt gelesener Locator und wann. Die Listen fragen je gezeichneter Zeile mehrmals danach; ein anderes Fenster kann ihn ändern,
+        /// darum gilt er nur eine Sekunde.
+        /// </summary>
+        private static volatile Tuple<string, long> myLocator;
+        private const int LocatorMs = 1000;
+
         /// <summary>Eigener Locator (nur lokal gespeichert, nichts vorbelegt).</summary>
         public static string MyLocator
         {
-            get { try { return File.Exists(LocatorFile) ? File.ReadAllText(LocatorFile).Trim() : ""; } catch { return ""; } }
-            set { try { Directory.CreateDirectory(Path.GetDirectoryName(LocatorFile)); File.WriteAllText(LocatorFile, (value ?? "").Trim().ToUpperInvariant()); } catch { } }
+            get
+            {
+                var known = myLocator;
+                long now = Environment.TickCount64;
+                if (known != null && now - known.Item2 < LocatorMs) return known.Item1;
+                string text = "";
+                try { if (File.Exists(LocatorFile)) text = File.ReadAllText(LocatorFile).Trim(); }
+                catch (Exception ex) when (SafeFile.IsFileError(ex)) { text = known != null ? known.Item1 : ""; }
+                myLocator = Tuple.Create(text, now);
+                return text;
+            }
+            set
+            {
+                string text = (value ?? "").Trim().ToUpperInvariant();
+                if (text == MyLocator) return;
+                myLocator = Tuple.Create(text, Environment.TickCount64);
+                try { SafeFile.WriteAllText(LocatorFile, text, new UTF8Encoding(false)); }
+                catch (Exception ex) when (SafeFile.IsFileError(ex)) { }
+            }
         }
 
         /// <summary>README.TXT von EiBi laden und speichern (Standorte, Länder). Fehler werden ignoriert – dann gilt der beiliegende Stand.</summary>
@@ -280,12 +316,13 @@ namespace Ft991aBackup
             try
             {
                 var bytes = await http.GetByteArrayAsync(ReadmeUrl).ConfigureAwait(false);
-                var text = Encoding.Latin1.GetString(bytes);
-                if (!text.Contains("Transmitter site codes")) return;
-                SafeFile.WriteAllText(CacheFile, text.Replace("\r\n", "\n"), new UTF8Encoding(false));
-                Reload();
+                var text = Encoding.Latin1.GetString(bytes).Replace("\r\n", "\n");
+                var fresh = Parse(text);
+                if (!Usable(fresh, Current)) return;
+                SafeFile.WriteAllText(CacheFile, text, new UTF8Encoding(false));
+                current = fresh;
             }
-            catch { }
+            catch (Exception ex) when (ex is System.Net.Http.HttpRequestException || ex is OperationCanceledException || SafeFile.IsFileError(ex)) { }
         }
     }
 }

@@ -122,6 +122,8 @@ namespace Ft991aBackup
 
         // ------------------------------------------------------------ Darstellung
 
+        private static readonly Font SelectedFont = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+
         private void DrawToc(object sender, DrawItemEventArgs e)
         {
             if (e.Index < 0) return;
@@ -132,7 +134,7 @@ namespace Ft991aBackup
             if (sel) using (var b = new SolidBrush(t.Accent)) e.Graphics.FillRectangle(b, e.Bounds.X, e.Bounds.Y + 5, 3, e.Bounds.Height - 10);
             if (c.IsChangelog) using (var p = new Pen(t.Border)) e.Graphics.DrawLine(p, e.Bounds.X + 8, e.Bounds.Y, e.Bounds.Right - 8, e.Bounds.Y);
             var r = new Rectangle(e.Bounds.X + 12, e.Bounds.Y, e.Bounds.Width - 16, e.Bounds.Height);
-            TextRenderer.DrawText(e.Graphics, c.Title, sel ? new Font(toc.Font, FontStyle.Bold) : toc.Font, r, t.Text,
+            TextRenderer.DrawText(e.Graphics, c.Title, sel ? SelectedFont : toc.Font, r, t.Text,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
         }
 

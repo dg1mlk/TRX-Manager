@@ -57,11 +57,22 @@ internal sealed class CwReceiver
     private double _sigma;                            // zuletzt ohne Dauerträger gemessenes Rauschen je Rasterschritt
     private int _sinceCheck, _sinceDecode;
 
+    // Dauerträger (Baken senden zwischen den Texten sekundenlang durch)
+    private bool _inCarrier;                          // _boundary liegt in einem Dauerträger
+    private readonly List<(long Start, long End)> _carriers = [];
+    private bool _holding;                            // nach einem Träger: Text erst ausgeben, wenn wieder getastet wird
+    private readonly System.Text.StringBuilder _held = new();
+    private int _heldDots;
+    private bool _wordOpen;                           // zuletzt ausgegeben: ein Zeichen, keine Wortpause
+    private int _dashOnly;                            // Zeichen ohne Punkt in Folge
+
     public event Action<string>? TextDecoded;
     /// <summary>Eingerastet oder nachgeführt: Tonfrequenz (Hz), Tempo (WPM), Güte 0–1.</summary>
     public event Action<double, int, double>? Locked;
 
     public bool IsLocked => _locked;
+    /// <summary>Gerade steht ein Dauerträger, es kommt also kein Text.</summary>
+    public bool InCarrier => _locked && _inCarrier;
     public double ToneHz => _tone;
     public int Wpm => _unit > 0 ? (int)Math.Round(1.2 / (_unit * StepSeconds)) : 0;
 
@@ -135,6 +146,7 @@ internal sealed class CwReceiver
         var column = new double[count];
         var on = new double[_bins.Length];
         var middle = new double[_bins.Length];
+        var strength = new double[_bins.Length];
         for (var b = 0; b < _bins.Length; b++)
         {
             for (var f = 0; f < count; f++) column[f] = _framePower[f][b];
@@ -144,6 +156,7 @@ internal sealed class CwReceiver
             for (var f = from; f < count; f++) top += column[f];
             top /= count - from;
             middle[b] = column[count / 2];
+            strength[b] = top;
             // Ein Dauerträger hat keine Pausen und zählt nicht
             on[b] = top < column[count / 6] * 4 ? 0 : top;
         }
@@ -169,7 +182,9 @@ internal sealed class CwReceiver
         {
             // Auf ein anderes Signal erst wechseln, wenn es über 2 s deutlich stärker ist
             var own = 0.0;
-            for (var b = 0; b < _bins.Length; b++) if (Math.Abs(_bins[b] - _tone) <= 20) own = Math.Max(own, on[b]);
+            // Das eigene Signal bleibt auch im Dauerträger das eigene, sonst gewänne dort das Rauschen daneben
+            var levels = _inCarrier ? strength : on;
+            for (var b = 0; b < _bins.Length; b++) if (Math.Abs(_bins[b] - _tone) <= 20) own = Math.Max(own, levels[b]);
             if (on[best] < own * 3) { _rivalCount = 0; return; }
         }
         _rivalCount = Math.Abs(hz - _rivalHz) < 20 ? _rivalCount + 1 : 1;
@@ -188,6 +203,7 @@ internal sealed class CwReceiver
         _unit = 0;
         _code = "";
         _spacePending = false;
+        ForgetCarrier();
         _steps.Clear();
         _firstStep = 0;
         _phase = _accI = _accQ = _stepPosition = 0;
@@ -219,8 +235,10 @@ internal sealed class CwReceiver
     /// <summary>
     /// Logarithmisches Wahrscheinlichkeitsverhältnis „Ton an“ gegen „nur Rauschen“ je Rasterschritt ab from.
     /// Filterlänge passend zum Tempo; Pegel gleitend mit etwas Vorausschau, damit Schwund mitgeht.
+    /// Carrier ist dasselbe für einen Dauerträger: Dort zählt der Pegel der nächsten
+    /// Umgebung, er darf also im Schwund fallen, solange er nicht so schnell wie bei einer Tastpause wegbricht.
     /// </summary>
-    private double[] Likelihood(int from, double unit)
+    private (double[] Keyed, double[] Carrier) Likelihood(int from, double unit)
     {
         var filter = Math.Clamp((int)Math.Round(unit * .75), 4, 24);
         // Rauschen über 8 s messen (Striche an Striche wie bei „599“ lassen kürzer kaum Pausen), Pegel nur über 3 s
@@ -254,7 +272,7 @@ internal sealed class CwReceiver
         var near = level[recent..];
         Array.Sort(near);
         var peak = near[(int)(near.Length * .93)];
-        var sorted = WithoutCarrier(level, peak * .5, unit);
+        var sorted = WithoutCarrier(level, peak * .5, unit, _firstStep + context);
         var full = sorted.Length == n;
         // Fast nur Dauerträger im Speicher: Rauschwert von vorher
         var sigma = !full && sorted.Length < 1 / StepSeconds && _sigma > 0 ? _sigma * Math.Sqrt(filter)
@@ -275,6 +293,8 @@ internal sealed class CwReceiver
         }
         int back = Math.Max(20, (int)(unit * 14 / block)), ahead = Math.Max(8, (int)(unit * 7 / block));
         var result = new double[_steps.Count - from];
+        var carrier = new double[result.Length];
+        var nearby = new SlidingMaximum(level, Math.Max(filter, (int)(unit * 1.2)));
         var weight = 1.0 / filter;
         var window = new List<double>();
         var mark = 0.0;
@@ -290,19 +310,43 @@ internal sealed class CwReceiver
             }
             double a = mark / sigma, x = level[i] / sigma;
             result[i - (from - context)] = Math.Clamp(LogRatio(a, x), -6, 6) * weight;
+            var steady = Math.Clamp(LogRatio(Math.Clamp(nearby.At(i) * .92 / sigma, Math.Min(3.6, a), a), x), -6, 6) * weight;
+            carrier[i - (from - context)] = steady < 0 ? steady * CarrierGap : steady;
         }
         _markLevel = mark / sigma;
-        return result;
+        return (result, carrier);
+    }
+
+    /// <summary>Größter Wert im Abstand bis reach um i; i muss je Aufruf steigen.</summary>
+    private sealed class SlidingMaximum(double[] values, int reach)
+    {
+        private readonly LinkedList<int> _order = new();
+        private int _next;
+
+        public double At(int i)
+        {
+            if (_order.Count == 0) _next = Math.Max(0, i - reach);
+            for (; _next < values.Length && _next <= i + reach; _next++)
+            {
+                while (_order.Last is { } last && values[last.Value] <= values[_next]) _order.RemoveLast();
+                _order.AddLast(_next);
+            }
+            while (_order.First!.Value < i - reach) _order.RemoveFirst();
+            return values[_order.First.Value];
+        }
     }
 
     /// <summary>
     /// Pegelwerte sortiert, ohne lange Dauerträger: Baken senden zwischen den Rufzeichen sekundenlang durch, und dieser Träger
     /// würde sonst als Rauschen gemessen, das Rufzeichen danach ginge verloren. In normalem CW kommt so ein langer Ton nicht vor.
     /// </summary>
-    private static double[] WithoutCarrier(double[] level, double threshold, double unit)
+    private double[] WithoutCarrier(double[] level, double threshold, double unit, long first)
     {
         var minimum = (int)Math.Max(.8 / StepSeconds, 8 * unit);
         var rest = new List<double>(level.Length);
+        // Schon erkannte Träger ganz weglassen, auch wo sie im Schwund unter die Schwelle fallen
+        if (_carriers.Count > 0)
+            level = level.Where((_, i) => !_carriers.Exists(c => first + i >= c.Start && first + i < c.End)).ToArray();
         var start = 0;                                // Beginn des laufenden Tons
         for (var i = 0; i <= level.Length; i++)
         {
@@ -311,7 +355,7 @@ internal sealed class CwReceiver
             if (i < level.Length) rest.Add(level[i]);
             start = i + 1;
         }
-        if (rest.Count < 20) return Sorted(level);
+        if (rest.Count < 20) return level.Length < 20 ? [_sigma, _sigma, _sigma, _sigma] : Sorted(level);
         return Sorted(rest.ToArray());
 
         static double[] Sorted(double[] values) { var copy = (double[])values.Clone(); Array.Sort(copy); return copy; }
@@ -328,26 +372,32 @@ internal sealed class CwReceiver
 
     // ------------------------------------------------------------------ Suche der besten Zeichenfolge
 
-    private enum Kind : byte { Dot, Dash, Gap, Letter, Word }
+    private enum Kind : byte { Dot, Dash, Gap, Letter, Word, Carrier }
     private readonly record struct Segment(Kind Kind, int Start, int End, double Score);
 
     private static readonly (double Units, double Low, double High, double Sigma)[] Shapes =
         [(1, .4, 2.2, .42), (3, 1.8, 5, .21), (1, .3, 2.2, .48), (3, 1.8, 5.2, .21)];
     private const double SegmentCost = .9;
+    // Dauerträger: Mindestlänge in Punktlängen (Decode wartet 6,5 ab, ein Strich ist höchstens 5 lang). CarrierGap gewichtet Lücken
+    // stärker als beim Tasten, sonst gälten Ziffern wie 0 und 9 im Schwund als Träger.
+    private const double CarrierUnits = 8, CarrierCost = 10, CarrierGap = 2.5;
 
     /// <summary>
     /// Beste Folge aus Punkt/Strich/Pausen für llr[0..]. afterMark: davor endete ein Zeichenelement,
-    /// sonst beginnt der Abschnitt in einer Pause beliebiger Länge.
+    /// sonst beginnt der Abschnitt in einer Pause beliebiger Länge. inCarrier: der Abschnitt beginnt in einem Dauerträger.
     /// </summary>
-    private static List<Segment> BestPath(double[] llr, double unit, bool afterMark, out double score)
+    private static List<Segment> BestPath((double[] Keyed, double[] Carrier) likelihood, double unit, bool afterMark, out double score,
+        bool inCarrier = false, int carrierAtLeast = 0)
     {
+        var (llr, steady) = likelihood;
         var n = llr.Length;
         var total = new double[n + 1];
-        for (var i = 0; i < n; i++) total[i + 1] = total[i] + llr[i];
+        var held = new double[n + 1];
+        for (var i = 0; i < n; i++) { total[i + 1] = total[i] + llr[i]; held[i + 1] = held[i] + steady[i]; }
         const double none = -1e12;
-        var best = new double[5][];
-        var from = new int[5][];
-        for (var k = 0; k < 5; k++)
+        var best = new double[6][];
+        var from = new int[6][];
+        for (var k = 0; k < 6; k++)
         {
             best[k] = new double[n + 1];
             from[k] = new int[n + 1];
@@ -358,7 +408,10 @@ internal sealed class CwReceiver
         var gap = new double[n + 1]; var gapKind = new Kind[n + 1];
         Array.Fill(mark, none);
         Array.Fill(gap, none);
-        if (afterMark) mark[0] = 0; else { gap[0] = 0; best[(int)Kind.Word][0] = 0; gapKind[0] = Kind.Word; }
+        var carrier = (int)Kind.Carrier;
+        if (inCarrier) { mark[0] = best[carrier][0] = 0; markKind[0] = Kind.Carrier; }
+        else if (afterMark) mark[0] = 0;
+        else { gap[0] = 0; best[(int)Kind.Word][0] = 0; gapKind[0] = Kind.Word; }
 
         var cost = new double[4][];
         var low = new int[4];
@@ -374,6 +427,7 @@ internal sealed class CwReceiver
                 cost[k][d - low[k]] = .5 * e * e + SegmentCost;
             }
         }
+        var carrierMinimum = Math.Max(carrierAtLeast, (int)Math.Ceiling(CarrierUnits * unit));
         var wordMinimum = Math.Max(2, (int)Math.Round(5 * unit));
         for (var t = 1; t <= n; t++)
         {
@@ -405,6 +459,15 @@ internal sealed class CwReceiver
             }
             if (best[0][t] >= best[1][t]) { mark[t] = best[0][t]; markKind[t] = Kind.Dot; }
             else { mark[t] = best[1][t]; markKind[t] = Kind.Dash; }
+            // Dauerträger: länger als jeder Strich, danach beliebig lang
+            if (best[carrier][t - 1] > none) best[carrier][t] = best[carrier][t - 1] + steady[t - 1];
+            from[carrier][t] = from[carrier][t - 1];
+            if (t >= carrierMinimum && gap[t - carrierMinimum] > none)
+            {
+                var v = gap[t - carrierMinimum] - CarrierCost + held[t] - held[t - carrierMinimum];
+                if (v > best[carrier][t]) { best[carrier][t] = v; from[carrier][t] = t - carrierMinimum; }
+            }
+            if (best[carrier][t] > mark[t]) { mark[t] = best[carrier][t]; markKind[t] = Kind.Carrier; }
             gap[t] = best[2][t]; gapKind[t] = Kind.Gap;
             if (best[3][t] > gap[t]) { gap[t] = best[3][t]; gapKind[t] = Kind.Letter; }
             if (best[4][t] > gap[t]) { gap[t] = best[4][t]; gapKind[t] = Kind.Word; }
@@ -427,7 +490,8 @@ internal sealed class CwReceiver
             var kind = endMark ? markKind[position] : gapKind[position];
             var start = from[(int)kind][position];
             if (kind == Kind.Word && start == 0 && !afterMark) break; // Anfangspause
-            path.Add(new Segment(kind, start, position, total[position] - total[start]));
+            var sum = kind == Kind.Carrier ? held : total;
+            path.Add(new Segment(kind, start, position, sum[position] - sum[start]));
             position = start;
             endMark = !endMark;
         }
@@ -445,19 +509,39 @@ internal sealed class CwReceiver
         var short_ = Likelihood(from, 6 / .75);       // 30 ms: schnell genug für 40 WPM
         var long_ = Likelihood(from, 12 / .75);       // 60 ms: für langsames, leises CW
         (double Unit, double Score, int Marks) best = (0, double.MinValue, 0);
+        var top = double.MinValue;
+        // Für alle Tempi gleich, sonst gälten Striche von langsamem CW bei einem hohen Tempo als Dauerträger
+        const int carrier = (int)(.8 / StepSeconds);
         foreach (var wpm in Speeds)
         {
             var unit = 1.2 / wpm / StepSeconds;
-            var path = BestPath(unit >= 16 ? long_ : short_, unit, false, out var score);
-            if (score > best.Score) best = (unit, score, path.Count(s => s.Kind <= Kind.Dash));
+            var path = BestPath(unit >= 16 ? long_ : short_, unit, false, out var score, carrierAtLeast: carrier);
+            // Der lange Filter zählt je Rasterschritt nur halb so viel. Zum Vergleich der Tempi daher überall denselben Maßstab nehmen,
+            // sonst gewinnt bei langsamem CW ein doppelt so hohes Tempo, und aus Punkten werden Striche.
+            var compared = score;
+            foreach (var s in path)
+            {
+                if (s.Kind is not (Kind.Dot or Kind.Dash or Kind.Carrier)) continue;
+                if (unit >= 16)
+                {
+                    var common = s.Kind == Kind.Carrier ? short_.Carrier : short_.Keyed;
+                    compared -= s.Score;
+                    for (var i = s.Start; i < s.End; i++) compared += common[i];
+                }
+                // Ein Dauerträger ist kein Grund zum Einrasten
+                if (s.Kind == Kind.Carrier) score -= s.Score - CarrierCost;
+            }
+            if (compared <= top) continue;
+            top = compared;
+            best = (unit, score, path.Count(s => s.Kind <= Kind.Dash));
         }
         if (best.Marks < 3) return best;
         // Verfeinern aus den gefundenen Längen
-        var fine = BestPath(best.Unit >= 16 ? long_ : short_, best.Unit, false, out _);
+        var fine = BestPath(best.Unit >= 16 ? long_ : short_, best.Unit, false, out _, carrierAtLeast: carrier);
         double length = 0, units = 0;
         foreach (var s in fine)
         {
-            if (s.Kind == Kind.Word) continue;
+            if (s.Kind is Kind.Word or Kind.Carrier) continue;
             length += s.End - s.Start;
             units += s.Kind is Kind.Dot or Kind.Gap ? 1 : 3;
         }
@@ -477,6 +561,7 @@ internal sealed class CwReceiver
         _afterMark = false;
         _code = "";
         _spacePending = false;
+        ForgetCarrier();
         _lastMark = LastStep;
         Locked?.Invoke(_tone, Wpm, Math.Clamp(speed.Score / 150, 0, 1));
         Decode();
@@ -532,24 +617,37 @@ internal sealed class CwReceiver
     private void Decode()
     {
         // Umgebung für die Pegelmessung steht vor _boundary noch im Speicher
-        if (_boundary < _firstStep) { _boundary = _firstStep; _afterMark = false; }
+        if (_boundary < _firstStep) { _boundary = _firstStep; _afterMark = _inCarrier = false; }
         var from = (int)(_boundary - _firstStep);
         if (_steps.Count - from < 4 * _unit) return;
-        var llr = Likelihood(from, _unit);
-        var path = BestPath(llr, _unit, _afterMark, out _);
+        var likelihood = Likelihood(from, _unit);
+        var llr = likelihood.Keyed;
+        var path = BestPath(likelihood, _unit, _afterMark, out _, _inCarrier);
         // Endgültig ist, was weit genug zurückliegt; der Filter braucht am Ende eine halbe Länge Vorlauf
         var settled = llr.Length - (int)(6.5 * _unit);
         var committed = 0;
         var letterEnd = false;
         foreach (var s in path)
         {
+            if (s.Kind == Kind.Carrier)
+            {
+                // Läuft der Träger noch, bis kurz vor das Ende übernehmen und beim nächsten Mal dort weitermachen
+                var end = Math.Min(s.End, settled);
+                if (end <= s.Start) break;
+                FlushCode();
+                StartCarrier(_boundary + s.Start, _boundary + end);
+                letterEnd = false;
+                committed = end;
+                if (end < s.End) break;
+                continue;
+            }
             if (s.Kind == Kind.Word)
             {
                 // Wortpause sicher, sobald sie lang genug ist
                 if (s.Start + 5.6 * _unit > llr.Length) break;
                 FlushCode();
                 _spacePending = true;
-                _afterMark = false;
+                _afterMark = _inCarrier = false;
                 letterEnd = false;
                 committed = s.End < llr.Length ? s.End : Math.Max(s.Start, llr.Length - (int)(2 * _unit));
                 continue;
@@ -562,6 +660,8 @@ internal sealed class CwReceiver
             _codeQuality = _code.Length == 0 ? s.Score : Math.Min(_codeQuality, s.Score);
             _code += s.Kind == Kind.Dot ? '.' : '-';
             _afterMark = true;
+            _inCarrier = false;
+            if (_holding && s.Kind == Kind.Dot && s.Score > 1.2) _heldDots++;
             _lastMark = _boundary + s.End;
             committed = s.End;
         }
@@ -576,6 +676,9 @@ internal sealed class CwReceiver
         _code = "";
         // Einzelne schwache Elemente sind Rauschen
         if (_codeQuality < 1.2) return;
+        // So viele Striche ohne Punkt gibt es in keinem Text: Schwund zerlegt gerade einen Dauerträger
+        _dashOnly = code.Contains('.') ? 0 : _dashOnly + 1;
+        if (_dashOnly >= 6 || _dashOnly > 0 && code.Length > 5) { _dashOnly = 0; Hold(); return; }
         var text = CwEncoder.CharOf(code) is { } c ? c.ToString() : code switch
         {
             "...-.-" => "<SK>",
@@ -583,8 +686,62 @@ internal sealed class CwReceiver
             ".-..." => "<AS>",
             _ => "?"
         };
-        if (_spacePending) TextDecoded?.Invoke(" ");
+        if (_spacePending) Emit(" ");
         _spacePending = false;
+        Emit(text);
+    }
+
+    // ------------------------------------------------------------------ Dauerträger
+
+    private void StartCarrier(long start, long end)
+    {
+        if (_inCarrier && _carriers.Count > 0) _carriers[^1] = (_carriers[^1].Start, end);
+        else _carriers.Add((start, end));
+        _carriers.RemoveAll(c => c.End < _firstStep);
+        _inCarrier = _afterMark = true;
+        _lastMark = end;
+        Hold();
+    }
+
+    /// <summary>Text zurückhalten; was schon zurückgehalten ist, liegt zwischen zwei Trägerstücken und stammt vom Schwund.</summary>
+    private void Hold()
+    {
+        // Wortpause gleich melden: Ein Rufzeichen direkt vor dem Träger ist damit vollständig
+        if (!_holding && _wordOpen) Output(" ");
+        _holding = true;
+        _spacePending = false;
+        _held.Clear();
+        _heldDots = 0;
+    }
+
+    private void ForgetCarrier()
+    {
+        _inCarrier = _holding = false;
+        _dashOnly = 0;
+        _carriers.Clear();
+        _held.Clear();
+        _heldDots = 0;
+    }
+
+    /// <summary>
+    /// Text ausgeben. Nach einem Dauerträger erst, wenn drei Punkte gelesen sind: Schwund zerlegt den Träger in strichähnliche
+    /// Stücke, aber nicht in Punkte. Wörter davor, die nur aus Strichen bestehen, fallen weg.
+    /// </summary>
+    private void Emit(string text)
+    {
+        if (!_holding) { Output(text); return; }
+        _held.Append(text);
+        if (_heldDots < 3) return;
+        _holding = false;
+        var words = _held.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries).SkipWhile(w => w.All(c => "TMO0?".Contains(c)));
+        _held.Clear();
+        Output((_wordOpen ? " " : "") + string.Join(" ", words));
+    }
+
+    private void Output(string text)
+    {
+        if (text.Length == 0) return;
+        _wordOpen = text[^1] != ' ';
         TextDecoded?.Invoke(text);
     }
 }

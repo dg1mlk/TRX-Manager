@@ -37,9 +37,34 @@ internal static class SstvEncoderSelfTest
             && new TxJob().MaxSeconds == TxJob.HardLimitSeconds && SstvEncoder.Find("Scottie DX") is null;
         if (!limits) log.WriteLine("  SSTV senden FEHLER: Zeitgrenze");
 
-        bool ok = colors && times && limits && results.All(r => r.Error.Length == 0);
+        bool porch = RobotPorches();
+        if (!porch) log.WriteLine("  SSTV senden FEHLER: Pausentöne bei Robot 72");
+
+        bool ok = colors && times && limits && porch && results.All(r => r.Error.Length == 0);
         log.WriteLine($"SSTV senden: {SstvDecoder.Modes.Length} Verfahren erzeugt und zurückgelesen, Farben, Dauer, Zeitgrenze {(ok ? "OK" : "FEHLER")}");
         return ok;
+    }
+
+    /// <summary>Robot 72: Die Pause vor R−Y liegt bei 1900 Hz, die vor B−Y bei 1500 Hz. Der Empfänger überspringt beide, er merkt einen Fehler nicht.</summary>
+    private static bool RobotPorches()
+    {
+        const int rate = 48000;
+        var mode = SstvEncoder.Find("Robot 72")!;
+        var audio = SstvEncoder.Audio(mode, TestPicture(mode.Width, mode.Height), rate);
+        return Louder(154.5, 1900, 1500) && Louder(229.5, 1500, 1900);
+
+        // Summe über alle Zeilen (je 300 ms, davor 910 ms Kopf)
+        bool Louder(double atMs, double hz, double than) => Enumerable.Range(0, mode.Height).Sum(y => Power(910 + 300 * y + atMs, hz) - Power(910 + 300 * y + atMs, than)) > 0;
+        double Power(double ms, double hz)
+        {
+            double re = 0, im = 0;
+            for (int i = (int)(ms * rate / 1000), end = i + (int)(SstvDecoder.RobotPorchMs * rate / 1000); i < end; i++)
+            {
+                re += audio[i] * Math.Cos(2 * Math.PI * hz * i / rate);
+                im += audio[i] * Math.Sin(2 * Math.PI * hz * i / rate);
+            }
+            return re * re + im * im;
+        }
     }
 
     /// <summary>Weiche Farbverläufe und scharfe senkrechte Kanten; oben links, unten rechts verschieden, damit Spiegelungen auffallen.</summary>
