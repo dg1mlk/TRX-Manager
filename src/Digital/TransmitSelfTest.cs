@@ -80,36 +80,6 @@ internal static class TransmitSelfTest
         });
     }
 
-    public static bool Probe()
-    {
-        return All(Console.Out, "Messung ", () =>
-        {
-            StopProbe("allein", 40);
-            for (int i = 0; i < 2; i++) Together(RoundTrips, Rigs, Failures, ReleaseRetries, Network, Voice, ModInput, Calibrate, KeyedAtRadio, Shifted, LevelWhileSending, PowerWhileSending, () => StopProbe("unter Last", 40));
-        });
-    }
-
-    private static void StopProbe(string name, int count)
-    {
-        var sim = new SimulatedRadio { SimVfo = true, SimMode = 'C', SimFrequencyHz = 14074000 };
-        var live = Live(sim, RigProfiles.Ft991a);
-        var psk = Signal("PSK31", "TEST", 1000);
-        var radio = new System.Collections.Generic.List<long>(); var all = new System.Collections.Generic.List<long>();
-        for (int i = 0; i < count; i++)
-        {
-            using var playing = new ManualResetEventSlim();
-            var tx = new DigitalTransmitter(live.TransmitAsync, _ => new FakeSink { OnPlay = c => { playing.Set(); c.WaitHandle.WaitOne(20000); } });
-            var task = tx.SendAsync(psk, Device, 0.5);
-            if (!playing.Wait(15000)) { Console.WriteLine(name + ": kein Ton"); continue; }
-            long off = -1; var clock = Stopwatch.StartNew();
-            var watch = new Thread(() => { while (sim.Transmitting) Thread.Sleep(1); off = clock.ElapsedMilliseconds; }) { Priority = ThreadPriority.AboveNormal };
-            watch.Start(); tx.Stop();
-            task.Wait(20000); all.Add(clock.ElapsedMilliseconds); watch.Join(); radio.Add(off);
-        }
-        live.Stop(); radio.Sort(); all.Sort();
-        Console.WriteLine($"PROBE {name}: Gerät auf Empfang Median {radio[radio.Count / 2]} max {radio[^1]} ms; Durchgang beendet Median {all[all.Count / 2]} max {all[^1]} ms; n={all.Count}; Kerne {Environment.ProcessorCount}");
-    }
-
     public static bool RunWsprSeries(TextWriter output)
     {
         return All(output, "Senden: WSPR-Serie ", () => { if (OperatingSystem.IsWindows()) WsprSeries(); });
