@@ -96,7 +96,7 @@ namespace Ft991aBackup
                 strips[1].Popup!.Slider.StepKey(1);
                 var func = rig.LiveFuncs.First(f => f.Key == "PROCL");
                 string next = func.Display(func.Next(int.Parse(func.SimDefault), 1).ToString());
-                Check(sent == 1 && button.Text == func.Label.Split('-')[0] + " " + next, rig.Name + ": Taste zeigt den neuen Pegel nicht: " + button.Text);
+                Check(sent == 1 && button.Text == rig.LiveFuncs.First(f => f.Key == "PROC").Label + " " + next, rig.Name + ": Taste zeigt den neuen Pegel nicht: " + button.Text);
                 button.Press(arrow, left); button.Press(left, arrow);
                 Check(toggled == 0 && opened == 1, rig.Name + ": über die Grenze gerutscht");
                 button.Press(arrow, arrow);
