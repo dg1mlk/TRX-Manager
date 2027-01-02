@@ -231,7 +231,7 @@ internal static class Js8SelfTest
     private static void Presets()
     {
         var list = DigitalPresets.For("JS8");
-        Check(list.Count == 10 && list.All(p => p is { RigMode: "DATA-USB", Decodable: true } && p.Band != "DWD"), "Frequenzliste");
+        Check(list.Count == 11 && list.Any(p => p.Band == "2 m") && list.All(p => p is { RigMode: "DATA-USB", Decodable: true } && p.Band != "DWD"), "Frequenzliste");
         Check(DigitalPresets.TxHint("JS8", 14078000, 1500) is null && DigitalPresets.TxHint("JS8", 14300000, 1500) is not null, "Hinweis auf falsche Frequenz");
         Check(DigitalFilter.WantedHz("JS8", 'C') == 3000 && DigitalFilter.WantedHz("JS8", '3') == 0, "Filterbreite");
         foreach (string mode in new[] { "JS8" }) Check(new DecoderSelection(mode).Settings(12000).Mode == DecodeMode.JS8 && TxSignal.CanSend(mode), "Betriebsart wählbar");
