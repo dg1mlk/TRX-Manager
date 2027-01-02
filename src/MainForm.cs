@@ -2178,6 +2178,7 @@ namespace Ft991aBackup
         {
             livePage.ShowValue(k, v); LiveFuncStrip.Publish(k, v); meter.SetGain(k, v);
             if (bandScope != null) bandScope.ShowValue(k, v);
+            if (liveAudio != null) liveAudio.ShowValue(k, v);
         }
 
         private void OnLiveState(bool ok, string text, bool simulate)

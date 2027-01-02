@@ -572,6 +572,8 @@ namespace Ft991aBackup
             };
         }
 
+        private static byte ToneSub(byte[] tone) { return tone.Length >= 1 && tone[0] == 0x02 ? (byte)0x01 : (byte)0x00; }
+
         private static readonly CivFunc[] FuncMap =
         {
             Level("AG0", 0x01),   // AF-Pegel 14 01
@@ -609,6 +611,25 @@ namespace Ft991aBackup
             ScopeByte("ZV", 0x1A, 2),   // Scope-Geschwindigkeit FAST/MID/SLOW
             ScopeByte("ZW", 0x1D, 1),   // Scope-VBW schmal/breit
             ScopeByte("ZH", 0x17, 1),   // Scope HOLD
+            // Ton beim Senden und Empfangen 16 5D, Ziffern wie am Gerät (siehe RelayTone) // ungeprüft am Gerät
+            ByteFunc("CT0", new byte[] { 0x16, 0x5D }, Enumerable.Range(0, 10).SelectMany(i => new object[] { i.ToString(CultureInfo.InvariantCulture), i }).ToArray()),
+            new CivFunc
+            {
+                // CTCSS-Ton beim Senden in Zehntel Hertz: 1B 00 (Repeater tone), bei TSQL 1B 01 (TSQL tone) // ungeprüft am Gerät
+                Prefix = "CN0",
+                Read = b =>
+                {
+                    var t = b.Query(0x16, 0x5D); var d = t == null ? null : b.Query(0x1B, ToneSub(t));
+                    int v = d != null && d.Length >= 3 ? Bcd.FromBcd(d, 0, 3) : -1;
+                    return d == null ? null : v < 0 ? "?;" : "CN0" + v.ToString("0000", CultureInfo.InvariantCulture) + ";";
+                },
+                Write = (b, s) =>
+                {
+                    int v; byte[] t;
+                    return int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out v) && v >= 670 && v <= 2541 && (t = b.Query(0x16, 0x5D)) != null
+                        && b.Set(Cat(new byte[] { 0x1B, ToneSub(t) }, Bcd.ToBcd(v, 3)));
+                }
+            },
             new CivFunc
             {
                 // ATT/AMP in einem Knopf: 0 = beides aus, 1 = ATT (11), 2 = P.AMP1, 3 = P.AMP2 (16 02).
