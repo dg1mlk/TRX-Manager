@@ -85,7 +85,7 @@ namespace Ft991aBackup
 
         private static void Find()
         {
-            foreach (var (text, call, wpm, tone) in new[] { ("DB0ZU", "DB0ZU", 12.0, 700.0), ("DE DB0ISM", "DB0ISM", 20, 1040), ("DM0ULR JO40", "DM0ULR", 30, 612), ("DB0EL", "DB0EL", 25, 1250) })
+            foreach (var (text, call, wpm, tone) in new[] { ("DB0ZU", "DB0ZU", 12.0, 700.0), ("DE DB0ISM", "DB0ISM", 20, 1040), ("DM0ULR JO40", "DM0ULR", 30, 612), ("DB0EL", "DB0EL", 25, 1250), ("DB0VTL/R", "DB0VTL", 20, 800), ("DB0TA", "DB0TA", 42, 2000) })
             {
                 var clean = Search(Signal(text, wpm, tone, -6, 3, false));
                 Check(clean.Count == 1 && clean[0].Call == call && Math.Abs(clean[0].ToneHz - tone) < 15 && Math.Abs(clean[0].Wpm - wpm) < wpm * .06,
