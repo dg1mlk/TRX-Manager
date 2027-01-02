@@ -41,7 +41,7 @@ namespace Ft991aBackup
         /// <summary>Solange noch keine Meldung da ist: was hier erscheint und wie man anfängt.</summary>
         private readonly EmptyHint noSpots;
         private readonly LinkLabel resetFilters = new LinkLabel { AutoSize = true, Margin = new Padding(0, 8, 0, 0), Font = new Font("Segoe UI", 9.5f), Text = L.T("Filter zurücksetzen") };
-        private readonly Label hint = new Label { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+        private readonly HintLabel hint = new HintLabel();
         private readonly TextBox console = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, Font = new Font("Consolas", 9f), WordWrap = false };
         private readonly TextBox command = new TextBox { Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Consolas", 9.5f) };
         private readonly CardPanel consoleCard = new CardPanel { Dock = DockStyle.Right, Width = 380 };

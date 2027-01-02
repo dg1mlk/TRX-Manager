@@ -22,6 +22,14 @@ namespace Ft991aBackup
         /// <summary>Zeilenhöhe der Menütabellen: zwei Textzeilen.</summary>
         public const int RowHeight = 50;
 
+        /// <summary>Niedriges Fenster: Das Feld gibt der Tabelle Platz ab, sonst bliebe kaum eine Zeile übrig.</summary>
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            int height = ClientSize.Height < 260 ? 70 : 118;
+            if (strip.Height != height) strip.Height = height;
+            base.OnLayout(e);
+        }
+
         public void Show(string head, string details) { title.Text = head; text.Text = details; }
         public void Clear() { Show("", L.T("Zeile anklicken: Hier stehen die ganze Beschreibung und die möglichen Werte.")); }
 

@@ -24,6 +24,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Live-Betrieb: Das Feld „Funktion suchen“ ist entfallen. Der Zustand steht jetzt kurz ganz rechts in der Reiterzeile („● Live“), in jedem Reiter sichtbar, der ganze Satz als Kurzhilfe. Die Zeile im Reiter erscheint nur noch, wenn kein Gerät läuft und etwas zu tun ist.
 
 ### Behoben
+- Schmales Fenster, zum Beispiel zwei Fenster nebeneinander: Im Live-Betrieb, bei den Baken, Speicherkanälen und Menü-Einstellungen waren rechts Tasten und Auswahlfelder abgeschnitten. Sie stehen jetzt in einer zweiten Zeile. Lange Hinweise unten in den Listen brechen um.
+- Nach dem Vergrößern des Fensters ragte der Wert von MIC GAIN rechts über den Rand.
 - Live-Betrieb: In niedrigen Fenstern waren unten Zeilen abgeschnitten, zum Beispiel „Relais“. Wird es eng, gibt zuerst das Band-Scope etwas Höhe ab, danach gibt es einen Bildlauf.
 - Live-Betrieb: Die Wahl von Band und Betriebsart in der aufklappbaren Liste blieb oft ohne Wirkung. Jede Meldung des Geräts setzte die offene Liste auf das bisherige Band zurück, und der Klick ging verloren. Die Liste bleibt jetzt stehen, die Wahl ist sofort zu sehen. Wechselt das Gerät nicht, sagt das Programm es. Zur Wahl stehen nur Bänder, die das Gerät empfängt.
 - Senden über Relais mit Ablage (Icom): Nach dem Umschalten in den Datenmodus (PTT mit dem PC-Mikrofon, Rufton) prüft das Programm die Ablage noch einmal und sendet nicht, wenn das Gerät sie geändert hat. Gleich nach dem Tasten, auch mit dem Knopf TX, fragt es die Sendefrequenz ab und bricht ab, bevor ein Ton vom PC hinausgeht, wenn das Gerät auf einer anderen Frequenz sendet. Die Meldung nennt beide Frequenzen.

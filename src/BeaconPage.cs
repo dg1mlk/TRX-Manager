@@ -113,7 +113,7 @@ namespace Ft991aBackup
         private static readonly ListColumns.Optional[] Drop2 = { new(4), new(3, 70) };
         private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 26, BorderStyle = BorderStyle.None, IntegralHeight = false, Font = new Font("Segoe UI", 9.5f) };
         private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = 26 };
-        private readonly Label hint = new Label { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+        private readonly HintLabel hint = new HintLabel();
         private readonly CardPanel card = new CardPanel();
         // Mitlesen der angeklickten Dauerbake (CW-Decoder des Reiters Digital, eigener Leser am gemeinsamen Toneingang)
         private readonly BeaconCwPanel cwPanel = new BeaconCwPanel();
@@ -124,7 +124,7 @@ namespace Ft991aBackup
         private bool noInput;
         /// <summary>Toneingang wie im Reiter Digital (setzt das Hauptfenster).</summary>
         internal Func<Digital.AudioInputDevice> AudioInput = () => Digital.DigitalAudioInput.FindRigInput();
-        private readonly FlowLayoutPanel locatorBox = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 200, WrapContents = false, FlowDirection = FlowDirection.RightToLeft, Margin = Padding.Empty };
+        private readonly FlowLayoutPanel locatorBox = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, FlowDirection = FlowDirection.RightToLeft, Margin = Padding.Empty };
         private readonly TextBox locator = new TextBox { Width = 76, BorderStyle = BorderStyle.FixedSingle, CharacterCasing = CharacterCasing.Upper, MaxLength = 6 };
         private readonly Timer tick = new Timer { Interval = 250 };
         private long lastSecond = -1;
@@ -193,7 +193,7 @@ namespace Ft991aBackup
                 for (int i = 0; i < bandButtons.Length; i++)
                 {
                     bandButtons[i].Text = compact ? BeaconSchedule.BandNames[i] : full[i];
-                    bandButtons[i].Width = compact ? 64 : BandWidth;
+                    bandButtons[i].Width = compact ? 56 : BandWidth;
                 }
             };
 

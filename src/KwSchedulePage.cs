@@ -44,7 +44,7 @@ namespace Ft991aBackup
         private readonly KwViewRow viewRow;
         private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 26, BorderStyle = BorderStyle.None, IntegralHeight = false, Font = new Font("Segoe UI", 9.5f) };
         private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = 26 };
-        private readonly Label hint = new Label { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+        private readonly HintLabel hint = new HintLabel();
         private readonly CardPanel card = new CardPanel();
         /// <summary>Angaben zur gewählten Sendung: Standort, Leistung, Entfernung/Richtung, Sprachen, Ziel, Gültigkeit.</summary>
         private readonly Panel detail = new Panel { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(12, 6, 12, 4) };
