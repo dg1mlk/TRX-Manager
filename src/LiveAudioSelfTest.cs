@@ -381,6 +381,10 @@ namespace Ft991aBackup
             Check(meters.Feed(first) == null && meters.Feed(gap) == null && gap is { PoRaw: 40, SwrRaw: 5, AlcRaw: 0 }, "Messwerte: eine verlorene Antwort löscht die Anzeige");
             TxMeters ssb = new(TxJob.PcVoice(), 'C'), button = new(TxJob.Voice(), '2');
             Check(ssb.Hint(true, 3000) == null && ssb.Hint(true, 7000) != null && button.Hint(true, 60000) == null && button.Hint(false, 3000) != null, "Messwerte: Hinweise in SSB");
+            var quiet = new QuietMicrophone();
+            Check(quiet.Feed(true, -35, 49, 1000) == null && quiet.Feed(true, -60, 49, 4900) == null && quiet.Feed(true, -60, 49, 5000) is { } tooQuiet && tooQuiet.Contains("−35") && tooQuiet.Contains("88 %")
+                && quiet.Feed(true, -12, 88, 5100) == null && quiet.Feed(true, -60, 88, 20000) == null && quiet.Feed(false, -60, 88, 20100) == null, "Mikrofon zu leise: Hinweis");
+            Check(20 * Math.Log10(PcMicrophone.Factor(88) / PcMicrophone.Factor(49)) is > 23 and < 24 && QuietMicrophone.Text(-45, 60).Contains("Windows") && !QuietMicrophone.Text(-70, 50).Contains('('), "Mikrofon zu leise: Vorschlag");
             Check(MeterCal.PoPos(5, 50) > 0.3, "Messwerte: 5 W im Balken kaum zu sehen");
         }
 
