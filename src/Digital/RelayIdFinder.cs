@@ -17,20 +17,20 @@ internal sealed record RelayIdHit(string Call, double Seconds, double ToneHz, do
 internal static class RelayIdFinder
 {
     internal const int SampleRate = 8000;
-    internal const double SlowestWpm = 10, FastestWpm = 36;
+    internal const double SlowestWpm = 10, FastestWpm = 45;
     /// <summary>So viel Ton muss vor und hinter der Null liegen, damit auch eine langsame Kennung ganz darin ist.</summary>
     internal const double SecondsBefore = 50 * 1.2 / SlowestWpm, SecondsAfter = 75 * 1.2 / SlowestWpm;
 
     private const int StepSamples = 40;                               // 5 ms
     private const double StepSeconds = StepSamples / (double)SampleRate;
-    private const double LowestHz = 400, HighestHz = 1500, SpacingHz = 25;
+    private const double LowestHz = 325, HighestHz = 2200, SpacingHz = 25;
     private const double NeedScore = .62, NeedLetter = .35;           // Güte insgesamt und je Zeichen (1 = ungestört)
     private const double UnitCost = .55;                              // sonst wächst das Rufzeichen in die Stille hinein
-    private static readonly double[] Gaps = [2.5, 3, 3.5, 4, 4.5];    // Pause zwischen Zeichen in Punktlängen
+    private static readonly double[] Gaps = [2, 2.5, 3, 3.5, 4, 5, 6];    // Pause zwischen Zeichen in Punktlängen
 
     /// <summary>Morsezeichen in Punktlängen, samt den Pausen darin.</summary>
     private sealed record Letter((int Start, int End, bool On)[] Parts, int Length);
-    private static readonly Dictionary<char, Letter> Letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0".ToDictionary(c => c, Build);
+    private static readonly Dictionary<char, Letter> Letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0/".ToDictionary(c => c, Build);
 
     private static Letter Build(char c)
     {
@@ -247,6 +247,15 @@ internal static class RelayIdFinder
                 const double tail = 5.5;              // danach muss Ruhe sein (Wortpause)
                 double quiet = -On(b.End, b.End + tail * unit);
                 if (quiet / tail + .2 >= NeedLetter) done.Add((b.Text, b.Sum + quiet, Math.Min(b.Weakest, quiet / tail + .2), b.Units + 5));
+                // oder es geht mit „/R“ weiter, wie es z. B. SvxLink anhängt
+                foreach (double g in Gaps)
+                {
+                    var (units, more) = (Letters['/'].Length, Letters['R'].Length);
+                    var a = Best('/', b.End + g * unit);
+                    var z = Best('R', a.At + (units + g) * unit);
+                    double gap = -On(b.End, a.At), gap2 = -On(a.At + units * unit, z.At), weakest = Math.Min(Math.Min(b.Weakest, Math.Min(a.Weakest, z.Weakest)), Math.Min(gap, gap2) / g + .15);
+                    if (weakest >= NeedLetter) done.Add((b.Text, b.Sum + a.Sum + gap + z.Sum + gap2 - .6 * Math.Abs(g - 3) - UnitCost * (2 * g + units + more), weakest, b.Units + units + more + 6));
+                }
             }
         }
         if (done.Count == 0) return null;
@@ -262,24 +271,26 @@ internal static class RelayIdFinder
     // ------------------------------------------------------------------ zweite Stufe: erwartete Hüllkurve jeder Lesart vergleichen
 
     /// <summary>Striche und Punkte des ganzen Rufzeichens in Punktlängen, dazu der Beginn der Null und die Länge.</summary>
-    private static ((int Start, int End)[] Marks, int Zero, int Length) Pattern(string call)
+    private static ((double Start, double End)[] Marks, double Zero, double Length) Pattern(string call, double gap)
     {
-        var marks = new List<(int, int)>();
-        int at = 0, zero = 0;
+        var marks = new List<(double, double)>();
+        double at = 0, zero = 0;
         foreach (char c in call)
         {
             if (c == '0') zero = at;
             foreach (var (s, e, on) in Letters[c].Parts) if (on) marks.Add((at + s, at + e));
-            at += Letters[c].Length + 3;
+            at += Letters[c].Length + gap;
         }
-        return ([.. marks], zero, at - 3);
+        return ([.. marks], zero, at - gap);
     }
+
+    private static readonly string[] Ends = ["", "/R"];
 
     /// <summary>Ton, Tempo und Lage fein nachstellen und alle Lesarten damit vergleichen; so lassen sich B und K oder S und N unter Sprache besser trennen.</summary>
     private static RelayIdHit Refine(float[] audio, int steps, Candidate c, IReadOnlyCollection<string> listed)
     {
         int filter = Math.Clamp((int)Math.Round(c.Unit * .6), 3, 8);
-        int low = Math.Max(0, (int)(c.Zero - 50 * c.Unit)), n = Math.Min(steps, (int)(c.Zero + 80 * c.Unit)) - low;
+        int low = Math.Max(0, (int)(c.Zero - 50 * c.Unit)), n = Math.Min(steps, (int)(c.Zero + 110 * c.Unit)) - low;
 
         double Mark(double[] level)
         {
@@ -290,7 +301,7 @@ internal static class RelayIdFinder
             v.Sort();
             return v.Count == 0 ? 1 : v[v.Count / 2];
         }
-        double Fit(double[] level, double mark, ((int Start, int End)[] Marks, int Zero, int Length) p, double unit, double zero)
+        double Fit(double[] level, double mark, ((double Start, double End)[] Marks, double Zero, double Length) p, double unit, double zero)
         {
             double begin = zero - p.Zero * unit - low, sum = 0;
             int from = Math.Max(0, (int)(begin - 3 * unit)), to = Math.Min(n, (int)(begin + (p.Length + 6) * unit)), j = 0;
@@ -306,26 +317,30 @@ internal static class RelayIdFinder
             return sum / unit;
         }
 
-        (double Fit, double Unit, double Zero, double Hz, double[] Level, double Mark) best = (double.MinValue, 0, 0, 0, [], 1);
-        var first = Pattern(c.Call);
+        (double Fit, double Unit, double Zero, double Hz, double[] Level, double Mark, double Gap) best = (double.MinValue, 0, 0, 0, [], 1, 3);
         for (double offset = -12; offset <= 12; offset += 6)
         {
             var level = Magnitude(Mix(audio, c.Hz + offset, low, n), filter, filter);
             double mark = Mark(level);
-            for (int a = -6; a <= 6; a++)
-                for (int b = -4; b <= 4; b++)
+            // Manche Kennungsgeber lassen zwischen den Zeichen mehr oder weniger Platz als drei Punktlängen
+            foreach (double gap in Gaps)
+                foreach (string end in Ends)
                 {
-                    double unit = c.Unit * (1 + a * .01), zero = c.Zero + b * c.Unit * .12, fit = Fit(level, mark, first, unit, zero);
-                    if (fit > best.Fit) best = (fit, unit, zero, c.Hz + offset, level, mark);
+                    var first = Pattern(c.Call + end, gap);
+                    for (int a = -6; a <= 6; a++)
+                        for (int b = -4; b <= 4; b++)
+                        {
+                            double unit = c.Unit * (1 + a * .01), zero = c.Zero + b * c.Unit * .12, fit = Fit(level, mark, first, unit, zero);
+                            if (fit > best.Fit) best = (fit, unit, zero, c.Hz + offset, level, mark, gap);
+                        }
                 }
         }
         var calls = new HashSet<string>(listed.Where(Readable));
         for (char l = 'A'; l <= 'R'; l++) foreach (string s in c.Suffixes) calls.Add("D" + l + "0" + s);
         var ranking = calls.Select(call =>
         {
-            var p = Pattern(call);
             double fit = double.MinValue;
-            for (int a = -2; a <= 2; a++)
+            foreach (var p in Ends.Select(end => Pattern(call + end, best.Gap))) for (int a = -2; a <= 2; a++)
                 for (int b = -2; b <= 2; b++) fit = Math.Max(fit, Fit(best.Level, best.Mark, p, best.Unit * (1 + a * .01), best.Zero + b * best.Unit * .12));
             return (Call: call, Fit: fit);
         }).OrderByDescending(r => r.Fit).ThenBy(r => r.Call, StringComparer.Ordinal).ToList();
