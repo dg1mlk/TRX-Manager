@@ -21,7 +21,7 @@ namespace Ft991aBackup
 
         private static HelpDialog open;
         private readonly List<Chapter> chapters;
-        private readonly ListBox toc = new ListBox { Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 30, IntegralHeight = false };
+        private readonly ListBox toc = new ListBox { Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = Px(30), IntegralHeight = false };
         private readonly TextBox search = new TextBox { Dock = DockStyle.Top, BorderStyle = BorderStyle.FixedSingle };
         private readonly RichTextBox view = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None, DetectUrls = false, ScrollBars = RichTextBoxScrollBars.Vertical };
 
@@ -38,21 +38,21 @@ namespace Ft991aBackup
             var t = Theme.Current;
             Text = L.T("Hilfe") + " – " + AppInfo.Name + " " + AppInfo.Version;
             StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = true; MinimizeBox = true;
-            ClientSize = new Size(1040, 720); MinimumSize = new Size(700, 450);
+            ClientSize = new Size(Px(1040), Px(720)); MinimumSize = new Size(Px(700), Px(450));
             BackColor = t.Surface; ForeColor = t.Text; Font = new Font("Segoe UI", 9.5f);
             KeyPreview = true;
             Icon = AppIcon.Shared;
             HandleCreated += (s, e) => Theme.ApplyTitleBar(this, t.IsDark);
 
             chapters = LoadChapters();
-            var left = new Panel { Dock = DockStyle.Left, Width = 270, Padding = new Padding(12, 12, 8, 12), BackColor = t.Surface };
+            var left = new Panel { Dock = DockStyle.Left, Width = Px(270), Padding = new Padding(Px(12), Px(12), Px(8), Px(12)), BackColor = t.Surface };
             search.BackColor = t.Surface2; search.ForeColor = t.Text;
             search.PlaceholderText = L.T("In der Hilfe suchen");
-            var gap = new Panel { Dock = DockStyle.Top, Height = 8, BackColor = t.Surface };
+            var gap = new Panel { Dock = DockStyle.Top, Height = Px(8), BackColor = t.Surface };
             toc.BackColor = t.Surface; toc.ForeColor = t.Text;
             left.Controls.Add(toc); left.Controls.Add(gap); left.Controls.Add(search);
             var line = new Panel { Dock = DockStyle.Left, Width = 1, BackColor = t.Border };
-            var right = new Panel { Dock = DockStyle.Fill, Padding = new Padding(24, 16, 12, 8), BackColor = t.LogBg };
+            var right = new Panel { Dock = DockStyle.Fill, Padding = new Padding(Px(24), Px(16), Px(12), Px(8)), BackColor = t.LogBg };
             view.BackColor = t.LogBg; view.ForeColor = t.Text;
             right.Controls.Add(view);
             Controls.Add(right); Controls.Add(line); Controls.Add(left);
@@ -131,9 +131,9 @@ namespace Ft991aBackup
             var c = (Chapter)toc.Items[e.Index];
             bool sel = (e.State & DrawItemState.Selected) != 0;
             using (var b = new SolidBrush(sel ? Theme.Mix(t.Surface, t.Accent, 0.25f) : t.Surface)) e.Graphics.FillRectangle(b, e.Bounds);
-            if (sel) using (var b = new SolidBrush(t.Accent)) e.Graphics.FillRectangle(b, e.Bounds.X, e.Bounds.Y + 5, 3, e.Bounds.Height - 10);
-            if (c.IsChangelog) using (var p = new Pen(t.Border)) e.Graphics.DrawLine(p, e.Bounds.X + 8, e.Bounds.Y, e.Bounds.Right - 8, e.Bounds.Y);
-            var r = new Rectangle(e.Bounds.X + 12, e.Bounds.Y, e.Bounds.Width - 16, e.Bounds.Height);
+            if (sel) using (var b = new SolidBrush(t.Accent)) e.Graphics.FillRectangle(b, e.Bounds.X, e.Bounds.Y + Px(5), Px(3), e.Bounds.Height - Px(10));
+            if (c.IsChangelog) using (var p = new Pen(t.Border)) e.Graphics.DrawLine(p, e.Bounds.X + Px(8), e.Bounds.Y, e.Bounds.Right - Px(8), e.Bounds.Y);
+            var r = new Rectangle(e.Bounds.X + Px(12), e.Bounds.Y, e.Bounds.Width - Px(16), e.Bounds.Height);
             TextRenderer.DrawText(e.Graphics, c.Title, sel ? SelectedFont : toc.Font, r, t.Text,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
         }
@@ -161,9 +161,9 @@ namespace Ft991aBackup
                 else if (num.Success) { level = num.Groups[1].Value.Length > 0 ? 2 : 1; indent = num.Groups[2].Value + ".\t"; line = num.Groups[3].Value; }
                 // Absatz mit hängendem Einzug, damit umbrochene Zeilen bündig unter dem Text stehen
                 view.SelectionStart = view.TextLength;
-                view.SelectionIndent = level == 0 ? 0 : level * 22 - 8;
-                view.SelectionHangingIndent = level == 0 ? 0 : 22;
-                view.SelectionTabs = level == 0 ? new int[0] : new[] { level * 22 + 14 };
+                view.SelectionIndent = level == 0 ? 0 : level * Px(22) - Px(8);
+                view.SelectionHangingIndent = level == 0 ? 0 : Px(22);
+                view.SelectionTabs = level == 0 ? new int[0] : new[] { level * Px(22) + Px(14) };
                 if (indent.Length > 0) Append(indent, body, t.Accent);
                 // **fett** und `code` inline
                 foreach (Match part in Regex.Matches(line, @"\*\*(.+?)\*\*|`(.+?)`|[^*`]+|[*`]"))

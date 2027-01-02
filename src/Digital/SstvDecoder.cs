@@ -37,7 +37,8 @@ internal sealed class SstvDecoder
     private const int RingSize = 1 << 17, RingMask = RingSize - 1;
 
     private readonly SstvSettings _settings;
-    private readonly bool _auto;
+    /// <summary>Von Hand gewähltes Verfahren für Bilder, deren Kopf fehlt; null = nur über den VIS-Kopf.</summary>
+    private SstvModeSpec? _manual;
 
     // Basisband um 1750 Hz mit rund 11–12 kHz Abtastrate, dazu laufende Summen für die Frequenzmessung
     private readonly int _decimation;
@@ -54,9 +55,11 @@ internal sealed class SstvDecoder
     private double _noise;               // Beitrag des Rauschens zum Phasendifferenz-Produkt je Sample
     private readonly double _noiseCorrelation;
     private double _offset;              // Ablage des Senders gegenüber der Sollfrequenz in Hz
-    private bool _active, _complete, _startedByVis;
+    private bool _active, _startedByVis;
     private int _lineNumber, _group;
     private long _lastRealSync;
+    private double _syncRate;            // Anteil gefundener Zeilen-Syncs in den letzten Sekunden
+    private long _lostSince;             // 0 = Syncs kommen
 
     // Zeilenraster: Sync der Zeilengruppe k liegt bei _start + k · _period
     private double _start, _period, _priorStart, _priorPeriod;
@@ -75,7 +78,7 @@ internal sealed class SstvDecoder
     /// (höchstens 3 s ohne Sync) – ein abgebrochenes Bild blockiert die übrige Auto-Erkennung nicht bis zum
     /// rechnerischen Bildende.
     /// </summary>
-    internal bool IsReceivingImage => _auto && _active && _count - _lastRealSync < _rate * 3;
+    internal bool IsReceivingImage => _manual is null && _active && _count - _lastRealSync < _rate * 3;
 
     public event Action<string>? StatusChanged;
     public event Action<string, int, int>? ImageStarted;
@@ -88,8 +91,7 @@ internal sealed class SstvDecoder
     public SstvDecoder(int sampleRate, SstvSettings settings)
     {
         _settings = settings;
-        _auto = settings.Mode.StartsWith("Auto", StringComparison.OrdinalIgnoreCase);
-        if (!_auto) _mode = Modes.FirstOrDefault(mode => mode.Name == settings.Mode) ?? Modes[0];
+        _manual = Find(settings.Mode);
         _decimation = Math.Max(1, sampleRate / 11000);
         _rate = sampleRate / (double)_decimation;
 
@@ -114,6 +116,23 @@ internal sealed class SstvDecoder
         _inI = new double[_taps.Length];
         _inQ = new double[_taps.Length];
         _step = 2 * Math.PI * (Center + settings.FrequencyCorrectionHz) / sampleRate;
+    }
+
+    private static SstvModeSpec? Find(string name) => Modes.FirstOrDefault(mode => mode.Name == name);
+
+    /// <summary>
+    /// Verfahren von Hand wählen (unbekannter Name = automatisch), auch während des Empfangs. Ein VIS-Kopf hat immer Vorrang, und
+    /// ein darüber begonnenes Bild läuft weiter, solange seine Zeilen ankommen. Gesucht wird auch im Ton der letzten Sekunden.
+    /// </summary>
+    internal void Select(string name)
+    {
+        var mode = Find(name);
+        if (mode == _manual) return;
+        _manual = mode;
+        if (mode is null) return;
+        if (_active && !_startedByVis && _mode != mode) { _active = false; _mode = null; }
+        _syncScores.Clear();
+        _scoreStart = Math.Max(1, _count - 8 * _rate);
     }
 
     public void Process(short[] samples)
@@ -160,10 +179,19 @@ internal sealed class SstvDecoder
     {
         // Auch während eines Bildes: ein neuer VIS-Kopf heißt, dass das alte Bild abgebrochen wurde
         TryDetectVis();
-        if (_mode is null || _complete) return;
-        if (!_active) SearchLines(_mode);
+        // Ein Bild, dessen Zeilen ausbleiben, steht der Suche nicht im Weg: Die Gegenstation kann längst mit einem neuen begonnen haben
+        if (_manual is not null && (!_active || _lostSince > 0)) SearchLines(_manual);
+        else { _syncScores.Clear(); _scoreStart = 0; }
         while (_active && _mode is not null && TryDecodeGroup(_mode)) { }
+        // Mitten im Bild eingestiegen: Das Ende ist nicht an der Zeilenzahl zu erkennen
+        if (!_active || _startedByVis || _lostSince == 0 || _count - _lostSince < EndAfterSeconds * _rate) return;
+        StatusChanged?.Invoke(L.F("{0}: Signal zu Ende – warte auf das nächste Bild", _mode!.Name));
+        _active = false;
+        _mode = null;
     }
+
+    /// <summary>Ohne VIS-Kopf begonnenes Bild: so lange ohne Zeilen-Syncs, dann ist es zu Ende.</summary>
+    private const int EndAfterSeconds = 5;
 
     private int Samples(double ms) => Math.Max(1, (int)Math.Round(ms * _rate / 1000));
 
@@ -260,7 +288,7 @@ internal sealed class SstvDecoder
         // Der nächste Kopf kann frühestens nach diesem beginnen
         _visBlockedUntil = _count + Samples(300);
         var mode = Modes.FirstOrDefault(m => m.VisCode == (code & 127));
-        if (mode is null || !_auto && mode != _mode) return;
+        if (mode is null) return;
 
         _mode = mode;
         _offset = offset;
@@ -277,7 +305,9 @@ internal sealed class SstvDecoder
     private void StartImage(SstvModeSpec mode, double firstSync)
     {
         _active = true;
-        _complete = false;
+        _mode = mode;
+        _syncRate = 1;
+        _lostSince = 0;
         _lineNumber = _group = 0;
         _lastRealSync = _count;
         _start = _priorStart = firstSync;
@@ -292,33 +322,37 @@ internal sealed class SstvDecoder
     }
 
     /// <summary>
-    /// Fest eingestellter Modus ohne VIS (mitten im Bild eingeschaltet): beginnt, sobald vier
-    /// Zeilen-Syncs im richtigen Abstand aufeinander folgen.
+    /// Von Hand gewähltes Verfahren ohne VIS (mitten im Bild eingeschaltet): beginnt, sobald genug Zeilen-Syncs im
+    /// richtigen Abstand aufeinander folgen. Die kurzen Syncs von Martin ahmt Rauschen leichter nach, daher dort mehr.
     /// </summary>
     private void SearchLines(SstvModeSpec mode)
     {
         var length = Samples(mode.SyncMs);
         var millisecond = _rate / 1000;
         var period = PeriodMs(mode) * (1 + _settings.SlantPpm / 1e6);
-        if (_syncScores.Count == 0) _scoreStart = Math.Max(0, _count - length - 1);
+        var lines = mode.SyncMs < 6 ? 8 : 5;
+        if (_scoreStart <= 0) _scoreStart = Math.Max(1, _count - length - 1);
         while (_scoreStart + _syncScores.Count * millisecond + length <= _count - 1)
         {
             var at0 = _scoreStart + _syncScores.Count * millisecond;
             _syncScores.Add(Math.Max(ToneShare(at0, length, 1200),
                 Math.Max(ToneShare(at0, length, 1140), ToneShare(at0, length, 1260))));
-            var first = _syncScores.Count - 2 - (int)Math.Ceiling(3 * period);
+            var first = _syncScores.Count - 2 - (int)Math.Ceiling((lines - 1) * period);
             if (first < 1) continue;
             double Score(int at)
             {
-                double sum = 0, least = 1;
-                for (var k = 0; k < 4; k++)
+                double sum = 0, between = 0;
+                var weak = 0;
+                for (var k = 0; k < lines; k++)
                 {
                     var index = (int)Math.Round(at + k * period);
                     var value = Math.Max(_syncScores[index], Math.Max(_syncScores[index - 1], _syncScores[index + 1]));
                     sum += value;
-                    least = Math.Min(least, value);
+                    if (value < .25) weak++;
+                    // Gegenprobe zwischen den Syncs: Ein Dauerton bei 1200 Hz ist kein Bild
+                    if (k < lines - 1) between += _syncScores[(int)(at + (k + .5) * period)];
                 }
-                return least < .25 ? 0 : sum / 4;
+                return weak > lines / 8 || between / (lines - 1) > .6 * sum / lines ? 0 : sum / lines;
             }
             var score = Score(first);
             if (score > .5)
@@ -372,12 +406,8 @@ internal sealed class SstvDecoder
         if (_lineNumber < mode.Height) return true;
 
         _active = false;
-        if (_auto)
-        {
-            StatusChanged?.Invoke(L.F("{0}: Bild vollständig – warte auf nächstes VIS", mode.Name));
-            _mode = null;
-        }
-        else _complete = true;
+        StatusChanged?.Invoke(L.F("{0}: Bild vollständig – warte auf das nächste Bild", mode.Name));
+        _mode = null;
         return false;
     }
 
@@ -392,8 +422,9 @@ internal sealed class SstvDecoder
             shares[k] = ToneShare(first + k, length, 1200 + _offset);
             if (shares[k] > shares[best]) best = k;
         }
-        if (shares[best] < .4 || best == 0 || best == shares.Length - 1) { _missedSyncs++; _proof.Add(false); return; }
+        if (shares[best] < .4 || best == 0 || best == shares.Length - 1) { _missedSyncs++; _proof.Add(false); CountSync(mode, false); return; }
         _missedSyncs = 0;
+        CountSync(mode, true);
         if (_proof.Add(true)) ImageProven?.Invoke();
         _lastRealSync = _count;
 
@@ -425,6 +456,13 @@ internal sealed class SstvDecoder
             _jumps = 0;
         }
         FitLines();
+    }
+
+    private void CountSync(SstvModeSpec mode, bool found)
+    {
+        _syncRate += ((found ? 1 : 0) - _syncRate) * Math.Clamp(PeriodMs(mode) / 3000, .1, .5);
+        if (_syncRate >= .35) _lostSince = 0;
+        else if (_lostSince == 0) _lostSince = _count;
     }
 
     /// <summary>

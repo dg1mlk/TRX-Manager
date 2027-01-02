@@ -154,6 +154,9 @@ namespace Ft991aBackup
                 case 0x07: return len <= 2 ? null : "unbekannt";                  // VFO-Betrieb wählen (kein Speichern)
                 case 0x08: return len <= 3 || (len == 4 && sub == 0xA0) ? null : "unbekannt"; // Speicherkanal bzw. -gruppe (A0) aufrufen (kein Speichern)
                 case 0x0C: return len == 1 ? null : "unbekannt";                  // Ablage lesen (setzen: 0D, nie)
+                case 0x25: return sub == 0x01 && len == 2 || sub == 0x01 && len == 7 && splitWrite ? null : "unbekannt"; // Frequenz des anderen VFO: setzen nur für den Sendeweg
+                case 0x26: return sub == 0x01 && len == 2 || sub == 0x01 && len == 5 && splitWrite ? null : "unbekannt"; // Betriebsart ebenso
+                case 0x0F when splitWrite && len == 2 && (sub == 0x01 || sub == 0x11 || sub == 0x12): return null; // WithSplitWrite: Split ein, frühere Ablage zurück
                 case 0x0F: return len == 1 || (len == 2 && (sub == 0x00 || sub == 0x10)) ? null : "unbekannt"; // Split/Ablage lesen oder ausschalten, nie einschalten
                 case 0x11: return len <= 2 ? null : "unbekannt";                  // Abschwächer
                 case 0x14: return sub >= 0x01 && sub <= 0x12 && (len == 2 || len == 4) ? null : "unbekannt"; // Pegel lesen/setzen
@@ -167,6 +170,7 @@ namespace Ft991aBackup
                     if (sub == 0x00) return len == 4 || len == 6 || restoreDepth > 0 ? null : "unbekannt"; // Speicher lesen (2 bzw. 4 Byte Adresse)
                     if (sub == 0x01 || sub == 0x02 || sub == 0x05) return null; // nur lesen (Länge oben geprüft)
                     return "unbekannt";
+                case 0x1B: return (sub == 0x00 || sub == 0x01) && (len == 2 || len == 5) ? null : "unbekannt"; // CTCSS-Tonfrequenz lesen/setzen (Sendeton, Tonsquelch)
                 case 0x1C: return len <= 3 ? null : "unbekannt";                  // 1C 00 lesen/00, 1C 01 Tuner aus/ein/lesen
                 case 0x21: return len == 2 && (sub == 0x00 || sub == 0x01) ? null : "unbekannt"; // RIT nur lesen
                 case 0x27:                                                          // Spektrum-Scope (nur Anzeige)
@@ -210,7 +214,7 @@ namespace Ft991aBackup
         }
 
         private static readonly Regex KenwoodAllowed = new Regex(
-            @"^(ID|FV|AI0?|IF|FA(\d{11})?|FB|FR[012]?|FT|MD[1-79]?|DA[01]?|SM0?|RM[123]?|AG0(\d{3})?|RG(\d{3})?|SQ0(\d{3})?|PC(\d{3})?|MG(\d{3})?" +
+            @"^(ID|FV|AI0?|IF|BY|FA(\d{11})?|FB|FR[012]?|FT|MD[1-79]?|DA[01]?|SM0?|RM[123]?|AG0(\d{3})?|RG(\d{3})?|SQ0(\d{3})?|PC(\d{3})?|MG(\d{3})?" +
             @"|GC[0-3]?|GT(\d{2})?|NB[0-2]?|NL(\d{3})?|NR[0-2]?|RL(\d{2})?|BC[0-2]?|NT([0-2][01])?|BP(\d{3})?|RA(0[01])?|PA[01]?|FL[12]?" +
             @"|FW(\d{4})?|SH(\d{2})?|SL(\d{2})?|IS( \d{4})?|MC([0-9 ]\d{2})?|MR[01][0-9 ]\d{2}|PS[01]?|RX|PB0?|VX0?|KY|AC|EX\d{3}0000)$",
             RegexOptions.CultureInvariant);
@@ -257,6 +261,19 @@ namespace Ft991aBackup
             menuWrite = (menu, value);
             try { return write(); }
             finally { menuWrite = null; }
+        }
+
+        [ThreadStatic] private static bool splitWrite;
+
+        /// <summary>
+        /// Einzige Stelle, an der Split eingeschaltet und der andere VFO beschrieben wird: der Sendeweg über einen Satelliten, nur nach „Senden vorbereiten“
+        /// im Reiter Satelliten und danach wieder zurück (CivCatBridge.Satellite, Auftrag DG1MLK 2027-01-02).
+        /// </summary>
+        internal static bool WithSplitWrite(Func<bool> write)
+        {
+            splitWrite = true;
+            try { return write(); }
+            finally { splitWrite = false; }
         }
 
         [ThreadStatic] private static byte[] memoryClear;

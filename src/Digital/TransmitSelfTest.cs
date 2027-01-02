@@ -64,7 +64,7 @@ internal static class TransmitSelfTest
             SpectrumTempo();
             Pairs();
             SliderSteps();
-            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); LevelSlider(); LevelPerBand(); SstvPictures(); ShiftWarning(); ShiftDisplay(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
+            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); LevelSlider(); LevelPerBand(); SstvPictures(); ShiftWarning(); ShiftDisplay(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); PreampByBand(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         });
     }
@@ -182,13 +182,52 @@ internal static class TransmitSelfTest
         // Bandgrenzen gelten für das ausgesendete Signal, nicht für die Anzeige
         Check(Plan('C', 14348600, ft8).Error != null && Plan('C', 13998600, ft8).Error == null && Plan('1', 7001000, rtty).Error != null
             && Plan('1', 4585000, rtty).Error != null && Plan('C', 27000000, ft8).Error != null && Plan('C', 5357000, ft8).Error == null, "Bandgrenzen");
-        foreach (var p in DigitalPresets.All.Where(p => p.Band != "DWD" && TxSignal.CanSend(p.Mode)))
+        foreach (var p in DigitalPresets.All.Where(p => p.Band != "DWD" && TxSignal.CanSend(p.Mode) && p.RigMode != "FM"))
         {
             var s = p.Mode == "SSTV" ? TxSignal.Picture(SstvEncoder.Find("Martin M1")!, []) : Signal(p.Mode, p.Mode == "WSPR" ? Call + " JO31 37" : p.Mode.StartsWith("FT", StringComparison.Ordinal) ? "CQ " + Call : "TEST", p.Mode == "CW" ? 700 : p.AudioCenterHz);
             char mode = RigControl.ModeCode(p.RigMode, p.DialHz);
             var plan = Plan(mode, p.DialHz, new TxJob { Name = p.Mode, LowHz = s.LowHz, HighHz = s.HighHz, UsbOnly = s.UsbOnly, CwToneHz = s.CwToneHz });
             Check(plan.Error == null, $"Frequenzliste {p.Mode} {p.DialHz}: {plan.Error}");
+            Check(Logbook.Adif.BandOf(p.DialHz) == p.Band.Replace(" ", "", StringComparison.Ordinal), $"Frequenzliste {p.Mode} {p.DialHz}: Band im Logbuch");
         }
+        PresetsPerRig();
+    }
+
+    /// <summary>2 m und 70 cm nur bei Geräten, die dort empfangen; der Klick stellt Band und Betriebsart wirklich ein.</summary>
+    private static void PresetsPerRig()
+    {
+        bool Until(Func<bool> done) => SpinWait.SpinUntil(done, 8000);
+        var ft8 = new TxJob { Name = "FT8", LowHz = 1500, HighHz = 1550, UsbOnly = true };
+        foreach (var fm in DigitalPresets.All.Where(p => p.RigMode == "FM")) Check(TxPlan.For(new RadioStatus { Valid = true, Mode = '4', FrequencyHz = fm.DialHz, State = '0' }, ft8).Error != null && fm.Note.Contains("nur Empfang", StringComparison.Ordinal), "FM: nur Empfang");
+        var keep = RigProfiles.Current;
+        try
+        {
+            foreach (var rig in RigProfiles.All)
+            {
+                RigProfiles.Current = rig;
+                string[] offered = DigitalPresets.For("FT8").Select(p => p.Band).ToArray();
+                Check(offered.Contains("2 m") == rig.InRxRange(144174000) && offered.Contains("70 cm") == rig.InRxRange(432174000) && offered.Contains("20 m") == rig.InRxRange(14074000), "Frequenzliste " + rig.Id);
+            }
+            Check(!RigProfiles.Ic7300.InRxRange(144174000) && !RigProfiles.Ts590s.InRxRange(432174000) && RigProfiles.Ic7110.InRxRange(432174000), "Bänder der Geräte");
+            RigProfiles.Current = RigProfiles.Ic7110;
+            var sim = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 14074000 };
+            RadioStatus? now = null;
+            var live = new LiveController(() => new CivCatBridge(sim, RigProfiles.Ic7110), _ => { }, RigProfiles.Ic7110);
+            live.StatusChanged += s => Volatile.Write(ref now, s);
+            var control = new RigControl(() => live);
+            live.Start();
+            try
+            {
+                Check(Until(() => Volatile.Read(ref now) is { Valid: true }), "2 m/70 cm: kein Gerätestand");
+                foreach (long hz in new[] { 144174000L, 432174000, 14074000 })
+                {
+                    var p = DigitalPresets.For("FT8").Single(x => x.DialHz == hz);
+                    Check(control.Tune(p.DialHz, p.RigMode, "FT8", digital: true) && Until(() => sim.FrequencyHz == hz && Volatile.Read(ref now) is { Mode: 'C' } s && s.FrequencyHz == hz), "Bandwechsel auf " + p.Band);
+                }
+            }
+            finally { live.Stop(); }
+        }
+        finally { RigProfiles.Current = keep; }
     }
 
     private static void Texts()
@@ -508,10 +547,10 @@ internal static class TransmitSelfTest
                 Check(parts.Exists(p => p.Name == L.T("Ton vom und zum Gerät")) != apart && parts.Exists(p => p.Name == L.T("Audioeingang")) == apart && parts.Exists(p => p.Name == L.T("Tonausgabe")) == apart,
                     $"Bedienzeile {width} px, {mode}: falsche Tonfelder");
                 // alle Felder gleich hoch und auf einer Linie
-                foreach (var name in new[] { mode == "SSTV" ? "Verfahren" : "Ton (Hz)", "Einmessen", "Pegelton 10 s" })
+                foreach (var name in new[] { mode == "SSTV" ? "Verfahren (Senden)" : "Ton (Hz)", "Einmessen", "Pegelton 10 s" })
                     Check(parts.FindLast(p => p.Name == L.T(name)).Bounds.Height == FieldPanel.FieldHeight, $"Bedienzeile {width} px, {mode}: „{name}“ andere Höhe"); // die Beschriftung davor kann genauso heißen
                 foreach (var name in new[] { "Ton vom und zum Gerät", "Audioeingang", "Tonausgabe" })
-                    Check(parts.Find(p => p.Name == L.T(name)).Bounds.Height is 0 or FieldPanel.FieldHeight, $"Bedienzeile {width} px, {mode}: „{name}“ andere Höhe");
+                    Check(parts.Find(p => p.Name == L.T(name)).Bounds.Height is var high && (high == 0 || high == FieldPanel.FieldHeight), $"Bedienzeile {width} px, {mode}: „{name}“ andere Höhe");
                 Check(parts.Find(p => p.Name == L.T("Einmessen")).Bounds.Right == parts.Find(p => p.Name == L.T("Pegelton 10 s")).Bounds.Left, $"Bedienzeile {width} px, {mode}: „Einmessen“ und „Pegelton“ nicht verbunden");
                 bool Shown(string name) => parts.Exists(p => p.Name == L.T(name));
                 Check(Shown("Erkennung neu starten") == (mode is "CW" or "RTTY" or "AUTO" or "FAX" or "SSTV"), $"Bedienzeile {mode}: „Erkennung neu starten“");
@@ -914,7 +953,7 @@ internal static class TransmitSelfTest
         Check(Alc(80, 80, 80, 80, 0, 0, 0, 0) is { HighAlc: false, HadHighAlc: true }, "Hinweis ALC hoch geht nicht weg");
         Check(DigitalPresets.TxHint("WSPR", 21094600, 1500) == null && DigitalPresets.TxHint("FT8", 14074000, 200) == null && DigitalPresets.TxHint("CW", 21340000, 700) == null
             && DigitalPresets.TxHint("WSPR", 0, 1500) == null, "Frequenz passt, trotzdem Hinweis");
-        Check(DigitalPresets.TxHint("WSPR", 21340000, 1500)?.Contains("15 m") == true && DigitalPresets.TxHint("WSPR", 21074000, 1500) != null && DigitalPresets.TxHint("FT8", 144174000, 1500) != null, "Hinweis bei unüblicher Frequenz fehlt");
+        Check(DigitalPresets.TxHint("WSPR", 21340000, 1500)?.Contains("15 m") == true && DigitalPresets.TxHint("WSPR", 21074000, 1500) != null && DigitalPresets.TxHint("FT8", 144300000, 1500)?.Contains("2 m") == true && DigitalPresets.TxHint("FT8", 144174000, 1500) == null && DigitalPresets.TxHint("WSPR", 432300000, 1500) == null, "Hinweis bei unüblicher Frequenz fehlt");
     }
 
     /// <summary>Während der eigenen Sendung bekommen die Decoder Stille: Sie dürfen dabei nichts ausgeben und müssen danach weiter empfangen.</summary>
@@ -1568,9 +1607,9 @@ internal static class TransmitSelfTest
     private static void ShiftDisplay()
     {
         using var display = new RadioDisplay();
-        string Shown(long hz, TxShift? shift, long preview = 0)
+        string Shown(long hz, TxShift? shift, long preview = 0, bool sending = false)
         {
-            display.SetStatus(new RadioStatus { Valid = true, Channel = "000", FrequencyHz = hz, Mode = '2', Shift = shift }, "USB");
+            display.SetStatus(new RadioStatus { Valid = true, Channel = "000", FrequencyHz = hz, Mode = '2', Shift = shift, Transmitting = sending }, "USB");
             display.PreviewHz = preview;
             using var image = new System.Drawing.Bitmap(display.Width, display.Height);
             display.DrawToBitmap(image, display.ClientRectangle);
@@ -1581,6 +1620,8 @@ internal static class TransmitSelfTest
         Check(Shown(7074000, new TxShift(TxShift.Kind.Split, -1, true)) == "SPLIT", "Anzeige SPLIT ohne Sendefrequenz: " + display.ShiftText);
         Check(Shown(7074000, new TxShift(TxShift.Kind.Minus, 6574000, true), 7075000) == "DUP−", "Anzeige beim Abstimmen: " + display.ShiftText);
         Check(Shown(7074000, new TxShift(TxShift.Kind.None, 7074000, true)) == "" && Shown(7074000, null) == "", "Anzeige ohne Ablage: " + display.ShiftText);
+        Check(Shown(145687500, new TxShift(TxShift.Kind.Minus, 145087500, true)) == "DUP− TX 145.087.50" && display.FrequencyText == "145.687.50", "Anzeige Relais, Empfang: " + display.FrequencyText);
+        Check(Shown(145687500, new TxShift(TxShift.Kind.Minus, 145087500, true), 0, true) == "DUP−" && display.FrequencyText == "145.087.50", "Anzeige Relais, Senden: " + display.FrequencyText);
     }
 
     /// <summary>Reiter Digital: Warnung und Knopf zum Ausschalten, „Senden“ tastet nicht, der Knopf schaltet DUP aus.</summary>
@@ -1753,10 +1794,54 @@ internal static class TransmitSelfTest
                 L.Set(lang);
                 string[] tabs = [L.T("Live-Betrieb"), "DX-Cluster", "Digital", L.T("Logbuch"), L.T("KW-Hörplan"), L.T("Baken"), L.T("Speicherkanäle  ") + "505", L.T("Menü-Einstellungen  ") + "430"];
                 var fit = MainForm.TabFit(tabs, 900 - 16 - 36); // Fensterrand, Innenabstand
+                string[] all = [.. tabs, L.T("Satelliten")];
+                var wideFit = MainForm.TabFit(all, 1400);
+                using var tabFont = new System.Drawing.Font("Segoe UI", wideFit.Size);
+                int[] widths = [.. all.Select(s => System.Windows.Forms.TextRenderer.MeasureText(s, tabFont).Width + wideFit.Padding)];
+                int used = widths.Sum(w => w + 4);
+                Check(used <= 1400 && MainForm.TabPush(widths, used + 200) == 200 && MainForm.TabPush(widths, used + 23) == 0 && MainForm.TabPush(widths, used - 5) == 0, $"Reiterzeile {lang}: Lücke vor Speicherkanäle");
+                // Taste „Live“: vier Zustände, jeder passt hinein, die Breite bleibt gleich
+                using var keyFont = new System.Drawing.Font("Segoe UI Semibold", 9f);
+                int keyWidth = MainForm.LiveKeyWidth(keyFont);
+                var keys = new[] { MainForm.LiveKey(false, null, false), MainForm.LiveKey(true, true, false), MainForm.LiveKey(true, false, false), MainForm.LiveKey(true, true, true) };
+                Check(keys.Select(k => k.Kind).SequenceEqual([ButtonKind.Start, ButtonKind.Running, ButtonKind.Silent, ButtonKind.Normal]) && keys.Select(k => k.Text).Distinct().Count() == 4
+                    && MainForm.LiveKey(false, false, true).Kind == ButtonKind.Start && MainForm.LiveKey(true, null, false).Kind == ButtonKind.Normal && MainForm.LiveKey(true, false, true).Kind == ButtonKind.Silent, $"Taste Live {lang}: Zustände");
+                Check(keys.All(k => System.Windows.Forms.TextRenderer.MeasureText(k.Text, keyFont).Width <= keyWidth) && keyWidth <= 112, $"Taste Live {lang}: {keyWidth} Bildpunkte breit");
                 Check(fit.Size > 10, $"Reiterzeile {lang}: Schrift nur {fit.Size} Punkt");
             }
         }
         finally { L.Set(keep); }
+    }
+
+    /// <summary>P.AMP 2 wird auf VHF und UHF nicht angeboten, ein gemeldeter Wert aber gezeigt; die Auswahl geht beim Bandwechsel mit.</summary>
+    private static void PreampByBand()
+    {
+        var keep = RigProfiles.Current;
+        try
+        {
+            foreach (var (id, hz, steps, att) in new[] { ("IC-7110", 14074000L, 3, 2), ("IC-7110", 70200000L, 3, 2), ("IC-7110", 145600000L, 2, 2), ("IC-7110", 433500000L, 2, 2),
+                ("IC-705", 50313000L, 3, 2), ("IC-705", 145600000L, 2, 1), ("IC-7300", 50313000L, 3, 2), ("IC-910H", 145600000L, 2, 2), ("FT-991A", 145600000L, 3, 2) })
+            {
+                RigProfiles.Current = RigProfiles.All.First(r => r.Id == id);
+                LiveFunc amp = LiveFuncs.All.First(f => f.Key == "AMP"), a = LiveFuncs.All.First(f => f.Key == "ATT");
+                Check(amp.OptionsAt(hz).Length == steps && a.OptionsAt(hz).Length == att && amp.OptionsAt(0).Length == amp.Options.Length, $"{id}, {hz} Hz: P.AMP {amp.OptionsAt(hz).Length}, ATT {a.OptionsAt(hz).Length} Stufen");
+            }
+            RigProfiles.Current = RigProfiles.All.First(r => r.Id == "IC-705");
+            using var strip = new LiveFuncStrip("ATT", "AMP");
+            LiveFuncStrip.SetConnected(true);
+            ModernButton att2 = (ModernButton)strip.ControlsOf("ATT").Single(), key = (ModernButton)strip.ControlsOf("AMP").Single();
+            LiveFuncStrip.Publish("ATT", "0"); LiveFuncStrip.Publish("AMP", "1");
+            strip.SetFrequency(14074000);
+            Check(key.Text == "P.AMP1" && att2.Enabled, "Leiste KW: " + key.Text);
+            strip.SetFrequency(145600000);
+            Check(key.Text == "P.AMP" && key.Kind == ButtonKind.Primary && key.Enabled && !att2.Enabled, "Leiste 2 m: " + key.Text);
+            LiveFuncStrip.Publish("AMP", "2");
+            Check(key.Text == "P.AMP2" && key.Enabled, "Leiste 2 m: vom Gerät gemeldete Stufe 2 nicht gezeigt");
+            strip.SetFrequency(14074000);
+            Check(key.Text == "P.AMP2" && att2.Enabled, "Leiste zurück auf KW: " + key.Text);
+            LiveFuncStrip.SetConnected(false);
+        }
+        finally { RigProfiles.Current = keep; }
     }
 
     /// <summary>Tasten neben der Frequenz: je Gerät vollständig, ohne Lücke und ohne Überlappung; RF PWR endet bei der Höchstleistung des Bands.</summary>

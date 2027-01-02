@@ -96,10 +96,10 @@ namespace Ft991aBackup
         private DateTime? fixedTime;
         private DateTime Now { get { return fixedTime ?? Digital.TimeSync.UtcNow.UtcDateTime; } }
 
-        private readonly Panel nowPanel = new Panel { Dock = DockStyle.Top, Height = 88 };
+        private readonly Panel nowPanel = new Panel { Dock = DockStyle.Top, Height = Px(88) };
         private DateTime nextListenerTry = DateTime.MinValue, nextListenerCheck;
-        private readonly FlowLayoutPanel bandBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, WrapContents = false };
-        private const int BandWidth = 120;
+        private readonly FlowLayoutPanel bandBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Px(40), WrapContents = false };
+        private static readonly int BandWidth = Px(120);
         private readonly ModernButton[] bandButtons = new ModernButton[5];
         /// <summary>Dauerbaken je Band: 0 = 10 m, 1 = 2 m, 2 = 70 cm.</summary>
         private readonly ModernButton[] extraButtons = new ModernButton[3];
@@ -109,11 +109,11 @@ namespace Ft991aBackup
         private bool extra;
         private string ncdxfHint = "";
         // Spalten der Dauerbaken: kHz, Rufzeichen, Land, Standort, Locator, Entfernung, Richtung, Betriebsart, Empfang, Leistung
-        private static readonly int[] ColWidth2 = { 76, 90, 120, 150, 80, 90, 70, 90, 70, 0 };
+        private static readonly int[] ColWidth2 = { Px(76), Px(90), Px(120), Px(150), Px(80), Px(90), Px(70), Px(90), Px(70), 0 };
         private static readonly ListColumns.Optional[] Drop2 = { new(4), new(3, 70) };
-        private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 26, BorderStyle = BorderStyle.None, IntegralHeight = false, Font = new Font("Segoe UI", 9.5f) };
-        private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = 26 };
-        private readonly Label hint = new Label { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+        private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = Px(26), BorderStyle = BorderStyle.None, IntegralHeight = false, Font = new Font("Segoe UI", 9.5f) };
+        private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = Px(26) };
+        private readonly HintLabel hint = new HintLabel();
         private readonly CardPanel card = new CardPanel();
         // Mitlesen der angeklickten Dauerbake (CW-Decoder des Reiters Digital, eigener Leser am gemeinsamen Toneingang)
         private readonly BeaconCwPanel cwPanel = new BeaconCwPanel();
@@ -124,13 +124,21 @@ namespace Ft991aBackup
         private bool noInput;
         /// <summary>Toneingang wie im Reiter Digital (setzt das Hauptfenster).</summary>
         internal Func<Digital.AudioInputDevice> AudioInput = () => Digital.DigitalAudioInput.FindRigInput();
-        private readonly FlowLayoutPanel locatorBox = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 200, WrapContents = false, FlowDirection = FlowDirection.RightToLeft, Margin = Padding.Empty };
-        private readonly TextBox locator = new TextBox { Width = 76, BorderStyle = BorderStyle.FixedSingle, CharacterCasing = CharacterCasing.Upper, MaxLength = 6 };
+        private readonly FlowLayoutPanel locatorBox = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, FlowDirection = FlowDirection.RightToLeft, Margin = Padding.Empty };
+        private readonly TextBox locator = new TextBox { Width = Px(76), BorderStyle = BorderStyle.FixedSingle, CharacterCasing = CharacterCasing.Upper, MaxLength = 6 };
         private readonly Timer tick = new Timer { Interval = 250 };
         private long lastSecond = -1;
 
+        // Zeile über der Liste: hört das Programm mit, und wenn nicht, warum
+        private readonly BeaconStateBar stateBar = new BeaconStateBar();
+        private DateTime bandTunedAt = DateTime.MinValue, offSince = DateTime.MinValue;
+        private int lastTuned = -1;
+        private bool silentSlot;
+        private BandState shown = (BandState)(-1);
+        private enum BandState { Viewed, Pending, Tuned }
+
         // Spalten: Folge, Rufzeichen, Land, Standort, Locator, Entfernung, Richtung, Betriebsart, Empfang (geschätzt), Gehört (CW-Auswertung), Sendung auf dem gewählten Band
-        private static readonly int[] ColWidth = { 38, 88, 122, 158, 80, 90, 70, 80, 70, 0, 190 };
+        private static readonly int[] ColWidth = { Px(38), Px(88), Px(122), Px(158), Px(80), Px(90), Px(70), Px(80), Px(70), 0, Px(190) };
         private static readonly ListColumns.Optional[] Drop = { new(4), new(7), new(3, 70) };
         private readonly Digital.BeaconListener listener = new Digital.BeaconListener();
         private readonly System.Collections.Generic.Dictionary<string, Digital.BeaconHearing> heard = new System.Collections.Generic.Dictionary<string, Digital.BeaconHearing>();
@@ -151,12 +159,12 @@ namespace Ft991aBackup
             {
                 int k = i;
                 var b = new ModernButton(BeaconSchedule.BandNames[i] + "  " + (BeaconSchedule.FrequenciesHz[i] / 1e6).ToString("0.000", CultureInfo.CurrentCulture), ButtonKind.Normal)
-                { Width = BandWidth, Height = 30, Margin = new Padding(0, 4, 6, 0) };
+                { Width = BandWidth, Height = Px(30), Margin = new Padding(0, Px(4), Px(6), 0) };
                 b.Click += (s, e) => SelectBand(k, true);
                 bandButtons[i] = b;
                 bandBar.Controls.Add(b);
             }
-            var dl = MutedLabel(L.T("Dauerbaken")); dl.Margin = new Padding(14, 11, 8, 0);
+            var dl = MutedLabel(L.T("Dauerbaken")); dl.Margin = new Padding(Px(14), Px(11), Px(8), 0);
 
             bandBar.Controls.Add(dl);
 
@@ -166,9 +174,9 @@ namespace Ft991aBackup
 
                 int k = i;
 
-                var eb = new ModernButton(ExtraNames[i], ButtonKind.Normal) { Height = 30, Margin = new Padding(0, 4, 6, 0) };
+                var eb = new ModernButton(ExtraNames[i], ButtonKind.Normal) { Height = Px(30), Margin = new Padding(0, Px(4), Px(6), 0) };
 
-                eb.Width = TextRenderer.MeasureText(eb.Text, eb.Font).Width + 28;
+                eb.Width = TextRenderer.MeasureText(eb.Text, eb.Font).Width + Px(28);
 
                 eb.Click += (s, e) => SelectExtra(k);
 
@@ -179,9 +187,9 @@ namespace Ft991aBackup
             }
 
             locator.Text = ShortwaveInfo.MyLocator;
-            locator.Margin = new Padding(0, 6, 0, 0);
+            locator.Margin = new Padding(0, Px(6), 0, 0);
             locatorBox.Controls.Add(locator);
-            locatorBox.Controls.Add(new Label { Text = L.T("Mein Locator"), AutoSize = true, Margin = new Padding(0, 10, 6, 0), Tag = "muted" });
+            locatorBox.Controls.Add(new Label { Text = L.T("Mein Locator"), AutoSize = true, Margin = new Padding(0, Px(10), Px(6), 0), Tag = "muted" });
             bandBar.Controls.Add(locatorBox);
 
             // Schmales Fenster: Die Frequenz steht schon in den Feldern darunter, auf den Tasten bleibt nur das Band
@@ -193,7 +201,7 @@ namespace Ft991aBackup
                 for (int i = 0; i < bandButtons.Length; i++)
                 {
                     bandButtons[i].Text = compact ? BeaconSchedule.BandNames[i] : full[i];
-                    bandButtons[i].Width = compact ? 64 : BandWidth;
+                    bandButtons[i].Width = compact ? Px(56) : BandWidth;
                 }
             };
 
@@ -201,18 +209,20 @@ namespace Ft991aBackup
             var inner = new Panel { Dock = DockStyle.Fill };
             inner.Controls.Add(list);
             inner.Controls.Add(header);
+            inner.Controls.Add(stateBar);
             inner.Controls.Add(cwPanel);
             inner.Controls.Add(hint);
+            stateBar.Tune.Click += (s, e) => Tune();
             inner.Resize += (s, e) => FitCwPanel();
             card.Controls.Add(inner);
-            var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 6, 0, 0) };
+            var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, Px(6), 0, 0) };
             body.Controls.Add(card);
             Controls.Add(body);
             Controls.Add(nowPanel);
             Controls.Add(bandBar);
 
             hint.Text = ncdxfHint = "  " + L.T("Jede Bake: Rufzeichen und Strich mit 100 W, dann Striche mit 10 W, 1 W und 0,1 W – je 10 Sekunden, alle 3 Minuten")
-                 + "   ·   " + L.T("Gehört: Auswertung des USB-Audios, Kästchen = hörbare Striche 100 W … 0,1 W")+ "   ·   " + L.T("Klick = Frequenz in CW einstellen") + "   ·   " + L.T("Daten: NCDXF/IARU (www.ncdxf.org)");
+                 + "   ·   " + L.T("Gehört: Kästchen = hörbare Striche 100 W … 0,1 W") + "   ·   " + L.T("Klick = Frequenz in CW einstellen") + "   ·   " + L.T("Daten: NCDXF/IARU (www.ncdxf.org)");
 
             header.Paint += PaintHeader;
 
@@ -264,7 +274,7 @@ namespace Ft991aBackup
                 else if (sec % 10 == 0) list.Invalidate();
                 UpdateListener();
             };
-            listener.Heard += (slot, res) => { try { BeginInvoke((Action)(() => OnHeard(slot, res))); } catch (InvalidOperationException) { } };
+            listener.Heard += res => { try { BeginInvoke((Action)(() => OnHeard(res))); } catch (InvalidOperationException) { } };
             SelectBand(0, false);
         }
 
@@ -273,16 +283,16 @@ namespace Ft991aBackup
             if (extra) ShowNcdxf();
             band = i;
             if (sortCol >= 8) FillList();
-            for (int k = 0; k < 5; k++) { bandButtons[k].Kind = k == i ? ButtonKind.Primary : ButtonKind.Normal; bandButtons[k].Invalidate(); }
             header.Invalidate(); nowPanel.Invalidate(); list.Invalidate();
-            if (tune) Tune();
+            if (tune) Tune(); else ShowState();
         }
 
         private void ShowNcdxf()
         {
             extra = false;
             foreach (var eb in extraButtons) { eb.Kind = ButtonKind.Normal; eb.Invalidate(); }
-            nowPanel.Visible = true;
+            nowPanel.Visible = stateBar.Visible = true;
+            shown = (BandState)(-1);
             sortCol = -1; FillList();
             hint.Text = ncdxfHint;
             Follow(null);
@@ -297,7 +307,7 @@ namespace Ft991aBackup
             extraBand = which;
 
             for (int k = 0; k < 3; k++) { extraButtons[k].Kind = k == which ? ButtonKind.Primary : ButtonKind.Normal; extraButtons[k].Invalidate(); }
-            nowPanel.Visible = false;
+            nowPanel.Visible = stateBar.Visible = false;
             sortCol = -1; FillList();
             hint.Text = "  " + L.T("Dauerbaken senden ohne Zeitplan auf eigener Frequenz") + "   ·   " + L.T("Klick = Frequenz in CW einstellen") + "   ·   "
                 + (which == 0 ? L.T("Daten: RSGB-Bakenliste, Stand 25.10.2026") : L.T("Empfang: Schätzung für Normalbedingungen (Troposphäre) nach Entfernung") + "   ·   " + VhfBeacons.Source);
@@ -315,16 +325,17 @@ namespace Ft991aBackup
 
         private void Tune()
         {
-            rig.Tune(BeaconSchedule.FrequenciesHz[band], "CW-U", L.F("Baken {0}", BeaconSchedule.BandNames[band]));
+            if (rig.Tune(BeaconSchedule.FrequenciesHz[band], "CW-U", L.F("Baken {0}", BeaconSchedule.BandNames[band]))) bandTunedAt = DateTime.UtcNow;
             nowPanel.Invalidate();
+            ShowState();
         }
 
         // ------------------------------------------------------------ Darstellung
 
         private Rectangle NowRect(int i)
         {
-            int gap = 8, w = (nowPanel.Width - gap * 4) / 5;
-            return new Rectangle(i * (w + gap), 6, w, nowPanel.Height - 12);
+            int gap = Px(8), w = (nowPanel.Width - gap * 4) / 5;
+            return new Rectangle(i * (w + gap), Px(6), w, nowPanel.Height - Px(12));
         }
 
         private int NowIndex(Point p)
@@ -348,15 +359,15 @@ namespace Ft991aBackup
                     var r = NowRect(i);
                     var b = BeaconSchedule.OnAir(i, now);
                     bool sel = i == band, tuned = rf > 0 && Math.Abs(rf - BeaconSchedule.FrequenciesHz[i]) < 1000;
-                    Areas.Fill(e.Graphics, r, 8, sel ? t.Selection : t.Surface);
+                    Areas.Fill(e.Graphics, r, Px(8), sel ? t.Selection : t.Surface);
                     var flags = TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
-                    string head = BeaconSchedule.BandNames[i] + "  ·  " + (BeaconSchedule.FrequenciesHz[i] / 1e3).ToString("#,##0", CultureInfo.GetCultureInfo("de-DE")) + " kHz" + (tuned ? "  ·  " + (listener.Running ? L.T("hört mit") : L.T("eingestellt")) : "");
-                    TextRenderer.DrawText(e.Graphics, head, small, new Rectangle(r.X + 10, r.Y + 6, r.Width - 20, 16), tuned ? t.Success : t.Muted, flags);
-                    TextRenderer.DrawText(e.Graphics, b.Call, call, new Rectangle(r.X + 10, r.Y + 22, r.Width - 20, 28), sel ? t.Accent : t.Text, flags);
-                    TextRenderer.DrawText(e.Graphics, L.T(b.Country) + ", " + L.T(b.Place), place, new Rectangle(r.X + 10, r.Y + 50, r.Width - 20, 18), t.Muted, flags);
+                    string head = BeaconSchedule.BandNames[i] + "  ·  " + (BeaconSchedule.FrequenciesHz[i] / 1e3).ToString("#,##0", CultureInfo.GetCultureInfo("de-DE")) + " kHz" + (tuned ? "  ·  " + (listener.Running && !listener.Silent ? L.T("hört mit") : L.T("eingestellt")) : sel && rf > 0 ? "  ·  " + L.T("nicht eingestellt") : "");
+                    TextRenderer.DrawText(e.Graphics, head, small, new Rectangle(r.X + Px(10), r.Y + Px(6), r.Width - Px(20), Px(16)), tuned ? t.Success : sel && rf > 0 ? t.Text : t.Muted, flags);
+                    TextRenderer.DrawText(e.Graphics, b.Call, call, new Rectangle(r.X + Px(10), r.Y + Px(22), r.Width - Px(20), Px(28)), sel ? t.Accent : t.Text, flags);
+                    TextRenderer.DrawText(e.Graphics, L.T(b.Country) + ", " + L.T(b.Place), place, new Rectangle(r.X + Px(10), r.Y + Px(50), r.Width - Px(20), Px(18)), t.Muted, flags);
                     // Fortschritt der 10-Sekunden-Sendung
-                    int pw = (int)((r.Width - 20) * (BeaconSchedule.SlotSeconds - left + 1) / (double)BeaconSchedule.SlotSeconds);
-                    using (var br = new SolidBrush(t.Success)) e.Graphics.FillRectangle(br, r.X + 10, r.Bottom - 5, Math.Min(pw, r.Width - 20), 3);
+                    int pw = (int)((r.Width - Px(20)) * (BeaconSchedule.SlotSeconds - left + 1) / (double)BeaconSchedule.SlotSeconds);
+                    using (var br = new SolidBrush(t.Success)) e.Graphics.FillRectangle(br, r.X + Px(10), r.Bottom - Px(5), Math.Min(pw, r.Width - Px(20)), Px(3));
                 }
         }
 
@@ -467,14 +478,14 @@ namespace Ft991aBackup
                 string[] t2 = { "kHz", L.T("Rufzeichen"), L.T("Land"), L.T("Standort"), "Locator", L.T("Entfernung"), L.T("Richtung"), L.T("Betriebsart"), L.T("Empfang"), L.T("Leistung") };
                 using (var f2 = new Font("Segoe UI Semibold", 9f))
                     for (int i = 0; i < t2.Length; i++)
-                        TextRenderer.DrawText(e.Graphics, t2[i] + Arrow(i), f2, new Rectangle(x[i], 0, (i + 1 < x.Length ? x[i + 1] : header.Width) - x[i], 26), t.Muted,
+                        TextRenderer.DrawText(e.Graphics, t2[i] + Arrow(i), f2, new Rectangle(x[i], 0, (i + 1 < x.Length ? x[i + 1] : header.Width) - x[i], Px(26)), t.Muted,
                             TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
                 return;
             }
             string[] titles = { "#", L.T("Rufzeichen"), L.T("Land"), L.T("Standort"), "Locator", L.T("Entfernung"), L.T("Richtung"), L.T("Betriebsart"), L.T("Empfang"), L.T("Gehört"), L.F("Sendung auf {0}", BeaconSchedule.BandNames[band]) };
             using (var f = new Font("Segoe UI Semibold", 9f))
                 for (int i = 0; i < titles.Length; i++)
-                    TextRenderer.DrawText(e.Graphics, titles[i] + Arrow(i), f, new Rectangle(x[i], 0, (i + 1 < x.Length ? x[i + 1] : header.Width) - x[i], 26), t.Muted,
+                    TextRenderer.DrawText(e.Graphics, titles[i] + Arrow(i), f, new Rectangle(x[i], 0, (i + 1 < x.Length ? x[i + 1] : header.Width) - x[i], Px(26)), t.Muted,
                         TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }
 
@@ -496,7 +507,7 @@ namespace Ft991aBackup
             var r = e.Bounds;
             var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
             Action<int, string, Color, Font> cell = (i, text, color, font) =>
-                TextRenderer.DrawText(e.Graphics, text, font ?? list.Font, new Rectangle(r.X + x[i], r.Y, (i + 1 < x.Length ? x[i + 1] : r.Width) - x[i] - 8, r.Height), color, flags);
+                TextRenderer.DrawText(e.Graphics, text, font ?? list.Font, new Rectangle(r.X + x[i], r.Y, (i + 1 < x.Length ? x[i + 1] : r.Width) - x[i] - Px(8), r.Height), color, flags);
             cell(0, b.Slot.ToString(CultureInfo.InvariantCulture), t.Muted, null);
             cell(1, b.Call, onAir ? t.Success : t.Text, CallFont);
             cell(2, L.T(b.Country), t.Text, null);
@@ -510,13 +521,13 @@ namespace Ft991aBackup
             }
             else { cell(5, "–", t.Muted, null); cell(6, "–", t.Muted, null); }
             cell(7, "CW", t.Muted, null);
-            Propagation.Draw(e.Graphics, new Rectangle(r.X + x[8], r.Y, 40, r.Height), QualityOf(b, band, now), t.Muted);
-            DrawHeard(e.Graphics, new Rectangle(r.X + x[9], r.Y, x[10] - x[9] - 8, r.Height), b);
+            Propagation.Draw(e.Graphics, new Rectangle(r.X + x[8], r.Y, Px(40), r.Height), QualityOf(b, band, now), t.Muted);
+            DrawHeard(e.Graphics, new Rectangle(r.X + x[9], r.Y, x[10] - x[9] - Px(8), r.Height), b);
             if (onAir)
             {
                 e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                using (var br = new SolidBrush(t.Success)) e.Graphics.FillEllipse(br, r.X + x[10], r.Y + r.Height / 2 - 4, 8, 8);
-                var rr = new Rectangle(r.X + x[10] + 14, r.Y, r.Width - x[10] - 14, r.Height);
+                using (var br = new SolidBrush(t.Success)) e.Graphics.FillEllipse(br, r.X + x[10], r.Y + r.Height / 2 - Px(4), Px(8), Px(8));
+                var rr = new Rectangle(r.X + x[10] + Px(14), r.Y, r.Width - x[10] - Px(14), r.Height);
                 TextRenderer.DrawText(e.Graphics, L.F("sendet jetzt (noch {0} s)", BeaconSchedule.SecondsLeft(now)), list.Font, rr, t.Success, flags);
             }
             else cell(10, L.F("in {0}:{1:00} min", wait / 60, wait % 60), t.Muted, null);
@@ -542,7 +553,7 @@ namespace Ft991aBackup
             var r = e.Bounds; var x = Columns(r.Width);
             var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
             Action<int, string, Color, Font> cell = (i, text, color, font) =>
-                TextRenderer.DrawText(e.Graphics, text, font ?? list.Font, new Rectangle(r.X + x[i], r.Y, (i + 1 < x.Length ? x[i + 1] : r.Width) - x[i] - 8, r.Height), color, flags);
+                TextRenderer.DrawText(e.Graphics, text, font ?? list.Font, new Rectangle(r.X + x[i], r.Y, (i + 1 < x.Length ? x[i + 1] : r.Width) - x[i] - Px(8), r.Height), color, flags);
             cell(0, b.Khz.ToString("#,##0.0", CultureInfo.CurrentCulture), t.Text, null);
             cell(1, b.Call, tuned ? t.Success : t.Text, CallFont);
             cell(2, L.T(b.Country), t.Text, null);
@@ -560,19 +571,30 @@ namespace Ft991aBackup
             }
             else { cell(5, "–", t.Muted, null); cell(6, "–", t.Muted, null); }
             cell(7, b.Mode, t.Muted, null);
-            Propagation.Draw(e.Graphics, new Rectangle(r.X + x[8], r.Y, 40, r.Height), q, t.Muted);
+            Propagation.Draw(e.Graphics, new Rectangle(r.X + x[8], r.Y, Px(40), r.Height), q, t.Muted);
             cell(9, b.Power.Length > 0 ? b.Power + " W" : L.T("wechselnd"), t.Muted, null);
         }
 
         // ------------------------------------------------------------ Mithören (CW-Auswertung)
 
-        /// <summary>Auswertung läuft, solange der Reiter sichtbar ist und der FT-991A auf einer Bakenfrequenz steht.</summary>
+        /// <summary>Auswertung läuft, solange der Reiter sichtbar ist und das Gerät auf einer Bakenfrequenz steht.</summary>
         private void UpdateListener()
         {
             if (fixedTime != null) return;
-            bool want = Visible && TunedBand() >= 0;
-            if (!want) { listener.Stop(); nextListenerTry = DateTime.MinValue; return; }
             var now = DateTime.UtcNow;
+            int tuned = TunedBand();
+            if (rig.CurrentFrequencyHz > 0) offSince = now;
+            else if (listener.Running && (now - offSince).TotalSeconds < 3) tuned = listener.Band; // einzelne ausgefallene Antwort: weiter sammeln
+            if (tuned >= 0 && tuned != lastTuned && tuned != band && !extra) SelectBand(tuned, false); // zeigen, was das Gerät hört
+            lastTuned = tuned;
+            listener.Band = tuned;
+            ListenTo(Visible && tuned >= 0, now);
+            ShowState();
+        }
+
+        private void ListenTo(bool want, DateTime now)
+        {
+            if (!want) { listener.Stop(); nextListenerTry = DateTime.MinValue; silentSlot = false; return; }
             if (now < (listener.Running ? nextListenerCheck : nextListenerTry)) return;
             // Eingang wie im Reiter Digital; wechselt er dort (USB, WLAN), hier mitgehen
             var input = FindInput();
@@ -580,7 +602,58 @@ namespace Ft991aBackup
             if (listener.Running && listener.Device == input) return;
             listener.Stop();
             listener.Start(input);
-            nextListenerTry = now.AddSeconds(30); // kein Toneingang oder ausgefallen: nicht jede Sekunde neu suchen
+            nextListenerTry = now.AddSeconds(5); // kein Toneingang oder ausgefallen: nicht jede Sekunde neu suchen
+        }
+
+        /// <summary>Zeile über der Liste und Farbe der Bandtasten: blau ist nur ein Band, auf dem das Gerät wirklich steht.</summary>
+        private void ShowState()
+        {
+            if (extra) return;
+            bool tuned = TunedBand() == band, pending = !tuned && (DateTime.UtcNow - bandTunedAt).TotalSeconds < 3;
+            bool good, offer;
+            string text = ListenText(tuned, pending, out good, out offer);
+            stateBar.Show(text, good, offer ? L.F("{0} MHz einstellen", (BeaconSchedule.FrequenciesHz[band] / 1e6).ToString("0.000", CultureInfo.CurrentCulture)) : "");
+            var state = tuned ? BandState.Tuned : pending ? BandState.Pending : BandState.Viewed;
+            for (int k = 0; k < 5; k++)
+            {
+                var kind = k == band && state != BandState.Viewed ? ButtonKind.Primary : ButtonKind.Normal;
+                if (bandButtons[k].Kind != kind) { bandButtons[k].Kind = kind; bandButtons[k].Invalidate(); }
+            }
+            if (state != shown) { shown = state; nowPanel.Invalidate(); }
+        }
+
+        private string ListenText(bool tuned, bool pending, out bool good, out bool offer)
+        {
+            good = offer = false;
+            if (!rig.Connected) return L.T("Gerät nicht verbunden – bitte oben rechts „Live“ drücken.");
+            long rf = rig.CurrentFrequencyHz;
+            if (pending) return L.T("Frequenz wird eingestellt …");
+            if (!tuned)
+            {
+                offer = true;
+                return rf > 0 ? L.F("Es wird nicht mitgehört: Das Gerät steht auf {0} MHz.", (rf / 1e6).ToString("0.000", CultureInfo.CurrentCulture)) : L.T("Es wird nicht mitgehört: Das Gerät steht auf keiner Bakenfrequenz.");
+            }
+            char mode = rig.LastStatus.Mode;
+            if (!HearsTone(mode, rf - BeaconSchedule.FrequenciesHz[band])) { offer = true; return L.F("In {0} sind die Baken so nicht zu hören, bitte CW einstellen.", RigProfiles.ModeName(mode)); }
+            if (listener.Problem != null) return listener.Problem;
+            if (!listener.Running) return listener.Device == null ? L.T("kein Toneingang, bitte im Reiter Digital wählen") : L.T("Toneingang wird geöffnet …");
+            if (listener.Silent) return L.T("kein Ton vom Gerät");
+            if (silentSlot) return L.T("Vom Gerät kommt nur Stille. Ist die Rauschsperre zu?");
+            if (Digital.TimeSync.RemainingError is double error && Math.Abs(error) >= 1) return L.F("Die Uhr geht {0} s falsch, so passen die Baken nicht zum Sendeplan. Bitte im Reiter Digital abgleichen.", Math.Abs(error).ToString("0.0", CultureInfo.CurrentCulture));
+            good = true;
+            return L.T("Hört mit. Nach jeder Sendung steht das Ergebnis in der Spalte „Gehört“.");
+        }
+
+        /// <summary>CW, oder Seitenband mit passender Ablage: Sonst liegt der Ton der Bake bei 0 Hz oder fehlt.</summary>
+        internal static bool HearsTone(char mode, long offsetHz)
+        {
+            switch (mode)
+            {
+                case '3': case '7': return true;
+                case '2': case 'C': return offsetHz <= -250;
+                case '1': case '8': return offsetHz >= 250;
+                default: return false;
+            }
         }
 
         private Digital.AudioInputDevice FindInput()
@@ -690,6 +763,12 @@ namespace Ft991aBackup
         internal bool Reading { get { return reader.Running; } }
         /// <summary>Für den Selbsttest: Toneingang der Auswertung (NCDXF-Baken), null = läuft nicht.</summary>
         internal Digital.AudioInputDevice ListeningTo { get { return listener.Running ? listener.Device : null; } }
+        /// <summary>Für den Selbsttest: Band nur ansehen.</summary>
+        internal void ShowBand(int i) { SelectBand(i, false); }
+        internal string StateText { get { return stateBar.StateText; } }
+        /// <summary>Für den Selbsttest: Schaltfläche der Zeile, leer = nicht sichtbar.</summary>
+        internal ModernButton StateButton { get { return stateBar.Tune; } }
+        internal bool BandLit(int i) { return bandButtons[i].Kind == ButtonKind.Primary; }
         internal int TableWidth { get { return list.Width; } }
 
         private int TunedBand()
@@ -699,12 +778,12 @@ namespace Ft991aBackup
             return -1;
         }
 
-        private void OnHeard(DateTime slot, Digital.BeaconHearing res)
+        private void OnHeard(Digital.BeaconHearing res)
         {
-            int b = TunedBand();
-            if (b < 0) return;
-            var bc = BeaconSchedule.OnAir(b, slot.AddSeconds(1));
-            heard[bc.Call + "|" + b] = res;
+            silentSlot = res.NoAudio;
+            if (res.NoAudio) return;              // Stille sagt nichts über die Bake
+            var bc = BeaconSchedule.OnAir(res.Band, res.SlotUtc.AddSeconds(1));
+            heard[bc.Call + "|" + res.Band] = res;
             list.Invalidate();
         }
 
@@ -714,19 +793,20 @@ namespace Ft991aBackup
             var t = Theme.Current;
             Digital.BeaconHearing h;
             if (!heard.TryGetValue(b.Call + "|" + band, out h)) return;
-            int x = r.X, y = r.Y + r.Height / 2 - 5;
+            bool match = h.Expected || h.Decoded.Replace(" ", "").IndexOf(b.Call, StringComparison.OrdinalIgnoreCase) >= 0;
+            int x = r.X, y = r.Y + r.Height / 2 - Px(5);
             for (int i = 0; i < 4; i++)
-                using (var br = new SolidBrush(i < h.Dashes ? (i == 0 ? t.Success : i == 1 ? Color.FromArgb(150, 200, 70) : i == 2 ? Color.FromArgb(239, 170, 40) : Color.FromArgb(226, 90, 70)) : Color.FromArgb(60, t.Muted)))
-                    g.FillRectangle(br, x + i * 9, y, 7, 10);
-            bool match = h.Decoded.Replace(" ", "").IndexOf(b.Call, StringComparison.OrdinalIgnoreCase) >= 0;
-            string txt = h.Heard ? (h.Decoded.Length > 0 ? h.Decoded : "?") + "  " + h.SlotUtc.ToString("HH:mm", CultureInfo.InvariantCulture) : L.T("nichts gehört") + "  " + h.SlotUtc.ToString("HH:mm", CultureInfo.InvariantCulture);
-            TextRenderer.DrawText(g, txt, list.Font, new Rectangle(x + 42, r.Y, r.Width - 42, r.Height), match ? t.Success : t.Muted,
+                using (var br = new SolidBrush(i < h.Dashes && (match || h.Partial) ? (i == 0 ? t.Success : i == 1 ? Color.FromArgb(150, 200, 70) : i == 2 ? Color.FromArgb(239, 170, 40) : Color.FromArgb(226, 90, 70)) : Color.FromArgb(60, t.Muted)))
+                    g.FillRectangle(br, x + i * Px(9), y, Px(7), Px(10));
+            string txt = (match ? b.Call : h.Partial ? L.F("{0} (teilweise)", b.Call) : h.Heard ? L.T("anderes Signal") : L.T("nichts gehört"))
+                + "  " + h.SlotUtc.ToString("HH:mm", CultureInfo.InvariantCulture);
+            TextRenderer.DrawText(g, txt, list.Font, new Rectangle(x + Px(42), r.Y, r.Width - Px(42), r.Height), match ? t.Success : h.Partial ? t.Text : t.Muted,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
         }
 
         private static Label MutedLabel(string text)
         {
-            return new Label { Text = text, AutoSize = true, Margin = new Padding(0, 11, 8, 0), Tag = "muted" };
+            return new Label { Text = text, AutoSize = true, Margin = new Padding(0, Px(11), Px(8), 0), Tag = "muted" };
         }
 
         public void ApplyTheme()
@@ -736,6 +816,7 @@ namespace Ft991aBackup
             nowPanel.BackColor = t.Bg; bandBar.BackColor = locatorBox.BackColor = t.Bg;
             foreach (Control inner in card.Controls) inner.BackColor = t.Surface;
             cwPanel.ApplyTheme();
+            stateBar.ApplyTheme();
             list.BackColor = t.Surface; list.ForeColor = t.Text;
             hint.BackColor = t.Surface; hint.ForeColor = t.Muted;
             locator.BackColor = t.Surface2; locator.ForeColor = t.Text;

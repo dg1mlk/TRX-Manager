@@ -62,6 +62,33 @@ namespace Ft991aBackup
         /// <summary>Zwischensprache: „ZD;“ = lesen, „ZD0;“ = ausschalten (nur auf Klick, siehe RigControl.ClearShift und Tune), „ZD1;“ = nur DUP, nicht Split (nur in LiveController).</summary>
         public const string Command = "ZD";
 
+        /// <summary>Zwischensprache: Sendefrequenz laut Gerät (Icom 1C 03) bzw. Antwort dazu, „?;“ = kennt das Gerät nicht.</summary>
+        public const string SentCommand = "ZE";
+
+        /// <summary>
+        /// Gleich nach dem Tasten mit Ablage oder Split: die Sendefrequenz, falls das Gerät eindeutig auf einer anderen sendet, sonst 0. Gefragt wird nach
+        /// der Sendefrequenz (1C 03) und der angezeigten (03, beim Senden ebenfalls die Sendefrequenz); stimmt eine davon, ist alles gut.
+        /// </summary>
+        internal static long WrongSent(Ft991a radio, long wantedHz, out bool confirmed)
+        {
+            long wrong = 0;
+            confirmed = false;
+            for (int i = 0; i < 2; i++) // zweimal, falls die Anzeige dem Tasten nachhinkt
+            {
+                wrong = 0;
+                foreach (string c in new[] { SentCommand, "FA" })
+                {
+                    string a = radio.QueryFast(c + ";", c);
+                    long hz;
+                    if (a == null || a.Length < 4 || !long.TryParse(a.Substring(2).TrimEnd(';'), NumberStyles.None, CultureInfo.InvariantCulture, out hz) || hz <= 0) { if (c == SentCommand) return 0; continue; }
+                    if (Math.Abs(hz - wantedHz) < 1000) { confirmed = true; return 0; }
+                    if (c == SentCommand) wrong = hz;
+                }
+                System.Threading.Thread.Sleep(30);
+            }
+            return wrong;
+        }
+
         /// <summary>Kann das Programm Ablage und Split auf Knopfdruck ausschalten? Nur bei Icom belegt (0F 00 bzw. 0F 10).</summary>
         public static bool CanClear(RigProfile rig) { return rig.Protocol == RigProtocol.IcomCiv && rig.CanTransmit; }
 

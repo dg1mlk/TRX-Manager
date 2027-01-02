@@ -81,12 +81,23 @@ namespace Ft991aBackup
             lon = Math.Atan2(y, x) / r;
         }
 
+        /// <summary>
+        /// Winteranomalie der F2-Schicht: In mittleren Breiten ist die Grenzfrequenz an Wintertagen trotz tiefer Sonne höher, als der Sonnenstand
+        /// erwarten lässt. 0 (Sommer, Tropen, Polargebiet) bis 1 (Wintermitte, 30 bis 55 Grad Breite).
+        /// </summary>
+        internal static double WinterAnomaly(double lat, DateTime utc)
+        {
+            double winter = Math.Cos(2 * Math.PI / 365 * (utc.DayOfYear + 10)) * Math.Sign(lat), a = Math.Abs(lat);
+            double zone = a < 30 ? (a - 20) / 10 : a > 55 ? (65 - a) / 10 : 1;
+            return Math.Max(0, winter) * Math.Clamp(zone, 0, 1);
+        }
+
         /// <summary>Geschätzte MUF (MHz) für eine Strecke zur angegebenen Zeit.</summary>
         public static double Muf(double km, double midLat, double midLon, DateTime utc, double sfi, double kp)
         {
             double c = Math.Max(0, SunCos(midLat, midLon, utc));
             double night = 2.0 + 0.012 * sfi;
-            double day = (3.0 + 0.04 * sfi) * (0.4 + 0.6 * Math.Sqrt(c));
+            double day = (3.0 + 0.04 * sfi) * (0.4 + 0.6 * Math.Sqrt(c)) * (1 + 0.3 * WinterAnomaly(midLat, utc));
             double fo = Math.Max(night, c > 0 ? day : night);
             fo *= 1 - 0.05 * Math.Max(0, kp - 3);
             if (km < 150) return fo * 1.05; // Steilstrahlung (NVIS)
@@ -161,7 +172,7 @@ namespace Ft991aBackup
                 : score == 2 ? System.Drawing.Color.FromArgb(239, 170, 40)
                 : score == 1 ? System.Drawing.Color.FromArgb(226, 90, 70)
                 : off;
-            int bw = 5, gap = 2, maxH = Math.Min(14, cell.Height - 6);
+            int bw = Px(5), gap = Px(2), maxH = Math.Min(Px(14), cell.Height - Px(6));
             int x = cell.X, bottom = cell.Y + (cell.Height + maxH) / 2;
             for (int i = 0; i < 4; i++)
             {

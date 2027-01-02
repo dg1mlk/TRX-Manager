@@ -14,9 +14,9 @@ namespace Ft991aBackup
         private List<Broadcast> all = new List<Broadcast>(), numbers = new List<Broadcast>();
         /// <summary>Umschalter über der Liste.</summary>
         private enum View { Broadcast, Numbers, Standard }
-        private readonly ModernButton viewBroadcast = new ModernButton(L.T("Rundfunk"), ButtonKind.Segment) { Height = FieldPanel.FieldHeight - 6, Checked = true, Margin = Padding.Empty };
-        private readonly ModernButton viewNumbers = new ModernButton(L.T("Zahlensender"), ButtonKind.Segment) { Height = FieldPanel.FieldHeight - 6, Margin = Padding.Empty };
-        private readonly ModernButton viewStandard = new ModernButton(L.T("Normalfrequenz"), ButtonKind.Segment) { Height = FieldPanel.FieldHeight - 6, Margin = Padding.Empty };
+        private readonly ModernButton viewBroadcast = new ModernButton(L.T("Rundfunk"), ButtonKind.Segment) { Height = FieldPanel.FieldHeight - Px(6), Checked = true, Margin = Padding.Empty };
+        private readonly ModernButton viewNumbers = new ModernButton(L.T("Zahlensender"), ButtonKind.Segment) { Height = FieldPanel.FieldHeight - Px(6), Margin = Padding.Empty };
+        private readonly ModernButton viewStandard = new ModernButton(L.T("Normalfrequenz"), ButtonKind.Segment) { Height = FieldPanel.FieldHeight - Px(6), Margin = Padding.Empty };
         private readonly List<Control> broadcastFilters = new List<Control>();
         private View view;
         private bool showNumbers { get { return view == View.Numbers; } }
@@ -29,29 +29,29 @@ namespace Ft991aBackup
         /// <summary>Beim ersten Öffnen veralteten Plan selbst nachladen (aus im Demo-/Bildschirmfoto-Modus).</summary>
         public bool AutoUpdate = true;
 
-        private readonly ModernCombo bandFilter = new ModernCombo { Width = 118 };
-        private readonly ModernCombo langFilter = new ModernCombo { Width = 150, MaxDropDownItems = 24 };
+        private readonly ModernCombo bandFilter = new ModernCombo { Width = Px(118) };
+        private readonly ModernCombo langFilter = new ModernCombo { Width = Px(150), MaxDropDownItems = 24 };
         /// <summary>Land des Senderstandorts (aus der EiBi-Standortliste, sonst Land der Station).</summary>
-        private readonly ModernCombo countryFilter = new ModernCombo { Width = 170, MaxDropDownItems = 24 };
+        private readonly ModernCombo countryFilter = new ModernCombo { Width = Px(170), MaxDropDownItems = 24 };
         private readonly List<string> countryCodes = new List<string>();
         private readonly Dictionary<Broadcast, string> txCountry = new Dictionary<Broadcast, string>();
         private readonly Dictionary<Broadcast, string> siteNames = new Dictionary<Broadcast, string>();
         private bool fillingCountries;
         private readonly TextBox search = new TextBox { Font = new Font("Segoe UI", 9.5f) };
         private readonly TextField searchField;
-        private readonly ModernCheck onlyNow = new ModernCheck { Text = L.T("auf Sendung"), Checked = true, Margin = new Padding(8, 2, 0, 0) };
-        private readonly ModernButton refresh = new ModernButton("⟳", ButtonKind.Ghost) { Width = 34, AccessibleName = L.T("Aktualisieren") };
+        private readonly ModernCheck onlyNow = new ModernCheck { Text = L.T("auf Sendung"), Checked = true, Margin = new Padding(Px(8), Px(2), 0, 0) };
+        private readonly ModernButton refresh = new ModernButton("⟳", ButtonKind.Ghost) { Width = Px(34), AccessibleName = L.T("Aktualisieren") };
         private readonly KwViewRow viewRow;
-        private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 26, BorderStyle = BorderStyle.None, IntegralHeight = false, Font = new Font("Segoe UI", 9.5f) };
-        private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = 26 };
-        private readonly Label hint = new Label { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+        private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = Px(26), BorderStyle = BorderStyle.None, IntegralHeight = false, Font = new Font("Segoe UI", 9.5f) };
+        private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = Px(26) };
+        private readonly HintLabel hint = new HintLabel();
         private readonly CardPanel card = new CardPanel();
         /// <summary>Angaben zur gewählten Sendung: Standort, Leistung, Entfernung/Richtung, Sprachen, Ziel, Gültigkeit.</summary>
-        private readonly Panel detail = new Panel { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(12, 6, 12, 4) };
-        private readonly Label detailTitle = new Label { Dock = DockStyle.Top, Height = 20, Font = new Font("Segoe UI Semibold", 9.5f), AutoEllipsis = true };
+        private readonly Panel detail = new Panel { Dock = DockStyle.Bottom, Height = Px(52), Padding = new Padding(Px(12), Px(6), Px(12), Px(4)) };
+        private readonly Label detailTitle = new Label { Dock = DockStyle.Top, Height = Px(20), Font = new Font("Segoe UI Semibold", 9.5f), AutoEllipsis = true };
         private readonly Label detailText = new Label { Dock = DockStyle.Fill, AutoEllipsis = true };
-        private readonly FlowLayoutPanel locatorBox = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 190, WrapContents = false, FlowDirection = FlowDirection.RightToLeft };
-        private readonly TextBox locator = new TextBox { Width = 76, BorderStyle = BorderStyle.FixedSingle, CharacterCasing = CharacterCasing.Upper, MaxLength = 6 };
+        private readonly FlowLayoutPanel locatorBox = new FlowLayoutPanel { Dock = DockStyle.Right, Width = Px(190), WrapContents = false, FlowDirection = FlowDirection.RightToLeft };
+        private readonly TextBox locator = new TextBox { Width = Px(76), BorderStyle = BorderStyle.FixedSingle, CharacterCasing = CharacterCasing.Upper, MaxLength = 6 };
         private readonly ToolTip rowTip = new ModernTip { InitialDelay = 600, AutoPopDelay = 15000 };
         private int tipIndex = -1;
         private readonly Timer minuteTimer = new Timer { Interval = 30000 };
@@ -79,17 +79,17 @@ namespace Ft991aBackup
             int li = Array.FindIndex(ShortwaveSchedule.LanguageChoices, l => l[0] == ShortwaveSchedule.DefaultLanguage());
             langFilter.SelectedIndex = li + 1;
 
-            var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, WrapContents = false };
+            var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Px(40), WrapContents = false };
             top.Controls.Add(MutedLabel(L.T("Sprache")));
-            langFilter.Margin = new Padding(0, 4, 12, 0); top.Controls.Add(langFilter);
+            langFilter.Margin = new Padding(0, Px(4), Px(12), 0); top.Controls.Add(langFilter);
             top.Controls.Add(MutedLabel(L.T("Land")));
-            countryFilter.Margin = new Padding(0, 4, 12, 0); top.Controls.Add(countryFilter);
+            countryFilter.Margin = new Padding(0, Px(4), Px(12), 0); top.Controls.Add(countryFilter);
             top.Controls.Add(MutedLabel("Band"));
-            bandFilter.Margin = new Padding(0, 4, 12, 0); top.Controls.Add(bandFilter);
+            bandFilter.Margin = new Padding(0, Px(4), Px(12), 0); top.Controls.Add(bandFilter);
             broadcastFilters.AddRange(top.Controls.Cast<Control>()); // Sprache, Land und Band gelten nur für Rundfunk
             search.PlaceholderText = L.T("Sender, Land, kHz");
             top.Controls.Add(MutedLabel(L.T("Suchen")));
-            searchField = new TextField(search) { Width = 140, Height = 30, Margin = new Padding(0, 4, 8, 0) };
+            searchField = new TextField(search) { Width = Px(140), Height = Px(30), Margin = new Padding(0, Px(4), Px(8), 0) };
             top.Controls.Add(searchField);
             rowTip.SetToolTip(onlyNow, L.T("nur jetzt auf Sendung"));
             top.Controls.Add(onlyNow);
@@ -98,7 +98,7 @@ namespace Ft991aBackup
             Action fitFilters = () =>
             {
                 int missing = top.Controls.Cast<Control>().Where(c => c.Visible).Sum(c => c.Margin.Horizontal + (filterWidths.ContainsKey(c) ? filterWidths[c] : c.Width)) - top.ClientSize.Width;
-                foreach (var f in filterWidths) f.Key.Width = f.Value - Math.Max(0, Math.Min(f.Value - 90, (missing + 2) / 3));
+                foreach (var f in filterWidths) f.Key.Width = f.Value - Math.Max(0, Math.Min(f.Value - Px(90), (missing + Px(2)) / 3));
             };
             top.SizeChanged += (s, e) => fitFilters();
             var views = new SegmentBar { WrapContents = false, AccessibleName = L.T("KW-Hörplan") };
@@ -107,9 +107,9 @@ namespace Ft991aBackup
 
             var inner = new Panel { Dock = DockStyle.Fill };
             locator.Text = ShortwaveInfo.MyLocator;
-            locator.Margin = new Padding(0, 4, 0, 0);
+            locator.Margin = new Padding(0, Px(4), 0, 0);
             locatorBox.Controls.Add(locator);
-            locatorBox.Controls.Add(new Label { Text = L.T("Mein Locator"), AutoSize = true, Margin = new Padding(0, 7, 6, 0), Tag = "muted" });
+            locatorBox.Controls.Add(new Label { Text = L.T("Mein Locator"), AutoSize = true, Margin = new Padding(0, Px(7), Px(6), 0), Tag = "muted" });
             detail.Controls.Add(detailText);
             detail.Controls.Add(detailTitle);
             detail.Controls.Add(locatorBox);
@@ -119,7 +119,7 @@ namespace Ft991aBackup
             inner.Controls.Add(detail);
             inner.Controls.Add(hint);
             card.Controls.Add(inner);
-            var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 6, 0, 0) };
+            var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, Px(6), 0, 0) };
             body.Controls.Add(card);
             Controls.Add(body);
             Controls.Add(top);
@@ -463,7 +463,7 @@ namespace Ft991aBackup
         private int[] Columns(int width) { return Columns(width, view == View.Broadcast); }
 
         // Breiten: Status, UTC, Ortszeit, kHz, Band, Sender (bekommt den Rest), Standort, Restzeit, Tage, Land, Ziel, Empfang, WebSDR
-        private static readonly int[] ColWidth = { 20, 102, 126, 78, 60, 0, 130, 100, 80, 130, 150, 66, 90 };
+        private static readonly int[] ColWidth = { Px(20), Px(102), Px(126), Px(78), Px(60), 0, Px(130), Px(100), Px(80), Px(130), Px(150), Px(66), Px(90) };
         /// <summary>Was im schmalen Fenster zuerst entfällt; alles davon steht auch in der Zeile unter der Liste. Bei Zahlensendern und Normalfrequenzen steht unter 10 etwas Eigenes, das bleibt.</summary>
         private static readonly ListColumns.Optional[] DropBroadcast = { new(6, 70), new(9), new(10), new(2), new(8) }, DropOther = { new(6, 70), new(9), new(2), new(8) };
 
@@ -483,7 +483,7 @@ namespace Ft991aBackup
             using (var f = new Font("Segoe UI Semibold", 8.5f))
                 for (int i = 0; i < titles.Length; i++)
                     if (i + 1 >= x.Length || x[i + 1] > x[i])
-                        TextRenderer.DrawText(e.Graphics, titles[i], f, new Rectangle(x[i], 0, (i + 1 < x.Length ? x[i + 1] : header.Width) - x[i], 26), t.Muted,
+                        TextRenderer.DrawText(e.Graphics, titles[i], f, new Rectangle(x[i], 0, (i + 1 < x.Length ? x[i + 1] : header.Width) - x[i], Px(26)), t.Muted,
                         TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding);
         }
 
@@ -502,21 +502,21 @@ namespace Ft991aBackup
             bool onFreq = rf > 0 && Math.Abs(b.DialHz - rf) < 600;
             var bg = sel ? t.Selection : onFreq ? Theme.Mix(t.Surface, t.Accent, 0.18f) : (e.Index % 2 == 0 ? t.Surface : Theme.Mix(t.Surface, t.Surface2, 0.5f));
             using (var br = new SolidBrush(bg)) e.Graphics.FillRectangle(br, e.Bounds);
-            if (b.Key == tunedKey) using (var br = new SolidBrush(t.Accent)) e.Graphics.FillRectangle(br, e.Bounds.X, e.Bounds.Y + 3, 3, e.Bounds.Height - 6);
+            if (b.Key == tunedKey) using (var br = new SolidBrush(t.Accent)) e.Graphics.FillRectangle(br, e.Bounds.X, e.Bounds.Y + Px(3), Px(3), e.Bounds.Height - Px(6));
 
             var x = Columns(e.Bounds.Width);
             var r = e.Bounds;
             var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
             Action<int, string, Color, Font> cell = (i, text, color, font) =>
             {
-                int w = (i + 1 < x.Length ? x[i + 1] : r.Width) - x[i] - 8;
+                int w = (i + 1 < x.Length ? x[i + 1] : r.Width) - x[i] - Px(8);
                 if (w > 0) TextRenderer.DrawText(e.Graphics, text, font ?? list.Font, new Rectangle(r.X + x[i], r.Y, w, r.Height), color, flags);
             };
 
             if (onAir)
             {
                 e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                using (var br = new SolidBrush(t.Success)) e.Graphics.FillEllipse(br, r.X + x[0], r.Y + r.Height / 2 - 4, 8, 8);
+                using (var br = new SolidBrush(t.Success)) e.Graphics.FillEllipse(br, r.X + x[0], r.Y + r.Height / 2 - Px(4), Px(8), Px(8));
             }
             var timeColor = onAir ? t.Success : t.Text;
             cell(1, b.TimeText, timeColor, null);
@@ -530,7 +530,7 @@ namespace Ft991aBackup
             cell(8, DaysText(b.Days), t.Muted, null);
             cell(9, ShortwaveInfo.CountryName(b.Itu), t.Muted, null);
             cell(10, b.IsStandard ? SteadyText(b, now) : b.IsNumbers ? NumbersLanguage(b) : ShortwaveInfo.TargetName(b.Target), b.IsStandard && onAir && StandardStations.SteadySeconds(b, now) > 0 ? t.Success : t.Muted, null);
-            Propagation.Draw(e.Graphics, new Rectangle(r.X + x[11], r.Y, 40, r.Height), QualityOf(b, now), t.Muted);
+            Propagation.Draw(e.Graphics, new Rectangle(r.X + x[11], r.Y, Px(40), r.Height), QualityOf(b, now), t.Muted);
             cell(ColWebSdr, "Twente ↗", t.Accent, null);
         }
 
@@ -595,7 +595,7 @@ namespace Ft991aBackup
 
         private static Label MutedLabel(string text)
         {
-            return new Label { Text = text, AutoSize = true, Margin = new Padding(0, 10, 8, 0), Tag = "muted" };
+            return new Label { Text = text, AutoSize = true, Margin = new Padding(0, Px(10), Px(8), 0), Tag = "muted" };
         }
 
         private void BeginInvokeSafe(Action a)

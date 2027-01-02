@@ -13,9 +13,9 @@ namespace Ft991aBackup
     /// </summary>
     internal static class Areas
     {
-        internal const int Radius = 10, Edge = 3;
+        internal static readonly int Radius = Px(10), Edge = Px(3);
         /// <summary>Abstand der Flächen zum Fensterrand.</summary>
-        internal const int Side = 12;
+        internal static readonly int Side = Px(12);
         internal static Padding Around => new(Edge);
 
         /// <summary>Grundton zwischen den Flächen.</summary>

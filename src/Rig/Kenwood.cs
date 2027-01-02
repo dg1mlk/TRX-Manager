@@ -87,7 +87,7 @@ namespace Ft991aBackup
                 case '1': md = '1'; return true;
                 case '2': md = '2'; return true;
                 case '3': md = '3'; return true;
-                case '4': case 'B': md = '4'; return true;   // FM-N: Kenwood schaltet FM schmal über FW0001, nicht über die Betriebsart
+                case '4': case 'B': md = '4'; return true;   // FM-N (am Gerät FM-NAR): dazu FW0001
                 case '5': case 'D': md = '5'; return true;
                 case '6': md = '6'; return true;               // RTTY-LSB = FSK
                 case '7': md = '7'; return true;
@@ -100,13 +100,13 @@ namespace Ft991aBackup
         }
 
         /// <summary>Kenwood → intern; '\0' = unbekannt.</summary>
-        public static char FromKenwood(char md, bool data)
+        public static char FromKenwood(char md, bool data, bool narrow = false)
         {
             switch (md)
             {
                 case '1': return data ? '8' : '1';
                 case '2': return data ? 'C' : '2';
-                case '4': return data ? 'A' : '4';
+                case '4': return data ? 'A' : narrow ? 'B' : '4';
                 case '3': case '5': case '6': case '7': case '9': return md;
                 default: return '\0';
             }

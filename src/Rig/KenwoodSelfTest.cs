@@ -49,7 +49,7 @@ namespace Ft991aBackup
             Check(KenwoodMode.ToKenwood('8', out md, out data) && md == '1' && data, "DATA-LSB = MD1 + DA1");
             Check(KenwoodMode.ToKenwood('A', out md, out data) && md == '4' && data, "DATA-FM = MD4 + DA1");
             Check(KenwoodMode.ToKenwood('6', out md, out data) && md == '6' && KenwoodMode.ToKenwood('9', out md, out data) && md == '9', "RTTY = FSK/FSK-R");
-            Check(!KenwoodMode.ToKenwood('E', out md, out data) && RigProfiles.Ts590s.MapMode('E') == '\0' && RigProfiles.Ts590s.MapMode('B') == '4', "C4FM gibt es nicht, FM-N → FM");
+            Check(!KenwoodMode.ToKenwood('E', out md, out data) && RigProfiles.Ts590s.MapMode('E') == '\0' && RigProfiles.Ts590s.MapMode('B') == 'B', "C4FM gibt es nicht, FM-N bleibt");
             Check(KenwoodMode.FromKenwood('2', true) == 'C' && KenwoodMode.FromKenwood('7', false) == '7' && KenwoodMode.FromKenwood('8', false) == '\0', "Kenwood → intern");
         }
 

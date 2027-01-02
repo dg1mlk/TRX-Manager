@@ -14,7 +14,7 @@ namespace Ft991aBackup.Digital;
 
 internal sealed class SstvSendPanel : Panel
 {
-    private const int Pad = 14, Gap = 8, LowHeight = 210;
+    private static readonly int Pad = Px(14), Gap = Px(8), LowHeight = Px(210);
     private readonly PreviewBox preview = new();
     private readonly Label title = new() { Text = L.T("Sendebild"), AutoSize = true, Font = new Font("Segoe UI Semibold", 10f) };
     private readonly ModernButton choose = new(L.T("Bild wählen …")), paste = new(L.T("Einfügen")), received = new(L.T("Empfangenes Bild"));
@@ -24,7 +24,7 @@ internal sealed class SstvSendPanel : Panel
     private readonly Label info = new() { AutoSize = false, AutoEllipsis = true, Font = new Font("Segoe UI", 9f) };
     private readonly System.Windows.Forms.Timer progress = new() { Interval = 200 };
     /// <summary>Auswahl des Verfahrens; sie steht in der Bedienzeile.</summary>
-    internal readonly ModernCombo Format = new() { Width = 172, ItemHeight = DigitalTransmitPanel.FieldItemHeight, Margin = new Padding(0, 0, 12, 0), AccessibleName = L.T("Verfahren"), Visible = false };
+    internal readonly ModernCombo Format = new() { Width = Px(172), ItemHeight = DigitalTransmitPanel.FieldItemHeight, Margin = new Padding(0, 0, Px(12), 0), AccessibleName = L.T("Verfahren (Senden)"), Visible = false };
 
     /// <summary>Liefert das zuletzt empfangene Bild (gehört dann dem Aufrufer), null = keines.</summary>
     internal Func<Bitmap?> Received = () => null;
@@ -54,7 +54,7 @@ internal sealed class SstvSendPanel : Panel
         tip.SetToolTip(received, L.T("Das links angezeigte Bild zum Senden übernehmen, zum Beispiel als Antwort."));
         tip.SetToolTip(fill, L.T("Das Bild füllt das ganze Format, Überstehendes wird abgeschnitten."));
         tip.SetToolTip(whole, L.T("Das ganze Bild senden, mit schwarzen Rändern."));
-        tip.SetToolTip(Format, L.T("Martin und Scottie sind auf Kurzwelle am üblichsten. Die Gegenstation erkennt das Verfahren selbst."));
+        tip.SetToolTip(Format, L.T("Gilt nur für das Senden. Martin und Scottie sind auf Kurzwelle am üblichsten. Die Gegenstation erkennt das Verfahren selbst."));
 
         choose.Click += (_, _) => Choose();
         paste.Click += (_, _) => Paste();
@@ -69,7 +69,7 @@ internal sealed class SstvSendPanel : Panel
         ApplyTheme();
     }
 
-    private static ModernButton Choice(string text) => new(text, ButtonKind.Segment) { Margin = Padding.Empty, Height = FieldPanel.FieldHeight - 6 };
+    private static ModernButton Choice(string text) => new(text, ButtonKind.Segment) { Margin = Padding.Empty, Height = FieldPanel.FieldHeight - Px(6) };
     private static SegmentBar Bar(string name) => new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, AccessibleName = name };
     private static Label Caption(string text) => new() { Text = text, AutoSize = true, Font = new Font("Segoe UI", 9f) };
 
@@ -196,38 +196,38 @@ internal sealed class SstvSendPanel : Panel
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
-        if (info is null || ClientSize.Width < 100) return;
+        if (info is null || ClientSize.Width < Px(100)) return;
         bool low = ClientSize.Height < LowHeight;
         title.Visible = cropLabel.Visible = placeLabel.Visible = !low;
-        title.Location = new Point(Pad - 3, 11);
-        int top = low ? 10 : 42, height = Math.Max(20, ClientSize.Height - top - 12);
+        title.Location = new Point(Pad - Px(3), Px(11));
+        int top = low ? Px(10) : Px(42), height = Math.Max(Px(20), ClientSize.Height - top - Px(12));
         var ratio = Mode;
         // Rechts brauchen die Knöpfe Platz; im schmalen Fenster wird das Bild kleiner
         int right = Math.Min(choose.Width + paste.Width + Gap, ClientSize.Width / 2);
-        int width = Math.Clamp(height * ratio.Width / ratio.Height, 40, Math.Max(40, ClientSize.Width - 3 * Pad - right));
+        int width = Math.Clamp(height * ratio.Width / ratio.Height, Px(40), Math.Max(Px(40), ClientSize.Width - 3 * Pad - right));
         preview.SetBounds(Pad, top, width, Math.Min(height, width * ratio.Height / ratio.Width));
         int left = preview.Right + Pad, end = ClientSize.Width - Pad, x = left, y = top;
         void Next(Control c)
         {
-            if (x > left && x + c.Width > end) (x, y) = (left, y + c.Height + 6);
+            if (x > left && x + c.Width > end) (x, y) = (left, y + c.Height + Px(6));
             c.Location = new Point(x, y);
             x += c.Width + Gap;
         }
         foreach (var b in new[] { choose, paste, received }) Next(b);
-        (x, y) = (left, y + choose.Height + (low ? 5 : 10));
-        if (low) { Next(crop); Next(place); y += crop.Height + 5; }
+        (x, y) = (left, y + choose.Height + (low ? Px(5) : Px(10)));
+        if (low) { Next(crop); Next(place); y += crop.Height + Px(5); }
         else
         {
             int fields = left + Math.Max(cropLabel.Width, placeLabel.Width) + Gap;
             foreach (var (label, bar) in new[] { (cropLabel, crop), (placeLabel, place) })
             {
-                label.Location = new Point(left - 3, y + (bar.Height - label.Height) / 2);
+                label.Location = new Point(left - Px(3), y + (bar.Height - label.Height) / 2);
                 bar.Location = new Point(fields, y);
-                y += bar.Height + 6;
+                y += bar.Height + Px(6);
             }
-            y += 4;
+            y += Px(4);
         }
-        info.SetBounds(left - 3, y, Math.Max(10, end - left), Math.Max(0, Math.Min(ClientSize.Height - y - 6, 3 * info.Font.Height + 4)));
+        info.SetBounds(left - Px(3), y, Math.Max(Px(10), end - left), Math.Max(0, Math.Min(ClientSize.Height - y - Px(6), 3 * info.Font.Height + Px(4))));
     }
 
     protected override void OnPaintBackground(PaintEventArgs e)
@@ -329,7 +329,7 @@ internal sealed class SstvSendPanel : Panel
             var area = ClientRectangle;
             if (picture is null)
             {
-                Areas.Fill(g, area, 6, Areas.Tile);
+                Areas.Fill(g, area, Px(6), Areas.Tile);
                 TextRenderer.DrawText(g, $"{format.Width} × {format.Height}", Font, area, t.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
                 return;
             }
@@ -339,7 +339,7 @@ internal sealed class SstvSendPanel : Panel
             if (sent < 0) return;
             int line = (int)(area.Height * Math.Min(1, sent));
             using (var veil = new SolidBrush(Color.FromArgb(175, t.Bg))) g.FillRectangle(veil, 0, line, area.Width, area.Height - line);
-            using (var mark = new SolidBrush(t.Danger)) g.FillRectangle(mark, 0, Math.Clamp(line - 1, 0, Math.Max(0, area.Height - 2)), area.Width, 2);
+            using (var mark = new SolidBrush(t.Danger)) g.FillRectangle(mark, 0, Math.Clamp(line - 1, 0, Math.Max(0, area.Height - Px(2))), area.Width, Px(2));
         }
     }
 }

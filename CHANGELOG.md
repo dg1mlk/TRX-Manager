@@ -2,6 +2,64 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … bis 0.0.18, ab dann zweistellig: 0.19, 0.20, …
 
+## Unveröffentlicht
+
+## [0.26] – 2027-01-02
+
+### Hinweis
+- Senden über Satelliten (IC-7110 und IC-705) ist noch nicht am Funkgerät erprobt, nur mit simuliertem Gerät. Bitte zuerst mit kleiner Leistung oder an einer Kunstantenne senden und die Sendefrequenz am Gerät prüfen.
+- Auch die anderen Neuerungen sind überwiegend nur mit simulierten Geräten geprüft, besonders „Schnell lesen“, der Suchlauf und die scharfe Schrift.
+- Noch offen: Am IC-7110 öffnete ein Relais mit Ablage (DUP−) beim Rufton 1750 Hz nicht. Die Ursache ist nicht geklärt. Das Programm prüft die Sendefrequenz jetzt und bricht mit einer Meldung ab, wenn sie nicht stimmt.
+- Die Aufnahme nach dem Rufton ist ab Werk aus.
+
+### Neu
+- Reiter „Satelliten“: Senden über Satelliten mit IC-7110 und IC-705. „Senden vorbereiten“ stellt den Sendeweg auf dem anderen VFO ein und schaltet Split ein, mit CTCSS für SO-50, AO-123 und ISS. Beide Frequenzen folgen dem Doppler, bei SSB/CW-Umsetzern wie RS-44 und FO-29 wandert der Sendeweg mit der Empfangsfrequenz. Gesendet wird nur mit PTT, mit dem Mikrofon am PC oder am Gerät, und nur über dem Horizont, im Umsetzer und im Amateurfunkband. Danach stellt das Programm Split und VFO zurück. Andere Geräte zeigen nur die berechnete Sendefrequenz. Mit simuliertem Gerät geprüft, noch nicht am Funkgerät.
+- SSTV: Über dem empfangenen Bild steht jetzt „Verfahren (Empfang)“. „Automatisch“ erkennt das Verfahren wie bisher am Anfang jedes Bildes. Ist ein Bild schon unterwegs, lässt sich das Verfahren von Hand wählen, dann steigt das Programm mitten im Bild ein. Ein erkannter Bildanfang hat immer Vorrang. Die Liste zum Senden heißt jetzt „Verfahren (Senden)“.
+- WSPR, „Rapporte: Wer hat mich gehört?“: Filter für Zeitraum (5, 15, 30 Minuten, 1, 3, 6, 12, 24 Stunden) und Band. Sie gelten für Liste, Zusammenfassung, kleine Karte und Großansicht gemeinsam und bleiben gemerkt.
+- WSPR, „Rapporte: Wer hat mich gehört?“: Weltkarte neben der Liste, mit Linien vom eigenen Standort zu den Stationen, Farbe nach SNR und Nachtseite. „Karte vergrößern“ öffnet sie in einem eigenen Fenster mit Rufzeichen, Zoom und Verschieben. Station auf der Karte und Zeile in der Liste heben sich gegenseitig hervor. Zusätzlich abgefragt wird nichts.
+- FT8/FT4: Die Karte des laufenden Kontakts zeigt beide Rapporte, „gegeben“ und „erhalten“, sobald einer bekannt ist. Nach dem Ende stehen sie auch in der Statuszeile.
+- FT8/FT4: Neuer Filter neben „CQ only“. Er trägt das Rufzeichen der Station, zum Beispiel „nur K1ABC“, und zeigt alle Meldungen von ihr und an sie, auch während das Programm wartet, bis sie wieder frei ist. Meldungen an dich bleiben immer sichtbar. Nach dem Ende des Kontakts zeigt die Liste wieder alles.
+- WSPR, FT8, FT4 und JS8: Rechts im Taktbalken steht, ob die Zeit stimmt: „Zeit OK“ nach einer Messung am Zeitserver in den letzten 30 Minuten, „korrigiert“, wenn die PC-Uhr falsch geht und das Programm es ausgleicht, sonst die Abweichung. Einzelheiten zeigt der Mauszeiger. Die PC-Uhr wird jetzt alle 10 Minuten geprüft, bisher nur beim Wechsel der Betriebsart.
+- Digital: Die Frequenzliste enthält jetzt auch 2 m und 70 cm, zum Beispiel FT8 auf 144,174 und 432,174 MHz. Das Band, auf dem das Gerät steht, rückt nach einem Bandwechsel nach oben. Beide Bänder erscheinen nur bei Geräten, die sie haben; was ein Gerät nicht empfangen kann, steht nicht mehr in der Liste. Auf 70 cm fehlen FT4, JS8, RTTY, MFSK und Olivia, weil es dafür keine belegte Frequenz gibt. SSTV auf 70 cm ist üblicherweise FM, das Programm empfängt es dort nur.
+- Live-Betrieb, Karte „Speicher“: Suchlauf über die Kanäle der gewählten Auswahl (Alle, KW, 2 m, 70 cm). Er hält, sobald die Rauschsperre öffnet, wahlweise „bis Signalende“ (und 3 Sekunden danach) oder fest 3, 15 oder 30 Sekunden. „Überspringen“ oder ein Rechtsklick lässt einen Kanal dauerhaft aus; er ist dann grau und trägt das Zeichen ⊘, die Zahl steht unter der Liste. Der Suchlauf endet mit „Stopp“, Esc, einem Klick auf einen Kanal, beim Drehen am Gerät und beim Senden. Gesendet oder gespeichert wird dabei nichts. Mit simulierten Geräten geprüft, noch nicht am Funkgerät.
+- IC-7110 und IC-705: „Schnell lesen“ fragt nur die Speichergruppen ab, in denen schon einmal etwas stand, dazu die Anrufkanäle. Bei vier Gruppen sind das 404 statt 10 004 Plätze. Kanäle, die am Gerät in einer bisher leeren Gruppe angelegt wurden, findet nur das vollständige Lesen. Es bleibt auch für Sicherungen, Zurückschreiben und Übertragen nötig. Mit simuliertem Gerät geprüft.
+- Live-Betrieb, Karte „Speicher“: Bei FM-Kanälen steht der gespeicherte Ton, zum Beispiel „T 88,5“ (Ton beim Senden), „TSQ 88,5“ (Tonsquelch) oder „DCS 023“. Der FT-991A gibt nur die Art heraus, nicht die Frequenz. Daneben stehen die Ablage („−7,6“) oder bei Split die Sendefrequenz. Unter der Liste steht, wie viele Kanäle einen Ton haben. Nach dem Update die Kanäle einmal neu lesen: Der gemerkte Stand enthält beides noch nicht, ein Hinweis unter der Liste sagt das.
+- Betriebsarten DV (D-STAR) und WFM (UKW-Rundfunk, nur Empfang) beim IC-7110 und IC-705, AM-D beim IC-7110, IC-705 und IC-7300.
+- Der gewählte Filter steht mit seiner Bandbreite oben unter der Betriebsart und lässt sich dort anklicken. In der Karte „Filter“ im Live-Betrieb gibt es bei Icom und Kenwood eine Taste je Filter, bei IC-7110, IC-705 und IC-7300 mit Bandbreite, z. B. „FIL2 · 10 kHz“.
+- Live-Betrieb, Karte „Ton am PC: Senden“ (IC-7110 und IC-705 über WLAN): In FM gibt es die Zeile „Relais“. „Rufton 1750 Hz“ sendet den Ton 1,5 Sekunden lang und geht von selbst zurück auf Empfang, ohne Mikrofon. „CTCSS“ schaltet den Ton beim Senden am Gerät ein und aus, daneben wählt man die Frequenz. Speicherkanäle werden nicht geändert. Es gelten dieselben Sendegrenzen wie bei PTT. Die Taste PTT ist dafür etwas niedriger. Mit simuliertem Gerät geprüft, noch nicht am Funkgerät.
+- Live-Betrieb, FM auf 2 m, 70 cm, 23 cm sowie im oberen Teil von 10 m und 6 m: Das Programm liest die CW-Kennung des Relais im Hintergrund mit und zeigt neben der Frequenz Rufzeichen und Standort, mit Entfernung und Richtung, soweit bekannt. Der Ton der letzten Sekunden wird dafür im Arbeitsspeicher gehalten, damit auch eine kurze Kennung unter Sprache lesbar ist; gespeichert wird er nie. Grün heißt gehört, grau „laut Liste“, orange mit Fragezeichen „undeutlich“. Den Standort liefert die Relaisliste von 12db.de, an die nur die Frequenz geht. Nur deutsche Relais. Mit erzeugten Signalen geprüft, noch nicht am Funkgerät.
+- Relaiskennung: Erkannt werden auch Kennungen mit angehängtem „/R“, mit Tönen von 325 bis 2200 Hz, bis 45 WpM und mit ungewöhnlich kurzen oder langen Pausen zwischen den Zeichen. Mit erzeugten Signalen geprüft.
+- Aufnahme nach dem Rufton, ab Werk aus: Eingeschaltet speichert das Programm nach „Rufton 1750 Hz“ den Empfangston 45 Sekunden lang als WAV auf diesem PC, dazu eine Textdatei mit Frequenz, Filter und erkannter Kennung. Die letzten 10 Aufnahmen bleiben, gesendet wird davon nichts. Damit lässt sich die Erkennung an echten Relais verbessern. Einschalten: Klick auf die Relaiskennung, „Nach Rufton 1750 Hz Ton aufnehmen“.
+
+### Geändert
+- Scharfe Schrift: Ist in Windows eine Skalierung von 125, 150, 175 oder 200 % eingestellt, zeichnet das Programm jetzt selbst in dieser Größe. Bisher hat Windows das fertige Bild vergrößert, dadurch war alles leicht unscharf. Größe und Aufteilung bleiben gleich. Bei mehreren Bildschirmen gilt die Skalierung des Hauptbildschirms; auf einem Bildschirm mit anderer Skalierung bleibt das Bild wie bisher etwas weicher.
+- Live-Betrieb: Das Band-Scope füllt jetzt den freien Platz. Auf großen Bildschirmen zeigt es dadurch mehr Verlauf, statt dass darunter eine leere Fläche bleibt.
+- Baken: Die Spalte „Gehört“ erkennt jetzt auch deutlich schwächere Baken, weil das Programm gezielt nach der Bake sucht, die laut Sendeplan dran ist. War nur ein Teil des Rufzeichens lesbar, steht „(teilweise)“ dabei, bei einem fremden Signal „anderes Signal“ statt einzelner Buchstaben.
+- Zur Auswahl stehen nur noch Betriebsarten, die das Gerät kann: bei Icom und Kenwood zum Beispiel kein C4FM und (außer beim IC-R8500) kein AM-N. Die Namen sind die vom Gerät, etwa CW-R und USB-D bei Icom oder FSK beim TS-590S.
+- Live-Betrieb, IC-7110 und IC-705: Die Filter stehen jetzt mit in der Karte „Empfang“, „Ton am PC: Senden“ rechts daneben. IF-Shift braucht nur noch eine Zeile, ein Klick auf den Wert stellt ihn auf 0. Ausgabe, Lautstärke und Pegel stehen kompakter.
+- IC-705 und IC-7110: Auf 2 m und 70 cm wird P.AMP2 nicht mehr angeboten, der Knopf heißt dort „P.AMP“ und schaltet nur ein und aus (so steht es im CI-V-Handbuch). Beim IC-705 ist dort auch ATT gesperrt, ihn gibt es nur bis 50 MHz.
+- Reiterzeile: „Speicherkanäle“ und „Menü-Einstellungen“ stehen jetzt ganz rechts. In schmalen Fenstern rücken sie an die anderen Reiter heran.
+- Live-Betrieb: Das Feld „Funktion suchen“ ist entfallen. Die Taste „Live“ oben rechts zeigt jetzt in jedem Reiter den Zustand: grün = verbunden, blau = aus, orange „Keine Antwort“ = das Gerät meldet sich nicht. In der Simulation steht „Simulation“ darauf. Der ganze Satz erscheint als Kurzhilfe. Die Zeile im Reiter erscheint nur noch, wenn kein Gerät läuft und etwas zu tun ist.
+
+### Behoben
+- Fenster „Info“: Der letzte Absatz zu den Marken war abgeschnitten.
+- Baken: Beim Öffnen sah 20 m gewählt aus, obwohl das Gerät woanders stand, und „Gehört“ blieb ohne Erklärung leer. Jetzt ist ein Band nur blau, wenn das Gerät dort steht. Eine Zeile über der Liste sagt, ob mitgehört wird oder warum nicht, und stellt das Gerät auf Klick ein.
+- Baken: Kam der Ton über WLAN etwas später an oder ging die Uhr bis zu einer halben Sekunde falsch, fehlte ein Teil der Sendung.
+- Baken, KW-Hörplan: Die geschätzte Empfangsqualität war an Wintertagen auf den höheren Bändern zu schlecht.
+- Schmales Fenster, zum Beispiel zwei Fenster nebeneinander: Im Live-Betrieb, bei den Baken, Speicherkanälen und Menü-Einstellungen waren rechts Tasten und Auswahlfelder abgeschnitten. Sie stehen jetzt in einer zweiten Zeile. Lange Hinweise unten in den Listen brechen um.
+- Nach dem Vergrößern des Fensters ragte der Wert von MIC GAIN rechts über den Rand.
+- Live-Betrieb: In niedrigen Fenstern waren unten Zeilen abgeschnitten, zum Beispiel „Relais“. Wird es eng, gibt zuerst das Band-Scope etwas Höhe ab, danach gibt es einen Bildlauf.
+- Live-Betrieb: Die Wahl von Band und Betriebsart in der aufklappbaren Liste blieb oft ohne Wirkung. Jede Meldung des Geräts setzte die offene Liste auf das bisherige Band zurück, und der Klick ging verloren. Die Liste bleibt jetzt stehen, die Wahl ist sofort zu sehen. Wechselt das Gerät nicht, sagt das Programm es. Zur Wahl stehen nur Bänder, die das Gerät empfängt.
+- Senden über Relais mit Ablage (Icom): Nach dem Umschalten in den Datenmodus (PTT mit dem PC-Mikrofon, Rufton) prüft das Programm die Ablage noch einmal und sendet nicht, wenn das Gerät sie geändert hat. Gleich nach dem Tasten, auch mit dem Knopf TX, fragt es die Sendefrequenz ab und bricht ab, bevor ein Ton vom PC hinausgeht, wenn das Gerät auf einer anderen Frequenz sendet. Die Meldung nennt beide Frequenzen.
+- Der Rufton 1750 Hz geht kräftiger hinaus (6 dB), damit Relais ihn sicherer erkennen.
+- Während des Sendens mit Ablage oder Split zeigt die Frequenzanzeige oben die Sendefrequenz. Bisher blieb dort die Empfangsfrequenz stehen, als wirke die Ablage nicht.
+- IC-7300: Ein FM-Kanal mit Relaiston erschien in der Kanalliste als DATA-FM.
+- FM-N sprang bei IC-7110, IC-705, IC-7300 und TS-590S sofort auf FM zurück. Jetzt stellt FM-N bei Icom FM mit FIL2 (10 kHz) ein, beim TS-590S FM-NAR, und wird so angezeigt.
+- Live-Betrieb, Karte „Speicher“: „▲ Kanal“ und „▼ Kanal“ liefen entgegen der Liste. Jetzt geht ▲ zum Kanal darüber und ▼ zum Kanal darunter.
+- Live-Betrieb, Klick auf einen Speicherkanal (Icom, Kenwood): Das Programm vergleicht danach Frequenz und Betriebsart mit der Liste. Blieb die Betriebsart stehen, zum Beispiel USB vom FT8-Betrieb, ruft es den Kanal einmal neu auf; stimmt es auch dann nicht, steht es unten im Protokoll. Bisher galt der Aufruf als bestätigt, ohne dass die Betriebsart geprüft wurde.
+- Icom, Kenwood: Wer nach einem Speicherkanal weiter abstimmte, landete im VFO mit dessen alter Betriebsart, zum Beispiel USB statt FM. Die Betriebsart des Kanals bleibt jetzt erhalten.
+- Icom: Der Wechsel der Betriebsart konnte den Filter verstellen. Nach FM gilt in SSB und CW wieder der Filter von vorher.
+
 ## [0.25] – 2027-01-02
 
 ### Hinweis

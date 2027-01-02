@@ -126,7 +126,7 @@ namespace Ft991aBackup
                     }
                 case 0x11: return len == 2 && (sub == 0x00 || sub == 0x20 || ((sub == 0x10 || sub == 0x30) && FrequencyHz >= 500000)) ? Ok : Ng;
                 case 0x14: return len == 4 && (sub == 0x01 || sub >= 0x03 && sub <= 0x05) && Bcd.FromBcd(p, 2, 2) >= 0 && Bcd.FromBcd(p, 2, 2) <= 255 ? Ok : Ng;
-                case 0x15: return len == 2 && sub == 0x02 ? p.Concat(Bcd.ToBcd(rnd.Next(0, 200), 2)).ToArray() : len == 2 && sub == 0x01 ? new byte[] { 0x15, 0x01, 0x01 } : Ng;
+                case 0x15: return len == 2 && sub == 0x02 ? p.Concat(Bcd.ToBcd(rnd.Next(0, 200), 2)).ToArray() : len == 2 && sub == 0x01 ? new byte[] { 0x15, 0x01, SimulatedRadio.Traffic(FrequencyHz) ? (byte)1 : (byte)0 } : Ng;
                 case 0x16: return len == 2 && new[] { 0x10, 0x11, 0x20, 0x21, 0x30, 0x31 }.Contains(sub) ? Ok : Ng;
                 case 0x18: if (len != 2 || sub > 1) return Ng; PoweredOff = sub == 0; return Ok;
                 case 0x19: return len == 2 && sub == 0x00 ? new byte[] { 0x19, 0x00, 0x4A } : Ng; // Modellkennung, unabhängig von der Adresse

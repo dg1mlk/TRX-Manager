@@ -27,6 +27,7 @@ namespace Ft991aBackup
                 }
                 return 0;
             }
+            Application.SetHighDpiMode(HighDpiMode.SystemAware); // vor dem ersten Maß (Dpi.Px); der Selbsttest oben läuft immer mit 100 %
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             if (args.Length > 2 && args[0] == "--snapshot")
@@ -444,7 +445,7 @@ namespace Ft991aBackup
                 // Digital: Frequenzvorschläge je Betriebsart, Frequenzen in den Bändern, Leiste zeichnen und Ereignis beim Wechsel
                 var ps = DigitalPresets.All;
                 bool dOk = DigitalPresets.Modes.All(m => DigitalPresets.For(m[0]).Count > 0)
-                    && ps.All(p => p.DialHz > 1800000 && p.DialHz < 52000000 && RigControl.ModeCode(p.RigMode, p.DialHz) != '\0' && p.NoteText.Length > 0)
+                    && ps.All(p => p.DialHz > 1800000 && (p.DialHz < 52000000 || HamBand.Of(p.DialHz) != null) && RigControl.ModeCode(p.RigMode, p.DialHz) != '\0' && p.NoteText.Length > 0)
                     && ps.Where(p => p.Band != "DWD").All(p => DigitalPresets.HamBand(p.DialHz) == p.Band)
                     && ps.Any(p => p.Mode == "FAX" && p.DialHz == 7878100) && ps.Any(p => p.Mode == "WSPR" && p.DialHz == 14095600)
                     && ps.Any(p => p.Mode == "FT8" && p.DialHz == 7074000 && p.Decodable) && ps.Any(p => p.Mode == "FT4" && p.Decodable)
@@ -463,6 +464,12 @@ namespace Ft991aBackup
                     bar.ApplyTheme();
                     bar.Mode = "WSPR";
                     dOk &= got == null && bar.Mode == "WSPR"; // Setzen von außen löst kein Ereignis aus
+                    foreach (var (hz, name) in new[] { (432300000L, "70 cm"), (144489000L, "2 m"), (14095600L, "20 m") })
+                    {
+                        rigT.OnStatus(new RadioStatus { Valid = true, Mode = '2', State = '0', FrequencyHz = hz });
+                        bar.TestFollowBand();
+                        dOk &= bar.ListedBands[0] == name; // das Band des Geräts steht oben, auch nach einem Bandwechsel
+                    }
                     if (!string.IsNullOrEmpty(barShot)) { Application.DoEvents(); System.Threading.Thread.Sleep(300); Application.DoEvents(); }
                     using (var bmp = new System.Drawing.Bitmap(bar.Width, bar.Height))
                     {

@@ -36,9 +36,12 @@ namespace Ft991aBackup
             new(1, "Normalfrequenz", FrequencyCheckSelfTest.Run),
             new(4, "Robustheit", RobustSelfTest.Run),
             new(4, "Verbindung und Senden", ConnectionSelfTest.Run),
+            new(1, "Betriebsarten", ModesSelfTest.Run),
+            new(1, "Relaiskennung", RelaySelfTest.Run),
             new(3, "Zeichnen", RedrawSelfTest.Run),
             new(2, "Statuszeile digital", Digital.StatusTextSelfTest.Run),
             new(2, "Live-Reiter", LiveAudioSelfTest.Run),
+            new(5, "Abstimmzeile", TuningSelfTest.Run),
             // Senden in digitalen Betriebsarten: nur simulierte Geräte, nichts geht auf Sendung
             new(3, "Senden", Digital.TransmitSelfTest.Run),
             new(4, "Senden: Takt", Digital.TransmitSelfTest.RunTiming),
@@ -46,6 +49,7 @@ namespace Ft991aBackup
             new(2, "Rufe beantworten", Digital.QsoSelfTest.Run),
             new(1, "Sonderrufzeichen", Digital.SpecialCallSelfTest.Run),
             new(2, "DXpedition", Digital.DxpeditionSelfTest.Run),
+            new(5, "Suchlauf", ChannelScanSelfTest.Run),
             new(5, "JS8", Digital.Js8SelfTest.Run),
             new(1, "WSPR-Rapporte", Digital.WsprReportsSelfTest.Run),
             new(1, "Logbuch", Logbook.LogbookSelfTest.Run),
@@ -53,10 +57,14 @@ namespace Ft991aBackup
             new(1, "Eigene Station", OwnStationSelfTest.Run),
             new(1, "Fensterlage", WindowPlacementSelfTest.Run),
             new(1, "Wachhalten", KeepAwakeSelfTest.Run),
+            // alle Reiter in den üblichen Fenstergrößen und allen Sprachen: nichts abgeschnitten
+            new(1, "Fenstergrößen", WindowSizesSelfTest.Run),
             // Satelliten: Bahnrechnung, Dopplerkorrektur, Daten, Seite mit simuliertem Gerät
             new(1, "Satelliten", Satellites.SatelliteSelfTest.Run),
             new(1, "Bildfenster", Digital.ImageViewSelfTest.Run),
             new(1, "Bilder ablegen", Digital.ImageArchiveSelfTest.Run),
+            // SSTV: Verfahren von Hand, Einstieg mitten im Bild
+            new(4, "SSTV-Empfang", Digital.SstvReceiveSelfTest.Run),
             new(5, "Baken mitlesen", Digital.BeaconCwSelfTest.Run)
         };
 

@@ -22,7 +22,7 @@ internal sealed class ImageView : Control
     /// <summary>Vergrößern und Verschieben mit der Maus (nur im eigenen Fenster).</summary>
     public bool Interactive { get; init; }
     /// <summary>Text, solange kein Bild da ist.</summary>
-    public string EmptyText { get; init; } = "";
+    public string EmptyText { get; set; } = "";
     /// <summary>Maßstab, Drehung oder Bild hat sich geändert.</summary>
     public event Action? ViewChanged;
 
@@ -171,8 +171,8 @@ internal sealed class ImageView : Control
         var half = VisibleHalf();
         // Nur den sichtbaren Ausschnitt zeichnen, mit etwas Rand für die Glättung
         var part = Rectangle.Intersect(new Rectangle(0, 0, bitmap.Width, bitmap.Height),
-            Rectangle.FromLTRB((int)Math.Floor(x - half.Width) - 4, (int)Math.Floor(y - half.Height) - 4,
-                (int)Math.Ceiling(x + half.Width) + 4, (int)Math.Ceiling(y + half.Height) + 4));
+            Rectangle.FromLTRB((int)Math.Floor(x - half.Width) - Px(4), (int)Math.Floor(y - half.Height) - Px(4),
+                (int)Math.Ceiling(x + half.Width) + Px(4), (int)Math.Ceiling(y + half.Height) + Px(4)));
         if (part.IsEmpty) return;
         // Verkleinert: gut mitteln, damit dünne Linien und kleine Schrift nicht ausfallen; Originalgröße und größer: scharfe Bildpunkte
         g.InterpolationMode = scale >= 1 ? InterpolationMode.NearestNeighbor

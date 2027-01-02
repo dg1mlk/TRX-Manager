@@ -13,7 +13,7 @@ namespace Ft991aBackup
     {
         private readonly Label label = new Label { TextAlign = ContentAlignment.BottomCenter, Font = new Font("Segoe UI", 10.5f), UseMnemonic = false };
         private readonly ModernButton[] buttons;
-        private const int Gap = 8, MaxText = 460;
+        private static readonly int Gap = Px(8), MaxText = Px(460);
 
         internal EmptyHint(string text, params (string Text, Action Press)[] actions)
         {
@@ -61,16 +61,19 @@ namespace Ft991aBackup
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e);
-            if (label == null || buttons == null || ClientSize.Width < 40) return;
-            int width = Math.Min(MaxText, ClientSize.Width - 24);
-            int text = TextRenderer.MeasureText(label.Text, label.Font, new Size(width, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + 4;
+            if (label == null || buttons == null || ClientSize.Width < Px(40)) return;
+            int width = Math.Min(MaxText, ClientSize.Width - Px(24));
+            int text = TextRenderer.MeasureText(label.Text, label.Font, new Size(width, 0), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height + Px(4);
             int row = 0, high = 0;
             foreach (var b in buttons) { row += b.Width + Gap; high = Math.Max(high, b.Height); }
-            bool stacked = row - Gap > ClientSize.Width - 24;
-            int block = text + 14 + (stacked ? buttons.Length * (high + Gap) : high);
-            int y = Math.Max(4, (ClientSize.Height - block) / 3);
-            label.SetBounds((ClientSize.Width - width) / 2, y, width, text);
-            y += text + 14;
+            bool stacked = row - Gap > ClientSize.Width - Px(24);
+            int block = text + Px(14) + (stacked ? buttons.Length * (high + Gap) : high);
+            bool low = block > ClientSize.Height - Px(8); // kaum Höhe: Die Schaltflächen sind wichtiger als der Satz
+            label.Visible = !low;
+            if (low) { block -= text + Px(14); text = -Px(14); }
+            int y = Math.Max(Px(4), (ClientSize.Height - block) / 3);
+            label.SetBounds((ClientSize.Width - width) / 2, y, width, Math.Max(0, text));
+            y += text + Px(14);
             int x = (ClientSize.Width - row + Gap) / 2;
             foreach (var b in buttons)
             {

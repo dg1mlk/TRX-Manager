@@ -14,7 +14,7 @@ Was das Programm kann:
 
 Das Programm sendet nur auf ausdrückliche Anforderung (Reiter **Digital** oder Knopf **TX** oben rechts) und nur mit eingetragenem Rufzeichen. Mehr dazu im Kapitel „Sicherheit“.
 
-Die Reiter oben wählen den Bereich. Rechts in der Reiterzeile stehen „Verbindung“, Sprache (🌐), „Hilfe“ und „Info“. Unten läuft das **Protokoll** mit allen Meldungen. Beim ersten Start ist es zugeklappt; ein Klick auf „PROTOKOLL“ klappt es auf und wieder zu, das Programm merkt sich die Wahl. Ist es zu, erscheint die letzte Störung oder Ablehnung farbig neben der Überschrift. Größe, Lage und Reiter des Fensters merkt sich das Programm bis zum nächsten Start.
+Die Reiter oben wählen den Bereich, „Speicherkanäle“ und „Menü-Einstellungen“ stehen rechts. Rechts in der Reiterzeile stehen „Verbindung“, Sprache (🌐), „Hilfe“ und „Info“. Unten läuft das **Protokoll** mit allen Meldungen. Beim ersten Start ist es zugeklappt; ein Klick auf „PROTOKOLL“ klappt es auf und wieder zu, das Programm merkt sich die Wahl. Ist es zu, erscheint die letzte Störung oder Ablehnung farbig neben der Überschrift. Größe, Lage und Reiter des Fensters merkt sich das Programm bis zum nächsten Start.
 
 **Notebook bleibt wach:** Solange das Programm läuft, auch ohne Live-Betrieb, schaltet Windows den Bildschirm nicht von selbst ab und geht nicht in den Energiesparmodus oder Ruhezustand. Nach dem Beenden gelten wieder die Einstellungen von Windows; das Programm ändert sie nicht. Weiter wirksam bleiben der zugeklappte Deckel, die Ein/Aus-Taste, „Energie sparen“ im Startmenü und das Abschalten bei fast leerem Akku. Soll das Notebook auch zugeklappt weiterlaufen, in der Systemsteuerung unter „Energieoptionen“ beim Zuklappen „Nichts unternehmen“ wählen.
 
@@ -100,7 +100,7 @@ Oben im Fenster zeigt das Programm laufend den Zustand des Geräts:
 - **PO, SWR und ALC** als Balken.
 - **NF-Spektrum mit Wasserfall** (0–3 kHz aus dem USB-Audio). Ein Klick schaltet es ein oder aus.
 - **Audio-Scope** rechts daneben: Oszilloskop, NF-Kurve, NF-Pegel mit Spitzenwert oder Equalizer (LED-Balken). In AM und FM reichen Spektrum, Kurve und Equalizer bis 5 kHz, sonst bis 3 kHz. Ein **Doppelklick** schaltet weiter, die Wahl bleibt gespeichert. Im Oszilloskop stellt das **Mausrad** die Zeitbasis ein (von wenigen bis über 100 ms, je nach Breite der Anzeige); die Zeitspanne steht in der Beschriftung.
-- **Empfängerleiste** darunter: AF GAIN, Rauschsperre (SQL), AGC, ATT, IPO/AMP, NAR, Bandbreite (BW), NOTCH, DNF, DNR und NB mit ihren Stufen – in jedem Reiter erreichbar. Schalter sind blau, wenn sie eingeschaltet sind; IPO/AMP zeigt die aktive Stufe. **AGC** zeigt den Wert (z. B. „AGC MID“), ein Klick öffnet die Auswahl.
+- **Empfängerleiste** darunter: AF GAIN, Rauschsperre (SQL), AGC, ATT, IPO/AMP, NAR, Bandbreite (BW), NOTCH, DNF, DNR und NB mit ihren Stufen – in jedem Reiter erreichbar. Schalter sind blau, wenn sie eingeschaltet sind; IPO/AMP zeigt die aktive Stufe; angeboten werden nur Stufen, die das Gerät auf dem Band kennt (IC-705 und IC-7110: P.AMP2 nicht auf 2 m und 70 cm, IC-705: ATT nur bis 50 MHz). **AGC** zeigt den Wert (z. B. „AGC MID“), ein Klick öffnet die Auswahl.
 - **− und + an jedem Regler**, auch in den anderen Reitern: Ein Klick ändert die Anzeige um einen Schritt, z. B. 1 %, 1 W oder die nächste Bandbreite, die das Gerät kennt. Gedrückt halten läuft weiter. Grau sind sie, solange der Wert vom Gerät noch nicht bekannt ist.
 - **Tasten neben der Frequenz:** oben **Stumm** (durchgestrichener Lautsprecher) und, bei Verbindung über WLAN, **Ton am PC** (Laptop mit Lautsprecher), unten **TX** und **VOX**. Beim IC-R8500 gibt es nur Stumm.
 - **Senden** (nicht beim IC-R8500), TX und VOX neben der Frequenz, RF PWR und MIC GAIN am rechten Rand der Empfängerleiste:
@@ -112,7 +112,16 @@ Oben im Fenster zeigt das Programm laufend den Zustand des Geräts:
 **Frequenz und Betriebsart direkt in der Anzeige:**
 - **Klick auf die Frequenz** öffnet ein Eingabefeld. Eingabe z. B. `7074` (kHz), `7,074` oder `145.500` (MHz), `14.230,5` (kHz) oder mit Einheit (`7074 kHz`). **Enter** stellt ein, **Esc** bricht ab.
 - **Mausrad über einer Ziffer** stimmt in deren Schritt ab – über der letzten Ziffer 10 Hz, über den kHz-Stellen 1, 10 oder 100 kHz usw. Neben den Ziffern gilt 1 kHz.
-- **Klick auf die Betriebsart** (rechts, mit ▾) öffnet die Auswahl: LSB, USB, CW-U, CW-L, FM, FM-N, AM, AM-N, RTTY-LSB, RTTY-USB, DATA-LSB, DATA-USB, DATA-FM, C4FM.
+- **Klick auf die Betriebsart** (rechts, mit ▾) öffnet die Auswahl. Angeboten wird nur, was das Gerät kann, mit den Namen vom Gerät:
+  - FT-991A: LSB, USB, CW-U, CW-L, FM, FM-N, AM, AM-N, RTTY-LSB, RTTY-USB, DATA-LSB, DATA-USB, DATA-FM, C4FM.
+  - IC-7110 und IC-705: LSB, USB, CW, CW-R, FM, FM-N, AM, WFM, DV, RTTY, RTTY-R, LSB-D, USB-D, FM-D, AM-D. WFM ist der UKW-Rundfunk (nur Empfang, 74,8 bis 108 MHz), DV ist D-STAR.
+  - IC-7300: wie IC-7110, ohne WFM und DV.
+  - TS-590S: LSB, USB, CW, CW-R, FM, FM-NAR, AM, FSK, FSK-R, LSB-DATA, USB-DATA, FM-DATA.
+  - IC-910H: LSB, USB, CW, FM. IC-R8500: LSB, USB, CW, FM, FM-N, WFM, AM, AM-N.
+  - Steht das Gerät in einer anderen Betriebsart, zeigt das Programm sie trotzdem an.
+- **Darunter steht der gewählte Filter** mit seiner Bandbreite, soweit das Gerät sie nennt, z. B. „FIL2 10k“; beim FT-991A „WIDE“ oder „NAR“. Ein Klick darauf öffnet die Auswahl.
+- **FM-N bei IC-7110, IC-705 und IC-7300** ist FM mit dem Filter FIL2 (10 kHz) oder FIL3 (7 kHz). Laut Handbuch sendet das Gerät dann auch mit schmalem Hub. FM stellt auf FIL1 (15 kHz) zurück. Wechselst du danach zu SSB oder CW, gilt dort wieder der Filter von vorher.
+- **DV (D-STAR):** Gesendet wird mit dem Mikrofon am Gerät. Das Mikrofon am PC und die digitalen Betriebsarten senden in DV nicht.
 - Steht das Gerät auf einem Speicherkanal, schaltet das Programm vorher in den VFO. Der Speicherkanal bleibt unverändert.
 - Angenommen werden nur Frequenzen im Empfangsbereich des FT-991A (0,03–56 MHz, 118–164 MHz, 420–470 MHz).
 
@@ -129,20 +138,25 @@ Im ersten Reiter bedienst du das Gerät während des Funkbetriebs vom PC aus.
 - Ein Band (160 m bis 70 cm) springt – auf die dort zuletzt benutzte Frequenz und Betriebsart, beim ersten Mal auf einen üblichen Startwert (z. B. 40 m: 7,100 MHz LSB).
 - Aktuelle Betriebsart und aktuelles Band sind blau hervorgehoben.
 
-**Filter (Leiste oben und Karte „Filter“):**
+**Filter (Leiste oben und Karte „Filter“, beim IC-7110 und IC-705 „Empfang und Filter“):**
 - **Bandbreite:** Regler **BW** in der Leiste oben. Das **Mausrad** stellt die nächste Stufe des Geräts ein, der Regler **ganz links** die Grundeinstellung der Betriebsart (FT-991A). Beliebige Werte nimmt das FT-991A nicht an, nur seine festen Stufen. Der Bereich, der gerade gilt, erscheint, wenn die Maus auf dem Regler steht.
 - **SSB:** schmal (NAR an) 200 – 1800 Hz, breit 1800 – 3200 Hz.
 - **CW, RTTY und DATA:** schmal 50 – 500 Hz, breit 500 – 3000 Hz.
 - **NAR** (Leiste oben) schaltet zwischen schmalen und breiten Stufen um.
 - **AM und FM** haben keine einstellbare Bandbreite, nur schmal (NAR, AM-N, FM-N) oder breit.
-- **IF-Shift** (Karte „Filter“) verschiebt den Durchlassbereich um bis zu ±1200 Hz in 20-Hz-Schritten. **„0“** stellt ihn zurück.
+- **FIL1, FIL2, FIL3** (IC-7110, IC-705, IC-7300; Karte „Filter“): drei Tasten nebeneinander, der gewählte Filter ist blau. Auf jeder Taste steht die Bandbreite. In FM und DV ist sie fest: 15, 10 und 7 kHz. In SSB, CW, RTTY und AM meldet das Gerät nur die Breite des gewählten Filters; die der anderen erscheint, sobald sie einmal gewählt waren.
+- **IF-Shift** (Karte „Filter“) verschiebt den Durchlassbereich um bis zu ±1200 Hz in 20-Hz-Schritten. Ein Klick auf den Wert rechts stellt ihn auf 0.
 - Feiner beschneiden lässt sich der Ton mit den Menüpunkten **LCUT/HCUT** (je Betriebsart, 50-Hz-Schritte) im Reiter Menü-Einstellungen.
 
 **Speicher (links):**
 - Ein Klick auf einen Kanal ruft ihn am Gerät auf. Im Speicher des Geräts ändert sich dabei nichts.
-- „▲ Kanal“ und „▼ Kanal“ schalten weiter, bei Icom und Kenwood durch die angezeigte Liste.
+- „▲ Kanal“ und „▼ Kanal“ wechseln zum Kanal darüber bzw. darunter, bei Icom und Kenwood in der angezeigten Liste.
+- **Suchlauf:** „▶ Suchlauf“ ruft die Kanäle der angezeigten Auswahl der Reihe nach auf und hält, sobald die Rauschsperre öffnet. Dafür muss SQL zugedreht sein, bei SQL 0 hält er auf jedem Kanal. „Bei Signal“ legt fest, wie lange: „bis Signalende“ bleibt, solange der Kanal belegt ist, und 3 Sekunden danach; „3 s“, „15 s“ und „30 s“ gehen nach dieser Zeit weiter, auch wenn noch Signal da ist.
+- „Weiter“ verlässt den gehaltenen Kanal sofort, „Überspringen“ lässt ihn ab jetzt aus. Ein Rechtsklick auf einen Kanal nimmt ihn aus dem Suchlauf oder wieder auf. Übersprungene Kanäle sind grau und tragen das Zeichen ⊘, ihre Zahl steht unter der Liste. Beides merkt sich das Programm je Gerät.
+- Der Suchlauf endet mit „Stopp“, Esc, einem Klick auf einen Kanal, beim Drehen am Gerät und beim Senden. Hält er gerade, sendet TX auf diesem Kanal; wechselt er gerade, wird nur der Suchlauf beendet, und du drückst noch einmal.
+- In der Mitte jeder Zeile steht, was im Kanal sonst noch gespeichert ist: die Ablage in MHz („−7,6“), bei Split die Sendefrequenz („TX 431,0500“), und bei FM der Ton: „T 88,5“ nur beim Senden, „TSQ 88,5“ auch als Tonsquelch, „DCS 023“ digital. Der FT-991A gibt nur die Art von Ton und Ablage heraus. Ist es eng, hat der Name Vorrang; alle Angaben zeigt der Mauszeiger auf der Zeile. Unter der Liste steht, wie viele Kanäle einen Ton haben. Stammt die Liste aus einer früheren Version, steht dort stattdessen, dass Ton und Ablage fehlen: Dann die Kanäle einmal neu lesen.
 - Über dem Kanal-Verzeichnis lässt sich nach Band filtern. Kanäle außerhalb von KW, 2 m und 70 cm (z. B. 6 m, Flugfunk) stehen nur unter „Alle“.
-- Die Liste stammt aus der geöffneten Sicherung oder aus „Aus Gerät lesen“ (Reiter Speicherkanäle). Beim Lesen wächst sie mit; aufrufen lassen sich die Kanäle erst danach.
+- Die Liste stammt aus der geöffneten Sicherung oder aus „Aus Gerät lesen“ (Reiter Speicherkanäle). Beim Lesen wächst sie mit; aufrufen lassen sich die Kanäle erst danach. Beim IC-7110 und IC-705 liest „Schnell lesen“ nur die Gruppen, in denen schon einmal etwas stand, dazu die Anrufkanäle. Am Gerät gelöschte Kanäle verschwinden dabei, Kanäle in einer bisher leeren Gruppe findet nur das vollständige Lesen. Speichern, Zurückschreiben und Übertragen gehen erst nach vollständigem Lesen.
 - Nach dem Programmstart zeigt die Liste die zuletzt gelesenen Kanäle des Geräts, darunter steht „Zuletzt gelesen am …“. Was seitdem am Gerät geändert wurde, fehlt darin, bis du neu liest. Die Reiter Speicherkanäle und Menü-Einstellungen bleiben bis dahin leer, ein alter Stand gelangt so nie ins Gerät.
 - IC-705 und IC-7110: „02-05“ heißt Gruppe 02, Kanal 05. Die Anrufkanäle stehen als „144 C1“ bis „430 C2“ am Ende.
 - Hervorgehoben ist der zuletzt hier aufgerufene Kanal. Icom und Kenwood melden nicht, wenn du am Gerät selbst einen anderen Kanal wählst.
@@ -151,25 +165,34 @@ Im ersten Reiter bedienst du das Gerät während des Funkbetriebs vom PC aus.
 - **Filter:** IF-Shift (siehe oben); CONT, APF.
 - **Senden:** MONI-Pegel; PROC, MIC-EQ, MONI.
 - **FM, CW und Anzeige:** SPEED, PITCH; Ton-Modus, Tonfrequenz, Ablage, METER, Tuner, KEYER, BK-IN.
-- Andere Geräte zeigen ihre eigenen Funktionen, zum Beispiel RF GAIN unter **Empfang** und FIL unter **Filter**.
+- Andere Geräte zeigen ihre eigenen Funktionen, zum Beispiel RF GAIN unter **Empfang** und FIL unter **Filter**. Beim IC-7110 und IC-705 ist beides eine Karte.
 
 Bedienung:
 - Regler stehen oben in jeder Spalte, darunter die Schalter als Knöpfe. Ein blauer Knopf ist eingeschaltet. Knöpfe mit Wert (z. B. „METER SWR“) öffnen beim Klick eine Auswahl.
 - Pegel per Schieberegler oder Mausrad. Der Wert ändert sich am Gerät schon beim Ziehen.
-- Das Feld **„Funktion suchen“** filtert die Liste. Steht das Gesuchte im Kopf oder in der Leiste oben, sagt das die Beschriftung daneben.
 
 **Averaging im Band-Scope (IC-7110, IC-705, IC-7300):** Der Knopf **„AVG“** neben VBW schaltet die Mittelung am Gerät um: OFF, 2, 3, 4 Durchläufe. OFF zeigt die meisten Einzelheiten, 4 die ruhigste Kurve. Das ist eine Menüeinstellung des Geräts; mit **„↺“** daneben lässt sie sich zurücksetzen (siehe „Geänderte Geräteeinstellungen zurücksetzen“ bei den Menü-Einstellungen).
 
 **Referenzpegel im Band-Scope:** Mit **„Auto“** (ab Werk an) stellt das Programm REF am Gerät so nach, dass das Rauschen gerade sichtbar ist. Auch das Scope auf dem Display des Geräts ändert sich dadurch, Empfang und Ton nicht. Ausschalten bringt den vorher eingestellten Wert zurück. **−** und **+** stellen von Hand ein und schalten die Automatik aus.
 
-**Ton am PC und PTT (IC-7110 und IC-705 über WLAN):** Unter den Funktionen stehen zwei Karten.
+**Ton am PC und PTT (IC-7110 und IC-705 über WLAN):** Links unter „Empfang und Filter“ steht der Empfang, rechts daneben das Senden. Reicht die Höhe des Fensters nicht, wird zuerst das Band-Scope etwas niedriger, danach lassen sich die Karten rollen.
 - **Empfang (RX):** Ausgabegerät und Lautstärke am PC. Ein und aus geht der Ton mit der Taste **„Ton am PC“** im Kopf. AF am Gerät bleibt davon unberührt.
 - **Senden (TX):** Zuerst das Mikrofon wählen. Es läuft nur, solange dieser Reiter zu sehen und das Gerät verbunden ist. Die Verstärkung am besten so einstellen, dass die ALC beim Sprechen gerade nicht anzeigt.
 - **PTT:** Ein Klick startet das Senden, der nächste beendet es. Oder den Mauszeiger auf PTT stellen und die **Leertaste** halten; loslassen oder den Zeiger wegbewegen beendet. Steht der Zeiger woanders, schreibt die Leertaste wie gewohnt. Das Gerät schaltet in den Datenmodus derselben Betriebsart (USB wird USB-D, FM wird FM-D), nach dem Senden zurück. Das geht in SSB und FM. DATA MOD muss am Gerät auf Wi-Fi bzw. WLAN stehen (Knopf im Reiter Digital). Der Ton kommt rund 0,3 Sekunden verzögert an.
+- **Relais (nur in FM):** **„Rufton 1750 Hz“** sendet den Ton 1,5 Sekunden lang und geht von selbst zurück auf Empfang, auch ohne gewähltes Mikrofon. Läuft PTT schon, geht der Ton so lange statt des Mikrofons hinaus. **„CTCSS“** schaltet den Ton beim Senden am Gerät ein (blau) und aus, daneben steht seine Frequenz. Eine andere Frequenz zu wählen schaltet ihn nicht ein. „vom Kanal“ heißt: Der Speicherkanal hat den Ton mitgebracht. Was man hier ändert, gilt nur im Moment, der Kanal bleibt gespeichert, wie er ist. War TSQL oder DTCS eingestellt, kommt es beim nächsten Klick auf „CTCSS“ zurück.
 - Gesendet wird nur mit Rufzeichen, nur in Amateurfunkbändern und höchstens 3 Minuten. **Esc**, ein anderes Fenster oder ein anderer Reiter beenden das Senden sofort. Der Lautsprecher am PC ist beim Senden stumm.
 - Der Knopf **TX** im Kopf sendet weiter mit dem Mikrofon am Gerät.
 
-Der Live-Betrieb startet nach dem Programmstart von selbst, sobald die Verbindung steht. Der Knopf **„⏸ Live“** oben rechts neben ⏻ pausiert ihn und gibt den COM-Port frei, z. B. für WSJT-X; **„▶ Live“** verbindet wieder. Der Schalter ⏻ darunter zeigt bei laufendem Live-Betrieb, ob das Gerät ein- oder ausgeschaltet ist, und schaltet es um. Ohne Live-Betrieb steht dort nur das Symbol in Grau, weil der Zustand dann nicht bekannt ist. Beim Lesen und Schreiben einer Sicherung pausiert Live automatisch.
+**Relaiskennung (nur in FM):** Viele Relais geben ihr Rufzeichen ab und zu in CW durch. Auf 2 m, 70 cm, 23 cm sowie im oberen Teil von 10 m und 6 m liest das Programm diese Kennung von selbst mit und zeigt sie bei der Frequenz. Dafür muss der Ton des Geräts am PC ankommen (USB oder WLAN), der Reiter Digital muss nicht offen sein.
+- **Grüner Punkt:** Die Kennung wurde gehört. Dahinter stehen Standort, Uhrzeit und wie oft. Die Anzeige erscheint etwa 10 bis 15 Sekunden nach der Durchgabe.
+- **Grauer Kreis:** Das Relais steht für diese Frequenz in der Liste, seine Kennung wurde aber noch nicht gehört. Auf vielen Frequenzen arbeiten mehrere Relais, es kann also auch ein anderes sein.
+- **Orange mit Fragezeichen:** Undeutlich gehört. Das Programm wartet auf die nächste Durchgabe.
+- Den Standort liefert die Relaisliste von 12db.de. Dorthin geht nur die Frequenz. Entfernung und Richtung rechnet das Programm selbst aus deinem Locator; nicht jedes Relais hat dort eine Position. Ohne Internet erscheint nur das Rufzeichen.
+- **Aufnahmen nach Rufton (ab Werk aus):** Auf die Relaiskennung klicken und **„Nach Rufton 1750 Hz Ton aufnehmen“** einschalten; das Programm merkt sich das. Nach „Rufton 1750 Hz“ speichert es dann den Empfangston 45 Sekunden lang als WAV, mit einer Textdatei daneben (Frequenz, Filter, erkannte Kennung). Die letzten 10 bleiben, ältere löscht es. **„Aufnahmen nach Rufton zeigen …“** öffnet den Ordner. Nichts davon verlässt den PC. Ausschalten löscht nichts. Die Relaiskennung selbst wird auch ohne Aufnahme erkannt; ist sie ausgeschaltet, wird auch nicht aufgenommen.
+- Sonst bleibt der Ton nur wenige Sekunden im Arbeitsspeicher, wird beim Frequenzwechsel verworfen und nicht gespeichert. Gemerkt werden nur Frequenz, Rufzeichen und Standort eines gehörten Relais.
+- Erkannt werden deutsche Relaisrufzeichen (DB0…, DM0… usw.). Ein Klick auf die Anzeige schaltet die Erkennung aus und wieder ein.
+
+Der Live-Betrieb startet nach dem Programmstart von selbst, sobald die Verbindung steht. Die Taste **„Live“** oben rechts zeigt in jedem Reiter den Zustand und schaltet um: Grün **„⏸ Live“** heißt verbunden, ein Klick pausiert und gibt den COM-Port frei, z. B. für WSJT-X. Blau **„▶ Live“** heißt aus, ein Klick verbindet wieder. Orange **„Keine Antwort“** heißt: Der Live-Betrieb läuft, aber das Gerät meldet sich nicht (aus, Kabel oder WLAN getrennt). In der Simulation steht „⏸ Simulation“ darauf. Mit der Maus auf der Taste erscheint der genaue Grund. Der Schalter ⏻ darunter zeigt bei laufendem Live-Betrieb, ob das Gerät ein- oder ausgeschaltet ist, und schaltet es um. Ohne Live-Betrieb steht dort nur das Symbol in Grau, weil der Zustand dann nicht bekannt ist. Beim Lesen und Schreiben einer Sicherung pausiert Live automatisch.
 
 ## DX-Cluster
 Der Reiter zeigt DX-Meldungen eines Clusters (Telnet).
@@ -221,6 +244,7 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
 - **MFSK und Olivia:** die Mitte des Signals anklicken, zwei Linien zeigen seine Breite; bis etwa 45 Hz (MFSK) bzw. 70 Hz (Olivia) daneben ist in Ordnung. Das Feld **„Variante“** muss zur Gegenstation passen und gilt für Empfang und Senden: bei MFSK 16, 32 oder 64, bei Olivia Zahl der Töne / Bandbreite (üblich 8/250). Wegen des Fehlerschutzes erscheint der Text einige Sekunden später. Das Gerät muss im oberen Seitenband stehen. Bilder innerhalb von MFSK liest das Programm nicht.
 - **FT8:** Der Decoder wertet alle 15 Sekunden den ganzen Bereich 200–3000 Hz aus, kein Anklicken nötig. Die Meldungen stehen im Unterreiter **Meldungen** als Tabelle: Uhrzeit (UTC), Signal-Rausch-Abstand in dB (bezogen auf 2500 Hz wie bei WSJT-X), Zeitversatz DT in Sekunden, Tonfrequenz, Text und – mit eigenem Locator – Entfernung und Richtung zum Locator in der Meldung. In breiten Listen steht dazwischen das Land des Absenders, bestimmt aus dem Rufzeichen. CQ-Rufe sind grün. Geht die PC-Uhr mehr als eine halbe Sekunde falsch (Abfrage eines Zeitservers), erscheint über den Ergebnissen ein roter Hinweis mit dem Knopf **„Zeit korrigieren“**. Er stellt die Zeit nur für das Programm, die Windows-Uhr bleibt unverändert.
 - **FT4:** wie FT8, aber im 7,5-Sekunden-Takt (Contest-Betriebsart).
+- **SSTV:** Das Programm erkennt das Verfahren (Martin, Scottie, Robot, PD) selbst, am Kopf am Anfang jedes Bildes. Über dem Bild stehen dann Verfahren und Uhrzeit. Ist ein Bild schon unterwegs, fehlt der Kopf: Dann über dem Bild unter **„Verfahren (Empfang)“** das Verfahren wählen. Das Programm steigt nach einigen Zeilen ein, das Bild beginnt dabei oben mit der ersten empfangenen Zeile. Bilder mit erkanntem Kopf haben weiter Vorrang und kommen im richtigen Verfahren, auch wenn die Wahl stehen bleibt. Nach einem Wechsel der Betriebsart und beim Programmstart steht die Wahl wieder auf „Automatisch“.
 - **JS8:** freie Texte mit der Empfindlichkeit von FT8, siehe „JS8“ weiter unten.
 - Es erscheinen nur die passenden Unterreiter: **Text** für CW, RTTY, PSK31, MFSK und Olivia, **Bild** für Wetterfax und SSTV, **WSPR** für WSPR, **Meldungen** für FT8 und FT4; bei Automatik alle. Ist FT8 oder FT4 fest gewählt, entfällt der Unterreiter, die Anzahl der Meldungen steht dann im Tabellenkopf.
 - Unterreiter **WSPR**: jede empfangene Bake als Zeile mit Uhrzeit (UTC), Rufzeichen, Locator, Leistung in Watt und dBm, Tonfrequenz, Drift (Frequenzänderung in Hz vom Anfang bis zum Ende der Sendung) und Sync-Güte. Ist unter „Mein Locator“ (Reiter KW-Hörplan oder Baken) der eigene Locator eingetragen, stehen auch Entfernung und Richtung dabei. Die neueste Meldung steht oben.
@@ -228,6 +252,9 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
   - **Land** folgt aus dem Rufzeichen. Kennungen ohne gültiges Rufzeichen und unbekannte Präfixe bleiben leer („–“). **Ortszeit** ist die Uhrzeit bei der Station zum Zeitpunkt der Sendung, mit Sommerzeit; (+1) heißt am nächsten Tag. In Ländern mit mehreren Zeitzonen entscheidet der Locator, nahe einer Zonengrenze steht „ca.“ davor. Passen Rufzeichen und Locator nicht zusammen, bleibt die Ortszeit leer.
   - **Drift** ist die Frequenzänderung in Hz vom Anfang bis zum Ende einer Sendung (knapp 2 Minuten), + steigend, - fallend. Mehr als ±1 kommt meist vom Sender. Die Empfänger melden ganze Zahlen; 0 heißt meist weniger als 1 Hz, kann aber auch „nicht gemessen“ bedeuten.
   - Die Zeile über der Liste nennt die **Drift des eigenen Signals**: den Median aller Rapporte, umgerechnet auch in Hz je Minute, und wie viele Rapporte überhaupt eine Drift melden.
+  - **Filter:** In der Zeile über der Liste und in der Großansicht wählst du **Zeitraum** (5, 15, 30 Minuten, 1, 3, 6, 12, 24 Stunden) und **Band**. Beides gilt für Liste, Zusammenfassung und Karten zugleich und bleibt gemerkt. Der Zeitraum zählt ab dem Ende der Sendung. Die Empfänger melden erst einige Minuten später, deshalb sind 5 und 15 Minuten oft leer; dann steht dort, wann die letzte gehörte Sendung war, und ein Klick zeigt wieder alle Rapporte. Zur Wahl stehen die Bänder, auf denen Rapporte vorliegen.
+  - Die **Weltkarte** rechts neben der Liste zeigt je Station eine Linie auf dem kürzesten Weg, gefärbt nach dem besten SNR. Der dunkle Teil liegt in der Nacht. Der Mauszeiger auf einer Station nennt Rufzeichen, Land, Entfernung, Richtung und SNR, ein Klick wählt sie auch in der Liste (liegen mehrere übereinander, wählt jeder weitere Klick die nächste). **Mausrad** vergrößert, **Ziehen** verschiebt.
+  - **„Karte vergrößern“** oder ein Doppelklick auf die Karte öffnet ein eigenes Fenster mit Rufzeichen an den Stationen; es läuft mit der Liste mit und merkt sich Lage und Größe. Ist neben der Liste kein Platz, steht dort nur der Knopf **„Karte“**. Stationen ohne Locator fehlen auf der Karte.
   - Abgefragt wird beim ersten Öffnen, etwa 2, 5 und 10 Minuten nach jeder eigenen WSPR-Sendung und mit **„Aktualisieren“**. Ist die Liste leer, steht der Grund dort.
   - Die Daten kommen von **wspr.live**, einem freiwillig betriebenen Dienst mit den Meldungen von wsprnet.org, ohne Gewähr. Übertragen wird nur das eigene Rufzeichen; eigene Empfangsmeldungen lädt das Programm nicht hoch.
 - **Wetterfax und SSTV vergrößern und drehen:** **„Vergrößern“** über dem Bild oder ein Doppelklick darauf öffnet ein eigenes Fenster, das sich z. B. auf einen zweiten Bildschirm legen lässt. Neue Zeilen erscheinen dort während des Empfangs. **Mausrad** ändert die Größe, **Ziehen** verschiebt den Ausschnitt, **Doppelklick** wechselt zwischen Originalgröße und eingepasst. Ist die neueste Zeile zu sehen, läuft der Ausschnitt mit.
@@ -241,7 +268,7 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
 **Senden (CW, RTTY, SSTV, PSK31, MFSK, Olivia, FT8, FT4, JS8, WSPR):**
 - Die Sendeelemente sind immer sichtbar. In einem breiten Fenster steht alles in einer Zeile, sonst in zwei; bei CW, RTTY, PSK31, MFSK, Olivia und JS8 geht das breite Textfeld vor. In Automatik und Wetterfax sind sie gesperrt. Gesendet wird nur mit einem gültigen eigenen Rufzeichen (Zahnrad oben rechts, „Eigene Station“; fehlt es, fragt das Programm danach), und nur nach einem Klick auf **„Senden“** (oder Enter im Textfeld). Jeder Klick ist genau ein Durchgang. Ausnahme ist ein Kontakt in FT8/FT4: Dort folgen die weiteren Meldungen von selbst, begrenzt auf drei Versuche je Meldung (siehe „Rufe beantworten“). Bei WSPR gilt ein Klick für fünf Sendungen, bei JS8 für alle Teile der Meldung. Solange gesendet, auf den Takt gewartet oder ein Kontakt weitergeführt wird, steht auf derselben Schaltfläche **„Stopp (Esc)“**. Ein Klick darauf oder **Esc** bricht sofort ab, Esc auch aus anderen Reitern. In der ersten Sekunde nach dem Ende löst ein Klick nichts aus, damit ein spätes „Stopp“ nicht neu sendet.
 - **Vorbereitung am Gerät:** Der Sendeton kommt vom PC. Am Icom muss der Modulationseingang für den Datenmodus (DATA MOD) auf USB bzw. bei Betrieb über WLAN auf WLAN stehen, am FT-991A Menü 070 DATA IN SELECT auf REAR und 072 DATA PORT SELECT auf USB. Split und Sende-Clarifier ausschalten. Unbedingt auch die **Sendezeitbegrenzung des Geräts** (Time-Out Timer, FT-991A: Menü 036 TX TOT) einschalten: Stürzt der PC ab oder reißt die Verbindung, kann nur das Gerät selbst das Senden beenden.
-- **Ablage und Split:** Oben über der Frequenz steht dann klein DUP−, DUP+ oder SPLIT mit der Sendefrequenz. Mit eingeschalteter Ablage (DUP−, DUP+) oder Split sendet das Gerät nicht auf der angezeigten Frequenz. Digital sendet das Programm dann nicht, eine rote Warnung nennt die Sendefrequenz. Am Icom steht daneben ein Knopf, z. B. „DUP− ausschalten“. Beim Einstellen einer Frequenz aus den Listen schaltet das Programm am Icom eine noch eingeschaltete Ablage aus, z. B. vom Speicherkanal davor; in FM bleibt sie für den Relaisbetrieb. Beim Knopf TX und beim Einschalten von VOX muss die wirkliche Sendefrequenz in einem Amateurfunkband liegen; Relaisbetrieb mit Ablage geht damit wie gewohnt.
+- **Ablage und Split:** Oben über der Frequenz steht dann klein DUP−, DUP+ oder SPLIT mit der Sendefrequenz. Während des Sendens steht die Sendefrequenz groß. Mit eingeschalteter Ablage (DUP−, DUP+) oder Split sendet das Gerät nicht auf der angezeigten Frequenz. Digital sendet das Programm dann nicht, eine rote Warnung nennt die Sendefrequenz. Am Icom steht daneben ein Knopf, z. B. „DUP− ausschalten“. Beim Einstellen einer Frequenz aus den Listen schaltet das Programm am Icom eine noch eingeschaltete Ablage aus, z. B. vom Speicherkanal davor; in FM bleibt sie für den Relaisbetrieb. Beim Knopf TX und beim Einschalten von VOX muss die wirkliche Sendefrequenz in einem Amateurfunkband liegen; Relaisbetrieb mit Ablage geht damit wie gewohnt.
 - **Verstellen beim Senden:** „Pegel“, RF PWR und MIC GAIN lassen sich auch während einer Sendung verstellen, außer beim Einmessen. In WSPR nennt die laufende Sendung noch die alte Leistung, erst die nächste die neue.
 - **DATA MOD prüfen (IC-7110, IC-705):** Neben der Meldungszeile bzw. hinter den Einstellungen steht, welchen Eingang das Gerät im Datenmodus benutzt und mit welchem Pegel, z. B. „DATA MOD Wi-Fi · 50 %“. Ab Werk ist USB eingestellt. Passt der Eingang nicht zur Tonausgabe, erscheint dort ein Knopf, der ihn umstellt; der neue Wert wird vom Gerät zurückgelesen. Am Gerät: MENU » SET > Connectors > MOD Input > DATA MOD.
 - **Kommt Leistung heraus?** PO im Kopf und die rote Leiste zeigen beim Senden die gemessene Leistung. Bleibt sie etwa 3 Sekunden bei 0 W, erscheint eine Warnung mit den üblichen Ursachen. Sehr kleine Leistungen zeigt das Messinstrument des Geräts nur grob an.
@@ -285,7 +312,7 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
 - **SSTV:** Rechts neben dem empfangenen Bild steht das **Sendebild**, genau so, wie es hinausgeht.
   - Das Bild kommt mit **„Bild wählen …“** aus einer Datei, mit **„Einfügen“** aus der Zwischenablage, mit **„Empfangenes Bild“** vom Empfang oder durch Ziehen aus dem Explorer.
   - **„Füllen“** schneidet Überstehendes ab, **„Ganzes Bild“** lässt schwarze Ränder. Was im Feld **„Text im Bild“** steht, erscheint oben oder unten im Bild. Ohne eigenes Rufzeichen im Text fragt das Programm vor dem Senden nach.
-  - **„Verfahren“** nennt auch die Dauer. Üblich sind auf Kurzwelle Martin und Scottie. Die Gegenstation erkennt das Verfahren am Signal.
+  - **„Verfahren (Senden)“** gilt nur für das eigene Bild und nennt auch die Dauer. Üblich sind auf Kurzwelle Martin und Scottie. Die Gegenstation erkennt das Verfahren am Signal.
   - Während der Sendung zeigt das Bild, wie weit es schon gesendet ist. SSTV sendet die ganze Zeit mit voller Leistung, je nach Verfahren rund eine halbe bis über zwei Minuten. Über 50 W rät das Programm deshalb zu weniger.
 - **CW:** wird als Ton im Datenmodus gesendet, nicht über die Taste. Steht das Gerät in CW, liegt der Ton genau auf der angezeigten Frequenz.
 - Das Programm schaltet zum Senden selbst auf DATA-USB bzw. DATA-LSB und danach zurück. Außerhalb der Amateurfunkbänder und bei Durchgängen über 125 Sekunden (mit 3 Sekunden Reserve), bei SSTV über 135 Sekunden, sendet es nicht. Während des Sendens nimmt das Gerät keine anderen Befehle an.
@@ -400,7 +427,9 @@ Der Reiter zeigt die 18 Kurzwellenbaken des internationalen Bakenprojekts von NC
 
 **Tipp:** Hörst du von einer Bake nur den ersten Strich (100 W), ist das Band in diese Richtung schwach offen. Hörst du auch den 0,1-W-Strich, sind die Bedingungen sehr gut.
 
-**Gehört:** Steht der FT-991A auf einer der fünf Bakenfrequenzen und ist der Reiter offen, wertet das Programm das USB-Audio aus. Nach jeder 10-Sekunden-Sendung steht in der Spalte das dekodierte Rufzeichen (grün, wenn es zum Plan passt) und vier Kästchen für die Striche 100 W, 10 W, 1 W und 0,1 W. Oben auf der Karte des Bands steht dann „hört mit“.
+**Gehört:** Steht das Gerät auf einer der fünf Bakenfrequenzen und ist der Reiter offen, hört das Programm mit (Ton über USB oder WLAN, wie im Reiter Digital). Die Zeile über der Liste sagt, ob das so ist. Steht das Gerät woanders, nennt sie die Frequenz, und die Schaltfläche daneben stellt das Band in CW ein. Eine Bandtaste ist nur blau, wenn das Gerät wirklich dort steht.
+
+Nach jeder 10-Sekunden-Sendung steht in der Spalte das Ergebnis mit Uhrzeit (UTC): das Rufzeichen in Grün, wenn die Bake erkannt wurde, die laut Sendeplan dran war, dazu vier Kästchen für die Striche 100 W, 10 W, 1 W und 0,1 W. Das klappt auch bei leisen Baken, deren Zeichen sich einzeln nicht mehr lesen lassen. „(teilweise)“ heißt: Nur ein Teil des Rufzeichens war lesbar. „anderes Signal“ heißt: Zu hören war etwas, aber nicht diese Bake.
 
 **Dauerbaken 10 m · 2 m · 70 cm:** Die Knöpfe rechts neben den Bändern zeigen Baken, die ohne Zeitplan auf eigener Frequenz senden: auf 10 m 47 Baken zwischen 28,188 und 28,300 MHz, etwa DL0IGI am Hohenpeißenberg (28 205 kHz, RSGB-Bakenliste, Stand 25.10.2026), auf 2 m und 70 cm Baken aus Süddeutschland und den Nachbarländern (DL8WX-Bakenliste, Stand 08.12.2026). Auf 2 m und 70 cm ist „Empfang“ eine Schätzung für Normalbedingungen nach der Entfernung; Höhe und Gelände sind nicht berücksichtigt. Ein Klick stellt die Frequenz in CW ein.
 
@@ -412,9 +441,9 @@ Der Reiter zeigt die 18 Kurzwellenbaken des internationalen Bakenprojekts von NC
 
 ## Satelliten
 
-Der Reiter zeigt, wann in den nächsten 24 Stunden Amateurfunksatelliten über deinen Standort fliegen, und stellt das Gerät auf ihren Empfang ein. Er ist nur zum Hören da: Das Programm sendet hier nichts und schaltet weder Split noch Ablage ein. Nötig ist dein Locator (oben im Reiter oder im Zahnrad unter „Eigene Station“).
+Der Reiter zeigt, wann in den nächsten 24 Stunden Amateurfunksatelliten über deinen Standort fliegen, und stellt das Gerät auf ihren Empfang ein. Gesendet wird nur, wenn du es vorbereitest und PTT drückst (siehe unten „Senden“). Nötig ist dein Locator (oben im Reiter oder im Zahnrad unter „Eigene Station“).
 
-**Liste:** Jede Zeile ist ein Überflug, in Ortszeit. Je höher der Satellit steigt (Spalte „Höhe“, Balken), desto stärker und länger ist er meist zu hören. „Verlauf“ nennt die Himmelsrichtungen von Aufgang, höchstem Punkt und Untergang. Der laufende Überflug ist grün hinterlegt. Graue Satelliten kann das gewählte Gerät nicht empfangen. Die Spalte „Sendeweg“ ist nur eine Angabe.
+**Liste:** Jede Zeile ist ein Überflug, in Ortszeit. Je höher der Satellit steigt (Spalte „Höhe“, Balken), desto stärker und länger ist er meist zu hören. „Verlauf“ nennt die Himmelsrichtungen von Aufgang, höchstem Punkt und Untergang. Der laufende Überflug ist grün hinterlegt. Graue Satelliten kann das gewählte Gerät nicht empfangen. Die Spalte „Sendeweg“ zeigt, wo der Satellit dich hört.
 
 **Oben:** „Alle“, „FM“ und „SSB/CW“ wählen die Art des Umsetzers. Ein Klick auf den Stern vor dem Namen setzt einen Satelliten auf die **Merkliste**. „Überflüge ab Höhe“ blendet flache Überflüge aus; unter 10° ist selten etwas zu hören.
 
@@ -430,6 +459,19 @@ Der Reiter zeigt, wann in den nächsten 24 Stunden Amateurfunksatelliten über d
 - **SSB/CW-Umsetzer** sind 20 bis 100 kHz breit. Die Stelle darin wählst du mit dem Regler, mit dem Mausrad auf der Frequenz im Kopf oder mit dem Abstimmknopf am Gerät. Das Programm merkt das und führt ab da nach.
 - **Ende:** Die Nachführung endet mit dem Untergang, mit „Anhalten“, auf einem Speicherkanal und sobald das Gerät mehr als 5 kHz neben dem Umsetzer steht, zum Beispiel nach einem Klick auf eine DX-Meldung. Die Betriebsart darfst du ändern.
 - Sendet das Gerät, wartet das Programm mit der Nachführung, bis es wieder empfängt.
+
+**Senden** (IC-7110 und IC-705; bisher nur mit simuliertem Gerät geprüft):
+1. Eigenes Rufzeichen eintragen und den Empfang einstellen.
+2. **„Senden vorbereiten“** drücken. Das Programm stellt den Sendeweg auf dem anderen VFO ein (Frequenz, Betriebsart, CTCSS) und schaltet **Split** ein. Gesendet wird dabei nicht. Beide Frequenzen folgen dem Doppler, und bei SSB/CW-Umsetzern wandert der Sendeweg mit, wenn du eine andere Stelle wählst.
+3. **PTT** drücken, sprechen, wieder drücken. Mit dem Zeiger auf PTT geht auch die Leertaste. Über WLAN nimmt das Programm das Mikrofon am PC, wenn du im Live-Betrieb eines gewählt hast, sonst das Mikrofon am Gerät. Auch die PTT-Taste am Gerät sendet auf dem Sendeweg; sie kann das Programm nicht sperren.
+4. **„Senden aus“** schaltet Split aus und stellt den anderen VFO zurück. Das geschieht auch beim Untergang, beim Anhalten, beim Trennen und wenn du eine andere Frequenz wählst.
+
+- PTT im Programm sendet nur, solange der Satellit über dem Horizont steht, die Frequenz im Umsetzer und im Amateurfunkband liegt und das Gerät die richtige Sendefrequenz meldet. Esc oder ein anderer Reiter beendet das Senden.
+- Beim Senden ist der Empfänger stumm, du hörst dich also nicht selbst über den Satelliten. Der Doppler wird in den Sendepausen nachgeführt, deshalb kurz sprechen.
+- **Abgleich des Sendewegs** (nur SSB/CW-Umsetzer): verschiebt nur die Sendefrequenz, falls dich die Gegenstation zu hoch oder zu tief hört. Das Programm merkt sich den Wert je Satellit.
+- **SO-50** muss eingeschaltet werden, wenn er schweigt: „Umsetzer einschalten“ sendet 2 Sekunden mit 74,4 Hz. Danach läuft er 10 Minuten.
+- Kleine Leistung genügt, meist reichen wenige Watt. Zu viel Leistung nimmt bei SSB/CW-Umsetzern den anderen die Lautstärke.
+- Bei anderen Geräten zeigt das Programm nur die berechnete Sendefrequenz. Einstellen musst du sie selbst.
 
 **Bahndaten** kommen von AMSAT (orbdata.amsat.org). Das Programm lädt sie höchstens zweimal am Tag und nur, wenn der Reiter offen ist; **⟳** holt sie früher, wenn sie älter als zwei Stunden sind. Ohne Internet rechnet es mit dem letzten Stand weiter. Nach zehn Tagen warnt es, weil die Zeiten dann ungenau werden. Übertragen wird dabei nichts über dich, auch nicht dein Locator.
 
@@ -563,7 +605,7 @@ Für ein vollständiges Abbild gibt es die SD-Karten-Sicherung am Gerät.
 ## Tastenkürzel und Maus
 - **F1** – diese Hilfe, passend zum gerade offenen Reiter.
 - **Strg+1** bis **Strg+9** – Reiter wechseln, in der Reihenfolge der Leiste.
-- **Strg+F** – ins Suchfeld des Reiters springen.
+- **Strg+F** – ins Suchfeld des Reiters springen, falls er eines hat.
 - **Strg+L** oder **Klick auf die Frequenz** (Kopfanzeige) – Frequenz eingeben, **Enter** stellt ein.
 - **Mausrad über einer Ziffer** (Kopfanzeige) – abstimmen.
 - **Pfeiltasten ↑ ↓** im Frequenzfeld des Live-Reiters – um die Schrittweite abstimmen.

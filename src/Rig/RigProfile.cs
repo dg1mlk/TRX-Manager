@@ -46,9 +46,27 @@ namespace Ft991aBackup
         public virtual bool PrefersEnhancedPort { get { return false; } }
 
         /// <summary>Betriebsart (interner Modecode) an das Gerät anpassen; '\0' = Betriebsart nicht ändern.</summary>
-        public virtual char MapMode(char code) { return code == 'W' ? '\0' : code; } // WFM kennt nur der IC-R8500
-        /// <summary>Betriebsarten zur Auswahl (Texte wie MemoryFields.ModeTexts); null = Standardliste.</summary>
-        public virtual string[] ModeChoices { get { return null; } }
+        public virtual char MapMode(char code) { return code == 'W' || code == 'V' ? '\0' : code == 'Z' ? '5' : code; } // WFM, DV und AM-D gibt es nur bei Icom
+        /// <summary>Betriebsarten zur Auswahl (interne Texte, siehe RigControl.ModeCode): nur, was das Gerät laut Handbuch kann und das Programm einstellt.</summary>
+        public virtual string[] ModeChoices { get { return MemoryFields.ModeTexts; } }
+        /// <summary>
+        /// Name der Betriebsart, wie er am Gerät steht (nur für die Anzeige). Gespeichert und verglichen wird immer der interne Text („CW-U“, „DATA-USB“ …).
+        /// </summary>
+        public virtual string ModeName(string mode) { return mode; }
+        /// <summary>Filterwahl für die Anzeige im Kopf: FIL, beim FT-991A NAR; null = das Gerät meldet keinen Filter.</summary>
+        public LiveFunc FilterFunc { get { return LiveFuncs.Find(f => f.Key == "FIL") ?? LiveFuncs.Find(f => f.Key == "NAR"); } }
+        /// <summary>Wählbare Filter (Werte von FilterFunc) in dieser Betriebsart.</summary>
+        public virtual string[] FilterChoices(char mode) { var f = FilterFunc; return f == null ? new string[0] : f.Options.Select(o => o[0]).ToArray(); }
+        /// <summary>Kurzname eines Filters, z. B. „FIL2“.</summary>
+        public virtual string FilterName(string value)
+        {
+            var f = FilterFunc; var o = f == null ? null : f.Options.FirstOrDefault(x => x[0] == value);
+            return o == null ? "" : f.Key == "NAR" ? (value == "1" ? "NAR" : "WIDE") : o[1];
+        }
+        /// <summary>Feste Breite des Filters in Hz, wenn sie im Handbuch steht und sich nicht verstellen lässt (Icom: FM, DV, WFM); sonst 0.</summary>
+        public virtual int FixedFilterHz(char mode, string filter) { return 0; }
+        /// <summary>Jeder Filter hat eine eigene einstellbare Breite, die das Gerät für den gewählten meldet (Icom: 1A 03 = Funktion WIDTH).</summary>
+        public virtual bool WidthPerFilter { get { return false; } }
 
         /// <summary>Geräte-ID aus „ID;“ (ohne ID und ;) passt zu diesem Gerät.</summary>
         public abstract bool IsExpectedId(string id);
@@ -72,6 +90,10 @@ namespace Ft991aBackup
         public virtual string ManualKeyCommand { get { return "TX1;"; } }
 
         // ---- Pegelanzeige
+        /// <summary>Kann das Programm den Sendeweg über Satelliten einrichten (Split mit dem anderen VFO)?</summary>
+        public virtual bool HasSplitVfo { get { return false; } }
+        /// <summary>Kennt das Gerät diese Stufe einer Funktion auf der Frequenz? Nur, was laut Handbuch fehlt, wird nicht angeboten (Wunsch DG1MLK 2027-01-02).</summary>
+        public virtual bool Offers(string key, string value, long hz) { return true; }
         /// <summary>Kürzel des Vorverstärkers in der Anzeige.</summary>
         public virtual string AmpMark(int amp) { return amp == 1 ? "AMP1" : amp == 2 ? "AMP2" : ""; }
 
@@ -186,6 +208,10 @@ namespace Ft991aBackup
             return text.Replace("FT-991A", Current.Name);
         }
 
+        /// <summary>Anzeigename der Betriebsart beim aktiven Gerät, z. B. „USB-D“ statt „DATA-USB“ bei Icom.</summary>
+        public static string ModeName(string mode) { return Current.ModeName(mode ?? ""); }
+        public static string ModeName(char code) { return ModeName(MemoryFields.ModeText(code)); }
+
         public static RigProfile ById(string id)
         {
             return All.FirstOrDefault(p => string.Equals(p.Id, (id ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
@@ -275,6 +301,8 @@ namespace Ft991aBackup
         private static readonly string[] baudsR8500 = { "1200", "4800", "9600", "19200" };
         /// <summary>IC-910H: Auto, 300, 1200, 4800, 9600 und 19200 (Handbuch Seite 59).</summary>
         private static readonly string[] bauds910 = { "1200", "4800", "9600", "19200" };
+        private static readonly string[] modes7300 = { "LSB", "USB", "CW-U", "CW-L", "FM", "FM-N", "AM", "RTTY-LSB", "RTTY-USB", "DATA-LSB", "DATA-USB", "DATA-FM", "DATA-AM" };
+        private static readonly string[] modesDv = { "LSB", "USB", "CW-U", "CW-L", "FM", "FM-N", "AM", "WFM", "DV", "RTTY-LSB", "RTTY-USB", "DATA-LSB", "DATA-USB", "DATA-FM", "DATA-AM" };
         private static readonly string[] modes910 = { "LSB", "USB", "CW-U", "FM" };
         private static readonly string[] modesR8500 = { "LSB", "USB", "CW-U", "FM", "FM-N", "WFM", "AM", "AM-N" };
         private readonly string id;
@@ -304,6 +332,8 @@ namespace Ft991aBackup
         public bool HasScope { get { return !IsR8500 && !IsIc910; } }
         /// <summary>Speicher in Gruppen (Adresse 4 Byte: Gruppe + Kanal), Namen mit 16 Zeichen: IC-705 und IC-7110.</summary>
         public bool HasMemoryGroups { get { return IsIc705 || IsIc7110; } }
+        /// <summary>Der nicht gewählte VFO lässt sich per CI-V einstellen (25 01, 26 01) und Split einschalten: IC-705 und IC-7110 (Reference Guides).</summary>
+        public override bool HasSplitVfo { get { return IsIc705 || IsIc7110; } }
         /// <summary>Höchste Sendeleistung (IC-7300 und IC-7110: 100 W, IC-705: 10 W) – für die Leistung in Watt (14 0A, 15 11).</summary>
         public double MaxPowerWatts { get { return IsIc705 ? 10 : 100; } }
         /// <summary>
@@ -319,6 +349,15 @@ namespace Ft991aBackup
         /// <summary>
         /// Wert für „Abschwächer ein“ (11 xx): 20 dB; IC-7110 auf VHF/UHF nur 10 dB (CI-V Reference Guide: 10 = VHF/UHF, 20 = KW/50/70 MHz).
         /// </summary>
+        /// <summary>
+        /// Laut CI-V-Handbuch: P.AMP2 (16 02) gibt es beim IC-705 und IC-7110 auf 144 und 430 MHz nicht, dort nur aus und ein;
+        /// der Abschwächer (11) des IC-705 geht nur auf Kurzwelle und 50 MHz.
+        /// </summary>
+        public override bool Offers(string key, string value, long hz)
+        {
+            if (!HasMemoryGroups || hz < 100000000 || value == "0") return true;
+            return key == "AMP" ? value != "2" : key != "ATT" || !IsIc705;
+        }
         public byte AttenuatorOn(long hz) { return IsIc7110 && hz >= 100000000 ? (byte)0x10 : (byte)0x20; }
         public override string PowerCommandText(bool on) { return on ? "CI-V 18 01" : "CI-V 18 00"; }
         public override bool PortMayVanish { get { return true; } }
@@ -342,7 +381,7 @@ namespace Ft991aBackup
         }
 
         public override string OutOfRangeText { get { return L.F("Frequenz außerhalb des Bereichs des {0}: ", Name); } }
-        public override List<LiveFunc> LiveFuncs { get { return funcs ?? (funcs = IsR8500 ? IcomLiveFuncs.CreateR8500() : IsIc910 ? IcomLiveFuncs.CreateIc910() : IcomLiveFuncs.Create((int)MaxPowerWatts, AveragingMenu, Menus)); } }
+        public override List<LiveFunc> LiveFuncs { get { return funcs ?? (funcs = IsR8500 ? IcomLiveFuncs.CreateR8500() : IsIc910 ? IcomLiveFuncs.CreateIc910() : IcomLiveFuncs.Create((int)MaxPowerWatts, AveragingMenu, Menus, IsIc705 || IsIc7110)); } }
 
         /// <summary>Menünummer der Mittelung im Band-Scope („Averaging“); null = nicht belegt.</summary>
         public string AveragingMenu { get { return IsIc7110 ? "0196" : IsIc705 ? "0178" : id == "IC-7300" ? "0102" : null; } }
@@ -371,7 +410,7 @@ namespace Ft991aBackup
             return new CivCatBridge(new SerialCivPort(port, baud, stop), this);
         }
 
-        public override ICatTransport CreateSimulation() { return IsIc910 ? new CivCatBridge(new SimulatedIc910(Address), this) : IsR8500 ? new CivCatBridge(new SimulatedR8500(Address), this) : new CivCatBridge(new SimulatedCivRadio(Address, HasMemoryGroups ? 4 : 2, IsIc7110), this); }
+        public override ICatTransport CreateSimulation() { return IsIc910 ? new CivCatBridge(new SimulatedIc910(Address), this) : IsR8500 ? new CivCatBridge(new SimulatedR8500(Address), this) : new CivCatBridge(new SimulatedCivRadio(Address, HasMemoryGroups ? 4 : 2, IsIc7110) { SquelchOpen = SimulatedRadio.Traffic, SplitHz = HasSplitVfo ? 0 : -1 }, this); }
 
         /// <summary>Fernsteuerung über WLAN (Remote Settings / RS-BA1-Protokoll): IC-705 und IC-7110. Der IC-7300 hat kein WLAN.</summary>
         public bool SupportsNetwork { get { return IsIc705 || IsIc7110; } }
@@ -393,9 +432,49 @@ namespace Ft991aBackup
             return new CivCatBridge(new TcpCivPort(host, port, cancel), this);
         }
 
-        public override string[] ModeChoices { get { return IsR8500 ? modesR8500 : IsIc910 ? modes910 : null; } }
+        /// <summary>D-STAR (DV) und UKW-Rundfunk (WFM, nur Empfang): IC-705 und IC-7110.</summary>
+        public bool HasDvAndWfm { get { return IsIc705 || IsIc7110; } }
 
-        /// <summary>FM-N/AM-N gibt es als eigene Betriebsart nicht (Filter FIL1–3), C4FM gar nicht.</summary>
+        /// <summary>
+        /// Nach den Handbüchern (Operating mode): IC-7300 Full Manual, IC-705 und IC-7110 Basic Manual und CI-V Reference Guide, IC-910H und IC-R8500.
+        /// </summary>
+        public override string[] ModeChoices { get { return IsR8500 ? modesR8500 : IsIc910 ? modes910 : HasDvAndWfm ? modesDv : modes7300; } }
+
+        public override bool WidthPerFilter { get { return !IsR8500 && !IsIc910; } }
+
+        /// <summary>IC-R8500: in SSB und WFM keine Wahl, „breit“ nur in AM. WFM der anderen Geräte hat nur FIL1.</summary>
+        public override string[] FilterChoices(char mode)
+        {
+            if (IsR8500) return mode == '5' || mode == 'D' ? new[] { "1", "2", "3" } : mode == '3' || mode == '4' || mode == 'B' ? new[] { "1", "2" } : new string[0];
+            return mode == 'W' ? new[] { "1" } : base.FilterChoices(mode);
+        }
+
+        /// <summary>FM, FM-D und DV: FIL1 15 kHz, FIL2 10 kHz, FIL3 7 kHz; WFM: FIL1 200 kHz (Handbücher, Selecting the IF filter).</summary>
+        public override int FixedFilterHz(char mode, string filter)
+        {
+            if (IsR8500 || IsIc910) return 0;
+            if (mode == 'W') return filter == "1" ? 200000 : 0;
+            if (mode != '4' && mode != 'B' && mode != 'A' && mode != 'V') return 0;
+            return filter == "1" ? 15000 : filter == "2" ? 10000 : filter == "3" ? 7000 : 0;
+        }
+
+        public override string ModeName(string mode)
+        {
+            switch (mode)
+            {
+                case "CW-U": return "CW";
+                case "CW-L": return "CW-R";
+                case "RTTY-LSB": return "RTTY";
+                case "RTTY-USB": return "RTTY-R";
+                case "DATA-LSB": return "LSB-D";
+                case "DATA-USB": return "USB-D";
+                case "DATA-FM": return "FM-D";
+                case "DATA-AM": return "AM-D";
+                default: return mode;
+            }
+        }
+
+        /// <summary>FM-N ist FM mit FIL2 (IC-7300, IC-705, IC-7110). AM-N gibt es nur beim IC-R8500, C4FM gar nicht.</summary>
         public override char MapMode(char code)
         {
             if (IsIc910)
@@ -414,12 +493,12 @@ namespace Ft991aBackup
                     case '8': case '6': return '1'; // DATA-LSB, RTTY-LSB → LSB
                     case '7': return '3';           // CW-R gibt es nicht
                     case 'A': return '4';
-                    case 'E': return '\0';
+                    case 'E': case 'V': return '\0';
+                    case 'Z': return '5';
                     default: return code;           // LSB, USB, CW, FM, FM-N, AM, AM-N, WFM
                 }
-            if (code == 'B') return '4';
             if (code == 'D') return '5';
-            if (code == 'E' || code == 'W') return '\0';
+            if (code == 'E' || (code == 'W' || code == 'V') && !HasDvAndWfm) return '\0';
             return code;
         }
 
@@ -537,7 +616,7 @@ namespace Ft991aBackup
                 case '1': case '2': case '8': case 'C': return "SSB";
                 case '3': case '7': return "CW";
                 case '6': case '9': return "RTTY";
-                case '5': return "AM";
+                case '5': case 'Z': return "AM";
                 default: return null;
             }
         }
@@ -646,7 +725,7 @@ namespace Ft991aBackup
             };
         }
 
-        public static List<LiveFunc> Create(int maxWatts, string averagingMenu, RigMenuCatalog menus)
+        public static List<LiveFunc> Create(int maxWatts, string averagingMenu, RigMenuCatalog menus, bool relayTone)
         {
             string rx = LiveFuncs.GRx, fm = LiveFuncs.GFm, tx = LiveFuncs.GSend;
             var list = new List<LiveFunc>
@@ -686,6 +765,14 @@ namespace Ft991aBackup
                 new LiveFunc { Group = fm, Key = "SHLD", Label = "HOLD", Hint = L.T("Band-Scope anhalten"), ReadCmd = "ZH", Prefix = "ZH", Kind = LiveKind.Choice,
                     Options = OnOff("0", "1"), SimDefault = "0", Hidden = true },
             };
+            // CTCSS beim Senden: Zeile „Relais“ in der Karte „Ton am PC: Senden“ (LiveAudioPanel). Der IC-7300 kennt 16 5D nicht
+            if (relayTone)
+            {
+                list.Add(new LiveFunc { Group = fm, Key = RelayTone.KindKey, Label = "CTCSS", Hint = "CTCSS", ReadCmd = "CT0", Prefix = "CT0", Kind = LiveKind.Choice,
+                    Options = RelayTone.Names.Select((n, i) => new[] { i.ToString(CultureInfo.InvariantCulture), n }).ToArray(), SimDefault = "0", Hidden = true });
+                list.Add(new LiveFunc { Group = fm, Key = RelayTone.ToneKey, Label = L.T("CTCSS-Ton"), Hint = L.T("CTCSS-Ton"), ReadCmd = "CN0", Prefix = "CN0", Kind = LiveKind.Choice,
+                    Options = LiveFuncs.Tones.Select(t => new[] { RelayTone.Code(t), t + " Hz" }).ToArray(), SimDefault = "0885", Hidden = true });
+            }
             // Averaging ist eine Menüeinstellung (1A 05 nnnn): Knopf im Band-Scope, rücksetzbar über MenuChanges
             var avg = averagingMenu != null ? menus.Find(averagingMenu) : null;
             if (avg != null)
@@ -737,14 +824,35 @@ namespace Ft991aBackup
             return new KenwoodCatBridge(new SerialKenwoodPort(port, baud, stop), this);
         }
 
-        public override ICatTransport CreateSimulation() { return new KenwoodCatBridge(new SimulatedKenwoodRadio(), this); }
+        public override ICatTransport CreateSimulation() { return new KenwoodCatBridge(new SimulatedKenwoodRadio { SquelchOpen = SimulatedRadio.Traffic }, this); }
 
-        /// <summary>FM-N und AM-N gibt es nicht als Betriebsart, C4FM gar nicht.</summary>
+        private static readonly string[] modes = { "LSB", "USB", "CW-U", "CW-L", "FM", "FM-N", "AM", "RTTY-LSB", "RTTY-USB", "DATA-LSB", "DATA-USB", "DATA-FM" };
+        public override string[] ModeChoices { get { return modes; } }
+
+        public override string FilterName(string value) { string n = base.FilterName(value); return n.Length > 0 ? "FIL " + n : n; }
+
+        /// <summary>Namen wie im Instruction Manual des TS-590S (Selecting a Mode).</summary>
+        public override string ModeName(string mode)
+        {
+            switch (mode)
+            {
+                case "CW-U": return "CW";
+                case "CW-L": return "CW-R";
+                case "FM-N": return "FM-NAR";
+                case "RTTY-LSB": return "FSK";
+                case "RTTY-USB": return "FSK-R";
+                case "DATA-LSB": return "LSB-DATA";
+                case "DATA-USB": return "USB-DATA";
+                case "DATA-FM": return "FM-DATA";
+                default: return mode;
+            }
+        }
+
+        /// <summary>AM-N, AM-D, C4FM, WFM und DV gibt es nicht.</summary>
         public override char MapMode(char code)
         {
-            if (code == 'B') return '4';
-            if (code == 'D') return '5';
-            if (code == 'E' || code == 'W') return '\0';
+            if (code == 'D' || code == 'Z') return '5';
+            if (code == 'E' || code == 'W' || code == 'V') return '\0';
             return code;
         }
 

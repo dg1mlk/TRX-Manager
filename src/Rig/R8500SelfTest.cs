@@ -80,8 +80,8 @@ namespace Ft991aBackup
         {
             var rp = RigProfiles.IcR8500;
             Check(RigProfiles.ById("IC-R8500") == rp && rp.Address == 0x4A && rp.Bauds.Last() == "19200" && !rp.SupportsNetwork && rp.SupportsSerialTcp && !rp.HasScope, "IC-R8500 Profil");
-            Check(RigProfiles.All.OfType<IcomProfile>().Where(p => p != rp).All(p => !p.SupportsSerialTcp && p.HasScope == (p != RigProfiles.Ic910h) && p.MapMode('W') == '\0')
-                && RigProfiles.Ft991a.MapMode('W') == '\0' && RigProfiles.Ts590s.MapMode('W') == '\0', "übrige Geräte: kein TCP, kein WFM");
+            Check(RigProfiles.All.OfType<IcomProfile>().Where(p => p != rp).All(p => !p.SupportsSerialTcp && p.HasScope == (p != RigProfiles.Ic910h) && (p.MapMode('W') == 'W') == p.HasDvAndWfm)
+                && RigProfiles.Ft991a.MapMode('W') == '\0' && RigProfiles.Ts590s.MapMode('W') == '\0', "übrige Geräte: kein TCP, WFM nur IC-705 und IC-7110");
             Check(rp.InRxRange(100000) && rp.InRxRange(1296200000) && !rp.InRxRange(50000) && !rp.InRxRange(2000000000), "IC-R8500 Empfangsbereich");
             Check(rp.ModeChoices.All(m => rp.MapMode(RigControl.ModeCode(m, 100000000)) == RigControl.ModeCode(m, 100000000) && MemoryFields.ModeText(RigControl.ModeCode(m, 100000000)) == m)
                 && rp.MapMode('C') == '2' && rp.MapMode('6') == '1' && rp.MapMode('7') == '3' && rp.MapMode('E') == '\0', "IC-R8500 Betriebsarten");

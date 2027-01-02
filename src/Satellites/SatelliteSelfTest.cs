@@ -72,6 +72,8 @@ namespace Ft991aBackup.Satellites
             (ok, log) = (true, o);
             Orbits();
             Earth();
+            Uplinks();
+            OtherVfo();
             Doppler();
             Feed().GetAwaiter().GetResult();
             Page();
@@ -165,7 +167,7 @@ namespace Ft991aBackup.Satellites
             var pass = PassFinder.Find(orbit, home, Utc(31, 17, 30), Utc(31, 18, 0), 10).Single();
             double Rate(DateTime t) => orbit.At(t, home)!.Value.RateKmS;
             double start = sat.Channels[0].Middle;
-            var fixedFm = new SatChannel("FM", "FM", 436795000, 436795000, "", "");
+            var fixedFm = new SatChannel("FM", "FM", 436795000, 436795000, null, "");
 
             // Gerät: übernimmt Befehle sofort, meldet sie aber erst eine Sekunde später
             DopplerTracker t = null!;
@@ -340,10 +342,149 @@ namespace Ft991aBackup.Satellites
                 page.Clock = t.Pass.Top.AddMinutes(-2);
                 page.Press("RS-44");
                 Check("läuft wieder", page.Tracker != null);
+                Transmit(page, sim, live, rig, messages, Pump);
                 rig.Tune(7074000, "USB");
-                Check("andere Frequenz im Programm gewählt", page.Tracker == null && Pump(() => rig.CurrentFrequencyHz == 7074000, 5000) && !Pump(() => rig.CurrentFrequencyHz != 7074000, 1500));
+                Check("andere Frequenz im Programm gewählt", page.Tracker == null && Pump(() => rig.CurrentFrequencyHz == 7074000, 5000) && !Pump(() => rig.CurrentFrequencyHz != 7074000, 1500) && sim.Shift == 0 && sim.Other.Hz == 7074000);
             }
             finally { live.Stop(); }
+        }
+
+        // ------------------------------------------------------------ Senden
+
+        private static void Uplinks()
+        {
+            SatChannel C(string name, int i = 0) => SatelliteList.All.First(s => s.Name == name).Channels[i];
+            var rs = C("RS-44");
+            // Invertierend: oben herunter = unten hinauf. Nähert sich der Satellit, kommt er höher an, und gesendet werden muss tiefer
+            Check("RS-44 Ränder", SatLink.AtSatellite(rs, 435610000, 0) == 145995000 && SatLink.AtSatellite(rs, 435670000, 0) == 145935000 && SatLink.AtSatellite(rs, 435640000, 150) == 145965150);
+            Check("RS-44 Doppler", SatLink.Transmit(rs, 435640000, 0, 0) == 145965000 && SatLink.Transmit(rs, 435640000, 0, -6) == 145962080 && SatLink.Transmit(rs, 435640000, 0, 6) == 145967920);
+            Check("AO-7 Mode A bleibt USB", SatLink.AtSatellite(C("AO-7", 1), 29420000, 0) == 145870000);
+            Check("SO-50", SatLink.Transmit(C("SO-50"), 436795000, 0, 5) == 145852430 && C("SO-50").Up is { Tone: 670, ArmTone: 744, Mode: "FM" });
+            Check("darf", SatLink.Refuse(rs, 435640000, 0, 20, -3) == null && SatLink.Refuse(C("SO-50"), 436795000, 0, 1, 7) == null);
+            Check("unter dem Horizont", SatLink.Refuse(rs, 435640000, 0, 0, -3) != null && SatLink.Refuse(rs, 435640000, 0, -5, -3) != null);
+            Check("Bahn unbekannt", SatLink.Refuse(rs, 435640000, 0, null, null) != null && SatLink.Refuse(rs, 435640000, 0, 20, double.NaN) != null);
+            Check("Rand des Umsetzers", SatLink.Refuse(rs, 435669000, 0, 20, 0) != null && SatLink.Refuse(rs, 435606000, 0, 20, 0) != null && SatLink.Refuse(rs, 435610000, 0, 20, 0) == null);
+            Check("Abgleich zu groß", SatLink.Refuse(rs, 435640000, 4000, 20, 0) != null);
+            // FO-29 reicht bis 146,000 MHz: mit Doppler darüber ist es kein Amateurfunkband mehr
+            Check("Bandgrenze", SatLink.Refuse(C("FO-29"), 435800000, 0, 20, 5) != null && SatLink.Refuse(C("FO-29"), 435850000, 0, 20, 5) == null);
+            Check("ohne Umsetzer", SatLink.Refuse(C("ISS", 1), 437550000, 0, 20, 0) != null);
+            foreach (var s in SatelliteList.All) foreach (var c in s.Channels.Where(c => c.Up != null)) Check("Sendeweg " + s.Name, SatLink.Refuse(c, c.Middle, 0, 30, 0) == null);
+        }
+
+        /// <summary>Der andere VFO am simulierten Gerät: einrichten, zurückstellen, Fehlerfälle.</summary>
+        private static void OtherVfo()
+        {
+            foreach (var (profile, address) in new[] { (RigProfiles.Ic7110, (byte)0xBA), (RigProfiles.Ic705, (byte)0xA4) })
+                foreach (bool b in new[] { false, true })
+                {
+                    var sim = new SimulatedCivRadio(address, 4, address == 0xBA) { FrequencyHz = 436795000, Mode = CivMode.Fm, Data = false };
+                    sim.Other = new SimulatedCivRadio.Vfo { Hz = 7074000, Mode = CivMode.Usb, Data = true, Filter = 2, Tone = 2, ToneHz = Bcd.ToBcd(1230, 3), Shift = 0x11 };
+                    sim.OnB = b;
+                    string State() => string.Join(" ", sim.FrequencyHz, sim.Mode, sim.Data, sim.OnB, sim.Shift, sim.Other.Hz, sim.Other.Mode, sim.Other.Data, sim.Other.Filter, sim.Other.Tone, Bcd.FromBcd(sim.Other.ToneHz, 0, 3), sim.Other.Shift);
+                    string before = State();
+                    var bridge = new CivCatBridge(sim, profile);
+                    string? Ask(string c) { bridge.Send(c); return bridge.ReadAnswer(0); }
+                    string? was = Ask("ZG140670145850000;");
+                    string where = profile.Name + (b ? " VFO B" : " VFO A");
+                    Check("Sendeweg steht: " + where + " " + State(), was is { Length: > 20 } && sim.Shift == 1 && sim.Other.Hz == 145850000 && sim.Other.Mode == CivMode.Fm && !sim.Other.Data && sim.Other.Tone == 1 && Bcd.FromBcd(sim.Other.ToneHz, 0, 3) == 670 && sim.Other.Shift == 0 && sim.FrequencyHz == 436795000 && sim.OnB == b);
+                    Check("Nachführen: " + where, Ask("ZGF145851500;") == "ZGF;" && sim.Other.Hz == 145851500 && Ask("ZGD1;") == "ZGD;" && sim.Other.Data && Ask("ZGT0744;") == "ZGT;" && Bcd.FromBcd(sim.Other.ToneHz, 0, 3) == 744 && sim.OnB == b && sim.FrequencyHz == 436795000);
+                    Check("zurück: " + where + "\n" + before + "\n" + State(), Ask("ZG0" + was![3..]) == "ZG0;" && State() == before);
+                    sim.NoSplit = true;
+                    Check("Split abgelehnt: " + where + " " + State(), Ask("ZG120000145965000;") == "?;" && State() == before);
+                    sim.StuckSplit = true;
+                    Check("nicht zurückgestellt: " + where, Ask("ZG120000145965000;") is { } half && half.StartsWith("ZG1!", StringComparison.Ordinal) && half[4..] == was[3..]);
+                }
+            Check("andere Geräte nicht", !RigProfiles.Ic7300.HasSplitVfo && !RigProfiles.Ic910h.HasSplitVfo && !RigProfiles.Ft991a.HasSplitVfo);
+            int blocked = TxGuard.BlockedCount;
+            foreach (string hex in new[] { "0F01", "0F11", "25010000504501", "2601050001", "25000000504501" })
+                Check("gesperrt: " + hex, !TxGuard.AllowCiv(CivFrame.Build(0xBA, CivFrame.Controller, Convert.FromHexString(hex))));
+            Check("nie der gewählte VFO", !TxGuard.WithSplitWrite(() => TxGuard.AllowCiv(CivFrame.Build(0xBA, CivFrame.Controller, Convert.FromHexString("25000000504501")))) && TxGuard.BlockedCount > blocked);
+        }
+
+        /// <summary>Im Reiter mit simuliertem IC-7110: vorbereiten, senden mit dem Mikrofon am Gerät und am PC, Ende aus allen Gründen. RS-44 läuft schon.</summary>
+        private static void Transmit(SatellitePage page, SimulatedCivRadio sim, LiveController live, RigControl rig, List<string> messages, Func<Func<bool>, int, bool> pump)
+        {
+            string call = TxGuard.Callsign;
+            var profile = RigProfiles.Current;
+            try
+            {
+                TxGuard.SetCallsign("DL0TST");
+                RigProfiles.Current = RigProfiles.Ic7110;
+                page.Visible = true;
+                var t = page.Tracker!;
+                var d = page.Detail;
+                bool Idle() => pump(() => !page.TransmitActive && !live.Transmitting && !rig.LastStatus.Transmitting && d.ArmButton.Enabled, 5000);
+                long Want() => SatLink.Transmit(t.Channel, t.AtSatellite, 0, t.Rate(page.Time) ?? 0);
+                Check("Frequenz steht", pump(() => Math.Abs(sim.FrequencyHz - t.Wanted(page.Time)) <= 10, 8000));
+                sim.SplitHz = 0; // sendet auf dem anderen VFO und meldet es (1C 03)
+                (sim.Other.Hz, sim.Other.Mode, sim.Other.Data) = (7074000, CivMode.Usb, true);
+                Check("noch nichts eingerichtet", sim.Shift == 0 && !d.Ptt.Visible && d.ArmButton.Visible && d.ArmButton.Enabled);
+                d.ArmButton.PerformClick();
+                Check("bereit", pump(() => live.SatTx == SatTxState.Ready && d.Ptt.Visible && d.Ptt.Enabled, 8000) && sim.Shift == 1 && sim.Other.Mode == CivMode.Lsb && !sim.Other.Data && Math.Abs(sim.Other.Hz - Want()) <= 10 && !sim.Transmitting);
+                page.Clock = page.Time.AddMinutes(1);
+                Check("Sendeweg folgt", pump(() => Math.Abs(sim.Other.Hz - Want()) <= 10 && Math.Abs(sim.FrequencyHz - t.Wanted(page.Time)) <= 20, 8000) && !sim.Transmitting);
+                d.Ptt.Press();
+                Check("sendet: " + sim.KeyedWith + " | " + string.Join(" | ", messages), pump(() => sim.Transmitting, 5000) && sim.KeyedWith == "1 0 " + Want() && MemoryFields.ModeText(rig.LastStatus.Mode) == "USB");
+                long rx = sim.FrequencyHz, tx = sim.Other.Hz;
+                page.Clock = page.Time.AddSeconds(30);
+                Check("beim Senden bleibt alles stehen", !pump(() => sim.FrequencyHz != rx || sim.Other.Hz != tx, 1200) && sim.Transmitting);
+                Check("Esc", page.StopTransmission() && pump(() => !sim.Transmitting && !live.Transmitting, 5000));
+                Check("nachgeholt", pump(() => sim.Other.Hz != tx && Math.Abs(sim.Other.Hz - Want()) <= 10, 8000));
+                // Der Knopf TX oben nimmt denselben Weg, digital geht nicht
+                var bar = TxJob.Voice();
+                var running = live.TransmitAsync(bar);
+                Check("Knopf TX auf dem Sendeweg", pump(() => sim.Transmitting, 5000) && sim.KeyedWith.StartsWith("1 0 1459", StringComparison.Ordinal));
+                bar.Release();
+                Check("Knopf TX beendet: " + (running.IsCompleted ? running.Result.Error : ""), pump(() => running.IsCompleted, 5000) && running.Result.Error == null);
+                sim.KeyedWith = "";
+                var digital = live.TransmitAsync(new TxJob { Name = "FT8", LowHz = 1000, HighHz = 1050, Prepare = _ => 1 });
+                Check("digital abgelehnt", pump(() => digital.IsCompleted, 5000) && digital.Result.Error != null && sim.KeyedWith == "");
+                // Mit dem Mikrofon am PC: nur der Sendeweg geht kurz in den Datenmodus
+                var pc = live.TransmitAsync(TxJob.PcVoice());
+                Check("DATA MOD auf USB: nicht senden", pump(() => pc.IsCompleted, 5000) && pc.Result.Error != null && sim.KeyedWith == "" && !sim.Other.Data);
+                sim.Menus[128] = new byte[] { 0x05 }; // Wi-Fi
+                var job = TxJob.PcVoice();
+                pc = live.TransmitAsync(job);
+                Check("PC-Mikrofon sendet in LSB-D: " + sim.KeyedWith, pump(() => sim.Transmitting || pc.IsCompleted, 5000) && sim.KeyedWith.StartsWith("8 0 1459", StringComparison.Ordinal) && !sim.Data);
+                job.Release();
+                Check("danach ohne Datenmodus", pump(() => pc.IsCompleted, 5000) && pc.Result.Error == null && !sim.Other.Data);
+                // Am Gerät Split ausgeschaltet: nicht senden
+                sim.Shift = 0; sim.KeyedWith = "";
+                Idle();
+                d.Ptt.Press();
+                bool told = pump(() => messages.Contains(L.T("Nicht gesendet: Split ist am Gerät nicht mehr eingeschaltet. Bitte „Senden aus“ und dann „Senden vorbereiten“ drücken.")), 5000);
+                Check("Split fehlt: " + d.Ptt.Enabled + " " + live.SatTx + " " + live.Transmitting + " " + sim.Shift + " " + sim.KeyedWith + " " + string.Join(" | ", messages.TakeLast(3)), told && sim.KeyedWith == "");
+                Check("„Senden aus“ bedienbar", Idle());
+                d.ArmButton.PerformClick();
+                Check("aus", pump(() => live.SatTx == SatTxState.Off, 8000) && sim.Shift == 0 && sim.Other is { Hz: 7074000, Mode: CivMode.Usb, Data: true } && !sim.OnB);
+                // Untergang beim Senden beendet es und stellt alles zurück
+                Idle();
+                d.ArmButton.PerformClick();
+                bool again = pump(() => live.SatTx == SatTxState.Ready && d.Ptt.Enabled, 8000);
+                Check("wieder bereit: " + d.ArmButton.Enabled + " " + d.ArmButton.Text + " " + d.Ptt.Enabled + d.Ptt.Visible + " " + live.SatTx + " " + live.Transmitting + " " + rig.LastStatus.Transmitting + " " + string.Join(" | ", messages.TakeLast(3)), again);
+                d.Ptt.Press();
+                Check("sendet wieder", pump(() => sim.Transmitting, 5000));
+                page.Clock = t.Pass.Set.AddSeconds(2);
+                Check("Untergang", pump(() => !sim.Transmitting && live.SatTx == SatTxState.Off && page.Tracker == null, 8000) && sim.Shift == 0 && sim.Other.Hz == 7074000);
+
+                // SO-50: FM mit 67 Hz, Umsetzer mit 74,4 Hz einschalten
+                page.Press("SO-50");
+                t = page.Tracker!;
+                page.Clock = t.Pass.Top;
+                Check("SO-50 eingestellt", pump(() => Math.Abs(sim.FrequencyHz - t.Wanted(page.Time)) <= 500 && sim.Mode == CivMode.Fm && d.ArmButton.Enabled, 8000));
+                d.ArmButton.PerformClick();
+                Check("SO-50 bereit", pump(() => live.SatTx == SatTxState.Ready && d.WakeButton.Visible && d.WakeButton.Enabled, 8000));
+                sim.KeyedWith = "";
+                d.WakeButton.PerformClick();
+                Check("Umsetzer einschalten: " + sim.KeyedWith, pump(() => sim.Transmitting, 5000) && sim.KeyedWith.StartsWith("4 744 1458", StringComparison.Ordinal));
+                Check("zwei Sekunden", pump(() => !live.Transmitting, 5000) && !sim.Transmitting && Bcd.FromBcd(sim.Other.ToneHz, 0, 3) == 670);
+                Idle();
+                d.Ptt.Press();
+                Check("SO-50 mit 67 Hz: " + sim.KeyedWith, pump(() => sim.KeyedWith.StartsWith("4 670 1458", StringComparison.Ordinal), 5000));
+                page.Visible = false;
+                Check("anderer Reiter beendet das Senden", pump(() => !sim.Transmitting && !live.Transmitting, 5000));
+            }
+            finally { TxGuard.SetCallsign(call); RigProfiles.Current = profile; }
         }
     }
 }

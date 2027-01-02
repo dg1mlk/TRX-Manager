@@ -27,7 +27,10 @@ namespace Ft991aBackup
         /// <summary>RIT-Ablage, 0 = aus.</summary>
         public int RitHz;
         public bool Transmitting;
+        /// <summary>Rauschsperre offen auf dieser Frequenz; null = immer zu.</summary>
+        public Func<long, bool> SquelchOpen;
         public bool Ai;
+        public bool FmNarrow;
         public int Fw = 500, Sh = 7, Sl = 3, Is = 800;
         public readonly Dictionary<string, string> Values = new Dictionary<string, string>
         {
@@ -123,7 +126,7 @@ namespace Ft991aBackup
                     if (arg.Length == 11 && Num(arg) >= 0) return Set(c, () => { FrequencyHz = Num(arg); if (Function == 2) Function = 0; });
                     return "?;";
                 case "FB": return arg.Length == 0 ? "FB" + (SplitHz > 0 ? SplitHz : FrequencyHz).ToString("D11") + ";" : "?;";
-                case "FR": if (arg.Length == 0) return "FR" + Function + ";"; if (arg == "0" || arg == "1" || arg == "2") return Set(c, () => { Function = arg[0] - '0'; if (Function == 2) LoadChannel(); }); return "?;";
+                case "FR": if (arg.Length == 0) return "FR" + Function + ";"; if (arg == "0" || arg == "1" || arg == "2") return Set(c, () => SelectFunction(arg[0] - '0')); return "?;";
                 case "FT": return arg.Length == 0 ? "FT" + (SplitHz > 0 ? 1 : Math.Min(Function, 1)) + ";" : "?;";
                 case "MD": if (arg.Length == 0) return "MD" + Mode + ";"; if (arg.Length == 1 && "1234579".IndexOf(arg[0]) >= 0 || arg == "6") return Set(c, () => { Mode = arg[0]; if (!KenwoodMode.HasDataMode(Mode)) Data = false; }); return "?;";
                 case "DA":
@@ -135,6 +138,7 @@ namespace Ft991aBackup
                     if (arg.Length != 0) return "?;";
                     return "IF" + FrequencyHz.ToString("D11") + "     " + (RitHz < 0 ? "-" : "+") + Math.Abs(RitHz).ToString("0000") + (RitHz != 0 ? "1" : "0") + "0" + (Function == 2 ? Channel.ToString("000") : "000").Substring(0, 3)
                            + (Transmitting ? "1" : "0") + Mode + Function + "0" + (SplitUnreadable ? " " : SplitHz > 0 ? "1" : "0") + "0" + "00" + "0;";
+                case "BY": return arg.Length == 0 ? (SquelchOpen != null && SquelchOpen(FrequencyHz) ? "BY10;" : "BY00;") : "?;";
                 case "SM": return arg == "0" ? "SM0" + (Transmitting ? 18 : rnd.Next(0, 31)).ToString("0000") + ";" : "?;";
                 case "RM":
                     if (arg.Length == 0) return "RM1" + (Transmitting ? 4 : 0).ToString("0000") + ";RM2" + "0000;RM3" + (Transmitting ? 9 : 0).ToString("0000") + ";";
@@ -144,6 +148,11 @@ namespace Ft991aBackup
                 case "SH": return Filter(c, arg, ref Sh, 13);
                 case "SL": return Filter(c, arg, ref Sl, 12);
                 case "FW":
+                    if (Mode == '4')
+                    {
+                        if (arg.Length == 0) return FmNarrow ? "FW0001;" : "FW0000;";
+                        return arg == "0000" || arg == "0001" ? Set(c, () => FmNarrow = arg == "0001") : "?;";
+                    }
                     if (Mode != '3' && Mode != '7' && Mode != '6' && Mode != '9') return "?;";
                     if (arg.Length == 0) return "FW" + Fw.ToString("0000") + ";";
                     if (arg.Length == 4 && Num(arg) >= 0) { int v = Num(arg); return Set(c, () => Fw = v); }
@@ -221,6 +230,16 @@ namespace Ft991aBackup
             string[] m;
             if (!Memories.TryGetValue(ch, out m) || m[0] == null) return EmptyMemory;
             return second ? (m[1] ?? m[0]) : m[0];
+        }
+
+        private (long Hz, char Mode, bool Data)? vfo; // Stand beim Wechsel in den Speicherbetrieb
+
+        private void SelectFunction(int to)
+        {
+            if (to == 2 && Function != 2) vfo = (FrequencyHz, Mode, Data);
+            if (to != 2 && Function == 2 && vfo is { } v) { (FrequencyHz, Mode, Data) = v; vfo = null; }
+            Function = to;
+            if (to == 2) LoadChannel();
         }
 
         private void LoadChannel()
