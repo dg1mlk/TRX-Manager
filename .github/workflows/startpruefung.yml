@@ -133,12 +133,12 @@ jobs:
             if (-not ((Get-Content "$data\geraete.txt" -Raw) -match 'Modell=IC-7110')) { Write-Host 'FEHLER: IC-7110 nicht erhalten'; $script:bad++ }
             # Neu in 0.24: Fensterlage und Reiter (fenster.txt), Eigene Station (dxcluster.txt, locator.txt), Merkdatei nach einem Absturz
             $fenster = [ordered]@{ 'gut' = '20;20;1000;700;0;3'; 'maximiert' = '20;20;1000;700;1;7'; 'fehlender Bildschirm' = '-9000;5000;1400;900;0;5'; 'Reiter 99' = '0;0;1000;700;0;99'; 'Unsinn' = 'a;b;;'; 'leer' = '' }
-            0..8 | ForEach-Object { $fenster["Reiter $_"] = "20;20;1000;700;0;$_" }
+            0..9 | ForEach-Object { $fenster["Reiter $_"] = "20;20;1000;700;0;$_" }
             foreach ($k in $fenster.Keys) {
               [IO.File]::WriteAllText("$data\fenster.txt", $fenster[$k])
               Try-Start "$ver Fenster $k" $null $true
               Write-Host "   fenster: $(Get-Content "$data\fenster.txt")"
-              if (-not ((Get-Content "$data\fenster.txt" -Raw) -match '^-?\d+;-?\d+;\d+;\d+;[01];[0-8]\s*$')) { Write-Host 'FEHLER: fenster.txt nicht gespeichert'; $script:bad++ }
+              if (-not ((Get-Content "$data\fenster.txt" -Raw) -match '^-?\d+;-?\d+;\d+;\d+;[01];[0-9]\s*$')) { Write-Host 'FEHLER: fenster.txt nicht gespeichert'; $script:bad++ }
             }
             $station = [ordered]@{ 'gut' = @("`r`nDL0ABC`r`n0`r`n0`r`n", 'JO31'); 'falsch' = @("x`r`n???`r`n99`r`nz`r`n", 'quatsch'); 'leer' = @('', '') }
             foreach ($k in $station.Keys) {
@@ -165,14 +165,14 @@ jobs:
             # Neu in 0.26: WSPR-Filter und Kartenfenster, Relaiskennung samt Schalter für die Aufnahme, Suchlauf und gemerkte Kanäle (mit IC-7110, Reiter Live und Digital)
             [IO.File]::WriteAllText("$data\geraete.txt", $geraet['IC-7110 WLAN'])
             $n26 = [ordered]@{
-              'gut' = @{ 'wspr-filter.txt' = "180;20 m`r`n"; 'wspr-karte.txt' = "40;40;1000;700;0;0`r`n"; 'relaiskennung.txt' = 'ein'; 'relaiston.txt' = 'ein'; 'relais-gehoert.txt' = "145725;DB0XYZ;Testort;47,5;11;2027-01-01`r`n438800;DB0ABC;Ort;47.5;11.1;2027-01-01`r`n"; 'suchlauf-a1.txt' = "halten=15s`r`n00-01;145600000`r`n"; 'kanaele-a1.json' = '{"Format":"TRX-Manager-Kanalstand","RadioId":"IC-7110","Read":"2027-01-01T10:00:00","Missing":0,"Channels":[{"Key":"00-01","Label":"00-01","Name":"Test","Mode":"FM","FrequencyHz":145600000}]}' }
-              'falsch' = @{ 'wspr-filter.txt' = "7;quatsch;x`r`n"; 'wspr-karte.txt' = "a;b`r`n"; 'relaiskennung.txt' = 'x'; 'relaiston.txt' = 'x'; 'relais-gehoert.txt' = "abc;;;`r`n;;;;;;;`r`n"; 'suchlauf-a1.txt' = "halten=99s`r`n;;`r`nUnsinn`r`n"; 'kanaele-a1.json' = '{"Format":"TRX-Manager-Kanalstand","Groups":null,"Channels":[null,{"Key":null}]}' }
+              'gut' = @{ 'conteste.txt' = "ansicht=4`r`nmerkliste=darc-10m,darc-rtty`r`n"; 'wspr-filter.txt' = "180;20 m`r`n"; 'wspr-karte.txt' = "40;40;1000;700;0;0`r`n"; 'relaiskennung.txt' = 'ein'; 'relaiston.txt' = 'ein'; 'relais-gehoert.txt' = "145725;DB0XYZ;Testort;47,5;11;2027-01-01`r`n438800;DB0ABC;Ort;47.5;11.1;2027-01-01`r`n"; 'suchlauf-a1.txt' = "halten=15s`r`n00-01;145600000`r`n"; 'kanaele-a1.json' = '{"Format":"TRX-Manager-Kanalstand","RadioId":"IC-7110","Read":"2027-01-01T10:00:00","Missing":0,"Channels":[{"Key":"00-01","Label":"00-01","Name":"Test","Mode":"FM","FrequencyHz":145600000}]}' }
+              'falsch' = @{ 'conteste.txt' = "ansicht=99`r`nmerkliste=,quatsch,,`r`nUnsinn`r`n"; 'wspr-filter.txt' = "7;quatsch;x`r`n"; 'wspr-karte.txt' = "a;b`r`n"; 'relaiskennung.txt' = 'x'; 'relaiston.txt' = 'x'; 'relais-gehoert.txt' = "abc;;;`r`n;;;;;;;`r`n"; 'suchlauf-a1.txt' = "halten=99s`r`n;;`r`nUnsinn`r`n"; 'kanaele-a1.json' = '{"Format":"TRX-Manager-Kanalstand","Groups":null,"Channels":[null,{"Key":null}]}' }
               'abgeschnitten' = @{ 'kanaele-a1.json' = '{"Format":"TRX-Mana'; 'relais-gehoert.txt' = '1457'; 'wspr-filter.txt' = '180;' }
-              'leer' = @{ 'wspr-filter.txt' = ''; 'wspr-karte.txt' = ''; 'relaiskennung.txt' = ''; 'relaiston.txt' = ''; 'relais-gehoert.txt' = ''; 'suchlauf-a1.txt' = ''; 'kanaele-a1.json' = '' }
+              'leer' = @{ 'conteste.txt' = ''; 'wspr-filter.txt' = ''; 'wspr-karte.txt' = ''; 'relaiskennung.txt' = ''; 'relaiston.txt' = ''; 'relais-gehoert.txt' = ''; 'suchlauf-a1.txt' = ''; 'kanaele-a1.json' = '' }
             }
             foreach ($k in $n26.Keys) {
               foreach ($f in $n26[$k].Keys) { [IO.File]::WriteAllText("$data\$f", $n26[$k][$f]) }
-              0,2 | ForEach-Object { [IO.File]::WriteAllText("$data\fenster.txt", "20;20;1000;700;0;$_"); Try-Start "$ver Neues $k Reiter $_" $null $true }
+              0,2,9 | ForEach-Object { [IO.File]::WriteAllText("$data\fenster.txt", "20;20;1000;700;0;$_"); Try-Start "$ver Neues $k Reiter $_" $null $true }
             }
             [IO.File]::WriteAllText("$data\absturz.txt", '')
             Try-Start "$ver nach Absturz" $null $true
