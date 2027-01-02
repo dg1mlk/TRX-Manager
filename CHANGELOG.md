@@ -8,6 +8,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Bisher nur mit simulierten Geräten geprüft, nicht am Funkgerät.
 
 ### Neu
+- Live-Betrieb, Karte „Speicher“: Suchlauf über die Kanäle der gewählten Auswahl (Alle, KW, 2 m, 70 cm). Er hält, sobald die Rauschsperre öffnet, wahlweise „bis Signalende“ (und 3 Sekunden danach) oder fest „3 s“. „Überspringen“ oder ein Rechtsklick lässt einen Kanal dauerhaft aus. Der Suchlauf endet mit „Stopp“, Esc, einem Klick auf einen Kanal, beim Drehen am Gerät und beim Senden. Gesendet oder gespeichert wird dabei nichts. Mit simulierten Geräten geprüft, noch nicht am Funkgerät.
+- Live-Betrieb, Karte „Speicher“: Bei FM-Kanälen steht der gespeicherte Ton, zum Beispiel „T 88,5“ (Ton beim Senden), „TSQ 88,5“ (Tonsquelch) oder „DCS 023“. Der FT-991A gibt nur die Art heraus, nicht die Frequenz. Nach dem Update die Kanäle einmal neu lesen, der gemerkte Stand enthält die Töne noch nicht.
 - Betriebsarten DV (D-STAR) und WFM (UKW-Rundfunk, nur Empfang) beim IC-7110 und IC-705, AM-D beim IC-7110, IC-705 und IC-7300.
 - Der gewählte Filter steht mit seiner Bandbreite oben unter der Betriebsart und lässt sich dort anklicken. In der Karte „Filter“ im Live-Betrieb gibt es bei Icom und Kenwood eine Taste je Filter, bei IC-7110, IC-705 und IC-7300 mit Bandbreite, z. B. „FIL2 · 10 kHz“.
 - Live-Betrieb, Karte „Ton am PC: Senden“ (IC-7110 und IC-705 über WLAN): In FM gibt es die Zeile „Relais“. „Rufton 1750 Hz“ sendet den Ton 1,5 Sekunden lang und geht von selbst zurück auf Empfang, ohne Mikrofon. „CTCSS“ schaltet den Ton beim Senden am Gerät ein und aus, daneben wählt man die Frequenz. Speicherkanäle werden nicht geändert. Es gelten dieselben Sendegrenzen wie bei PTT. Die Taste PTT ist dafür etwas niedriger. Mit simuliertem Gerät geprüft, noch nicht am Funkgerät.
@@ -16,17 +18,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Zur Auswahl stehen nur noch Betriebsarten, die das Gerät kann: bei Icom und Kenwood zum Beispiel kein C4FM und (außer beim IC-R8500) kein AM-N. Die Namen sind die vom Gerät, etwa CW-R und USB-D bei Icom oder FSK beim TS-590S.
 
 ### Behoben
+- IC-7300: Ein FM-Kanal mit Relaiston erschien in der Kanalliste als DATA-FM.
 - FM-N sprang bei IC-7110, IC-705, IC-7300 und TS-590S sofort auf FM zurück. Jetzt stellt FM-N bei Icom FM mit FIL2 (10 kHz) ein, beim TS-590S FM-NAR, und wird so angezeigt.
 - Icom: Der Wechsel der Betriebsart konnte den Filter verstellen. Nach FM gilt in SSB und CW wieder der Filter von vorher.
-
-## [Unveröffentlicht]
-
-### Neu
-- Live-Betrieb, Karte „Speicher“: Suchlauf über die Kanäle der gewählten Auswahl (Alle, KW, 2 m, 70 cm). Er hält, sobald die Rauschsperre öffnet, wahlweise „bis Signalende“ (und 3 Sekunden danach) oder fest „3 s“. „Überspringen“ oder ein Rechtsklick lässt einen Kanal dauerhaft aus. Der Suchlauf endet mit „Stopp“, Esc, einem Klick auf einen Kanal, beim Drehen am Gerät und beim Senden. Gesendet oder gespeichert wird dabei nichts. Mit simulierten Geräten geprüft, noch nicht am Funkgerät.
-- Live-Betrieb, Karte „Speicher“: Bei FM-Kanälen steht der gespeicherte Ton, zum Beispiel „T 88,5“ (Ton beim Senden), „TSQ 88,5“ (Tonsquelch) oder „DCS 023“. Der FT-991A gibt nur die Art heraus, nicht die Frequenz. Nach dem Update die Kanäle einmal neu lesen, der gemerkte Stand enthält die Töne noch nicht.
-
-### Behoben
-- IC-7300: Ein FM-Kanal mit Relaiston erschien in der Kanalliste als DATA-FM.
 
 ## [0.25] – 2027-01-02
 
