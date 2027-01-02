@@ -44,6 +44,11 @@ namespace Ft991aBackup
             public ModernButton Button;
             public MiniSlider Slider;
             public Label Caption, ValueLabel;
+            /// <summary>Pegel, der zum Knopf gehört (Taste mit Pfeil), und sein Wert; null = keiner.</summary>
+            public LiveFunc Level;
+            public string LevelValue;
+            /// <summary>COMP: Gerade gilt die Taste dem Programm, weil ein Mikrofon am PC gewählt ist.</summary>
+            public bool ForPc { get { return Func.Key == "PROC" && VoiceProcessor.Chosen; } }
         }
 
         private readonly List<Item> items = new List<Item>();
@@ -54,13 +59,25 @@ namespace Ft991aBackup
         {
             var it = items.FirstOrDefault(x => x.Button == button);
             var texts = it == null ? new[] { button.Text } : it.Func.Options.Select(o => ButtonText(it.Func, o[0])).Concat(new[] { it.Func.Label });
-            return texts.Max(s => TextRenderer.MeasureText(s, button.Font).Width);
+            string level = it == null ? "" : WidestLevel(it, button.Font);
+            if (it != null && it.Func.Key == "PROC" && LiveAudioPanel.Fits(RigProfiles.Current)) level = PcMark + level; // Platz für beide Mikrofone, sonst springt die Leiste
+            return texts.Max(s => TextRenderer.MeasureText(s + level, button.Font).Width);
+        }
+
+        private const string PcMark = " PC";
+
+        /// <summary>Breitester Pegel einer Taste mit Pfeil, mit Leerzeichen davor.</summary>
+        private static string WidestLevel(Item it, Font font)
+        {
+            if (it.Level == null) return "";
+            return Enumerable.Range(it.Level.Min, it.Level.Max - it.Level.Min + 1).Select(v => " " + it.Level.Display(v.ToString(CultureInfo.InvariantCulture))).Distinct()
+                .OrderByDescending(s => TextRenderer.MeasureText(s, font).Width).First();
         }
 
         /// <summary>Bedienelemente einer Funktion (Knopf bzw. Beschriftung, Regler und Wert).</summary>
         public IEnumerable<Control> ControlsOf(string key)
         {
-            return items.Where(x => x.Func.Key == key).SelectMany(x => new Control[] { x.Button, x.Caption, x.Slider, x.ValueLabel }).Where(x => x != null);
+            return items.Where(x => x.Func.Key == key || x.Level != null && x.Level.Key == key).SelectMany(x => new Control[] { x.Button, x.Caption, x.Slider, x.ValueLabel }).Where(x => x != null);
         }
 
         /// <summary>Breite des längsten möglichen Werts einer Wertanzeige (alle Stufen des Reglers), damit die Leiste beim Ändern nicht springt.</summary>
@@ -80,6 +97,7 @@ namespace Ft991aBackup
             return w;
         }
 
+        /// <param name="keys">Funktionen in dieser Reihenfolge. „DNR/DNRL“: eine Taste mit dem Pegel im Namen, der Pfeil daran öffnet den Regler.</param>
         public LiveFuncStrip(params string[] keys)
         {
             Dock = DockStyle.Top;
@@ -87,11 +105,12 @@ namespace Ft991aBackup
             WrapContents = false;
             var caption = new Label { Text = L.T("Empfänger"), AutoSize = true, Margin = new Padding(0, Px(10), Px(10), 0), Tag = "muted" };
             Controls.Add(caption);
-            foreach (var key in keys)
+            foreach (var entry in keys)
             {
-                var f = LiveFuncs.All.FirstOrDefault(x => x.Key == key);
+                var pair = entry.Split('/');
+                var f = LiveFuncs.ByKey(pair[0]);
                 if (f == null) continue;
-                var it = new Item { Func = f };
+                var it = new Item { Func = f, Level = pair.Length > 1 ? LiveFuncs.ByKey(pair[1]) : null };
                 if (f.Kind == LiveKind.Level)
                 {
                     it.Caption = new Label { Text = f.Label, AutoSize = true, Margin = new Padding(Px(6), Px(10), Px(6), 0), Tag = "muted" };
@@ -109,7 +128,12 @@ namespace Ft991aBackup
                 }
                 else
                 {
-                    it.Button = new ModernButton(f.Label) { Margin = new Padding(0, Px(3), Px(8), 0), AutoSize = false, Width = f.Kind == LiveKind.Choice && f.Options.Length > 2 ? Px(150) : Px(110) };
+                    var split = it.Level == null ? null : new SplitButton(f.Label);
+                    if (split != null) { split.ArrowClick += () => ToggleLevel(it); split.AccessibleName = f.Label; }
+                    it.Button = split ?? new ModernButton(f.Label);
+                    it.Button.Margin = new Padding(0, Px(3), Px(8), 0);
+                    it.Button.AutoSize = false;
+                    it.Button.Width = f.Kind == LiveKind.Choice && f.Options.Length > 2 ? Px(150) : Px(110);
                     it.Button.Click += (s, e) => { if (IsNamedChoice(f) && f.Options.Length > 2) ShowChoices(it); else Cycle(it); };
                     Controls.Add(it.Button);
                 }
@@ -117,16 +141,84 @@ namespace Ft991aBackup
                 Show(it, null);
             }
             Strips.Add(this);
-            Disposed += (s, e) => { Strips.Remove(this); choiceMenu.Dispose(); };
+            VoiceProcessor.Changed += OnVoiceProcessor;
+            Disposed += (s, e) => { Strips.Remove(this); VoiceProcessor.Changed -= OnVoiceProcessor; choiceMenu.Dispose(); CloseLevel(); };
             SetEnabled(Controller() != null && Controller().Running);
         }
 
         /// <summary>Auswahl: Klick schaltet zur nächsten Möglichkeit (ATT AUS/EIN, IPO → AMP1 → AMP2 → IPO).</summary>
         private void Cycle(Item it)
         {
+            if (it.ForPc) { VoiceProcessor.On = !VoiceProcessor.On; return; }
+            CycleRadio(it);
+        }
+
+        private bool? popupForPc;
+
+        private void OnVoiceProcessor()
+        {
+            foreach (var it in items)
+                if (it.Func.Key == "PROC")
+                {
+                    if (popupFor == it && popupForPc != it.ForPc) CloseLevel(); // anderes Mikrofon gewählt: andere Zeilen
+                    Show(it, it.Value);
+                }
+        }
+
+        private void CycleRadio(Item it)
+        {
             var opts = it.Func.OptionsAt(hz); // eine gemeldete, hier nicht angebotene Stufe: weiter mit „aus“
             int i = Array.FindIndex(opts, o => o[0] == it.Value);
             Send(it, opts[(i + 1) % opts.Length][0]);
+        }
+
+        private LevelPopup popup;
+        private Item popupFor;
+
+        /// <summary>Offener Regler einer Taste mit Pfeil, sonst null.</summary>
+        internal LevelPopup Popup { get { return popup; } }
+
+        /// <summary>Pfeil an der Taste: Regler darunter zeigen oder schließen. Ein- und ausgeschaltet wird dabei nichts.</summary>
+        private void ToggleLevel(Item it)
+        {
+            bool again = popupFor == it;
+            CloseLevel();
+            var form = FindForm();
+            if (again || form == null) return;
+            var f = it.Level;
+            popupFor = it;
+            popup = new LevelPopup(f, it.Button, it.ForPc);
+            popupForPc = it.ForPc;
+            if (popup.RadioKey != null) popup.RadioKey.Click += (s, e) => CycleRadio(it);
+            popup.Slider.NextValue = f.Next;
+            popup.Slider.Changing += v =>
+            {
+                string text = v.ToString(CultureInfo.InvariantCulture);
+                var c = Controller(); if (c != null && c.Running) c.SetLive(f, text);
+                ShowLevel(it, text);
+            };
+            popup.Slider.Committed += v => { var c = Controller(); if (c != null && c.Running) c.Set(f, v.ToString(CultureInfo.InvariantCulture)); };
+            popup.CloseRequested += CloseLevel;
+            popup.ShowValue(it.LevelValue);
+            popup.ShowStates(it.Value == "1");
+            popup.ShowAt(form);
+        }
+
+        /// <summary>Regler schließen; ein noch nicht bestätigter Wert gilt.</summary>
+        internal void CloseLevel()
+        {
+            var p = popup;
+            if (p == null) return;
+            popup = null; popupFor = null;
+            p.Commit();
+            p.Dispose();
+        }
+
+        private void ShowLevel(Item it, string value)
+        {
+            it.LevelValue = value;
+            if (popupFor == it) popup.ShowValue(value);
+            Show(it, it.Value);
         }
 
         /// <summary>AGC: kein Ein/Aus und keine Reihenfolge zum Durchschalten, daher Name mit Wert und Auswahlliste.</summary>
@@ -201,18 +293,26 @@ namespace Ft991aBackup
 
         private void Show(string key, string value)
         {
-            foreach (var it in items) if (it.Func.Key == key) Show(it, value);
+            foreach (var it in items)
+                if (it.Func.Key == key) Show(it, value);
+                else if (it.Level != null && it.Level.Key == key) ShowLevel(it, value);
         }
 
         private void Show(Item it, string value)
         {
             it.Value = value;
             var t = Theme.Current;
+            if (popupFor == it && popup != null) popup.ShowStates(value == "1");
             if (it.Button != null)
             {
                 bool on = value != null && !IsNamedChoice(it.Func) && (it.Func.IsOn(value) || (it.Func.Options.Length > 2 && value != it.Func.Options[0][0]));
                 int width = it.Button.Width;
-                it.Button.Text = ButtonText(it.Func, value, hz);
+                it.Button.Text = ButtonText(it.Func, value, hz) + (it.Level == null || it.LevelValue == null || it.LevelValue == "?" ? "" : " " + it.Level.Display(it.LevelValue));
+                if (it.ForPc)
+                {
+                    on = VoiceProcessor.On;
+                    it.Button.Text = it.Func.Label + PcMark + " " + VoiceProcessor.Level.ToString(CultureInfo.InvariantCulture);
+                }
                 it.Button.Width = width; // feste Breite: Die Leiste springt nicht, wenn der Wert wechselt
                 it.Button.Kind = on ? ButtonKind.Primary : ButtonKind.Normal;
                 it.Button.Enabled = connected && Selectable(it);
@@ -231,11 +331,12 @@ namespace Ft991aBackup
         private void SetEnabled(bool on)
         {
             connected = on;
+            if (!on) CloseLevel();
             foreach (var it in items)
             {
                 if (it.Button != null) it.Button.Enabled = on && Selectable(it);
                 if (it.Slider != null) it.Slider.Enabled = on;
-                if (!on) Show(it, null);
+                if (!on) { it.LevelValue = null; Show(it, null); }
             }
         }
 
@@ -243,6 +344,7 @@ namespace Ft991aBackup
         {
             var t = Theme.Current;
             BackColor = t.Bg;
+            CloseLevel();
             foreach (Control c in Controls)
             {
                 c.BackColor = t.Bg;
@@ -254,7 +356,7 @@ namespace Ft991aBackup
         /// <summary>Für Bildschirmfotos: Beispielwerte zeigen.</summary>
         public void Demo()
         {
-            connected = true; foreach (var it in items) { if (it.Button != null) it.Button.Enabled = true; if (it.Slider != null) it.Slider.Enabled = true; Show(it, it.Func.SimDefault); }
+            connected = true; foreach (var it in items) { if (it.Button != null) it.Button.Enabled = true; if (it.Slider != null) it.Slider.Enabled = true; it.LevelValue = it.Level == null ? null : it.Level.SimDefault; Show(it, it.Func.SimDefault); }
         }
     }
 }

@@ -400,6 +400,12 @@ FM, Relais und Anzeige¦FM, repeater and display¦FM, relais et affichage¦FM, r
 Sendeleistung¦Transmit power¦Puissance d'émission¦Potencia de transmisión¦Potenza di trasmissione
 − und +: ein Schritt je Klick, gedrückt halten läuft weiter¦− and +: one step per click, hold to continue¦− et + : un pas par clic, maintenir pour continuer¦− y +: un paso por clic, mantener pulsado para continuar¦− e +: un passo per clic, tenere premuto per continuare
 Mikrofonverstärkung¦Microphone gain¦Gain micro¦Ganancia del micrófono¦Guadagno microfono
+PROC-Pegel¦PROC level¦Niveau PROC¦Nivel PROC¦Livello PROC
+COMP-Pegel¦COMP level¦Niveau COMP¦Nivel COMP¦Livello COMP
+Pegel des Sprachprozessors¦Speech processor level¦Niveau du processeur de parole¦Nivel del procesador de voz¦Livello del processore vocale
+Klick schaltet um. Der Pfeil öffnet nur den Regler.¦Click to switch. The arrow only opens the slider.¦Un clic commute. La flèche ouvre seulement le curseur.¦Un clic conmuta. La flecha solo abre el control deslizante.¦Un clic commuta. La freccia apre solo il cursore.
+Sprachprozessor: hebt die mittlere Lautstärke der Stimme an.¦Speech processor: raises the average level of your voice.¦Processeur de parole : augmente le niveau moyen de la voix.¦Procesador de voz: aumenta el nivel medio de la voz.¦Processore vocale: aumenta il livello medio della voce.
+Pegel so wählen, dass das COMP-Instrument am Gerät beim Sprechen 10 bis 20 dB zeigt.¦Set the level so that the COMP meter on the radio reads 10 to 20 dB while you speak.¦Régler le niveau pour que l'indicateur COMP de l'appareil affiche 10 à 20 dB pendant que vous parlez.¦Ajusta el nivel para que el medidor COMP del equipo marque de 10 a 20 dB al hablar.¦Regolare il livello in modo che lo strumento COMP della radio indichi da 10 a 20 dB mentre parli.
 Sprachprozessor¦Speech processor¦Processeur de parole¦Procesador de voz¦Processore vocale
 Mikrofon-Equalizer¦Microphone equalizer¦Égaliseur micro¦Ecualizador de micrófono¦Equalizzatore microfono
 Sprachsteuerung¦Voice-operated TX¦Commande vocale (VOX)¦Transmisión por voz¦Comando vocale (VOX)
@@ -1979,3 +1985,115 @@ Untere und obere Frequenz des festen Ausschnitts eingeben¦Enter the lower and u
 {0} MHz liegt außerhalb der festen Grenzen {1} – {2} MHz.\nMit „Relais“, einer Breite oder „Grenzen …“ einen anderen Ausschnitt wählen.¦{0} MHz is outside the fixed limits {1} – {2} MHz.\nChoose another section with “Repeater”, a width or “Limits …”.¦{0} MHz est hors des limites fixes {1} – {2} MHz.\nChoisir une autre plage avec « Relais », une largeur ou « Limites … ».¦{0} MHz está fuera de los límites fijos {1} – {2} MHz.\nElige otro tramo con «Repetidor», un ancho o «Límites …».¦{0} MHz è fuori dai limiti fissi {1} – {2} MHz.\nScegliere un'altra finestra con «Ripetitore», una larghezza o «Limiti …».
 Alle Kanäle zeigen¦Show all channels¦Afficher tous les canaux¦Mostrar todos los canales¦Mostra tutti i canali
 Band zuschalten oder wegnehmen. Mehrere zusammen sind möglich, der Suchlauf geht durch alle gewählten.¦Add or remove this band. Several can be selected together, the scan covers all of them.¦Ajouter ou retirer cette bande. Plusieurs peuvent être choisies, la recherche les parcourt toutes.¦Añadir o quitar esta banda. Se pueden elegir varias, la búsqueda las recorre todas.¦Aggiungere o togliere questa banda. Se ne possono scegliere più di una, la scansione le percorre tutte.
+Eigener Text¦Own text¦Texte personnel¦Texto propio¦Testo personale
+Text zum Senden¦Text to transmit¦Texte à émettre¦Texto para transmitir¦Testo da trasmettere
+Eigenen Text ändern¦Edit own text¦Modifier le texte personnel¦Cambiar el texto propio¦Modifica il testo personale
+Eigenen Text in das Sendefeld einsetzen. Gesendet wird erst mit „Senden“.¦Put your own text into the transmit field. It is only sent when you press “Transmit”.¦Place ton texte dans le champ d'émission. Il n'est envoyé qu'avec « Émission ».¦Pone tu texto en el campo de transmisión. Solo se envía con «Transmisión».¦Inserisce il tuo testo nel campo di trasmissione. Viene inviato solo con «Trasmissione».
+Noch kein eigener Text gespeichert: Ein Klick öffnet die Eingabe.¦No text saved yet: click to enter one.¦Aucun texte enregistré : un clic ouvre la saisie.¦Aún no hay texto guardado: un clic abre la entrada.¦Nessun testo salvato: un clic apre l'inserimento.
+Wird gespeichert. „Text“ setzt ihn in das Sendefeld, gesendet wird erst mit „Senden“.¦It is saved. “Text” puts it into the transmit field; it is only sent when you press “Transmit”.¦Il est enregistré. « Texte » le place dans le champ d'émission, l'envoi se fait seulement avec « Émission ».¦Se guarda. «Texto» lo pone en el campo de transmisión; solo se envía con «Transmisión».¦Viene salvato. «Testo» lo inserisce nel campo di trasmissione; viene inviato solo con «Trasmissione».
+Der Text wurde nicht gespeichert: {0}¦The text was not saved: {0}¦Le texte n'a pas été enregistré : {0}¦El texto no se ha guardado: {0}¦Il testo non è stato salvato: {0}
+nur Nr.¦no. only¦n° seul¦solo n.º¦solo n.
+Nr. + UTC¦no. + UTC¦n° + UTC¦n.º + UTC¦n. + UTC
+Nr.¦No.¦N°¦N.º¦N.
+CQ-Zone¦CQ zone¦Zone CQ¦Zona CQ¦Zona CQ
+erwartet: Nummer und Zeit, z. B. 156 1749¦expected: number and time, e.g. 156 1749¦attendu : numéro et heure, p. ex. 156 1749¦se espera: número y hora, p. ej. 156 1749¦atteso: numero e ora, es. 156 1749
+erwartet: DOK, NM oder Nummer, ohne Nummer 000¦expected: DOK, NM or number, 000 if none¦attendu : DOK, NM ou numéro, sinon 000¦se espera: DOK, NM o número, si no 000¦atteso: DOK, NM o numero, altrimenti 000
+erwartet: Zone und Staat, z. B. 05 MA¦expected: zone and state, e.g. 05 MA¦attendu : zone et État, p. ex. 05 MA¦se espera: zona y estado, p. ej. 05 MA¦atteso: zona e stato, es. 05 MA
+erwartet: CQ-Zone, z. B. 14¦expected: CQ zone, e.g. 14¦attendu : zone CQ, p. ex. 14¦se espera: zona CQ, p. ej. 14¦atteso: zona CQ, es. 14
+erwartet: Staat oder Provinz, z. B. MA¦expected: state or province, e.g. MA¦attendu : État ou province, p. ex. MA¦se espera: estado o provincia, p. ej. MA¦atteso: stato o provincia, es. MA
+erwartet: Nummer, z. B. 042¦expected: number, e.g. 042¦attendu : numéro, p. ex. 042¦se espera: número, p. ej. 042¦atteso: numero, es. 042
+Ins Log¦Log it¦Dans le log¦Al log¦Nel log
+Trotzdem ins Log¦Log it anyway¦Dans le log malgré tout¦Al log de todos modos¦Nel log comunque
+(Strg + Enter)¦(Ctrl + Enter)¦(Ctrl + Entrée)¦(Ctrl + Intro)¦(Ctrl + Invio)
+Platzhalter sind nur {MYCALL}, {CALL} und {EXCH}.¦The only placeholders are {MYCALL}, {CALL} and {EXCH}.¦Seuls {MYCALL}, {CALL} et {EXCH} sont des variables.¦Los únicos marcadores son {MYCALL}, {CALL} y {EXCH}.¦Gli unici segnaposto sono {MYCALL}, {CALL} e {EXCH}.
+In RTTY nicht möglich: {0}¦Not possible in RTTY: {0}¦Impossible en RTTY : {0}¦No es posible en RTTY: {0}¦Non possibile in RTTY: {0}
+CQ¦CQ¦CQ¦CQ¦CQ
+Austausch¦Exchange¦Échange¦Intercambio¦Scambio
+TU + ins Log¦TU + log¦TU + log¦TU + log¦TU + log
+Mein Rufzeichen¦My callsign¦Mon indicatif¦Mi indicativo¦Il mio nominativo
+Nochmal?¦Again?¦Répéter ?¦¿Otra vez?¦Ripetere?
+Nummer?¦Number?¦Numéro ?¦¿Número?¦Numero?
+Schon gearbeitet¦Already worked¦Déjà contacté¦Ya trabajado¦Già collegato
+Frei¦Free¦Libre¦Libre¦Libero
+ohne zu senden¦without transmitting¦sans émettre¦sin transmitir¦senza trasmettere
+leer, selbst belegen¦empty, set your own¦vide, à définir¦vacío, a definir¦vuoto, da definire
+Klick auf Rufzeichen oder Nummer übernimmt sie¦Click a callsign or number to take it over¦Un clic sur un indicatif ou un numéro le reprend¦Un clic en un indicativo o número lo copia¦Un clic su nominativo o numero lo riprende
+Texte¦Messages¦Textes¦Textos¦Testi
+Ein Druck sendet sofort, Esc hält an¦One press transmits at once, Esc stops¦Un appui émet aussitôt, Échap arrête¦Una pulsación transmite, Esc detiene¦Una pressione trasmette, Esc ferma
+Contest-Log¦Contest log¦Log du concours¦Log del concurso¦Log del contest
+Gegeben¦Sent¦Donné¦Enviado¦Dato
+Ich rufe CQ¦Calling CQ¦J'appelle CQ¦Llamo CQ¦Chiamo CQ
+Ich suche¦Searching¦Je cherche¦Busco¦Cerco
+Verwerfen¦Discard¦Effacer¦Descartar¦Scarta
+Bearbeiten ›¦Edit ›¦Modifier ›¦Editar ›¦Modifica ›
+Cabrillo-Datei ›¦Cabrillo file ›¦Fichier Cabrillo ›¦Archivo Cabrillo ›¦File Cabrillo ›
+Cabrillo-Datei¦Cabrillo file¦Fichier Cabrillo¦Archivo Cabrillo¦File Cabrillo
+Hier erscheint der empfangene Text. Stell zwei Linien im Spektrum mit einem Klick dazwischen ein.¦Received text appears here. Tune in two lines in the spectrum by clicking between them.¦Le texte reçu apparaît ici. Réglez deux raies du spectre en cliquant entre elles.¦Aquí aparece el texto recibido. Sintoniza dos líneas del espectro con un clic entre ellas.¦Qui appare il testo ricevuto. Sintonizza due righe dello spettro con un clic in mezzo.
+Noch kein Kontakt in diesem Contest.¦No contact in this contest yet.¦Aucun contact dans ce concours.¦Aún no hay contactos en este concurso.¦Ancora nessun collegamento in questo contest.
+grün = neu, durchgestrichen = auf diesem Band schon gearbeitet¦green = new, struck through = worked on this band¦vert = nouveau, barré = déjà contacté sur cette bande¦verde = nuevo, tachado = ya trabajado en esta banda¦verde = nuovo, barrato = già collegato su questa banda
+Das gibst du der Gegenstation. Die Nummer zählt von selbst weiter, sobald der Kontakt im Log steht.¦This is what you send to the other station. The number counts up by itself once the contact is in the log.¦C'est ce que vous donnez à l'autre station. Le numéro avance tout seul dès que le contact est dans le log.¦Esto es lo que das a la otra estación. El número avanza solo cuando el contacto está en el log.¦Questo è ciò che dai all'altra stazione. Il numero avanza da solo quando il collegamento è nel log.
+Datei zum Abgeben beim Veranstalter speichern. Hochladen machst du selbst.¦Save the file for submission to the organiser. You upload it yourself.¦Enregistrer le fichier à remettre à l'organisateur. Vous l'envoyez vous-même.¦Guardar el archivo para el organizador. Lo subes tú mismo.¦Salva il file per l'organizzatore. Lo carichi tu.
+beginnt in {0}¦starts in {0}¦commence dans {0}¦empieza en {0}¦inizia tra {0}
+ab {0}¦from {0}¦dès le {0}¦desde {0}¦dal {0}
+„{0}“ passt nicht zum Austausch dieses Contests.¦“{0}” does not fit the exchange of this contest.¦« {0} » ne correspond pas à l'échange de ce concours.¦«{0}» no corresponde al intercambio de este concurso.¦«{0}» non corrisponde allo scambio di questo contest.
+Rufzeichen noch nicht vollständig¦Callsign not complete yet¦Indicatif encore incomplet¦Indicativo aún incompleto¦Nominativo ancora incompleto
+Auf {0} schon gearbeitet um {1} UTC¦Already worked on {0} at {1} UTC¦Déjà contacté sur {0} à {1} UTC¦Ya trabajado en {0} a las {1} UTC¦Già collegato su {0} alle {1} UTC
+auf {0} noch nicht gearbeitet¦not worked yet on {0}¦pas encore contacté sur {0}¦aún no trabajado en {0}¦non ancora collegato su {0}
+Band unbekannt, keine Verbindung zum Gerät¦Band unknown, no connection to the radio¦Bande inconnue, poste non connecté¦Banda desconocida, equipo sin conexión¦Banda sconosciuta, radio non collegata
+Das Rufzeichen der Gegenstation fehlt.¦The other station's callsign is missing.¦L'indicatif de l'autre station manque.¦Falta el indicativo de la otra estación.¦Manca il nominativo dell'altra stazione.
+„{0}“ ist kein vollständiges Rufzeichen.¦“{0}” is not a complete callsign.¦« {0} » n'est pas un indicatif complet.¦«{0}» no es un indicativo completo.¦«{0}» non è un nominativo completo.
+Der erhaltene Austausch fehlt.¦The received exchange is missing.¦L'échange reçu manque.¦Falta el intercambio recibido.¦Manca lo scambio ricevuto.
+Das Band ist unbekannt: Bitte zuerst das Gerät verbinden.¦The band is unknown: please connect the radio first.¦La bande est inconnue : connectez d'abord le poste.¦La banda es desconocida: conecta primero el equipo.¦La banda è sconosciuta: collega prima la radio.
+{0} steht seit {1} UTC schon im Log.¦{0} has been in the log since {1} UTC.¦{0} est déjà dans le log depuis {1} UTC.¦{0} ya está en el log desde las {1} UTC.¦{0} è già nel log dalle {1} UTC.
+Dein DOK fehlt. Trag ihn in den Contest-Einstellungen ein, ohne Mitgliedschaft „NM“.¦Your DOK is missing. Enter it in the contest settings, or “NM” if you are not a member.¦Votre DOK manque. Saisissez-le dans les réglages du concours, « NM » si vous n'êtes pas membre.¦Falta tu DOK. Indícalo en los ajustes del concurso, «NM» si no eres miembro.¦Manca il tuo DOK. Inseriscilo nelle impostazioni del contest, «NM» se non sei socio.
+Deine CQ-Zone fehlt. Trag sie in den Contest-Einstellungen ein.¦Your CQ zone is missing. Enter it in the contest settings.¦Votre zone CQ manque. Saisissez-la dans les réglages du concours.¦Falta tu zona CQ. Indícala en los ajustes del concurso.¦Manca la tua zona CQ. Inseriscila nelle impostazioni del contest.
+Nicht ins Log: {0}¦Not logged: {0}¦Pas dans le log : {0}¦No va al log: {0}¦Non nel log: {0}
+{0} steht mit dieser Uhrzeit schon im Logbuch und wurde nicht noch einmal eingetragen.¦{0} is already in the logbook at this time and was not entered again.¦{0} figure déjà dans le carnet à cette heure et n'a pas été saisi à nouveau.¦{0} ya está en el libro a esta hora y no se ha vuelto a anotar.¦{0} è già nel registro a quest'ora e non è stato inserito di nuovo.
+{0} im Log, gegeben {1}, erhalten {2}.¦{0} logged, sent {1}, received {2}.¦{0} dans le log, donné {1}, reçu {2}.¦{0} en el log, enviado {1}, recibido {2}.¦{0} nel log, dato {1}, ricevuto {2}.
+Simulation: nur zur Übung.¦Simulation: practice only.¦Simulation : entraînement seulement.¦Simulación: solo práctica.¦Simulazione: solo esercizio.
+Der Contest läuft nicht: zählt nur als normaler Kontakt.¦The contest is not running: counts as an ordinary contact only.¦Le concours n'est pas en cours : compte comme contact normal.¦El concurso no está en curso: cuenta solo como contacto normal.¦Il contest non è in corso: conta solo come collegamento normale.
+F{0} ist leer. Mit „Bearbeiten“ kannst du einen Text eintragen.¦F{0} is empty. Use “Edit” to enter a message.¦F{0} est vide. « Modifier » permet de saisir un texte.¦F{0} está vacío. Con «Editar» puedes introducir un texto.¦F{0} è vuoto. Con «Modifica» puoi inserire un testo.
+{0} steht nicht im Log, die Sendung ging nicht ganz hinaus. Strg + Enter trägt den Kontakt trotzdem ein.¦{0} is not in the log, the transmission was not completed. Ctrl + Enter logs the contact anyway.¦{0} n'est pas dans le log, l'émission n'est pas allée au bout. Ctrl + Entrée l'y inscrit quand même.¦{0} no está en el log, la transmisión no se completó. Ctrl + Intro lo anota de todos modos.¦{0} non è nel log, la trasmissione non è stata completata. Ctrl + Invio lo inserisce comunque.
+Kontakte¦Contacts¦Contacts¦Contactos¦Collegamenti
+auf diesem Band¦on this band¦sur cette bande¦en esta banda¦su questa banda
+auf {0}¦on {0}¦sur {0}¦en {0}¦su {0}
+letzte Stunde¦last hour¦dernière heure¦última hora¦ultima ora
+Simulation: steht nur hier, nicht im Logbuch¦Simulation: only here, not in the logbook¦Simulation : ici seulement, pas au carnet¦Simulación: solo aquí, no en el libro¦Simulazione: solo qui, non nel registro
+Steht auch im normalen Logbuch¦Also in the normal logbook¦Aussi dans le carnet normal¦También en el libro normal¦Anche nel registro normale
+Übung: Der Contest läuft noch nicht¦Practice: the contest has not started¦Entraînement : concours pas commencé¦Práctica: el concurso no ha empezado¦Esercizio: il contest non è iniziato
+Cabrillo-Datei (*.cbr;*.log)|*.cbr;*.log¦Cabrillo file (*.cbr;*.log)|*.cbr;*.log¦Fichier Cabrillo (*.cbr;*.log)|*.cbr;*.log¦Archivo Cabrillo (*.cbr;*.log)|*.cbr;*.log¦File Cabrillo (*.cbr;*.log)|*.cbr;*.log
+{0} Kontakte gespeichert: {1}¦{0} contacts saved: {1}¦{0} contacts enregistrés : {1}¦{0} contactos guardados: {1}¦{0} collegamenti salvati: {1}
+Lade die Datei selbst beim Veranstalter hoch. Die Abgabefrist ist oft kurz, sie steht in der Ausschreibung.¦Upload the file to the organiser yourself. The deadline is often short, see the rules.¦Envoyez vous-même le fichier à l'organisateur. Le délai est souvent court, voir le règlement.¦Sube tú mismo el archivo al organizador. El plazo suele ser corto, consulta las bases.¦Carica tu il file dall'organizzatore. La scadenza è spesso breve, vedi il regolamento.
+QTC-Verkehr kennt das Programm nicht, er fehlt in der Datei.¦The program does not handle QTC traffic; it is missing from the file.¦Le programme ne gère pas les QTC, ils manquent dans le fichier.¦El programa no gestiona los QTC; faltan en el archivo.¦Il programma non gestisce i QTC; mancano nel file.
+Contest-Einstellungen¦Contest settings¦Réglages du concours¦Ajustes del concurso¦Impostazioni contest
+Contest-Einstellungen ›¦Contest settings ›¦Réglages du concours ›¦Ajustes del concurso ›¦Impostazioni contest ›
+Für Conteste des DARC, ohne Mitgliedschaft „NM“.¦For DARC contests, “NM” if you are not a member.¦Pour les concours du DARC, « NM » si vous n'êtes pas membre.¦Para concursos del DARC, «NM» si no eres miembro.¦Per i contest del DARC, «NM» se non sei socio.
+Für den CQ WW RTTY. Deutschland liegt in Zone 14.¦For the CQ WW RTTY. Germany is in zone 14.¦Pour le CQ WW RTTY. L'Allemagne est en zone 14.¦Para el CQ WW RTTY. Alemania está en la zona 14.¦Per il CQ WW RTTY. La Germania è in zona 14.
+bitte wählen¦please choose¦à choisir¦elige¦scegli
+QRP, höchstens 5 W¦QRP, 5 W at most¦QRP, 5 W au plus¦QRP, 5 W como máximo¦QRP, al massimo 5 W
+Low Power, höchstens 100 W¦Low power, 100 W at most¦Low Power, 100 W au plus¦Low Power, 100 W como máximo¦Low Power, al massimo 100 W
+High Power, mehr als 100 W¦High power, more than 100 W¦High Power, plus de 100 W¦High Power, más de 100 W¦High Power, più di 100 W
+Leistungsklasse¦Power class¦Classe de puissance¦Clase de potencia¦Classe di potenza
+Die Grenzen können je Contest abweichen, maßgebend ist die Ausschreibung.¦The limits may differ between contests; the rules decide.¦Les limites peuvent varier selon le concours, le règlement fait foi.¦Los límites pueden variar según el concurso; mandan las bases.¦I limiti possono variare da contest a contest; vale il regolamento.
+ohne DX-Cluster (Non-Assisted)¦without DX cluster (non-assisted)¦sans DX-Cluster (Non-Assisted)¦sin DX-Cluster (Non-Assisted)¦senza DX-Cluster (Non-Assisted)
+mit DX-Cluster (Assisted)¦with DX cluster (assisted)¦avec DX-Cluster (Assisted)¦con DX-Cluster (Assisted)¦con DX-Cluster (Assisted)
+Hilfe im Contest¦Assistance¦Assistance¦Ayuda en el concurso¦Assistenza
+DX-Cluster oder Skimmer benutzt? Der Veranstalter wertet das oft getrennt.¦DX cluster or skimmer used? Organisers often score this separately.¦DX-Cluster ou skimmer utilisé ? L'organisateur classe souvent cela à part.¦¿Usaste DX-Cluster o skimmer? El organizador suele clasificarlo aparte.¦Usato DX-Cluster o skimmer? L'organizzatore spesso li classifica a parte.
+Freiwillig, steht in der Datei für den Veranstalter.¦Optional, appears in the file for the organiser.¦Facultatif, figure dans le fichier pour l'organisateur.¦Opcional, aparece en el archivo para el organizador.¦Facoltativo, compare nel file per l'organizzatore.
+Ein DOK hat nur Buchstaben und Ziffern.¦A DOK has letters and digits only.¦Un DOK ne comporte que des lettres et des chiffres.¦Un DOK solo tiene letras y cifras.¦Un DOK contiene solo lettere e cifre.
+CQ-Zonen gehen von 1 bis 40.¦CQ zones range from 1 to 40.¦Les zones CQ vont de 1 à 40.¦Las zonas CQ van de 1 a 40.¦Le zone CQ vanno da 1 a 40.
+Standardtexte¦Default messages¦Textes standard¦Textos estándar¦Testi standard
+Texte: Ich suche¦Messages: Searching¦Textes : Je cherche¦Textos: Busco¦Testi: Cerco
+Texte: Ich rufe CQ¦Messages: Calling CQ¦Textes : J'appelle CQ¦Textos: Llamo CQ¦Testi: Chiamo CQ
+{MYCALL} ist dein Rufzeichen, {CALL} die Gegenstation, {EXCH} der Austausch. F3 trägt den Kontakt nach der Sendung ins Log ein; ist F3 leer, geschieht das ohne zu senden.¦{MYCALL} is your callsign, {CALL} the other station, {EXCH} the exchange. F3 logs the contact after the transmission; if F3 is empty, it does so without transmitting.¦{MYCALL} est votre indicatif, {CALL} l'autre station, {EXCH} l'échange. F3 inscrit le contact dans le log après l'émission ; si F3 est vide, cela se fait sans émettre.¦{MYCALL} es tu indicativo, {CALL} la otra estación, {EXCH} el intercambio. F3 anota el contacto tras la transmisión; si F3 está vacío, lo hace sin transmitir.¦{MYCALL} è il tuo nominativo, {CALL} l'altra stazione, {EXCH} lo scambio. F3 inserisce il collegamento nel log dopo la trasmissione; se F3 è vuoto, lo fa senza trasmettere.
+RTTY-Contest: Austausch mit laufender Nummer, fertige Texte auf F1 bis F8, Contest-Log und Cabrillo-Datei. Gesendet wird nur, wenn du eine Taste drückst.¦RTTY contest: exchange with serial number, ready messages on F1 to F8, contest log and Cabrillo file. It only transmits when you press a key.¦Concours RTTY : échange avec numéro progressif, textes prêts sur F1 à F8, log du concours et fichier Cabrillo. Rien n'est émis sans appui sur une touche.¦Concurso RTTY: intercambio con número correlativo, textos listos en F1 a F8, log del concurso y archivo Cabrillo. Solo se transmite cuando pulsas una tecla.¦Contest RTTY: scambio con numero progressivo, testi pronti su F1–F8, log del contest e file Cabrillo. Si trasmette solo quando premi un tasto.
+Du gibst {0}¦You send {0}¦Vous donnez {0}¦Das {0}¦Dai {0}
+Nur die laufende Nummer, beginnend mit 001, kein Rapport¦Serial number only, starting with 001, no report¦Numéro progressif seulement, à partir de 001, sans report¦Solo el número correlativo, desde 001, sin control¦Solo il numero progressivo, da 001, senza rapporto
+Der Sprachprozessor ist eingeschaltet und verzerrt digitale Signale. Bitte oben in der Leiste ausschalten.¦The speech processor is on and distorts digital signals. Please switch it off in the bar at the top.¦Le processeur de parole est activé et déforme les signaux numériques. Veuillez le couper dans la barre du haut.¦El procesador de voz está activado y distorsiona las señales digitales. Desactívelo en la barra superior.¦Il processore vocale è attivo e distorce i segnali digitali. Disattivarlo nella barra in alto.
+In USB-D und LSB-D schaltet das Gerät ihn ab.¦In USB-D and LSB-D the radio switches it off.¦En USB-D et LSB-D, l'appareil le désactive.¦En USB-D y LSB-D el equipo lo desactiva.¦In USB-D e LSB-D la radio lo disattiva.
+Gilt für das Mikrofon am Gerät. Ist im Live-Reiter ein Mikrofon am PC gewählt, verdichtet bei PTT das Programm, und die Taste heißt „COMP PC“.¦Applies to the microphone on the radio. If a PC microphone is selected in the Live tab, the program compresses during PTT and the button reads “COMP PC”.¦S'applique au micro de l'appareil. Si un micro du PC est choisi dans l'onglet Live, le programme compresse pendant la PTT et le bouton affiche « COMP PC ».¦Vale para el micrófono del equipo. Si en la pestaña Live hay elegido un micrófono del PC, el programa comprime durante PTT y el botón indica «COMP PC».¦Vale per il microfono della radio. Se nella scheda Live è scelto un microfono del PC, durante la PTT comprime il programma e il pulsante indica «COMP PC».
+Sprachprozessor im Programm: hebt bei PTT mit dem Mikrofon am PC leise Silben an, Sprechpausen nicht. Nur in SSB.¦Speech processor in the program: raises quiet syllables during PTT with the PC microphone, but not pauses. SSB only.¦Processeur de parole du programme : relève les syllabes faibles pendant la PTT avec le micro du PC, mais pas les pauses. En SSB seulement.¦Procesador de voz del programa: eleva las sílabas débiles durante PTT con el micrófono del PC, pero no las pausas. Solo en SSB.¦Processore vocale del programma: alza le sillabe deboli durante la PTT con il microfono del PC, ma non le pause. Solo in SSB.
+Klick schaltet um. Der Pfeil zeigt die Regler für das Mikrofon am PC und für das am Gerät. Es wirkt immer nur einer.¦Click toggles. The arrow shows the sliders for the PC microphone and for the one on the radio. Only one is ever active.¦Un clic commute. La flèche montre les réglages pour le micro du PC et pour celui de l'appareil. Un seul agit à la fois.¦Un clic conmuta. La flecha muestra los reguladores del micrófono del PC y del equipo. Solo actúa uno a la vez.¦Un clic commuta. La freccia mostra i cursori per il microfono del PC e per quello della radio. Ne agisce sempre uno solo.
+Mikrofon am PC¦PC microphone¦Micro du PC¦Micrófono PC¦Microfono PC
+Mikrofon am Gerät¦Radio microphone¦Micro appareil¦Micr. equipo¦Microfono radio
+COMP {0} im Programm¦COMP {0} in the program¦COMP {0} dans le programme¦COMP {0} en el programa¦COMP {0} nel programma

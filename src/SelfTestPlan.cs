@@ -43,6 +43,7 @@ namespace Ft991aBackup
             new(3, "Zeichnen", RedrawSelfTest.Run),
             new(2, "Statuszeile digital", Digital.StatusTextSelfTest.Run),
             new(2, "Live-Reiter", LiveAudioSelfTest.Run),
+            new(2, "Sprachprozessor", ProcessorSelfTest.Run),
             new(5, "Abstimmzeile", TuningSelfTest.Run),
             // Senden in digitalen Betriebsarten: nur simulierte Geräte, nichts geht auf Sendung
             new(3, "Senden", Digital.TransmitSelfTest.Run),
@@ -65,6 +66,8 @@ namespace Ft991aBackup
             new(1, "Satelliten", Satellites.SatelliteSelfTest.Run),
             // Conteste: Termine gegen die Angaben der Veranstalter, Filter, Merkliste, Band einstellen
             new(1, "Conteste", Contests.ContestSelfTest.Run),
+            // RTTY-Contest-Modus: Austausch, Nummer, Log, Cabrillo, F-Tasten mit simuliertem Gerät
+            new(1, "RTTY-Contest", Contests.RttyContestSelfTest.Run),
             new(1, "Bildfenster", Digital.ImageViewSelfTest.Run),
             new(1, "Bilder ablegen", Digital.ImageArchiveSelfTest.Run),
             // SSTV: Verfahren von Hand, Einstieg mitten im Bild

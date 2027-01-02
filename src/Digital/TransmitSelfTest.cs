@@ -559,8 +559,8 @@ internal static class TransmitSelfTest
             }
         }
         // Betriebsart, Band und Haken: immer oben fest (nicht im rollenden Bereich) und auch in schmalen Fenstern nicht abgeschnitten
-        // extra: Zusatz neben den Betriebsarten, 1 = „DXpedition“ (FT8), 2 = Geschwindigkeit (JS8), 0 = keiner
-        foreach (var (width, height, extra) in new[] { (1140, 560, 0), (860, 300, 0), (1533, 560, 1), (1140, 560, 1), (860, 300, 1), (1533, 560, 2), (1140, 560, 2), (860, 300, 2) })
+        // extra: Zusatz neben den Betriebsarten, 1 = „DXpedition“ (FT8), 2 = Geschwindigkeit (JS8), 3 = „Contest“ (RTTY), 0 = keiner
+        foreach (var (width, height, extra) in new[] { (1140, 560, 0), (860, 300, 0), (1533, 560, 1), (1140, 560, 1), (860, 300, 1), (1533, 560, 2), (1140, 560, 2), (860, 300, 2), (1533, 560, 3), (1140, 560, 3), (860, 300, 3) })
         {
             using var page = new DigitalPage(new RigControl(() => null)) { Dock = System.Windows.Forms.DockStyle.None, Width = width, Height = height };
             page.ApplyTheme();
@@ -570,7 +570,7 @@ internal static class TransmitSelfTest
             ((ModeRow)top).Extra = extra > 0 ? all[1 + extra] : null;
             var shown = all.Take(2).ToList();
             if (extra > 0) shown.Add(all[1 + extra]);
-            Check(top.Parent == page && top.Top == 0 && top.Controls.Count == 4 && top.Controls[0].Controls.Count == DigitalPresets.Modes.Length, $"Digital {width}×{height}: Betriebsartwahl nicht fest oben");
+            Check(top.Parent == page && top.Top == 0 && top.Controls.Count == 5 && top.Controls[0].Controls.Count == DigitalPresets.Modes.Length, $"Digital {width}×{height}: Betriebsartwahl nicht fest oben");
             foreach (var c in shown)
                 Check(c.Left >= 0 && c.Right <= top.Width && c.Bottom <= top.Height, $"Digital {width}×{height}: „{c.Text}“ abgeschnitten");
             foreach (var part in shown)
@@ -1782,12 +1782,13 @@ internal static class TransmitSelfTest
             form.CreateControl();
             bar.Demo();
             bar.ApplyTheme(System.Drawing.Color.Black);
+            bar.SetMode('2', false); // SSB: auch der Sprachprozessor steht da
             form.PerformLayout();
             var strips = bar.Controls.OfType<LiveFuncStrip>().ToArray();
             LiveFuncStrip rx = strips[0], tx = strips[1];
             Check(rx.ControlsOf("AGC").Single() is ModernButton { Text: "AGC AUTO", Kind: ButtonKind.Normal }, "Leiste: AGC mit Wert, nicht blau");
-            Check(!tx.Controls.OfType<ModernButton>().Any() && tx.Controls.OfType<MiniSlider>().Count() == 2, "Leiste: RF PWR, Mic Gain");
-            Check(tx.Width is > 150 and < 440 && tx.Right == bar.ClientSize.Width - bar.Padding.Right && rx.Right <= tx.Left, $"Leiste {width}: rechts {tx.Left}–{tx.Right}, links bis {rx.Right}");
+            Check(tx.Controls.OfType<ModernButton>().Single() is SplitButton && bar.ShowsProcessor && tx.Controls.OfType<MiniSlider>().Count() == 2, "Leiste: RF PWR, Mic Gain");
+            Check(tx.Width is > 150 and < 600 && tx.Right == bar.ClientSize.Width - bar.Padding.Right && rx.Right <= tx.Left, $"Leiste {width}: rechts {tx.Left}–{tx.Right}, links bis {rx.Right}");
             Check(tx.Controls.Cast<System.Windows.Forms.Control>().Where(c => c is not System.Windows.Forms.Label { Text: var s } || s != L.T("Empfänger")).All(c => c.Right <= tx.Width && c.Bottom <= bar.Height)
                 && rx.Controls.OfType<ModernButton>().All(c => c.Bottom <= rx.Height), $"Leiste {width}: etwas abgeschnitten");
         }
@@ -1962,6 +1963,7 @@ internal static class TransmitSelfTest
                         form.Controls.Add(bar);
                         form.CreateControl();
                         bar.RefreshPcAudio();
+                        bar.SetMode('2', false); // SSB: mit Sprachprozessor, die breiteste Leiste
                         form.PerformLayout();
                         // gleiche Zeile: höchstens 20 Punkte versetzt (Beschriftung und Knopf haben verschiedene Abstände nach oben)
                         var groups = bar.Groups();

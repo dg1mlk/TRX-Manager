@@ -27,6 +27,8 @@ namespace Ft991aBackup
         /// Betriebsart (USB → USB-D), denn nur dort hört es auf DATA MOD. Das Gerätemenü bleibt unverändert, das Handmikrofon auch.
         /// </summary>
         public bool PcMicrophone;
+        /// <summary>Taste PTT: Es wird SSB gesendet, der Sprachprozessor des Programms darf arbeiten. Setzt der LiveController vor dem Tasten.</summary>
+        internal volatile bool Ssb;
         /// <summary>Rufton 1750 Hz oder DTMF-Folge für Relais: nur in FM.</summary>
         public bool ToneBurst;
         /// <summary>Satellit: Umsetzer mit diesem CTCSS-Ton einschalten (Zehntel Hertz, SO-50), 0 = normales Senden.</summary>

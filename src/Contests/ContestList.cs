@@ -6,7 +6,7 @@ using System.Linq;
 namespace Ft991aBackup.Contests
 {
     /// <summary>Was man im Contest austauscht.</summary>
-    internal enum Exchange { Serial, Dok, CqZone, ItuZone, Power, SerialLocator, SerialTime, ReportGrid, Grid }
+    internal enum Exchange { Serial, Dok, CqZone, ItuZone, Power, SerialLocator, SerialTime, SerialOnly, ReportGrid, Grid }
 
     /// <summary>Zusammenhängende Betriebszeit in UTC, Tage ab dem Stichtag. Das Ende steht wie in der Ausschreibung (23:59 oder 12:00).</summary>
     internal sealed record Session(TimeSpan From, TimeSpan To, string Bands = "");
@@ -24,6 +24,11 @@ namespace Ft991aBackup.Contests
         public Dictionary<string, (double Low, double High)> Ranges { get; init; } = new();
         /// <summary>Abweichende Dial-Frequenzen (kHz) laut Ausschreibung für FT4 und FT8, Schlüssel = Band.</summary>
         public Dictionary<string, double> Dials { get; init; } = new();
+
+        /// <summary>Name in der Cabrillo-Datei und im ADIF-Feld CONTEST_ID. Nur diese Conteste kennt der Contest-Modus (<see cref="RttyContest"/>).</summary>
+        public string LogName { get; init; } = "";
+        /// <summary>Stationen in den USA und Kanada geben statt der Nummer ihren Staat oder ihre Provinz.</summary>
+        public bool States { get; init; }
 
         public bool Darc => Id.StartsWith("darc-", StringComparison.Ordinal);
         public bool Vhf => Bands.All(b => ContestList.VhfBands.Contains(b));
@@ -70,7 +75,7 @@ namespace Ft991aBackup.Contests
             // ---------- DARC, Kurzwelle
             new("darc-10m", "DARC 10-m-Contest", CwSsb, new[] { "10 m" }, Nth(2, DayOfWeek.Sunday, 1), S(0, "09:00", 0, "10:59"), Exchange.Dok, Darc + "darc-10m-contest/regeln/")
                 { Ranges = new() { ["CW 10 m"] = (28000, 28190), ["SSB 10 m"] = (28300, 28700) } },
-            new("darc-rtty", "DARC RTTY-Kurzcontest", new[] { "RTTY" }, Low, Nth(2, DayOfWeek.Tuesday, 1, 4, 7, 10), S(0, "18:00", 0, "19:29"), Exchange.Dok, Darc + "rtty-kurz/rtty-rules/"),
+            new("darc-rtty", "DARC RTTY-Kurzcontest", new[] { "RTTY" }, Low, Nth(2, DayOfWeek.Tuesday, 1, 4, 7, 10), S(0, "18:00", 0, "19:29"), Exchange.Dok, Darc + "rtty-kurz/rtty-rules/") { LogName = "RTTY-KURZCONTEST" },
             new("darc-ft4", "DARC FT4-Contest", new[] { "FT4" }, Low, Nth(2, DayOfWeek.Tuesday, 2, 5, 8, 11), S(0, "19:00", 0, "20:29"), Exchange.ReportGrid, Darc + "ft4-contest/ft4-rules/")
                 { Dials = new() { ["80 m"] = 3576, ["40 m"] = 7047.5 } },
             new("darc-hell-kurz", "DARC HELL-Kurzcontest", new[] { "HELL" }, Low, Nth(3, DayOfWeek.Tuesday, 2, 5, 8, 11), S(0, "18:00", 0, "18:59"), Exchange.Serial, Darc + "hell-kurz/hell-kurz-regeln/"),
@@ -81,7 +86,7 @@ namespace Ft991aBackup.Contests
             new("darc-fd-ssb", "IARU-Region-1-Fieldday SSB", new[] { "SSB" }, HfBands, Sat(1, 9), S(0, "13:00", 1, "12:59"), Exchange.Serial, Darc + "iaru-region-1-fieldday/regeln/"),
             new("darc-wae-cw", "WAE DX Contest CW", new[] { "CW" }, From80, Sat(2, 8), S(0, "00:00", 1, "23:59"), Exchange.Serial, Darc + "wae-dx-contest/regeln/") { MaxHours = 36, Note = Wae },
             new("darc-wae-ssb", "WAE DX Contest SSB", new[] { "SSB" }, From80, Sat(2, 9), S(0, "00:00", 1, "23:59"), Exchange.Serial, Darc + "wae-dx-contest/regeln/") { MaxHours = 36, Note = Wae },
-            new("darc-wae-rtty", "WAE DX Contest RTTY", new[] { "RTTY" }, From80, Sat(2, 11), S(0, "00:00", 1, "23:59"), Exchange.Serial, Darc + "wae-dx-contest/regeln/") { MaxHours = 36 },
+            new("darc-wae-rtty", "WAE DX Contest RTTY", new[] { "RTTY" }, From80, Sat(2, 11), S(0, "00:00", 1, "23:59"), Exchange.Serial, Darc + "wae-dx-contest/regeln/") { MaxHours = 36, LogName = "DARC-WAEDC-RTTY" },
             new("darc-hell", "DARC HELL-Contest", new[] { "HELL" }, Low, Sat(1, 10), new[] { Part(0, "16:00", 0, "18:00", "80 m"), Part(1, "09:00", 1, "11:00", "40 m") }, Exchange.Serial, Darc + "hell-contest/ausschreibung/"),
             new("darc-ac", "DARC Ausbildungscontest", CwSsb, Low, Sat(3, 10), S(0, "12:00", 0, "14:29"), Exchange.Dok, Darc + "ausbildungscontest/ac-ausschreibung/"),
             new("darc-wag", "Worked All Germany Contest", CwSsb, From80, Sat(3, 10), S(0, "15:00", 1, "14:59"), Exchange.Dok, Darc + "wag-contest/regeln/"),
@@ -102,22 +107,23 @@ namespace Ft991aBackup.Contests
             Ukwc("darc-ukw-11", "Marconi Memorial Contest", 11, "007007/") with { Modes = new[] { "CW" }, Bands = new[] { "2 m" }, BandText = "" },
 
             // ---------- International
-            new("arrl-rtty", "ARRL RTTY Roundup", new[] { "RTTY" }, From80, y => new[] { Saturday(y, 1, D(y, 1, 1).DayOfWeek == DayOfWeek.Saturday ? 2 : 1) }, S(0, "18:00", 1, "23:59"), Exchange.Serial, "https://contests.arrl.org/ContestRules/RTTY-RU-Rules.pdf") { MaxHours = 24 },
+            new("arrl-rtty", "ARRL RTTY Roundup", new[] { "RTTY" }, From80, y => new[] { Saturday(y, 1, D(y, 1, 1).DayOfWeek == DayOfWeek.Saturday ? 2 : 1) }, S(0, "18:00", 1, "23:59"), Exchange.Serial, "https://contests.arrl.org/ContestRules/RTTY-RU-Rules.pdf") { MaxHours = 24, LogName = "ARRL-RTTY", States = true },
             // Regel nicht ausgeschrieben, der Veranstalter nennt nur die Termine
             new("ft4-fd", "FT4 Field Day", new[] { "FT4" }, HfBands, y => y == 2027 ? new[] { D(y, 1, 2), D(y, 4, 24), D(y, 7, 3), D(y, 10, 2) } : Array.Empty<DateTime>(), S(0, "12:00", 1, "12:00"), Exchange.ReportGrid, "https://ft4fd.com"),
             new("ha-dx", "HA DX Contest", CwSsb, HfBands, Sat(3, 1), S(0, "12:00", 1, "12:00"), Exchange.Serial, "https://www.ha-dx.com/en/contest-rules"),
+            new("bartg-sprint", "BARTG Sprint Contest", new[] { "RTTY" }, From80, Sat(4, 1), S(0, "12:00", 1, "11:59"), Exchange.SerialOnly, "https://bartg.org.uk/?p=137") { LogName = "BARTG-SPRINT" },
             new("cq160-cw", "CQ WW 160-m-Contest CW", new[] { "CW" }, new[] { "160 m" }, LastFull(1), S(-1, "22:00", 1, "22:00"), Exchange.CqZone, "https://www.cq160.com/rules.htm") { MaxHours = 30 },
             new("cq160-ssb", "CQ WW 160-m-Contest SSB", new[] { "SSB" }, new[] { "160 m" }, LastFull(2), S(-1, "22:00", 1, "22:00"), Exchange.CqZone, "https://www.cq160.com/rules.htm") { MaxHours = 30 },
             new("ref-cw", "REF Contest CW", new[] { "CW" }, From80, LastFull(1), S(0, "06:00", 1, "18:00"), Exchange.Serial, Ref),
             new("ref-ssb", "REF Contest SSB", new[] { "SSB" }, From80, LastFull(2), S(0, "06:00", 1, "18:00"), Exchange.Serial, Ref),
             new("uba-ssb", "UBA DX Contest SSB", new[] { "SSB" }, From80, LastSat(1), S(0, "13:00", 1, "13:00"), Exchange.Serial, Uba),
             new("uba-cw", "UBA DX Contest CW", new[] { "CW" }, From80, LastSat(2), S(0, "13:00", 1, "13:00"), Exchange.Serial, Uba),
-            new("wpx-rtty", "CQ WPX RTTY Contest", new[] { "RTTY" }, From80, Sat(2, 2), S(0, "00:00", 1, "23:59"), Exchange.Serial, "https://www.cqwpxrtty.com/rules.htm"),
+            new("wpx-rtty", "CQ WPX RTTY Contest", new[] { "RTTY" }, From80, Sat(2, 2), S(0, "00:00", 1, "23:59"), Exchange.Serial, "https://www.cqwpxrtty.com/rules.htm") { LogName = "CQ-WPX-RTTY" },
             new("pacc", "PACC Contest", CwSsb, HfBands, Sat(2, 2), S(0, "12:00", 1, "12:00"), Exchange.Serial, "https://veron.nl/wp-content/uploads/2025/12/PACC_2026_rules_eng.pdf"),
             new("arrl-dx-cw", "ARRL International DX Contest CW", new[] { "CW" }, HfBands, Sat(3, 2), S(0, "00:00", 1, "23:59"), Exchange.Power, "https://www.arrl.org/arrl-dx") { Note = Arrl },
             new("arrl-dx-ssb", "ARRL International DX Contest SSB", new[] { "SSB" }, HfBands, Sat(1, 3), S(0, "00:00", 1, "23:59"), Exchange.Power, "https://www.arrl.org/arrl-dx") { Note = Arrl },
             new("rdxc", "Russian DX Contest", CwSsb, HfBands, Sat(3, 3), S(0, "12:00", 1, "11:59"), Exchange.Serial, "https://rdxc.srr.ru/rules.html"),
-            new("bartg", "BARTG HF RTTY Contest", new[] { "RTTY" }, From80, Sat(3, 3), S(0, "02:00", 2, "01:59"), Exchange.SerialTime, "https://bartg.org.uk/?p=154") { MaxHours = 30 },
+            new("bartg", "BARTG HF RTTY Contest", new[] { "RTTY" }, From80, Sat(3, 3), S(0, "02:00", 2, "01:59"), Exchange.SerialTime, "https://bartg.org.uk/?p=154") { MaxHours = 30, LogName = "BARTG-RTTY" },
             new("wpx-ssb", "CQ WPX Contest SSB", new[] { "SSB" }, HfBands, LastFull(3), S(0, "00:00", 1, "23:59"), Exchange.Serial, "https://www.cqwpx.com/rules.htm") { MaxHours = 36 },
             new("sp-dx", "SP DX Contest", CwSsb, HfBands, Sat(1, 4), S(0, "15:00", 1, "14:59"), Exchange.Serial, "https://spdxcontest.pzk.org.pl/2026/rules.php"),
             new("wpx-cw", "CQ WPX Contest CW", new[] { "CW" }, HfBands, LastFull(5), S(0, "00:00", 1, "23:59"), Exchange.Serial, "https://www.cqwpx.com/rules.htm") { MaxHours = 36 },
@@ -126,7 +132,7 @@ namespace Ft991aBackup.Contests
             new("ww-digi", "World Wide Digi DX Contest", new[] { "FT4", "FT8" }, HfBands, LastFull(8), S(0, "12:00", 1, "11:59"), Exchange.Grid, "https://ww-digi.com/rules/"),
             new("sac-cw", "Scandinavian Activity Contest CW", new[] { "CW" }, From80, Sat(3, 9), S(0, "12:00", 1, "11:59"), Exchange.Serial, "https://www.sactest.net/blog/rules/"),
             new("sac-ssb", "Scandinavian Activity Contest SSB", new[] { "SSB" }, From80, Sat(2, 10), S(0, "12:00", 1, "11:59"), Exchange.Serial, "https://www.sactest.net/blog/rules/"),
-            new("cqww-rtty", "CQ WW RTTY DX Contest", new[] { "RTTY" }, From80, LastFull(9), S(0, "00:00", 1, "23:59"), Exchange.CqZone, "https://www.cqwwrtty.com/rules.htm"),
+            new("cqww-rtty", "CQ WW RTTY DX Contest", new[] { "RTTY" }, From80, LastFull(9), S(0, "00:00", 1, "23:59"), Exchange.CqZone, "https://www.cqwwrtty.com/rules.htm") { LogName = "CQ-WW-RTTY" },
             new("cqww-ssb", "CQ WW DX Contest SSB", new[] { "SSB" }, HfBands, LastFull(10), S(0, "00:00", 1, "23:59"), Exchange.CqZone, "https://www.cqww.com/rules.htm"),
             new("okom-cw", "OK/OM DX Contest CW", new[] { "CW" }, HfBands, Sat(2, 11), S(0, "12:00", 1, "11:59"), Exchange.Serial, "https://okomdx.crk.cz/index.php?page=CW-rules-english"),
             new("cqww-cw", "CQ WW DX Contest CW", new[] { "CW" }, HfBands, LastFull(11), S(0, "00:00", 1, "23:59"), Exchange.CqZone, "https://www.cqww.com/rules.htm"),

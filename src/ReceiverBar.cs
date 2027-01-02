@@ -9,13 +9,13 @@ namespace Ft991aBackup
 {
     /// <summary>
     /// Leiste zwischen Kopfbereich und Reitern: Lautstärke (AF), Rauschsperre (SQL), ATT, IPO/AMP und DNR – aus jedem Reiter erreichbar.
-    /// Ganz rechts RF Power und Mic Gain. Dazu gehören die Tasten im Kopf neben der Frequenz (<see cref="HeadButtons"/>): Stumm, Ton am PC,
+    /// Ganz rechts RF Power, Mic Gain und in SSB der Sprachprozessor. Dazu gehören die Tasten im Kopf neben der Frequenz (<see cref="HeadButtons"/>): Stumm, Ton am PC,
     /// TX (tasten) und VOX. Werte laufen wie alle Leisten über den LiveController.
     /// </summary>
     public sealed class ReceiverBar : Panel
     {
-        private static readonly string[] RxKeys = { "AF", "SQL", "AGC", "ATT", "AMP", "RFIN", "NAR", "WIDTH", "NOTCH", "DNF", "DNR", "DNRL", "NB", "NBL" };
-        private static readonly string[] TxKeys = { "PWR", "MICG", "VOX" };
+        private static readonly string[] RxKeys = { "AF", "SQL", "AGC", "ATT", "AMP", "RFIN", "NAR", "WIDTH", "NOTCH", "DNF", "DNR/DNRL", "NB/NBL" };
+        private static readonly string[] TxKeys = { "PWR", "MICG", "PROC/PROCL", "VOX" };
         private readonly LiveFuncStrip strip = new LiveFuncStrip(RxKeys);
         // durchgestrichener Lautsprecher (Windows-Symbolschrift Segoe MDL2 Assets, U+E74F); blau = stumm
         private readonly ModernButton mute = new ModernButton("\uE74F") { Enabled = false, AutoSize = false, Font = new Font("Segoe MDL2 Assets", 11f) };
@@ -28,6 +28,10 @@ namespace Ft991aBackup
         // rot = Gerät ist auf Senden. Kein Tabulator-Halt und nur Mausklick: Leertaste oder Enter dürfen den Sender nicht tasten.
         private readonly ModernButton tx = new ModernButton("TX") { Enabled = false, AutoSize = false, TabStop = false };
         private readonly ModernButton voxButton;
+        /// <summary>Sprachprozessor (COMP, PROC), rechts neben MIC GAIN; nur in Betriebsarten, in denen er wirkt. null = Gerät ohne.</summary>
+        private readonly ModernButton processor;
+        private bool processorShown, processorOn;
+        private char mode = '0';
         /// <summary>
         /// Tasten neben der Frequenz, das Hauptfenster setzt sie in den Kopf: oben Stumm und Ton am PC, unten TX und VOX.
         /// Ohne Ton am PC ist Stumm doppelt breit, beim reinen Empfänger bleibt nur Stumm.
@@ -45,9 +49,10 @@ namespace Ft991aBackup
         public static bool Shows(string key)
         {
             if (LiveFuncs.ByKey(key) == null) return false;
-            return System.Array.IndexOf(RxKeys, key) >= 0
-                || RigProfiles.Current.CanTransmit && (key == "MOX" || System.Array.IndexOf(TxKeys, key) >= 0);
+            return Has(RxKeys, key) || RigProfiles.Current.CanTransmit && (key == "MOX" || Has(TxKeys, key));
         }
+
+        private static bool Has(string[] keys, string key) { return keys.Any(k => k.Split('/').Contains(key)); }
 
         /// <summary>Meldungen für das Protokoll.</summary>
         public event System.Action<string> Info;
@@ -72,6 +77,8 @@ namespace Ft991aBackup
                 HeadButtons.Controls.Add(tx);
                 if (voxButton != null) HeadButtons.Controls.Add(voxButton); // aus der Leiste in den Kopf; Wert und Klick bleiben bei txStrip
             }
+            processor = canTransmit ? (ModernButton)txStrip.ControlsOf("PROC").FirstOrDefault() : null;
+            if (processor != null) { processor.Visible = false; tip.SetToolTip(processor, ProcessorHint); }
             PlaceHeadButtons();
             Compact(txStrip);
             txStrip.Visible = canTransmit;
@@ -99,12 +106,12 @@ namespace Ft991aBackup
             pcAudio.AccessibleName = L.T("Ton am PC");
             WlanAudioPlayer.StateChanged += OnPcAudioChanged;
             LiveFuncStrip.Published += OnValue;
+            VoiceProcessor.Changed += OnVoiceProcessor;
             LiveFuncStrip.ConnectedChanged += OnConnection;
-            Disposed += (s, e) => { LiveFuncStrip.Published -= OnValue; LiveFuncStrip.ConnectedChanged -= OnConnection; WlanAudioPlayer.StateChanged -= OnPcAudioChanged; HeadButtons.Dispose(); };
+            Disposed += (s, e) => { LiveFuncStrip.Published -= OnValue; VoiceProcessor.Changed -= OnVoiceProcessor; LiveFuncStrip.ConnectedChanged -= OnConnection; WlanAudioPlayer.StateChanged -= OnPcAudioChanged; HeadButtons.Dispose(); };
             Measure();
             Apply(Spacings[0]);
-            foreach (var step in new[] { "DNRL", "NBL" })
-                foreach (var c in strip.ControlsOf(step)) tip.SetToolTip(c, WithKeys(c, LiveFuncs.ByKey(step).Label));
+            foreach (var c in strip.Controls.OfType<SplitButton>()) tip.SetToolTip(c, c.AccessibleName + "\n" + SplitHint);
             Resize += (s, e) => FitHeight();
             strip.Layout += (s, e) => FitHeight();
             txStrip.Layout += (s, e) => FitHeight();
@@ -116,27 +123,25 @@ namespace Ft991aBackup
             /// <summary>Bahn des Reglers und Breite seiner Tasten − und +.</summary>
             public int Slider, Key;
             public int ButtonPad, ButtonGap, CaptionLeft, CaptionRight, ValueRight;
-            /// <summary>Beschriftung der Stufenregler weglassen: Der Knopf davor (NR, NB) trägt denselben Namen.</summary>
-            public bool HideStepCaptions;
         }
 
         private static readonly Spacing[] Spacings =
         {
             new Spacing { Slider = Px(56), Key = Px(20), ButtonPad = Px(14), ButtonGap = Px(4), CaptionLeft = Px(8), CaptionRight = Px(4), ValueRight = Px(6) },
             new Spacing { Slider = Px(44), Key = Px(18), ButtonPad = Px(8), ButtonGap = Px(3), CaptionLeft = Px(5), CaptionRight = Px(2), ValueRight = Px(4) },
-            new Spacing { Slider = Px(32), Key = Px(16), ButtonPad = Px(6), ButtonGap = Px(2), CaptionLeft = Px(4), CaptionRight = 1, ValueRight = Px(2), HideStepCaptions = true },
+            new Spacing { Slider = Px(32), Key = Px(16), ButtonPad = Px(6), ButtonGap = Px(2), CaptionLeft = Px(4), CaptionRight = 1, ValueRight = Px(2) },
         };
 
         /// <summary>Was zusammengehört, kommt beim Umbrechen gemeinsam in die nächste Zeile.</summary>
-        private static readonly string[][] Together = { new[] { "ATT", "AMP", "RFIN" }, new[] { "NAR", "WIDTH" }, new[] { "DNR", "DNRL" }, new[] { "NB", "NBL" } };
+        private static readonly string[][] Together = { new[] { "ATT", "AMP", "RFIN" }, new[] { "NAR", "WIDTH" } };
 
         /// <summary>Breite ohne Abstände: Text der Knöpfe bzw. breitester Wert. Fest, damit die Leiste nicht springt, wenn der Wert kürzer wird.</summary>
         private readonly Dictionary<Control, int> textWidth = new Dictionary<Control, int>();
-        private readonly HashSet<Control> stepCaptions = new HashSet<Control>();
         private readonly Dictionary<Control, object> groupOf = new Dictionary<Control, object>();
         private Spacing spacing;
         /// <summary>Verlängerung der Reglerbahnen, wenn in der Zeile noch Platz ist.</summary>
         private int longer;
+        private static readonly int LongestTrack = Px(90);
         private bool fitting;
 
         /// <summary>Textbreiten messen; nach einem Schriftwechsel (die Leiste übernimmt die Schrift des Fensters) noch einmal.</summary>
@@ -170,20 +175,17 @@ namespace Ft991aBackup
             foreach (var key in RxKeys)
             {
                 object group = (object)Together.FirstOrDefault(g => g.Contains(key)) ?? key;
-                foreach (var c in s.ControlsOf(key)) groupOf[c] = group;
+                foreach (var c in s.ControlsOf(key.Split('/')[0])) groupOf[c] = group;
             }
-            foreach (var step in new[] { new[] { "DNRL", "DNR" }, new[] { "NBL", "NB" } })
-                if (s.ControlsOf(step[1]).Any())
-                    foreach (var c in s.ControlsOf(step[0])) if ("muted".Equals(c.Tag)) stepCaptions.Add(c);
         }
 
         /// <summary>Gezeigte Elemente. Nicht über Visible: das ist auch false, solange das Fenster noch nicht gezeigt wird.</summary>
-        private IEnumerable<Control> Shown(LiveFuncStrip s, Spacing sp)
+        private IEnumerable<Control> Shown(LiveFuncStrip s)
         {
-            return s.Controls.Cast<Control>().Skip(1).Where(c => !(sp.HideStepCaptions && stepCaptions.Contains(c)));
+            return s.Controls.Cast<Control>().Skip(1).Where(c => c != processor || processorShown);
         }
 
-        private int WidthOf(Control c, Spacing sp) { return c is MiniSlider ? sp.Slider + longer + 2 * (sp.Key + MiniSlider.KeyGap) : textWidth[c] + (c is ModernButton ? sp.ButtonPad : 0); }
+        private int WidthOf(Control c, Spacing sp) { return c is MiniSlider ? sp.Slider + longer + 2 * (sp.Key + MiniSlider.KeyGap) : textWidth[c] + (c is ModernButton ? sp.ButtonPad : 0) + (c is SplitButton ? SplitButton.ArrowWidth : 0); }
 
         private Padding MarginOf(Control c, Spacing sp)
         {
@@ -192,7 +194,7 @@ namespace Ft991aBackup
             return "muted".Equals(c.Tag) ? new Padding(sp.CaptionLeft, Px(10), sp.CaptionRight, 0) : new Padding(0, Px(10), sp.ValueRight, 0);
         }
 
-        private int LineWidth(LiveFuncStrip s, Spacing sp) { return Shown(s, sp).Sum(c => WidthOf(c, sp) + MarginOf(c, sp).Horizontal); }
+        private int LineWidth(LiveFuncStrip s, Spacing sp) { return Shown(s).Sum(c => WidthOf(c, sp) + MarginOf(c, sp).Horizontal); }
 
         private void Apply(Spacing sp)
         {
@@ -207,7 +209,6 @@ namespace Ft991aBackup
                     if (c is MiniSlider slider) slider.KeyWidth = sp.Key;
                     if (!c.AutoSize) c.Width = WidthOf(c, sp);
                     c.Margin = MarginOf(c, sp);
-                    if (stepCaptions.Contains(c)) c.Visible = !sp.HideStepCaptions;
                 }
                 s.ResumeLayout(true);
             }
@@ -273,14 +274,14 @@ namespace Ft991aBackup
             finally { fitting = false; }
         }
 
-        /// <summary>Übrigen Platz der Zeile auf die Reglerbahnen verteilen, höchstens bis zur Länge der weitesten Stufe.</summary>
+        /// <summary>Übrigen Platz der Zeile auf die Reglerbahnen verteilen, höchstens bis LongestTrack.</summary>
         private void Lengthen(int room)
         {
             int apart = Px(16); // so viel bleibt zwischen Empfänger- und Sendeseite frei
             var sliders = new[] { strip, txStrip }.Where(s => s == strip || canTransmit).SelectMany(s => s.Controls.OfType<MiniSlider>()).ToArray();
             longer = 0;
             int free = room - apart - LineWidth(strip, spacing) - (canTransmit ? LineWidth(txStrip, spacing) : 0);
-            if (free > 0 && sliders.Length > 0) longer = Math.Min(free / sliders.Length, Spacings[0].Slider - spacing.Slider);
+            if (free > 0 && sliders.Length > 0) longer = Math.Min(free / sliders.Length, LongestTrack - spacing.Slider);
             foreach (var s in sliders) s.Width = WidthOf(s, spacing);
         }
 
@@ -306,7 +307,7 @@ namespace Ft991aBackup
         {
             var groups = new List<List<Control>>();
             object current = null;
-            foreach (var c in Shown(strip, spacing))
+            foreach (var c in Shown(strip))
             {
                 object g; if (!groupOf.TryGetValue(c, out g)) g = c;
                 if (groups.Count == 0 || !g.Equals(current)) groups.Add(new List<Control>());
@@ -316,8 +317,48 @@ namespace Ft991aBackup
             return groups;
         }
 
+        private static string SplitHint { get { return L.T("Klick schaltet um. Der Pfeil öffnet nur den Regler."); } }
+
+        private static string ProcessorHint
+        {
+            get
+            {
+                var rig = RigProfiles.Current;
+                if (VoiceProcessor.Chosen)
+                    return L.T("Sprachprozessor im Programm: hebt bei PTT mit dem Mikrofon am PC leise Silben an, Sprechpausen nicht. Nur in SSB.") + "\n" + L.T("Klick schaltet um. Der Pfeil zeigt die Regler für das Mikrofon am PC und für das am Gerät. Es wirkt immer nur einer.");
+                string text = L.T("Sprachprozessor: hebt die mittlere Lautstärke der Stimme an.") + "\n" + SplitHint;
+                if (rig.ProcessorInData) return text;
+                if (!rig.ModeChoices.Contains("DATA-USB")) return text; // IC-910H: kein Datenmodus, kein COMP-Instrument
+                return text + "\n" + L.T("Pegel so wählen, dass das COMP-Instrument am Gerät beim Sprechen 10 bis 20 dB zeigt.")
+                    + "\n" + (LiveAudioPanel.Fits(rig) ? L.T("Gilt für das Mikrofon am Gerät. Ist im Live-Reiter ein Mikrofon am PC gewählt, verdichtet bei PTT das Programm, und die Taste heißt „COMP PC“.") : L.T("In USB-D und LSB-D schaltet das Gerät ihn ab."));
+            }
+        }
+
+        /// <summary>Betriebsart vom Gerät. Beim Senden bleibt die Leiste stehen: PTT mit dem PC-Mikrofon wechselt so lange in den Datenmodus.</summary>
+        public void SetMode(char now, bool transmitting)
+        {
+            if (transmitting || now == mode) return;
+            mode = now;
+            ShowProcessor();
+        }
+
+        internal bool ShowsProcessor { get { return processorShown; } }
+
+        private void ShowProcessor()
+        {
+            bool show = processor != null && RigProfiles.Current.ShowsProcessor(mode, processorOn);
+            if (show == processorShown) return;
+            processorShown = show;
+            if (!show) txStrip.CloseLevel();
+            processor.Visible = show;
+            FitHeight();
+        }
+
+        private void OnVoiceProcessor() { if (processor != null) tip.SetToolTip(processor, ProcessorHint); }
+
         private void OnValue(string key, string value)
         {
+            if (key == "PROC") { processorOn = value == "1"; ShowProcessor(); }
             int level;
             if (key != "AF" || !int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out level) || audioLevel == level) return;
             audioLevel = level;

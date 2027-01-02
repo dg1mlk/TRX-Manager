@@ -187,7 +187,9 @@ namespace Ft991aBackup
                 foreach (bool readable in new[] { true, false })
                 {
                     var s = new SimulatedIc910 { Readable = readable, Main = { Hz = 144174000, Mode = CivMode.Usb } };
-                    var live = new LiveController(() => new CivCatBridge(s, RigProfiles.Ic910h), x => { }, RigProfiles.Ic910h);
+                    s.SetValue("16 44", 0x01); // Sprachprozessor an: nur ein Hinweis, geschrieben wird nichts
+                    var notes = new System.Collections.Generic.List<string>();
+                    var live = new LiveController(() => new CivCatBridge(s, RigProfiles.Ic910h), x => { lock (notes) notes.Add(x); }, RigProfiles.Ic910h);
                     bool on = false;
                     live.StatusChanged += x => on = true;
                     live.Start();
@@ -199,6 +201,7 @@ namespace Ft991aBackup
                         string[] w; lock (s.Received) w = s.Received.ToArray();
                         if (readable) Check(sent && s.Main.Mode == CivMode.Usb && w.Contains("1C 00 01") && !s.Transmitting, "IC-910H: digital senden in USB: " + job.Error);
                         else Check(!sent && !w.Contains("1C 00 01") && job.Error != null && job.Error.Contains(new TxShift(TxShift.Kind.NotReported, -1, true).Problem), "IC-910H: trotz unbekanntem Split gesendet: " + job.Error);
+                        if (readable) lock (notes) Check(notes.Count(x => x.Contains(L.T("Der Sprachprozessor ist eingeschaltet und verzerrt digitale Signale. Bitte oben in der Leiste ausschalten."))) == 1 && s.Value("16 44") == "01", "IC-910H: Hinweis zum Sprachprozessor");
                         NoForeign910(s);
                     }
                     finally { live.Stop(); }

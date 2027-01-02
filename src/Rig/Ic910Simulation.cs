@@ -47,6 +47,7 @@ namespace Ft991aBackup
         }
 
         public string Value(string command) { return CivFrame.Hex(values[command]); }
+        internal void SetValue(string command, byte value) { values[command] = new[] { value }; }
 
         public bool IsSimulation { get { return true; } }
         public bool WriteWake(byte[] frame) { return Write(frame); }

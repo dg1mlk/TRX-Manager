@@ -457,6 +457,18 @@ namespace Ft991aBackup
             Number("PC", "PC", 3, 5, 100),              // Sendeleistung in Watt (AM 5–25 W, das Gerät begrenzt selbst)
             Number("MG", "MG", 3, 0, 100),              // Mikrofonverstärkung // ungeprüft am Gerät
             Digit("VX", "VX", "01"),                    // VOX, in CW Break-in (ein nur mit Rufzeichen, siehe TxGuard) // ungeprüft am Gerät
+            Digit("PR0", "PR", "01"),                   // Sprachprozessor // ungeprüft am Gerät
+            new KwFunc // Pegel des Sprachprozessors: PL <Eingang 000–100> <Ausgang 000–100>. Verstellt wird der Eingang, der Ausgang bleibt // ungeprüft am Gerät
+            {
+                Prefix = "PL",
+                Read = b => { string a = b.Query("PL", "PL"); int v = a != null && a.Length == 9 ? Num(a.Substring(2, 3)) : -1; return v >= 0 ? "PL" + v.ToString("000", CultureInfo.InvariantCulture) + ";" : "?;"; },
+                Write = (b, s) =>
+                {
+                    int v = Num(s);
+                    string a = v >= 0 && v <= 100 ? b.Query("PL", "PL") : null;
+                    return a != null && a.Length == 9 && Num(a.Substring(5, 3)) >= 0 && b.Set("PL" + v.ToString("000", CultureInfo.InvariantCulture) + a.Substring(5, 3));
+                }
+            },
             Number("RL0", "RL", 2, 0, 10),              // NR-Stufe (NR1 01–10, NR2 00–09) // ungeprüft am Gerät
             Number("NL0", "NL", 3, 1, 10),              // NB-Stufe 001–010
             Number("BP0", "BP", 3, 0, 127),             // Frequenz des manuellen Notch

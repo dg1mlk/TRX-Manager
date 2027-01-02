@@ -2,7 +2,23 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … bis 0.0.18, ab dann zweistellig: 0.19, 0.20, …
 
-## Unveröffentlicht
+## [0.27] – 2027-01-02
+
+### Hinweis
+- Alle Neuerungen dieser Version sind nur mit simulierten Geräten und erzeugten Signalen geprüft, noch nicht am Funkgerät. Das gilt für den RTTY-Contest-Modus, die Schaltfläche „Text“ und den Sprachprozessor. Bitte zuerst mit kleiner Leistung oder an einer Kunstantenne senden.
+- Im Contest-Modus senden F1 bis F8 sofort, ohne Rückfrage. Esc hält an. Außerhalb davon bleibt F1 die Hilfe.
+- Die Cabrillo-Datei vor dem Hochladen durchsehen: Beim DARC RTTY-Kurzcontest ist der Name des Contests in der Datei nicht belegt, beim CQ WW RTTY das „DX“ hinter der Zone. Beim WAE RTTY fehlen die QTC.
+- Noch offen aus 0.26: Am IC-7110 öffnete ein Relais mit Ablage (DUP−) beim Rufton 1750 Hz nicht. Die Ursache ist nicht geklärt.
+
+### Neu
+- Sprachprozessor auch für das Mikrofon am PC (IC-7110 und IC-705 über WLAN, nur SSB, ab Werk aus): Ist im Live-Reiter ein Mikrofon am PC gewählt, heißt die Taste „COMP PC“, und bei PTT verdichtet das Programm. Leise Silben werden angehoben, das Grundrauschen in Sprechpausen nicht. In Messungen mit Testsprache stieg die mittlere Leistung auf Stufe 10 bei gleicher Spitze um etwa 5 bis 6 dB. Der Pfeil zeigt dann beide Regler, für das Mikrofon am PC und für das am Gerät. Rufton, DTMF, FM, AM und alle digitalen Betriebsarten bleiben unverändert. Noch nicht am Funkgerät geprüft.
+- Sprachprozessor: In SSB steht in der Leiste oben neben MIC GAIN die Taste „COMP“ (IC-7110, IC-705, IC-7300, IC-910H) oder „PROC“ (FT-991A, TS-590S). Links auf der Taste schaltet ein und aus, der Pfeil rechts öffnet den Regler für den Pegel. Im Datenmodus schalten IC-7110, IC-705 und IC-7300 ihn laut Handbuch selbst ab: FT8 und die anderen digitalen Betriebsarten bleiben unverzerrt, er wirkt aber auch nicht beim Sprechen mit dem Mikrofon am PC. Bei den anderen Geräten steht ein Hinweis im Protokoll, wenn er beim digitalen Senden an ist. Mit simulierten Geräten geprüft, noch nicht am Funkgerät.
+- RTTY: Neuer Contest-Modus, im Reiter Digital mit „Contest“ neben den Betriebsarten. Er kennt sieben Conteste (ARRL RTTY Roundup, DARC RTTY-Kurz, BARTG Sprint und HF, CQ WPX, CQ WW und WAE RTTY) mit Austausch und laufender Nummer. Fertige Texte liegen auf F1 bis F8: Ein Druck sendet sofort, Esc hält an. Ein Klick in den empfangenen Text übernimmt Rufzeichen und Nummer, auf dem Band schon gearbeitete Stationen sind durchgestrichen. Die Kontakte stehen im Contest-Log und im normalen Logbuch, am Ende entsteht eine Cabrillo-Datei zum Hochladen. Mit simuliertem Gerät geprüft, noch nicht am Funkgerät.
+- Conteste: Der BARTG Sprint steht jetzt im Kalender.
+- CW, RTTY, PSK31, MFSK und Olivia: Neue Schaltfläche „Text“ neben „CQ“ für einen eigenen Text. Beim ersten Klick wird er eingegeben und gespeichert, danach setzt ihn ein Klick in das Sendefeld. Gesendet wird erst mit „Senden“. „✎“ daneben ändert ihn. Was die gewählte Betriebsart nicht senden kann, steht schon bei der Eingabe da.
+
+### Geändert
+- Leiste oben: NR und NB (FT-991A: DNR und NB) zeigen ihre Stufe auf der Taste, der Pfeil daneben öffnet den Regler. Dadurch bleibt am Notebook alles in einer Zeile, und die übrigen Regler sind länger.
 
 ## [0.26] – 2027-01-02
 

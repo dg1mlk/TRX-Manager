@@ -314,6 +314,9 @@ namespace Ft991aBackup
             }
         }
         private Control? extra;
+        /// <summary>Gruppe rechts weglassen: Im Contest-Modus gibt es keine Frequenztabelle, die sie filtern könnte.</summary>
+        internal bool WithoutRight { get => withoutRight; set { if (withoutRight == value) return; withoutRight = value; right.Visible = !value; PerformLayout(); } }
+        private bool withoutRight;
         /// <summary>Platz für diesen Zusatz freihalten, solange keiner gezeigt wird: FT4 bricht dann genauso um wie FT8.</summary>
         internal Control? Reserved { get => reserved; set { if (reserved == value) return; reserved = value; PerformLayout(); } }
         private Control? reserved;
@@ -345,6 +348,12 @@ namespace Ft991aBackup
                 beyond.SetBounds(next ? left.Right + ExtraGap : PadX, next ? PadY : bottom + PadY, size.Width, size.Height);
                 used = next ? used + ExtraGap + size.Width : size.Width;
                 bottom = Math.Max(bottom, beyond.Bottom);
+            }
+            if (withoutRight)
+            {
+                int only = bottom + PadY + (last ? Below : 0);
+                if (Height != only) Height = only;
+                return;
             }
             bool beside = used + Gap + group.Width <= inner;
             int top = beside ? beyond?.Top ?? PadY : bottom + PadY;

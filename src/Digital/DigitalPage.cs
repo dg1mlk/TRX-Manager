@@ -149,6 +149,7 @@ internal sealed class DigitalPage : Panel
         modeBar = new DigitalModeBar(rig) { Page = this };
         modeBar.ModeChanged += selected => { SelectDecoder(new DecoderSelection(selected)); AdaptFilter(); };
         modeBar.DxpeditionChanged += SetDxpedition;
+        modeBar.ContestChanged += SetContest;
         modeBar.PresetTuned += preset =>
         {
             if (modeBar.SwitchDecoder)
@@ -236,6 +237,8 @@ internal sealed class DigitalPage : Panel
             StopRunner();
             PrepareStep(true);
         };
+        qso.OwnTextClicked += InsertOwnText;
+        qso.EditTextClicked += () => EditOwnText(qso.OwnTextChosen);
         // Gerade neu gefüllt: Der zweite Klick eines Doppelklicks träfe eine andere Zeile
         QsoPanel.OnItemClick(ftxList, spot => { if (Environment.TickCount64 - refilled > SystemInformation.DoubleClickTime) AnswerSpot(spot); });
         ftxList.Cursor = Cursors.Hand;
@@ -323,6 +326,7 @@ internal sealed class DigitalPage : Panel
         int SpectrumWidth() => Math.Max(MinSpectrumWidth, (top.Width / 2 - ColumnGap) * 3 / 5);
         void FitSpectrum()
         {
+            if (spectrum.Parent != right) return; // im Contest-Modus ausgeliehen
             int edge = Areas.Edge, height = right.ClientSize.Height - edge;
             // mit Rahmen auf einer Höhe mit der Tabelle links
             if (ftxWide) height -= underSpectrum.Height + Px(8);
@@ -385,6 +389,20 @@ internal sealed class DigitalPage : Panel
         void FitLayout()
         {
             if (viewport.Width <= 0) return;
+            if (contestView is { On: true })
+            {
+                layout.SuspendLayout();
+                int lines = transmit.Arrange(viewport.ClientSize.Width);
+                least = lines + Contests.RttyContestView.LeastHeight(viewport.ClientSize.Width);
+                int whole = Math.Max(least, viewport.ClientSize.Height);
+                layout.RowStyles[0].Height = lines;
+                layout.RowStyles[1].Height = whole - lines;
+                layout.Height = whole;
+                layout.ResumeLayout(true);
+                layout.Invalidate(true);
+                NoNeedlessScrollbar(whole);
+                return;
+            }
             bool wspr = selection.Mode == "WSPR", reports = wspr && WsprBelow.Controls.Count > 0;
             // mit Platz für den Rollbalken gerechnet, sonst könnte die Anordnung hin und her springen
             int room = viewport.Width - SystemInformation.VerticalScrollBarWidth - 2 * Side;
@@ -456,13 +474,44 @@ internal sealed class DigitalPage : Panel
             layout.ResumeLayout(true);
             layout.Invalidate(true); // Verschobene Behälter behalten sonst Reste der alten Anordnung in ihren Rändern
             if (QsoFlow.IsFtx(selection.Mode)) ArrangeFtx();
-            // Beim Verkleinern des Fensters blieb sonst ein Rollbalken stehen, obwohl alles passt
+            NoNeedlessScrollbar(height);
+        }
+        // Beim Verkleinern des Fensters blieb sonst ein Rollbalken stehen, obwohl alles passt
+        void NoNeedlessScrollbar(int height)
+        {
             if (!viewport.VerticalScroll.Visible || height > viewport.Height) return;
             viewport.AutoScroll = false;
             viewport.AutoScroll = true;
             if (!viewport.VerticalScroll.Visible) FitLayout();
         }
         fitLayout = FitLayout;
+        // Contest-Modus: Frequenztabelle und Ergebnisse machen Platz, das Spektrum zieht um und kommt beim Ausschalten zurück
+        bool aloneBefore = true;
+        placeContest = on =>
+        {
+            layout.SuspendLayout();
+            top.Visible = below.Visible = !on;
+            if (on)
+            {
+                aloneBefore = transmit.Alone;
+                contestView!.Borrow(spectrum);
+                layout.SetRow(transmit, 0);
+                layout.Controls.Add(contestView, 0, 1);
+            }
+            else
+            {
+                contestView!.Borrow(null);
+                layout.Controls.Remove(contestView);
+                right.Controls.Add(spectrum);
+                spectrum.BringToFront();
+                layout.SetRow(transmit, 1);
+            }
+            transmit.Alone = !on && aloneBefore;
+            modeBar.Joined = on;
+            layout.ResumeLayout(true);
+            FitLayout();
+            if (!on) FitColumns();
+        };
         // Wird die Seite niedriger, zuerst den Inhalt kürzen: Sonst blitzt der Rollbalken auf und alles ordnet sich dreimal an
         shrinkTo = height => { if (layout.Height > Math.Max(least, height)) layout.Height = Math.Max(least, height); };
                 modeBar.ContentWidthChanged += FitLayout;
@@ -823,6 +872,7 @@ internal sealed class DigitalPage : Panel
             StartLine();
             text.AppendText($"[{SentMark}{now:HH:mm}] {signal.Text}{Environment.NewLine}");
             textFormatter.Reset();
+            if (contestView is { On: true }) { contestView.Sent(signal.Text); return; } // führt seinen Kontakt und sein Log selbst
         }
         long hz = rig.CurrentFrequencyHz;
         if (signal.Mode is "FT8" or "FT4") Contacts.Ftx(signal.Mode, signal.Text, true, now.UtcDateTime, hz > 0 ? hz + (long)signal.LowHz : 0, TxGuard.Callsign);
@@ -901,6 +951,83 @@ internal sealed class DigitalPage : Panel
 
     /// <summary>Tonfrequenz, auf der die DXpedition mir den Rapport gesendet hat.</summary>
     private double foxHz;
+
+    // ---------------------------------------------------------------- RTTY-Contest
+
+    private Contests.RttyContestView? contestView;
+    private Action<bool>? placeContest;
+    /// <summary>Stand des Contests; Logbuch und Simulation verbindet das Hauptfenster.</summary>
+    internal readonly Contests.ContestState Contest = new();
+    internal Contests.RttyContestView? ContestView => contestView;
+    internal bool ContestOn => contestView is { On: true };
+
+    private void SetContest(bool on)
+    {
+        using var pause = new RedrawPause(this);
+        if (on)
+        {
+            if (contestView is null)
+            {
+                contestView = new Contests.RttyContestView(rig, transmit, Contest, new Contests.ContestSetup());
+                contestView.Info += text => ImageInfo?.Invoke(text, false);
+                contestView.HeadChanged += () => modeBar.ContestBar.Show(Contest.Contest, contestView.When, Contests.RttyContest.Sample(Contest.Contest));
+                modeBar.ContestBar.Chosen += contestView.Choose;
+                modeBar.ContestBar.SetupClicked += contestView.EditSetup;
+                contestView.ApplyTheme();
+            }
+            SelectDecoder(new DecoderSelection("RTTY")); // 45,45 Baud und 170 Hz, auch nach einer Frequenz des Wetterdienstes
+            contestView.Start();
+            placeContest!(true);
+            contestView.ApplyTheme();
+        }
+        else if (contestView is not null)
+        {
+            contestView.Stop();
+            placeContest!(false);
+        }
+    }
+
+    /// <summary>F1 bis F8 und Strg + Enter im Contest-Modus. Eine gehaltene Taste zählt nur einmal. true = Taste ist verbraucht.</summary>
+    internal bool ContestKey(Keys key, bool repeated)
+    {
+        if (!Visible || !ContestOn) return false;
+        if (key is >= Keys.F1 and <= Keys.F8) { if (!repeated) contestView!.Press(key - Keys.F1 + 1); return true; }
+        if (key == (Keys.Control | Keys.Enter)) { if (!repeated) contestView!.LogNow(); return true; }
+        return false;
+    }
+
+    /// <summary>Beispiel für Bilder und Selbsttest: mitten im ARRL RTTY Roundup. In das Logbuch wird nichts geschrieben.</summary>
+    internal void DemoRttyContest(bool empty = false)
+    {
+        TxGuard.SetCallsign("W9XYZ");
+        modeBar.Mode = "RTTY";
+        TestSelect("RTTY");
+        rig.OnStatus(new RadioStatus { Valid = true, Channel = "000", FrequencyHz = 14085000, Mode = '6', State = '0', SMeter = 90 });
+        var now = new DateTime(2027, 1, 2, 20, 42, 0, DateTimeKind.Utc);
+        var log = new List<Logbook.QsoRecord>();
+        Contest.Now = () => now;
+        Contest.Simulation = () => false;
+        Contest.Logbook = _ => log;
+        Contest.Save = log.Add;
+        var roundup = Contests.RttyContest.All.First(c => c.Id == "arrl-rtty");
+        (string Call, string Got, long Hz)[] worked =
+        [
+            ("K1ABC", "MA", 7045000), ("EA4XYZ", "012", 7045000), ("UA3XYZ", "031", 7046000), ("SP9XYZ", "027", 7044000), ("N4XYZ", "GA", 14086000), ("VE3XYZ", "ON", 14086000),
+            ("JA1XYZ", "044", 14088000), ("OK1XYZ", "052", 14084000), ("I2XYZ", "061", 14085000), ("K1ABC", "MA", 14085000), ("W6XYZ", "CA", 14085000)
+        ];
+        if (!empty) for (int i = 0; i < worked.Length; i++)
+            log.Add(Contests.RttyContest.Record(roundup, true, worked[i].Call, "599", Contests.RttyContest.Number(i + 1), worked[i].Got, worked[i].Hz, now.AddMinutes(-9 * (worked.Length - i))));
+        modeBar.Contest = true;
+        contestView!.Choose(roundup);
+        contestView.Renew(true);
+        contestView.ShowWaiting();
+        if (empty) return;
+        contestView.Receive("RYRY CQ TEST K1ABC K1ABC CQ\nCQ TEST G4XYZ G4XYZ CQ\n");
+        contestView.Sent("W9XYZ W9XYZ");
+        contestView.Receive("\nW9XYZ 599 087 087 G4XYZ\n");
+        contestView.FeedClick("G4XYZ");
+        contestView.FeedClick("087");
+    }
 
     private void SetDxpedition(bool on)
     {
@@ -1065,10 +1192,42 @@ internal sealed class DigitalPage : Panel
         WarnWorkedBefore();
     }
 
+    /// <summary>Eigenen Text in das Sendefeld setzen; ist noch keiner gespeichert, zuerst eingeben lassen.</summary>
+    private void InsertOwnText()
+    {
+        if (OwnText.Load() is not { Length: > 0 } saved) { EditOwnText(true); return; }
+        if (!transmit.CheckReady()) return;
+        transmit.Prepare(saved, true);
+        if (transmit.ProblemOf(saved) is { Length: > 0 } problem) transmit.Warn(problem);
+        qso.OwnTextChosen = true;
+        qso.ShowFlow();
+    }
+
+    /// <summary>Für den Selbsttest und Bilder: Eingabe statt des Fensters; null = abgebrochen.</summary>
+    internal Func<string, string?>? TestOwnText;
+
+    private void EditOwnText(bool insert)
+    {
+        // Während einer Sendung kein Fenster davor: Esc muss sie beenden können
+        if (transmit.Active) { transmit.CheckReady(); return; }
+        string? value;
+        if (TestOwnText is { } test) value = test(OwnText.Load());
+        else
+        {
+            using var dialog = new OwnTextDialog(OwnText.Load(), transmit.ProblemOf);
+            value = dialog.ShowDialog(FindForm()) == DialogResult.OK ? dialog.Value : null;
+        }
+        if (value is null) return;
+        try { OwnText.Save(value); }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { transmit.Warn(L.F("Der Text wurde nicht gespeichert: {0}", ex.Message)); return; }
+        if (insert && OwnText.Load().Length > 0) InsertOwnText();
+    }
+
     /// <summary>Text des aktuellen Schritts in das Sendefeld. replace: auch selbst Geschriebenes ersetzen (nach einem Klick).</summary>
     private void PrepareStep(bool replace)
     {
         SetDxpeditionTone();
+        qso.OwnTextChosen = false;
         transmit.Prepare(flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), replace);
         qso.ShowFlow();
         tiles.Renew();
@@ -1119,10 +1278,11 @@ internal sealed class DigitalPage : Panel
         else if (scene == "js8") DemoJs8(false);
         else if (scene == "sstv") DemoSstv();
         else if (scene == "olivia") DemoOlivia();
+        else if (scene == "rtty") { }
         else DemoContact("FT8", running: true);
         // Audiobild: 8-FSK in 15-Sekunden-Takten bzw. schmale WSPR-Signale, nur gerechnet
         var tones = scene == "wspr" ? new[] { 1421, 1465, 1478, 1502, 1534, 1549 } : scene == "js8" ? new[] { 410, 640, 930, 1240, 1480, 1810, 2110 } : new[] { 410, 640, 900, 980, 1240, 1530, 1810, 2080, 2210, 2310, 2560 };
-        if (scene is "sstv" or "olivia") tones = [];
+        if (scene is "sstv" or "olivia" or "rtty") tones = [];
         var level = tones.Select(_ => .012 + .1 * Math.Pow(rnd.NextDouble(), 2)).ToArray();
         for (int n = 0; n < DigitalSpectrum.History + 20; n++)
         {
@@ -1140,6 +1300,12 @@ internal sealed class DigitalPage : Panel
                 double at = (1390.6 + 31.25 * k) * 256 / DigitalSpectrum.MaxHz, strength = .02 + .09 * rnd.NextDouble();
                 for (int i = Math.Max(0, (int)at - 3); i < Math.Min(256, at + 4); i++) bins[i] += (float)(strength * Math.Exp(-Math.Pow(i - at, 2) / .8));
             }
+            foreach (double hz in scene == "rtty" ? new[] { 1530.0, 1700, 2125, 2295, 2510, 2680 } : [])
+                if (n % 90 < 62 || hz is 2125 or 2295)
+                {
+                    double at = hz * 256 / DigitalSpectrum.MaxHz, strength = (hz is 2125 or 2295 ? .09 : .025) * (.35 + .65 * rnd.NextDouble());
+                    for (int i = Math.Max(0, (int)at - 3); i < Math.Min(256, at + 4); i++) bins[i] += (float)(strength * Math.Exp(-Math.Pow(i - at, 2) / .9));
+                }
             for (int i = 0; scene == "sstv" && i < 256; i++)
             {
                 double hz = i * DigitalSpectrum.MaxHz / 256.0;
@@ -1221,6 +1387,7 @@ internal sealed class DigitalPage : Panel
         {
             text.Text = "CQ CQ CQ DE K1ABC K1ABC K1ABC PSE K\r\nW9XYZ DE G4ABC G4ABC PSE K\r\n";
             AnswerText(text.Text.LastIndexOf("G4ABC", StringComparison.Ordinal));
+            if (Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_EIGENTEXT") == "1") InsertOwnText();
             return;
         }
         var t0 = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
@@ -1463,7 +1630,8 @@ internal sealed class DigitalPage : Panel
         next = transmit.WithVariant(next.ForRadioMode(lastTuning?.Mode));
         if (selection == next) return;
         if (next.Mode != "FT8") modeBar.Dxpedition = false;
-        if (next.Mode != selection.Mode) { StopRunner(); flow.Reset(next.Mode); tiles.Clear(); sstvFormat.SelectedIndex = 0; }
+        if (next.Mode != "RTTY" || next.RttyBaudX100 is not (0 or 4545)) modeBar.Contest = false; // Wetterdienst statt Amateurfunk
+        if (next.Mode != selection.Mode) { StopRunner(); qso.OwnTextChosen = false; flow.Reset(next.Mode); tiles.Clear(); sstvFormat.SelectedIndex = 0; }
         // Der Text des bisherigen Decoders gehört nicht zur neuen Betriebsart; Meldungen zum Empfang selbst bleiben.
         // Vor UpdateResultTabs, denn JS8 zeigt dort gleich die Zahl der Stationen.
         if (next.Mode != selection.Mode && statusOfMode) ShowReception(ReceptionText());
@@ -1578,6 +1746,7 @@ internal sealed class DigitalPage : Panel
         {
             if (text.TextLength > 60000) text.Text = text.Text[^40000..]; // Windows findet Zeichen unter der Maus nur bis 65535
             text.AppendText(pendingText.ToString().Replace("\n", Environment.NewLine));
+            if (contestView is { On: true }) contestView.Receive(pendingText.ToString());
             pendingText.Clear();
         }
 
@@ -2312,6 +2481,7 @@ internal sealed class DigitalPage : Panel
         modeBar.ApplyTheme();
         transmit.ApplyTheme();
         qso.ApplyTheme();
+        contestView?.ApplyTheme();
         js8.ApplyTheme();
         heard.ApplyTheme();
         split.BackColor = Areas.Ground;
@@ -2324,6 +2494,7 @@ internal sealed class DigitalPage : Panel
         if (disposing)
         {
             rig.StatusChanged -= OnRadioStatus;
+            contestView?.Dispose(); // liegt ausgeschaltet in keinem Behälter
             watch.Dispose();
             timer.Dispose();
             runnerTimer.Dispose();

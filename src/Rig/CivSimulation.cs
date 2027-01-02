@@ -132,6 +132,7 @@ namespace Ft991aBackup
             values["14 12"] = Bcd.ToBcd(128, 2);
             values["14 0A"] = Bcd.ToBcd(128, 2);
             values["14 0B"] = Bcd.ToBcd(128, 2);
+            values["14 0E"] = Bcd.ToBcd(128, 2);
             values["14 07"] = Bcd.ToBcd(128, 2);
             values["14 08"] = Bcd.ToBcd(128, 2);
             values["16 02"] = new byte[] { 0x01 };
@@ -139,6 +140,7 @@ namespace Ft991aBackup
             values["16 22"] = new byte[] { 0x00 };
             values["16 40"] = new byte[] { 0x00 };
             values["16 41"] = new byte[] { 0x00 };
+            values["16 44"] = new byte[] { 0x00 };
             values["16 46"] = new byte[] { 0x00 };
             values["16 48"] = new byte[] { 0x00 };
             values["11"] = new byte[] { 0x00 };

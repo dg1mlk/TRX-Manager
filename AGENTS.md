@@ -88,6 +88,9 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
   Neue Befehle, die das Gerät auf eine andere Frequenz stellen, in `EndsScan` eintragen. Während er sucht, wird nicht getastet, nur beendet.
 - **Conteste (`src/Contests`):** Termine nur nach Regel rechnen (`ContestList`), jeden Eintrag gegen die Ausschreibung des Veranstalters prüfen und dorthin verlinken. Keine Kalender
   übernehmen oder abrufen (DARC nur mit Einwilligung, WA7BNM nur mit Vertrag). Einmal im Jahr nachprüfen: Abweichungen in `Moved`, Stand in `Checked`.
+- **RTTY-Contest-Modus (`RttyContest*`, `ContestState`):** Ein Druck auf F1 bis F8 ist genau eine Sendung, nur über `DigitalTransmitPanel.SendPrepared`; nichts sendet oder wiederholt von selbst, auch kein
+  Klick und keine gehaltene Taste. F3 trägt erst nach vollständiger Sendung ein. Nummer und Doppelte kommen immer aus dem Logbuch (`CONTEST_ID`), Übung und Simulation tragen keine Kennung.
+  Neuer Contest: Austausch und Cabrillo-Name (`LogName`) an der Ausschreibung prüfen.
 - **Satelliten (`src/Satellites`):** `DopplerTracker` verstellt nach „Einstellen“ die Frequenz von selbst und nur über `RigControl.SetFrequencyQuick`;
   er hört auf, sobald jemand weit weg stellt. Wer außerhalb von `RigControl.Tune`/`SetFrequencyQuick` Frequenzen schickt, umgeht das Ereignis `Commanded`, daher nicht tun.
   Senden (Entscheidung DG1MLK 2027-01-02): Erst der Klick auf „Senden vorbereiten“ stellt den anderen VFO ein und schaltet Split ein (`LiveSatellite.cs`, `TxGuard.WithSplitWrite`, nur `RigProfile.HasSplitVfo`),
@@ -100,6 +103,9 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
 - **PTT mit dem Mikrofon am PC (`VoiceTransmitter`):** nur über `TxJob.PcVoice` und den `LiveController`. Statt des Menüpunkts DATA OFF MOD zu ändern, geht das Gerät für
   die Dauer in den Datenmodus und danach zurück. Kein Mikrofon von selbst wählen.
   Bedienung (Entscheidung DG1MLK 2027-01-02): Klick schaltet ein und aus, die Leertaste nur mit dem Zeiger auf PTT. Fenster- und Reiterwechsel, Trennung und Esc beenden immer.
+- **Sprachprozessor (`PROC`, `PROCL`; Entscheidung DG1MLK 2027-01-02):** oben in der Leiste als Taste mit Pfeil (`SplitButton`), der Pfeil schaltet nie. Nur in `RigProfile.ProcessorModes` zeigen,
+  geschrieben wird nur nach Bedienung, auch nicht beim digitalen Senden (dort nur ein Hinweis im Protokoll).
+  Mikrofon am PC (`SpeechCompressor`, `VoiceProcessor`): verdichtet wird nur in `VoiceTransmitter.Feed` bei `TxJob.Ssb`, nie Rufton, DTMF, FM, AM oder digitale Töne; ab Werk aus. `VoiceProcessor.Chosen` entscheidet, für welches Mikrofon die Taste gilt.
 - **Relais (Rufton, CTCSS; Entscheidung DG1MLK 2027-01-02):** Der Rufton 1750 Hz kommt vom PC über denselben Weg wie PTT (`TxJob.RepeaterCall`, 1,5 Sekunden, nur FM, gleiche Sperren),
   Icom hat dafür keinen CI-V-Befehl. CTCSS über 16 5D und 1B 00/01 (`RelayTone`), nur nach Klick und nie in einen Speicherkanal.
 - **DTMF (`DtmfPad`, `ToneClip`; Entscheidung DG1MLK 2027-01-02):** Töne vom PC über denselben Weg (`TxJob.Dtmf`, nur FM, gleiche Sperren). Tasten füllen nur das Feld, gesendet wird mit „Senden“; nur bei laufender PTT geht jede Taste

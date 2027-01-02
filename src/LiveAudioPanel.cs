@@ -108,6 +108,8 @@ namespace Ft991aBackup
             WlanAudioPlayer.Volume = settings.Volume;
             WlanAudioPlayer.SetOutput(settings.Output);
             microphone.Gain = settings.Gain;
+            (VoiceProcessor.On, VoiceProcessor.Level) = (settings.Processor, settings.ProcessorLevel);
+            VoiceProcessor.Changed += SaveProcessor;
 
             Output.DropDown += (s, e) => FillLists();
             Microphone.DropDown += (s, e) => FillLists();
@@ -123,6 +125,7 @@ namespace Ft991aBackup
                 if (filling) return;
                 settings.Microphone = (Microphone.SelectedItem as AudioInputDevice)?.Name ?? "";
                 settings.Save();
+                ChooseProcessor();
                 UpdateState();
             };
             Key.Toggled += () => { if (voice.Active) voice.Finish(); else Begin(); };
@@ -183,6 +186,7 @@ namespace Ft991aBackup
             if (!IcomNetAudio.Selected) voice.Abort();
             bool changed = Offered != IcomNetAudio.Selected;
             Visible = Offered = IcomNetAudio.Selected;
+            ChooseProcessor();
             if (changed) OfferedChanged?.Invoke();
             timer.Enabled = IcomNetAudio.Selected;
             UpdateState();
@@ -344,7 +348,23 @@ namespace Ft991aBackup
             if (DtmfPopup.Visible && DtmfPopup.Text != text) DtmfPopup.Text = text;
         }
 
+        /// <summary>Mit dem Mikrofon am PC gilt die Taste COMP in der Leiste oben für das Programm.</summary>
+        private void ChooseProcessor() { VoiceProcessor.Chosen = canTransmit && Offered && Microphone.SelectedItem is AudioInputDevice; }
+
+        private void SaveProcessor()
+        {
+            if ((settings.Processor, settings.ProcessorLevel) == (VoiceProcessor.On, VoiceProcessor.Level)) return;
+            (settings.Processor, settings.ProcessorLevel) = (VoiceProcessor.On, VoiceProcessor.Level);
+            settings.Save();
+        }
+
         private string SendingText()
+        {
+            string text = SendingMode();
+            return voice.Compressing is > 0 and var level ? text + "  ·  " + L.F("COMP {0} im Programm", level) : text;
+        }
+
+        private string SendingMode()
         {
             char data = mode is '1' or '8' ? '8' : mode is '4' or 'B' or 'A' ? 'A' : 'C';
             return data == mode ? L.F("Sendet als {0} über WLAN.", RigProfiles.ModeName(mode)) : L.F("Sendet als {0} über WLAN, danach zurück auf {1}.", RigProfiles.ModeName(data), RigProfiles.ModeName(mode));
@@ -366,6 +386,7 @@ namespace Ft991aBackup
                 Fill(Microphone, L.T("Kein Mikrofon"), listInputs().Where(d => d.Id != IcomNetAudio.DeviceId), settings.Microphone);
             }
             finally { filling = false; }
+            ChooseProcessor();
         }
 
         private static void Fill(ModernCombo box, string none, IEnumerable<object> devices, string wanted)
@@ -541,7 +562,7 @@ namespace Ft991aBackup
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { timer.Dispose(); voice.Abort(); microphone.Dispose(); tip.Dispose(); DtmfPopup.Dispose(); Dtmf.Dispose(); }
+            if (disposing) { VoiceProcessor.Changed -= SaveProcessor; VoiceProcessor.Chosen = false; timer.Dispose(); voice.Abort(); microphone.Dispose(); tip.Dispose(); DtmfPopup.Dispose(); Dtmf.Dispose(); }
             base.Dispose(disposing);
         }
     }
@@ -713,11 +734,12 @@ namespace Ft991aBackup
         protected override void Dispose(bool disposing) { if (disposing) font.Dispose(); base.Dispose(disposing); }
     }
 
-    /// <summary>Gemerkte Wahl je Fenster; vier Zeilen: Ausgabe, Lautstärke, Mikrofon, Verstärkung.</summary>
+    /// <summary>Gemerkte Wahl je Fenster; Zeilen: Ausgabe, Lautstärke, Mikrofon, Verstärkung, Sprachprozessor fürs PC-Mikrofon (1 = ein) und seine Stufe; die letzten zwei fehlen in älteren Dateien.</summary>
     internal sealed class LiveAudioSettings(string? file)
     {
         internal string Output = "", Microphone = "";
-        internal int Volume = 80, Gain = 50;
+        internal int Volume = 80, Gain = 50, ProcessorLevel = 5;
+        internal bool Processor;
 
         internal void Load()
         {
@@ -728,6 +750,7 @@ namespace Ft991aBackup
                 if (l.Length < 4) return;
                 (Output, Microphone) = (l[0], l[2]);
                 (Volume, Gain) = (Percent(l[1], Volume), Percent(l[3], Gain, PcMicrophone.MaxGain));
+                if (l.Length >= 6) (Processor, ProcessorLevel) = (l[4] == "1", Percent(l[5], ProcessorLevel, SpeechCompressor.MaxLevel));
             }
             catch (Exception ex) when (SafeFile.IsFileError(ex)) { }
         }
@@ -737,7 +760,7 @@ namespace Ft991aBackup
         internal void Save()
         {
             if (file is null) return;
-            try { SafeFile.WriteAllLines(file, [Output, Volume.ToString(CultureInfo.InvariantCulture), Microphone, Gain.ToString(CultureInfo.InvariantCulture)]); }
+            try { SafeFile.WriteAllLines(file, [Output, Volume.ToString(CultureInfo.InvariantCulture), Microphone, Gain.ToString(CultureInfo.InvariantCulture), Processor ? "1" : "0", ProcessorLevel.ToString(CultureInfo.InvariantCulture)]); }
             catch (Exception ex) when (SafeFile.IsFileError(ex)) { }
         }
     }
