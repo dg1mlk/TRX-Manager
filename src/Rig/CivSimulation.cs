@@ -122,6 +122,7 @@ namespace Ft991aBackup
                 Menus[Ic7110 ? 128 : 119] = new byte[] { 0x01 };
                 Menus[22] = new byte[] { (byte)(Ic7110 ? 0x14 : 0x12) }; // SSB-D TX bandwidth: 300 – 2700 Hz
                 Menus[Ic7110 ? 196 : 178] = new byte[] { 0x00 }; // Averaging
+                if (Ic7110) foreach (var e in ScopeEdges.Switches) Menus[int.Parse(e.Key)] = Convert.FromHexString(e.Factory); // feste Scope-Grenzen No.4 ab Werk
                 foreach (int n in Ic7110 ? new[] { 124, 126 } : new[] { 116, 117 }) Menus[n] = Bcd.ToBcd(128, 2);
             }
             values["14 01"] = Bcd.ToBcd(80, 2);
@@ -367,13 +368,13 @@ namespace Ft991aBackup
                     {
                         if (len < 3) return Ng;
                         string key = "27 " + p[1].ToString("X2");
-                        if (len == 3 && (p[1] == 0x17 || p[1] == 0x19 || p[1] == 0x1A || p[1] == 0x1D))
+                        if (len == 3 && (p[1] == 0x16 || p[1] == 0x17 || p[1] == 0x19 || p[1] == 0x1A || p[1] == 0x1D))
                         {
                             byte[] cur;
-                            if (!values.TryGetValue(key, out cur)) cur = p[1] == 0x19 ? new byte[] { 0x00, 0x00, 0x00 } : p[1] == 0x1A ? new byte[] { 0x01 } : new byte[] { 0x00 };
+                            if (!values.TryGetValue(key, out cur)) cur = p[1] == 0x19 ? new byte[] { 0x00, 0x00, 0x00 } : p[1] == 0x1A || p[1] == 0x16 ? new byte[] { 0x01 } : new byte[] { 0x00 };
                             return Join(p, cur);
                         }
-                        if (p[1] == 0x10 || p[1] == 0x11 || p[1] == 0x14 || p[1] == 0x15 || p[1] == 0x17 || p[1] == 0x19 || p[1] == 0x1A || p[1] == 0x1D)
+                        if (p[1] == 0x10 || p[1] == 0x11 || p[1] == 0x14 || p[1] == 0x15 || p[1] == 0x16 || p[1] == 0x17 || p[1] == 0x19 || p[1] == 0x1A || p[1] == 0x1D)
                         {
                             if (len > 3) values[key] = p.Skip(3).ToArray();
                             return Done(p);

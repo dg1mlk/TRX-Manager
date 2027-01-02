@@ -771,6 +771,12 @@ namespace Ft991aBackup
             UpdateHint();
         }
 
+        /// <summary>Kanäle der Karte „Speicher“ haben sich geändert (Marken im Band-Scope).</summary>
+        public event Action ChannelsChanged;
+        public IReadOnlyList<MemItem> Channels { get { return memories; } }
+        /// <summary>Kanal aufrufen wie mit einem Klick in die Liste.</summary>
+        public void RecallChannel(string key) { var m = memories.FirstOrDefault(x => x.Key == key); if (m != null) Recall(m); }
+
         public void SetMemories(IEnumerable<MemItem> items)
         {
             rememberedNote = null;
@@ -778,6 +784,7 @@ namespace Ft991aBackup
             int top = list.TopIndex;
             FillList();
             if (top > 0 && list.Items.Count > 0) list.TopIndex = Math.Min(top, list.Items.Count - 1); // am Ende des Lesens nicht nach oben springen
+            ChannelsChanged?.Invoke();
         }
 
         /// <summary>Beim Lesen dazugekommene Kanäle anhängen (kommen aufsteigend); Auswahl und Bildlauf bleiben.</summary>
@@ -789,6 +796,7 @@ namespace Ft991aBackup
             foreach (var m in add.Where(InBand)) list.Items.Add(m);
             list.EndUpdate();
             UpdateHint();
+            ChannelsChanged?.Invoke();
         }
 
         private bool InBand(MemItem m) { return scanSettings.Bands.Count == 0 || scanSettings.Bands.Contains(m.Band); }

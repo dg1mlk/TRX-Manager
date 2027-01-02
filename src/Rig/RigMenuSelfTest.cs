@@ -129,7 +129,7 @@ namespace Ft991aBackup
             Factory(RigProfiles.Ic7110, "0151", "0128", null); Factory(RigProfiles.Ts590s, "001", "1", null); // Werkswert bzw. Wert nicht belegt
             foreach (var rig in RigProfiles.All)
                 foreach (var s in rig.MenuSwitches.Where(s => s.Factory != null))
-                    Check(RigMenuHelp.For(rig.Id)[MenuSwitch.Item(rig, s.Key).Key].Default == MenuSwitch.Text(rig, s.Key, s.Factory), rig.Id + " " + s.Key + ": Werkswert im Geräteprofil und in der Beschreibung verschieden");
+                    Check(RigMenuHelp.For(rig.Id)[MenuSwitch.Item(rig, s.Key).Key].Default == MenuSwitch.Text(rig, s.Key, s.Factory).Replace(',', '.'), rig.Id + " " + s.Key + ": Werkswert im Geräteprofil und in der Beschreibung verschieden");
         }
 
         /// <summary>Tabs (src\Data\menues\gruppen.txt): jeder Menüpunkt in genau einer Gruppe, Suche über alle Gruppen, Zahlen und Rücksprung.</summary>
