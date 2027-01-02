@@ -273,6 +273,8 @@ namespace Ft991aBackup
             bool active = voice.Active, keyed = voice.Keyed;
             double call = keyed ? voice.CallLeft : 0;
             var tones = keyed ? voice.DtmfNow : null;
+            int pace = dialing || tones != null ? 30 : 100; // ein DTMF-Ton dauert 100 ms: Im normalen Takt fiele manche Taste in der Anzeige aus
+            if (timer.Interval != pace) timer.Interval = pace;
             string? progress = tones is { } now ? dialing ? L.F("{0} von {1}", now.Number, now.Count) : L.T("sendet") : null;
             if (!keyed) keyedAt = 0; else if (keyedAt == 0) keyedAt = Environment.TickCount64;
             Key.Set(active ? keyed ? PttKey.State.Sending : PttKey.State.Waiting : PttKey.State.Ready, keyed ? (int)((Environment.TickCount64 - keyedAt) / 1000) : 0, call, progress == null ? null : "DTMF · " + progress);
