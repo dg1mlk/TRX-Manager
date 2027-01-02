@@ -281,6 +281,10 @@ namespace Ft991aBackup
             int changed = 0;
             panel.Changed += () => changed++;
             panel.RepeaterCall(true, false);
+            panel.RepeaterCall(false, true);
+            Check(panel.Recording == null, "Aufnahme ist ab Werk eingeschaltet");
+            panel.SetRecord(true);
+            panel.RepeaterCall(true, false);
             var recording = panel.Recording;
             panel.ShowStatus(On(145725000, 'A'));
             panel.ShowStatus(new() { Valid = true, FrequencyHz = 145125000, Mode = 'A', Transmitting = true });
@@ -298,6 +302,16 @@ namespace Ft991aBackup
             panel.RepeaterCall(true, false);
             panel.RepeaterCall(false, false);
             Check(panel.Recording == null, "Aufnahme, obwohl nicht gesendet wurde");
+            using (var again = new RelayPanel(new RelayDirectory(service), Path.Combine(folder, "anzeige.txt"), setting, ton))
+            {
+                again.ShowStatus(On(145725000, '4'));
+                again.RepeaterCall(true, false);
+                Check(again.Recording != null, "Schalter für die Aufnahme nicht gemerkt");
+                again.SetRecord(false);
+                Check(again.Recording == null && RelayRecordings.Files(ton).Count == 1, "Ausschalten beendet die Aufnahme nicht oder löscht vorhandene");
+                again.RepeaterCall(true, false);
+                Check(again.Recording == null && again.View != null, "Aufnahme trotz Schalter aus");
+            }
             panel.ShowStatus(On(145725000, '2'));
             Check(panel.View == null, "Anzeige bleibt in SSB stehen");
             panel.ShowStatus(On(145725000, 'B'));

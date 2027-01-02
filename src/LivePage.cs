@@ -235,11 +235,11 @@ namespace Ft991aBackup
         private bool liveOn;
 
         // oben
-        /// <summary>Nur ohne laufendes Gerät: was los ist und der nächste Schritt. Sonst steht der Zustand kurz rechts in der Reiterzeile (<see cref="StateChanged"/>).</summary>
+        /// <summary>Nur ohne laufendes Gerät: was los ist und der nächste Schritt. Sonst zeigt ihn die Taste „Live“ oben rechts (<see cref="StateChanged"/>).</summary>
         private readonly Panel top = new Panel { Dock = DockStyle.Top, Height = Px(36), Visible = false };
         private bool showSetup, showSim;
-        /// <summary>Zustand des Live-Betriebs: kurz, als ganzer Satz (Kurzhilfe) und ob das Gerät läuft.</summary>
-        internal event Action<string, string, bool> StateChanged;
+        /// <summary>Zustand des Live-Betriebs: ganzer Satz und ob das Gerät läuft.</summary>
+        internal event Action<string, bool> StateChanged;
         public readonly ModernButton BtnLive = new ModernButton(L.T("▶  Live starten"), ButtonKind.Primary);
         private readonly Label lblState = new Label { Text = L.T("Noch kein Gerät verbunden."), AutoEllipsis = true };
         /// <summary>Neben der Statuszeile, solange kein Gerät läuft: der nächste Schritt.</summary>
@@ -927,7 +927,7 @@ namespace Ft991aBackup
             showSetup = !on && !busy && (!wasLive || text != null);
             showSim = !on && !busy && !wasLive;
             PlaceState();
-            StateChanged?.Invoke(on ? "● Live" : text != null || !wasLive ? L.T("○ Nicht verbunden") : L.T("○ Live aus"), lblState.Text.TrimStart('●', ' '), on);
+            StateChanged?.Invoke(lblState.Text.TrimStart('●', ' '), on);
             if (!on)
             {
                 currentChannel = null;
