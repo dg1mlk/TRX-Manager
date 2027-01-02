@@ -784,12 +784,7 @@ namespace Ft991aBackup
                 started(48000);
                 while (!token.WaitHandle.WaitOne(10)) samples(Enumerable.Repeat((short)3000, 480).ToArray());
             });
-            // Ohne laufende Nachrichtenschleife nimmt DoEvents den Kontext wieder weg, dann liefe das Ende von „Senden“ in einem fremden Thread statt wie im Programm im Fenster-Thread
-            var before = SynchronizationContext.Current;
-            bool install = WindowsFormsSynchronizationContext.AutoInstall;
-            WindowsFormsSynchronizationContext.AutoInstall = false;
-            using var ui = new WindowsFormsSynchronizationContext();
-            SynchronizationContext.SetSynchronizationContext(ui);
+            using var ui = new UiContext(); // das Ende von „Senden“ muss wie im Programm im Fenster-Thread ankommen
             using var form = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Width = 900, Height = 500 };
             using var panel = new LiveAudioPanel(microphone, () => block => { lock (sent) sent.AddRange(block); }, () => [new AudioInputDevice(3, "Headset")], () => [], new LiveAudioSettings(null), new DtmfMemory(null));
             try
@@ -853,7 +848,7 @@ namespace Ft991aBackup
                 Check(Until(() => !sim.Transmitting && !live.Transmitting), "DTMF: Reiter gewechselt, sendet weiter");
                 Check(NothingStored(sim), "DTMF: Speicher oder Menü geschrieben");
             }
-            finally { live.Stop(); form.Close(); SynchronizationContext.SetSynchronizationContext(before); WindowsFormsSynchronizationContext.AutoInstall = install; }
+            finally { live.Stop(); form.Close(); }
         }
 
         private static void AudioPanel()

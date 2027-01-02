@@ -11,6 +11,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Auch die anderen Neuerungen sind überwiegend nur mit simulierten Geräten geprüft, besonders „Schnell lesen“, der Suchlauf und die scharfe Schrift.
 - Noch offen: Am IC-7110 öffnete ein Relais mit Ablage (DUP−) beim Rufton 1750 Hz nicht. Die Ursache ist nicht geklärt. Das Programm prüft die Sendefrequenz jetzt und bricht mit einer Meldung ab, wenn sie nicht stimmt.
 - Die Aufnahme nach dem Rufton ist ab Werk aus.
+- Die DTMF-Tastatur ist noch nicht am Funkgerät erprobt. Ob ein Relais die Töne annimmt, hängt auch vom eingestellten Pegel ab.
 
 ### Neu
 - Reiter „Conteste“: Contestkalender mit über 50 Contesten von DARC, IARU und anderen Veranstaltern. Oben steht das Wochenende als Zeitstrahl in Ortszeit, darunter die Termine der nächsten zwölf Monate. Rechts stehen zum gewählten Contest Zeiten, Bänder und Austausch. Ein Klick auf ein Band stellt Betriebsart und Frequenz ein, „Ausschreibung öffnen“ führt zum Veranstalter. An gemerkte Conteste erinnert das Programm 15 Minuten vor Beginn. Die Termine rechnet es nach den Regeln der Ausschreibungen und lädt dafür nichts aus dem Internet.
