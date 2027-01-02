@@ -23,7 +23,7 @@ namespace Ft991aBackup
             new(1920, 1040), // 1920 × 1080, 3840 × 2160 bei 200 %
             new(2560, 1400)  // 2560 × 1440, 3840 × 2160 bei 150 %
         };
-        private const int Pages = 9, Tolerance = 2;
+        private const int Pages = 10, Tolerance = 2;
 
         internal static bool Run(TextWriter output)
         {

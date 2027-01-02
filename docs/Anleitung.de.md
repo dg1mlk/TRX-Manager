@@ -10,6 +10,7 @@ Was das Programm kann:
 - **Logbuch:** Funkkontakte aus dem Reiter Digital von selbst eintragen, andere von Hand, und als ADIF-Datei ausgeben.
 - **KW-Hörplan:** deutschsprachige Kurzwellensendungen anzeigen und per Klick einstellen.
 - **Satelliten:** Überflüge der Amateurfunksatelliten am eigenen Standort anzeigen, Empfang einstellen und dem Doppler nachführen.
+- **Conteste:** Termine der Conteste mit Ortszeit, Austausch und Bändern anzeigen, Band per Klick einstellen, an gemerkte erinnern.
 - **Speicherkanäle und Menü-Einstellungen:** aus dem Gerät lesen, bearbeiten, als Datei sichern und zurückschreiben.
 
 Das Programm sendet nur auf ausdrückliche Anforderung (Reiter **Digital** oder Knopf **TX** oben rechts) und nur mit eingetragenem Rufzeichen. Mehr dazu im Kapitel „Sicherheit“.
@@ -477,6 +478,24 @@ Der Reiter zeigt, wann in den nächsten 24 Stunden Amateurfunksatelliten über d
 
 **Frequenzen** stehen fest im Programm (Stand 02.01.2027, nach AMSAT und ARISS). SSTV von der ISS kam zuletzt auf 437,550 MHz, davor auf 145,800 MHz.
 
+## Conteste
+
+Der Reiter zeigt, welche Conteste laufen und welche kommen, und stellt das Gerät auf Band und Betriebsart ein. Er ist ein Kalender: Gesendet, gezählt und protokolliert wird hier nichts. Die grüne Zahl am Reiter sagt, wie viele Conteste gerade laufen.
+
+**Dieses Wochenende:** Jeder Balken ist ein Contest in Ortszeit, die rote Linie ist jetzt. Ab Montag früh steht hier das kommende Wochenende. Besteht ein Contest aus mehreren Abschnitten, hat er mehrere Balken.
+
+**Nächste Wochen:** Alle weiteren Termine der nächsten zwölf Monate, in UTC und Ortszeit. Ein Klick zeigt rechts die Einzelheiten.
+
+**Oben:** „Alle“, „Kurzwelle“, „UKW“, „DARC“ und „Merkliste“ wählen die Art, daneben lassen sich Betriebsart und Band wählen. „Digital“ steht für FT4, FT8 und Hell. Die DARC-Ansicht enthält auch die IARU-Conteste, die der DARC ausschreibt.
+
+**Einzelheiten:** Rechts stehen Beginn, Ende und Restzeit, und unter „Du gibst“ ein Beispiel für den Austausch. Der Locator darin ist deiner aus „Eigene Station“.
+
+**Band einstellen:** Ein Klick auf ein Band stellt Betriebsart und eine Frequenz im üblichen Contestbereich ein. Gibt es CW und SSB, wählst du darüber die Betriebsart. Angeboten werden nur Bänder, die dein Gerät empfängt. Für FT4 und FT8 ist es die übliche Frequenz; zum Mitlesen danach in den Reiter Digital wechseln.
+
+**Merken und erinnern:** Der Stern setzt einen Contest auf die Merkliste. 15 Minuten vor Beginn erscheint ein Hinweis im Protokoll und neben dessen Überschrift, auch wenn ein anderer Reiter offen ist. Das Programm muss dafür laufen.
+
+**Woher die Termine kommen:** Das Programm lädt nichts aus dem Internet. Es rechnet die Termine nach der Regel jeder Ausschreibung, zum Beispiel „zweites volles Wochenende im August“. Den Stand der Liste zeigt die Zeile oben rechts. Ein Veranstalter kann einen Termin verlegen, und die Liste ist nicht vollständig. **Maßgebend ist immer die Ausschreibung**, der Knopf „Ausschreibung öffnen“ führt dorthin. Der FT4 Field Day steht nur für 2027 darin, weil der Veranstalter keine Regel nennt.
+
 ## Speicherkanäle
 Der Reiter zeigt alle 117 Speicherkanäle des FT-991A in einer Tabelle.
 
@@ -604,7 +623,7 @@ Für ein vollständiges Abbild gibt es die SD-Karten-Sicherung am Gerät.
 
 ## Tastenkürzel und Maus
 - **F1** – diese Hilfe, passend zum gerade offenen Reiter.
-- **Strg+1** bis **Strg+9** – Reiter wechseln, in der Reihenfolge der Leiste.
+- **Strg+1** bis **Strg+9** und **Strg+0** für den zehnten – Reiter wechseln, in der Reihenfolge der Leiste.
 - **Strg+F** – ins Suchfeld des Reiters springen, falls er eines hat.
 - **Strg+L** oder **Klick auf die Frequenz** (Kopfanzeige) – Frequenz eingeben, **Enter** stellt ein.
 - **Mausrad über einer Ziffer** (Kopfanzeige) – abstimmen.

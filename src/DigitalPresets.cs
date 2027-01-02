@@ -79,7 +79,7 @@ namespace Ft991aBackup
         /// <summary>Vorschläge zur Betriebsart, soweit das Gerät die Frequenz empfängt; bei "AUTO" eine Auswahl aus allen dekodierbaren Betriebsarten.</summary>
         public static List<DigitalPreset> For(string mode, bool dxpedition = false) { return Listed(mode, dxpedition).Where(p => RigControl.InRxRange(p.DialHz)).ToList(); }
 
-        private static IEnumerable<DigitalPreset> Listed(string mode, bool dxpedition)
+        internal static IEnumerable<DigitalPreset> Listed(string mode, bool dxpedition)
         {
             if (dxpedition && mode == "FT8") return Dxpedition;
             if (mode == "AUTO")
