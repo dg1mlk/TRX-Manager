@@ -227,7 +227,6 @@ namespace Ft991aBackup
         private readonly List<Panel> cards = new List<Panel>();
         private readonly List<Label> heads = new List<Label>();
         private List<MemItem> memories = new List<MemItem>();
-        private string bandFilter = "Alle";
         /// <summary>Am Gerät aufgerufener Kanal (MemItem.Key); null = VFO-Betrieb oder unbekannt.</summary>
         private string currentChannel;
         /// <summary>Zuletzt aufgerufener Kanal: Von dort geht ▲/▼ weiter, auch wenn inzwischen von Hand abgestimmt wurde.</summary>
@@ -318,10 +317,11 @@ namespace Ft991aBackup
                 btn.Click += (s, e) =>
                 {
                     StopScan(); // er läuft über die Auswahl
-                    bandFilter = band;
-                    foreach (ModernButton x in bandBar.Controls) { x.Checked = x == btn; x.Invalidate(); }
-                    FillList();
+                    scanSettings.ToggleBand(band);
+                    ShowBands();
                 };
+                btn.Tag = b;
+                tip.SetToolTip(btn, b == "Alle" ? L.T("Alle Kanäle zeigen") : L.T("Band zuschalten oder wegnehmen. Mehrere zusammen sind möglich, der Suchlauf geht durch alle gewählten."));
                 bandBar.Controls.Add(btn);
             }
             list.DrawItem += DrawMemItem;
@@ -799,14 +799,27 @@ namespace Ft991aBackup
             ChannelsChanged?.Invoke();
         }
 
-        private bool InBand(MemItem m) { return bandFilter == "Alle" || m.Band == bandFilter; }
+        private bool InBand(MemItem m) { return scanSettings.Bands.Count == 0 || scanSettings.Bands.Contains(m.Band); }
 
         /// <summary>Für den Selbsttest: angezeigte Kanäle, hervorgehobener Kanal, Hinweis; Bandauswahl.</summary>
         internal string[] ListedKeys { get { return list.Items.Cast<MemItem>().Select(m => m.Key).ToArray(); } }
         internal string CurrentKey { get { return currentChannel; } }
         internal bool ShowsEmptyHint { get { return noMemories.Present; } }
         internal string MemoryHint { get { return lblMemHint.Text; } }
-        internal void SelectBand(string band) { bandFilter = band; FillList(); }
+        internal void SelectBand(string band) { scanSettings.ToggleBand("Alle"); if (band != "Alle") scanSettings.ToggleBand(band); ShowBands(); }
+        internal void PressBand(string band) { InvokeOnClick(bandBar.Controls.Cast<Control>().First(b => (string)b.Tag == band), EventArgs.Empty); }
+        internal string[] CheckedBands { get { return bandBar.Controls.Cast<ModernButton>().Where(b => b.Checked).Select(b => (string)b.Tag).ToArray(); } }
+
+        /// <summary>Tasten und Liste nach der Bandwahl (<see cref="ScanSettings.Bands"/>, leer = Alle).</summary>
+        private void ShowBands()
+        {
+            foreach (ModernButton b in bandBar.Controls)
+            {
+                b.Checked = (string)b.Tag == "Alle" ? scanSettings.Bands.Count == 0 : scanSettings.Bands.Contains((string)b.Tag);
+                b.Invalidate();
+            }
+            FillList();
+        }
 
         private void FillList()
         {
