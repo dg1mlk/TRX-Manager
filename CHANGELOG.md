@@ -4,6 +4,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## Unveröffentlicht
 
+### Neu
+- CW, RTTY, PSK31, MFSK und Olivia: Neue Schaltfläche „Text“ neben „CQ“ für einen eigenen Text. Beim ersten Klick wird er eingegeben und gespeichert, danach setzt ihn ein Klick in das Sendefeld. Gesendet wird erst mit „Senden“. „✎“ daneben ändert ihn. Was die gewählte Betriebsart nicht senden kann, steht schon bei der Eingabe da.
+
 ## [0.26] – 2027-01-02
 
 ### Hinweis
