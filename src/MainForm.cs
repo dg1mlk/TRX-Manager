@@ -2541,7 +2541,7 @@ namespace Ft991aBackup
             logbookPage.Demo();
             digitalPage.Demo();
             var contact = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_DIGITAL"); if (contact == "FT8" || contact == "FT4" || contact == "PSK31") digitalPage.DemoContact(contact); else if (contact == "WSPR") digitalPage.DemoReports(); else if (contact == "FT8FRAGE" || contact == "FT4FRAGE") digitalPage.DemoContact(contact.Substring(0, 3), true); else if (contact == "FT8BELEGT" || contact == "FT8WARTET") digitalPage.DemoContact("FT8", true, busy: true, waiting: contact == "FT8WARTET"); else if (contact == "FT8LAUF" || contact == "FT4LAUF") digitalPage.DemoContact(contact.Substring(0, 3), running: true); else if (contact == "JS8" || contact == "JS8TX") digitalPage.DemoJs8(contact == "JS8TX"); else if (contact == "FT8DX" || contact == "FT8DXRAPPORT") digitalPage.DemoDxpedition(contact == "FT8DXRAPPORT");
-            if (Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_SCAN") is { } demoScan) Shown += (s, e) => BeginInvoke(() => livePage.DemoScan("70 cm", 6, demoScan == "HALT")); // die Datei wird erst dann geladen
+            if (Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_SCAN") is { } demoScan) Shown += (s, e) => BeginInvoke(() => livePage.DemoScan("70 cm", 6, demoScan == "HALT", demoScan != "AUS")); // die Datei wird erst dann geladen
             receiverBar.Demo();
             tuning.Demo(145600000, MemoryFields.ModeText(demo[0]));
             filter.Demo(); filter.ShowStatus(shown);

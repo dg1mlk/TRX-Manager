@@ -143,7 +143,7 @@ namespace Ft991aBackup
         }
 
         /// <summary>Einstellungen des gewählten Geräts übernehmen.</summary>
-        internal void UseScanSettings(ScanSettings s) { scanSettings = s; ShowHold(); list.Invalidate(); UpdateScan(); }
+        internal void UseScanSettings(ScanSettings s) { scanSettings = s; ShowHold(); list.Invalidate(); UpdateHint(); }
 
         private void SetHold(int hold) { scanSettings.SetHold(hold); Controller?.SetScanHold(hold); ShowHold(); UpdateScan(); }
 
@@ -174,7 +174,8 @@ namespace Ft991aBackup
             scanSettings.Skip(m, on);
             Controller?.SetScanSkipped(SkippedKeys.ToList());
             InvalidateItem(m.Key);
-            UpdateScan();
+            tipRow = -1; // Kurzhilfe der Zeile neu bilden
+            UpdateHint();
         }
 
         internal void StartScan()
@@ -203,12 +204,12 @@ namespace Ft991aBackup
 
         public void ShowScan(ScanState s)
         {
-            bool was = scan != null;
+            bool was = scan != null, held = scan is { Held: true };
             string? old = scan?.Key;
             scan = s.Active ? s : null;
             if (s.Key != null) lastRecalled = s.Key;
             if (!s.Active || s.Held) InvalidateItem(s.Key);
-            if (old != s.Key) InvalidateItem(old);
+            if (old != s.Key || held != s.Held) InvalidateItem(old); // sonst bliebe der eben übersprungene Kanal grün
             if (!s.Held) scanS = -1;
             UpdateScan();
             if (was != s.Active) UpdateHint();
@@ -216,15 +217,17 @@ namespace Ft991aBackup
         }
 
         /// <summary>Für das Bild: Suchlauf auf dem Kanal index der angezeigten Liste.</summary>
-        internal void DemoScan(string band, int index, bool held)
+        internal void DemoScan(string band, int index, bool held, bool running = true)
         {
+            scanSettings = new ScanSettings(null);
+            foreach (int i in new[] { 2, 8 }) if (memories.Count > i) SetSkipped(memories[i], true);
             values["SQL"] = "020";
             SelectBand(band);
             foreach (ModernButton x in bandBar.Controls) x.Checked = x.Text == L.T(band);
             var m = (MemItem)list.Items[index];
             ShowStatus(new RadioStatus { Valid = true, State = '1', MemoryKey = m.Key, FrequencyHz = m.FrequencyHz, Mode = '4' });
-            ShowScan(new ScanState(true, held, m.Key, index + 1, list.Items.Count, null));
-            if (held) { scanS = 95; UpdateScan(); }
+            if (running) ShowScan(new ScanState(true, held, m.Key, index + 1, list.Items.Count, null));
+            if (running && held) { scanS = 95; UpdateScan(); }
         }
 
         private void UpdateScan()
