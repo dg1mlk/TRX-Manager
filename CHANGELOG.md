@@ -8,7 +8,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ### Hinweis
 - Senden über Satelliten (IC-7110 und IC-705) ist noch nicht am Funkgerät erprobt, nur mit simuliertem Gerät. Bitte zuerst mit kleiner Leistung oder an einer Kunstantenne senden und die Sendefrequenz am Gerät prüfen.
-- Auch die anderen Neuerungen sind überwiegend nur mit simulierten Geräten geprüft, besonders „Schnell lesen“, der Suchlauf und die scharfe Schrift.
+- Auch die anderen Neuerungen sind überwiegend nur mit simulierten Geräten geprüft, besonders „Schnell lesen“, der Suchlauf (auch über 2 m und 70 cm zusammen), das feste Band-Scope und die scharfe Schrift.
 - Noch offen: Am IC-7110 öffnete ein Relais mit Ablage (DUP−) beim Rufton 1750 Hz nicht. Die Ursache ist nicht geklärt. Das Programm prüft die Sendefrequenz jetzt und bricht mit einer Meldung ab, wenn sie nicht stimmt.
 - Die Aufnahme nach dem Rufton ist ab Werk aus.
 - Die DTMF-Tastatur ist noch nicht am Funkgerät erprobt. Ob ein Relais die Töne annimmt, hängt auch vom eingestellten Pegel ab.
