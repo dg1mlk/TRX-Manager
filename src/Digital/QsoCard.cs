@@ -249,7 +249,7 @@ internal sealed class QsoCard : Control
         {
             var dot = new Rectangle(x + i * 14, r.Y + r.Height / 2 - Px(4), Px(9), Px(9));
             if (i < count) { using var brush = new SolidBrush(FtxLook.Own); g.FillEllipse(brush, dot); }
-            else { using var pen = new Pen(t.Muted, 1.5f); g.DrawEllipse(pen, dot); }
+            else { using var pen = new Pen(t.Muted, Px(1.5f)); g.DrawEllipse(pen, dot); }
         }
         return x;
     }

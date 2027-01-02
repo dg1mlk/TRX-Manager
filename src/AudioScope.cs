@@ -177,7 +177,7 @@ namespace Ft991aBackup
             {
                 on = active;
                 lv = level; pk = peak;
-                if (mode == 0) { wave = new float[(int)area.Width * Steps[timeBase]]; Trigger(wave); }
+                if (mode == 0) { wave = new float[(int)(area.Width / ScreenScale) * Steps[timeBase]]; Trigger(wave); }
                 else if (mode == 1 && spectrum != null) spec = (float[])spectrum.Clone();
             }
             var trace = Color.FromArgb(170, 215, 255);
@@ -189,11 +189,11 @@ namespace Ft991aBackup
                 // Automatische Verstärkung: Spitzenwert auf etwa 80 % der Höhe (leises USB-Audio wäre sonst eine flache Linie)
 
                 float gain = (float)Math.Min(300, 0.8 / Math.Max(pk, 1e-4));
-                int spp = Steps[timeBase];
+                float spp = Steps[timeBase] / ScreenScale; // gleiche Zeitspanne bei jeder Skalierung
 
                 Func<float, float> yOf = v => mid - Math.Max(-1f, Math.Min(1f, v * gain)) * area.Height / 2;
 
-                if (spp == 1) for (int i = 0; i < wave.Length; i++) pts[i] = new PointF(area.X + i, yOf(wave[i]));
+                if (spp <= 1) for (int i = 0; i < wave.Length; i++) pts[i] = new PointF(area.X + i / spp, yOf(wave[i]));
 
                 else
 
@@ -203,7 +203,7 @@ namespace Ft991aBackup
 
                     pts = null;
 
-                    using (var p = new Pen(trace, 1.2f))
+                    using (var p = new Pen(trace, Px(1.2f)))
 
                         for (int x = 0; x * spp < wave.Length; x++)
 
@@ -211,7 +211,7 @@ namespace Ft991aBackup
 
                             float lo = float.MaxValue, hi = float.MinValue;
 
-                            for (int k = Math.Max(0, x * spp - 1); k < Math.Min(wave.Length, (x + 1) * spp); k++) { lo = Math.Min(lo, wave[k]); hi = Math.Max(hi, wave[k]); }
+                            for (int k = Math.Max(0, (int)(x * spp) - 1); k < Math.Min(wave.Length, (int)((x + 1) * spp)); k++) { lo = Math.Min(lo, wave[k]); hi = Math.Max(hi, wave[k]); }
 
                             g.DrawLine(p, area.X + x, yOf(hi), area.X + x, yOf(lo) + 0.5f);
 
@@ -228,7 +228,7 @@ namespace Ft991aBackup
                 spanText = (ms < 10 ? ms.ToString("0.0") : ms.ToString("0")) + " ms";
 
                 if (gain > 1.5f) using (var gf = new Font("Segoe UI", 7f)) TextRenderer.DrawText(g, "×" + gain.ToString("0"), gf, new Point((int)area.X + Px(2), (int)area.Y + 1), Color.FromArgb(120, trace));
-                if (pts != null && pts.Length > 1) using (var p = new Pen(trace, 1.2f)) g.DrawLines(p, pts);
+                if (pts != null && pts.Length > 1) using (var p = new Pen(trace, Px(1.2f))) g.DrawLines(p, pts);
             }
             else if (on && mode == 1 && spec != null && spec.Length > 1)
             {
@@ -239,7 +239,7 @@ namespace Ft991aBackup
                     double v = Math.Max(0, Math.Min(1, (spec[i] - floor) / 50.0));
                     pts[i] = new PointF(area.X + area.Width * i / (spec.Length - 1), (float)(area.Bottom - v * area.Height));
                 }
-                using (var p = new Pen(SpectrumColors.Line, 1.2f)) g.DrawLines(p, pts);
+                using (var p = new Pen(SpectrumColors.Line, Px(1.2f))) g.DrawLines(p, pts);
             }
             else if (on && mode == 3) DrawEqualizer(g, area);
             else if (on && mode == 2)
@@ -265,7 +265,9 @@ namespace Ft991aBackup
             using (var b = new SolidBrush(Color.FromArgb(120, 128, 140)))
             using (var sfC = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
             {
-                g.DrawString(L.T(Names[mode]) + (mode == 0 && spanText.Length > 0 ? " · " + spanText : ""), f11, b, Width / 2f, Height - LabelH / 2f - 1, sfC);
+                string caption = L.T(Names[mode]) + (mode == 0 && spanText.Length > 0 ? " · " + spanText : "");
+                if (mode == 0 && g.MeasureString(caption, f11).Width > Width) caption = spanText; // im schmalen Feld nur die Zeitspanne, sonst fehlte vorn ein Stück
+                g.DrawString(caption, f11, b, Width / 2f, Height - LabelH / 2f - 1, sfC);
                 if (!on) using (var t = new SolidBrush(Color.FromArgb(174, 182, 194))) g.DrawString(L.T("Audio aus"), f11, t, Width / 2f, (Height - LabelH) / 2f, sfC);
             }
             g.ResetClip();

@@ -450,12 +450,12 @@ namespace Ft991aBackup
                     int w = Width - 2;
                     var pts = new PointF[w];
                     for (int x = 0; x < w; x++) pts[x] = new PointF(x + 1, (float)(specH - Level(d, x, w) / 160.0 * (specH - Px(3))));
-                    using (var p = new Pen(SpectrumColors.Line, 1.2f)) g.DrawLines(p, pts);
+                    using (var p = new Pen(SpectrumColors.Line, Px(1.2f))) g.DrawLines(p, pts);
                 }
                 if (highHz > lowHz && MarkerHz >= lowHz && MarkerHz <= highHz)
                 {
                     float x = XOf(MarkerHz);
-                    using (var p = new Pen(Color.FromArgb(220, 255, 90, 80), 1.5f)) g.DrawLine(p, x, 1, x, Height - LabelH);
+                    using (var p = new Pen(Color.FromArgb(220, 255, 90, 80), Px(1.5f))) g.DrawLine(p, x, 1, x, Height - LabelH);
                 }
                 if (hoverX >= 0 && highHz > lowHz)
                 {

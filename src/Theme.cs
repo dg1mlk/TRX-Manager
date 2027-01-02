@@ -232,7 +232,7 @@ namespace Ft991aBackup
             TextRenderer.DrawText(g, Text, Font, textRect, fg, TextFlags);
 
             if (Focused && ShowFocusCues && Kind != ButtonKind.Tab)
-                using (var p = new Pen(t.Accent, 1.5f))
+                using (var p = new Pen(t.Accent, Px(1.5f)))
                 using (var path = Theme.RoundRect(new RectangleF(1.5f, 1.5f, Width - Px(3.5f), Height - Px(3.5f)), Px(5))) g.DrawPath(p, path);
         }
 
@@ -297,7 +297,7 @@ namespace Ft991aBackup
                 var color = Enabled ? BarSurface.Caption : t.Muted;
                 using (var b = new SolidBrush(color))
                     e.Graphics.FillPolygon(b, new[] { new PointF(x, y - Px(2.5f)), new PointF(x + Px(3), y - Px(2.5f)), new PointF(x + Px(7.5f), y - Px(6)), new PointF(x + Px(7.5f), y + Px(6)), new PointF(x + Px(3), y + Px(2.5f)), new PointF(x, y + Px(2.5f)) });
-                using (var p = new Pen(color, 1.4f)) { e.Graphics.DrawArc(p, x + Px(5), y - Px(3.5f), Px(6), Px(7), -55, 110); e.Graphics.DrawArc(p, x + Px(4), y - Px(6.5f), Px(11), Px(13), -55, 110); }
+                using (var p = new Pen(color, Px(1.4f))) { e.Graphics.DrawArc(p, x + Px(5), y - Px(3.5f), Px(6), Px(7), -55, 110); e.Graphics.DrawArc(p, x + Px(4), y - Px(6.5f), Px(11), Px(13), -55, 110); }
                 e.Graphics.SmoothingMode = SmoothingMode.None;
             }
             if (e.Index >= 0)

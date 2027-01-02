@@ -278,7 +278,7 @@ namespace Ft991aBackup
                     double v = Math.Max(0, Math.Min(1, (lastLine[x] - floorDb) / 45.0));
                     pts[x] = new PointF(x + 1, (float)(SpecH - v * (SpecH - Px(3))));
                 }
-                using (var p = new Pen(SpectrumColors.Line, 1f)) g.DrawLines(p, pts);
+                using (var p = new Pen(SpectrumColors.Line, Px(1f))) g.DrawLines(p, pts);
             }
             using (var b = new SolidBrush(muted))
             using (var sfC = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })

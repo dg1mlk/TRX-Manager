@@ -217,7 +217,7 @@ namespace Ft991aBackup
             var color = v.Kind switch { RelayView.Sign.Heard => t.Success, RelayView.Sign.Unsure => t.Warn, _ => t.Muted };
             g.SmoothingMode = SmoothingMode.AntiAlias;
             if (v.Kind is RelayView.Sign.Heard or RelayView.Sign.Unsure) using (var b = new SolidBrush(color)) g.FillEllipse(b, Px(14), Px(9), Px(9), Px(9));
-            else if (v.Kind == RelayView.Sign.Expected) using (var p = new Pen(color, 1.5f)) g.DrawEllipse(p, Px(14), Px(9), Px(8), Px(8));
+            else if (v.Kind == RelayView.Sign.Expected) using (var p = new Pen(color, Px(1.5f))) g.DrawEllipse(p, Px(14), Px(9), Px(8), Px(8));
             g.SmoothingMode = SmoothingMode.None;
 
             int top = 1, line = Px(24), lower = Px(24), left = Px(32);

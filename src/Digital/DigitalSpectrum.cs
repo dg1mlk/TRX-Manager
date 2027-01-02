@@ -263,7 +263,7 @@ internal sealed class DigitalSpectrum : Control
             for (int i = 0; i < Bins; i++)
                 trace[i] = new PointF((i + 1) * width / (float)Bins, plotHeight * (1 - NormalizeLevel(levels[i])));
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using var pen = new Pen(Transmitting ? TxColor : ForeColor, 1.5f);
+            using var pen = new Pen(Transmitting ? TxColor : ForeColor, Px(1.5f));
             graphics.DrawLines(pen, trace);
             graphics.SmoothingMode = SmoothingMode.None;
         }

@@ -183,7 +183,7 @@ namespace Ft991aBackup.Satellites
 
             var sat = runs ? t.Success : t.Accent;
             if (!small)
-                using (var p = new Pen(Color.FromArgb(150, t.IsDark ? Color.White : t.Text), 1.2f) { DashStyle = DashStyle.Dot }) globe.Draw(g, p, around);
+                using (var p = new Pen(Color.FromArgb(150, t.IsDark ? Color.White : t.Text), Px(1.2f)) { DashStyle = DashStyle.Dot }) globe.Draw(g, p, around);
             if (below is { } s)
             {
                 using (var b = new SolidBrush(Color.FromArgb(runs ? 64 : 44, sat))) globe.FillCircle(g, b, s, s.Footprint);
@@ -194,7 +194,7 @@ namespace Ft991aBackup.Satellites
             if (globe.Project(home, out var h)) Dot(g, h, small ? Px(2.5f) : Px(4), t.Warn);
             if (below is { } at && globe.Project(at, out var q)) Dot(g, q, small ? Px(3) : Px(5.5f), sat);
             g.Restore(state);
-            using (var p = new Pen(Theme.Mix(t.Surface, t.IsDark ? t.Accent : t.Muted, 0.45f), 1.2f)) g.DrawEllipse(p, view);
+            using (var p = new Pen(Theme.Mix(t.Surface, t.IsDark ? t.Accent : t.Muted, 0.45f), Px(1.2f))) g.DrawEllipse(p, view);
         }
 
         private static void Dot(Graphics g, PointF at, float r, Color color)
