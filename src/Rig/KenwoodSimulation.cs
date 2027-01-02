@@ -126,7 +126,7 @@ namespace Ft991aBackup
                     if (arg.Length == 11 && Num(arg) >= 0) return Set(c, () => { FrequencyHz = Num(arg); if (Function == 2) Function = 0; });
                     return "?;";
                 case "FB": return arg.Length == 0 ? "FB" + (SplitHz > 0 ? SplitHz : FrequencyHz).ToString("D11") + ";" : "?;";
-                case "FR": if (arg.Length == 0) return "FR" + Function + ";"; if (arg == "0" || arg == "1" || arg == "2") return Set(c, () => { Function = arg[0] - '0'; if (Function == 2) LoadChannel(); }); return "?;";
+                case "FR": if (arg.Length == 0) return "FR" + Function + ";"; if (arg == "0" || arg == "1" || arg == "2") return Set(c, () => SelectFunction(arg[0] - '0')); return "?;";
                 case "FT": return arg.Length == 0 ? "FT" + (SplitHz > 0 ? 1 : Math.Min(Function, 1)) + ";" : "?;";
                 case "MD": if (arg.Length == 0) return "MD" + Mode + ";"; if (arg.Length == 1 && "1234579".IndexOf(arg[0]) >= 0 || arg == "6") return Set(c, () => { Mode = arg[0]; if (!KenwoodMode.HasDataMode(Mode)) Data = false; }); return "?;";
                 case "DA":
@@ -230,6 +230,16 @@ namespace Ft991aBackup
             string[] m;
             if (!Memories.TryGetValue(ch, out m) || m[0] == null) return EmptyMemory;
             return second ? (m[1] ?? m[0]) : m[0];
+        }
+
+        private (long Hz, char Mode, bool Data)? vfo; // Stand beim Wechsel in den Speicherbetrieb
+
+        private void SelectFunction(int to)
+        {
+            if (to == 2 && Function != 2) vfo = (FrequencyHz, Mode, Data);
+            if (to != 2 && Function == 2 && vfo is { } v) { (FrequencyHz, Mode, Data) = v; vfo = null; }
+            Function = to;
+            if (to == 2) LoadChannel();
         }
 
         private void LoadChannel()
