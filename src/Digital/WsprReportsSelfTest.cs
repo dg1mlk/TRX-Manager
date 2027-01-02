@@ -151,7 +151,7 @@ internal static class WsprReportsSelfTest
     {
         string rows = Rows;
         TxGuard.SetCallsign("W9XYZ");
-        using var host = new System.Windows.Forms.Form { ClientSize = new Size(1510, 260), ShowInTaskbar = false };
+        using var host = new System.Windows.Forms.Panel { ClientSize = new Size(1510, 260) }; // kein Fenster: Windows begrenzt es auf den Bildschirm
         using var panel = new WsprReportsPanel(() => false, (_, _) => Task.FromResult(rows)) { Dock = System.Windows.Forms.DockStyle.Fill };
         host.Controls.Add(panel);
         _ = host.Handle;
