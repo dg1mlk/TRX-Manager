@@ -38,6 +38,8 @@ internal sealed class QsoPanel : Panel
     private Control? cardHost;
 
     internal event Action? ResumeClicked, CancelClicked;
+    /// <summary>Gegenstation, Schritt oder Zustand neu gezeigt.</summary>
+    internal event Action? FlowShown;
     internal event Action<QsoStep>? StepChosen;
     internal event Action<FtxSpot>? SpotClicked;
 
@@ -256,6 +258,7 @@ internal sealed class QsoPanel : Panel
         if (asked != Asks || question.Visible && question.Height != QuestionHeight(ClientSize.Width - Padding.Horizontal) || card.Visible != QsoFlow.IsFtx(flow.Mode)) Arrange();
         PlaceQuestion(ClientSize.Width - Padding.Horizontal);
         card.Invalidate();
+        FlowShown?.Invoke();
     }
 
     /// <summary>Rückfrage oder Wartezustand ist zu sehen.</summary>

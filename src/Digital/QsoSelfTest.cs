@@ -685,6 +685,54 @@ internal static class QsoSelfTest
         Check(list.Items.Count == 500 && page.MessagesTitle == L.F("Meldungen ({0} von {1})", 500, 1000), "CQ only: Obergrenze, " + page.MessagesTitle);
         page.CqOnly.Checked = false;
         Check(list.Items.Count == 1000, "Obergrenze ohne Filter");
+        StationFilter(page);
+    }
+
+    /// <summary>Filter „nur Station“: alles von und an die Gegenstation, schließt „CQ only“ aus und endet mit dem Kontakt. Dazu die Rapporte in Karte und Statuszeile.</summary>
+    private static void StationFilter(DigitalPage page)
+    {
+        var list = page.Messages;
+        string me = TxGuard.Callsign;
+        string[] Shown(int count) => [.. list.Items.OfType<FtxSpot>().Take(count).Select(s => s.Message)];
+        void Hear(string message) => page.TestReceive(new FtxSpot("FT8", TimeSync.UtcNow, -5, 0, 1000, message));
+        page.TestSelect("FT4"); page.TestSelect("FT8"); // ohne Gegenstation
+        page.CqOnly.Checked = true;
+        page.StationOnly.Checked = true;
+        Check(!page.CqOnly.Checked && list.Items.Count == 1000 && page.StationOnly.Text == L.T("nur Station"), "nur Station: ohne Kontakt alles, CQ only aus");
+        page.TestClick(new FtxSpot("FT8", TimeSync.UtcNow, -9, 0, 1000, "CQ OH8XYZ KP34"));
+        Check(page.StationOnly.Text == L.F("nur {0}", "OH8XYZ") && list.Items.Count < 50, "nur Station: " + page.StationOnly.Text + " " + list.Items.Count);
+        string[] heard = ["G4ABC OH8XYZ -12", "OH8XYZ G4ABC R-05", "CQ K1ABC FN42", "VK2XYZ F5ABC RR73", me + " I2XYZ -12", "G4ABC <OH8XYZ> RR73", QsoPanel.SentMark + "K1ABC " + me + " JO31", QsoPanel.SentMark + "OH8XYZ " + me + " JO31"];
+        foreach (var m in heard) Hear(m);
+        string[] wanted = [heard[7], heard[5], heard[4], heard[1], heard[0]];
+        Check(Shown(5).SequenceEqual(wanted), "nur Station: " + string.Join(" | ", Shown(5)));
+        Check(page.MessagesTitle == L.F("Meldungen ({0} von {1})", list.Items.Count, 1000), "nur Station: " + page.MessagesTitle);
+        page.CqOnly.Checked = true;
+        Check(!page.StationOnly.Checked && Shown(20).All(m => m.StartsWith("CQ ", StringComparison.Ordinal) || QsoFlow.IsFor(m, me)), "CQ only schaltet „nur Station“ aus");
+        page.CqOnly.Checked = false;
+        Check(list.Items.Count == 1000, "nur Station: danach wieder alles");
+
+        // Rapporte: gegeben und erhalten, unabhängig davon, wer CQ gerufen hat
+        foreach (var (click, sent, reply, summary) in new[] { ("CQ OH8XYZ KP34", "OH8XYZ {0} R-09", "{0} OH8XYZ -12", "-09 -12"), ("{0} OH8XYZ KP34", "OH8XYZ {0} -09", "{0} OH8XYZ R-12", "-09 -12") })
+        {
+            var f = new QsoFlow();
+            f.Reset("FT8");
+            FtxSpot S(string m) => new("FT8", TimeSync.UtcNow, -9, 0, 1000, string.Format(System.Globalization.CultureInfo.InvariantCulture, m, me));
+            f.Click(S(click), me);
+            using var card = new QsoCard(f, new QsoRunner(f));
+            Check(card.TestReports == "", "Rapporte: noch keiner bekannt, " + card.TestReports);
+            bool answered = sent.Contains("R-", StringComparison.Ordinal); // er ruft CQ: sein Rapport kommt zuerst
+            if (answered) f.Receive(S(reply), me); else f.Sent(S(sent).Message, me, "");
+            Check(card.TestReports == (answered ? $"{L.T("gegeben")} – {L.T("erhalten")} -12" : $"{L.T("gegeben")} -09 {L.T("erhalten")} –"), "Rapporte: einer bekannt, " + card.TestReports);
+            if (answered) f.Sent(S(sent).Message, me, ""); else f.Receive(S(reply), me);
+            f.Finish();
+            Check(card.TestReports == $"{L.T("gegeben")} -09 {L.T("erhalten")} -12" && f.Summary.Contains("OH8XYZ", StringComparison.Ordinal) && f.Summary.EndsWith($"{L.T("gegeben")} -09  ·  {L.T("erhalten")} -12", StringComparison.Ordinal), "Rapporte: " + card.TestReports + " / " + f.Summary);
+        }
+        // Ende des Kontakts: Liste zeigt wieder alles, der Haken bleibt für die nächste Station
+        page.StationOnly.Checked = true;
+        page.TestClick(new FtxSpot("FT8", TimeSync.UtcNow, -9, 0, 1000, "CQ OH8XYZ KP34"));
+        Hear(me + " OH8XYZ 73");
+        Check(page.StationOnly.Checked && page.StationOnly.Text == L.T("nur Station") && list.Items.Count == 1000, "nur Station: nach dem Ende, " + page.StationOnly.Text + " " + list.Items.Count);
+        page.StationOnly.Checked = false;
     }
 
     /// <summary>Ansichten „Kontakt“ und „CQ-Kacheln“: Umschalten, Klick auf einen Schritt, schmales Fenster, andere Betriebsarten.</summary>

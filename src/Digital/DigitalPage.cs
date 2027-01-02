@@ -79,6 +79,10 @@ internal sealed class DigitalPage : Panel
     private readonly ModernButton viewContact = new(L.T("Kontakt"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty }, viewTiles = new(L.T("CQ-Kacheln"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
     /// <summary>Nur in FT8/FT4: Die Liste zeigt bloß CQ-Rufe und Meldungen an mich. Alles andere (Kacheln, Kontakt, Logbuch) bekommt weiter jede Meldung.</summary>
     private readonly ModernCheck cqOnly = new() { Text = "CQ only", AutoSize = false, Height = 28, Margin = new Padding(0, 0, 14, 0) };
+    private readonly ModernCheck stationOnly = new() { AutoSize = false, Height = 28, Margin = new Padding(0, 0, 14, 0) };
+    private string filterStation = "";
+    private long refilled;
+    private readonly System.Windows.Forms.Timer clockTimer = new() { Interval = 30000 };
     /// <summary>Alle Meldungen, neueste zuerst; ftxList zeigt davon, was der Filter durchlässt.</summary>
     private readonly List<FtxSpot> ftxSpots = [];
     private readonly QsoFlow flow = new();
@@ -172,22 +176,29 @@ internal sealed class DigitalPage : Panel
         tiles.CallDoubleClicked += CallAtOnce;
         tiles.ShowFox = () => flow.Dxpedition && flow.Partner.Length > 0 && !flow.Done;
         transmit.ToneChanged += ShowCallTone;
-        viewSwitch.Controls.AddRange([cqOnly, viewContact, viewTiles]);
+        viewSwitch.Controls.AddRange([cqOnly, stationOnly, viewContact, viewTiles]);
         cqOnly.Width = cqOnly.PreferredSize.Width;
-        cqOnly.Checked = FtxLook.LoadCqOnly();
-        cqOnly.CheckedChanged += (_, _) => FillFtx();
-        cqOnly.Click += (_, _) => FtxLook.SaveView(qso.View, cqOnly.Checked);
+        cqOnly.Checked = FtxLook.LoadFilter() == FtxFilter.Cq;
+        stationOnly.Checked = FtxLook.LoadFilter() == FtxFilter.Station;
+        NameStationFilter();
+        // höchstens einer von beiden
+        cqOnly.CheckedChanged += (_, _) => { if (cqOnly.Checked) stationOnly.Checked = false; FillFtx(); };
+        stationOnly.CheckedChanged += (_, _) => { if (stationOnly.Checked) cqOnly.Checked = false; FillFtx(); };
+        cqOnly.Click += (_, _) => FtxLook.SaveView(qso.View, Filter);
+        stationOnly.Click += (_, _) => FtxLook.SaveView(qso.View, Filter);
+        qso.FlowShown += FollowStation;
         viewContact.Click += (_, _) => ChooseFtxView(FtxView.Contact);
         viewTiles.Click += (_, _) => ChooseFtxView(FtxView.Tiles);
         var viewTips = new ModernTip();
         viewTips.SetToolTip(viewContact, L.T("Liste der Meldungen, daneben der laufende Kontakt mit allen Schritten und dem Verlauf."));
         viewTips.SetToolTip(viewTiles, L.T("Stationen, die gerade CQ rufen, als Kacheln neben der Liste. In einem schmalen Fenster bleibt nur die Liste."));
         viewTips.SetToolTip(cqOnly, L.T("Nur CQ-Rufe in der Liste zeigen. Meldungen an dich bleiben sichtbar. Ohne Haken sind alle Meldungen wieder da."));
+        viewTips.SetToolTip(stationOnly, L.T("Nur Meldungen von und an die Station, mit der du arbeitest oder auf die du wartest, auch ihre Meldungen an andere. Meldungen an dich bleiben sichtbar. Ohne Kontakt und nach seinem Ende zeigt die Liste alles."));
         void ChooseFtxView(FtxView view)
         {
             if (view == qso.View) return;
             SetFtxView(view);
-            FtxLook.SaveView(view, cqOnly.Checked);
+            FtxLook.SaveView(view, Filter);
         }
         qso.ResumeClicked += () =>
         {
@@ -219,7 +230,8 @@ internal sealed class DigitalPage : Panel
             StopRunner();
             PrepareStep(true);
         };
-        QsoPanel.OnItemClick(ftxList, spot => AnswerSpot(spot));
+        // Gerade neu gefüllt: Der zweite Klick eines Doppelklicks träfe eine andere Zeile
+        QsoPanel.OnItemClick(ftxList, spot => { if (Environment.TickCount64 - refilled > SystemInformation.DoubleClickTime) AnswerSpot(spot); });
         ftxList.Cursor = Cursors.Hand;
         ftxHead.SizeChanged += (_, _) => { ftxHead.Invalidate(); ftxList.Invalidate(); };
         wsprList.MouseClick += (_, e) => { if (wsprList.IndexFromPoint(e.Location) >= 0) transmit.Say(BeaconHint); };
@@ -275,6 +287,8 @@ internal sealed class DigitalPage : Panel
         new ModernTip().SetToolTip(clockFix, L.T("Stellt die Programmzeit nach einem Zeitserver (PTB bzw. pool.ntp.org). Die Windows-Uhr bleibt unverändert."));
         clockFix.Click += async (_, _) => await FixClock();
         clockHide.Tick += (_, _) => { clockHide.Stop(); clockBar.Visible = false; };
+        clockTimer.Tick += (_, _) => { if (NeedsClock && TimeSync.Due) CheckClock(); };
+        clockTimer.Start();
         UpdateResultTabs();
 
         // Oben: Frequenztabelle, bei WSPR im breiten Fenster die Ergebnisse, ganz rechts das Spektrum mit Wasserfall.
@@ -860,7 +874,7 @@ internal sealed class DigitalPage : Panel
                 break;
             case QsoAction.Finish:
                 flow.Finish();
-                ShowRunner(L.F("Kontakt mit {0} beendet.", flow.Partner));
+                ShowRunner(flow.Summary);
                 break;
             case QsoAction.Ask:
                 ShowRunner(AskHint);
@@ -1078,6 +1092,7 @@ internal sealed class DigitalPage : Panel
     {
         if (Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_ANSICHT") is { } wanted) SetFtxView(wanted == "kacheln" ? FtxView.Tiles : FtxView.Contact);
         cqOnly.Checked = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_CQ") == "1";
+        stationOnly.Checked = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_CQ") == "station";
         TxGuard.SetCallsign("W9XYZ");
         clockBar.Visible = false;
         modeBar.Mode = demoMode;
@@ -1324,7 +1339,7 @@ internal sealed class DigitalPage : Panel
         if (next.Mode != selection.Mode && statusOfMode) ShowReception(ReceptionText());
         selection = next;
         using var pause = new RedrawPause(this); // alle Zwischenstände der neuen Anordnung überspringen
-        if (cqOnly.Checked) FillFtx(); // gilt in der Automatik nicht
+        if (Filter != FtxFilter.None) FillFtx(); // gilt in der Automatik nicht
         transmit.SetSelection(next);
         qso.ShowFlow();
         spectrum.EnableTuning(selection.CanSelectAudio);
@@ -1338,7 +1353,7 @@ internal sealed class DigitalPage : Panel
     // ---------------------------------------------------------------- Uhrzeit (WSPR, FT8, FT4)
 
     /// <summary>
-    /// Bei zeitkritischen Betriebsarten die PC-Uhr per Zeitserver prüfen (höchstens alle 10 Minuten, force: sofort).
+    /// Bei zeitkritischen Betriebsarten die PC-Uhr per Zeitserver prüfen (alle 10 Minuten, force: sofort).
     /// Die Leiste erscheint nur, wenn die Abweichung über 0,5 s liegt; ohne Internet bleibt sie aus.
     /// </summary>
     private async void CheckClock(bool force = false)
@@ -1352,7 +1367,7 @@ internal sealed class DigitalPage : Panel
         clockChecking = true;
         try
         {
-            if (force || TimeSync.LastOffset is null || DateTime.UtcNow - TimeSync.LastCheckUtc > TimeSpan.FromMinutes(10))
+            if (force || TimeSync.LastOffset is null || TimeSync.Due)
                 await TimeSync.MeasureAsync();
         }
         finally { clockChecking = false; }
@@ -1626,7 +1641,30 @@ internal sealed class DigitalPage : Panel
     /// <summary>Der Filter gilt nur, wo sein Haken zu sehen ist, nicht in der Automatik.</summary>
     private bool CqFilter => cqOnly.Checked && QsoFlow.IsFtx(selection.Mode);
 
-    private bool InFtxList(FtxSpot spot) => !CqFilter || FtxLook.IsCq(spot) || !FtxLook.IsSent(spot) && FtxLook.IsMine(spot);
+    private bool StationFilter => filterStation.Length > 0 && stationOnly.Checked && QsoFlow.IsFtx(selection.Mode);
+    /// <summary>Gewählter Filter, auch wenn er gerade nicht wirkt.</summary>
+    private FtxFilter Filter => cqOnly.Checked ? FtxFilter.Cq : stationOnly.Checked ? FtxFilter.Station : FtxFilter.None;
+
+    private bool InFtxList(FtxSpot spot) => !CqFilter && !StationFilter || !FtxLook.IsSent(spot) && FtxLook.IsMine(spot)
+        || (CqFilter ? FtxLook.IsCq(spot) : FtxLook.Concerns(spot, filterStation));
+
+    /// <summary>Andere Gegenstation, auch beim Warten auf sie, oder Kontakt zu Ende: Aufschrift und Liste folgen.</summary>
+    private void FollowStation()
+    {
+        string now = flow.Done || !QsoFlow.IsFtx(flow.Mode) ? "" : flow.Partner;
+        if (now == filterStation) return;
+        filterStation = now;
+        NameStationFilter();
+        if (!stationOnly.Checked) return;
+        FillFtx();
+        refilled = Environment.TickCount64;
+    }
+
+    private void NameStationFilter()
+    {
+        stationOnly.Text = filterStation.Length > 0 ? L.F("nur {0}", filterStation) : L.T("nur Station");
+        stationOnly.Width = stationOnly.PreferredSize.Width;
+    }
 
     /// <summary>Liste nach einem Wechsel des Filters neu füllen, in einem Zug gezeichnet.</summary>
     private void FillFtx()
@@ -1739,7 +1777,7 @@ internal sealed class DigitalPage : Panel
 
     private FtxColumns FtxColumnsNow => FtxColumns.For(ftxHead.Width - SystemInformation.VerticalScrollBarWidth);
 
-    private string FtxTitle => CqFilter ? L.F("Meldungen ({0} von {1})", ftxList.Items.Count, ftxSpots.Count) : L.F("Meldungen ({0})", ftxSpots.Count);
+    private string FtxTitle => CqFilter || StationFilter ? L.F("Meldungen ({0} von {1})", ftxList.Items.Count, ftxSpots.Count) : L.F("Meldungen ({0})", ftxSpots.Count);
 
     private void DrawFtxHead(Graphics g)
     {
@@ -1771,7 +1809,10 @@ internal sealed class DigitalPage : Panel
         Cell(own ? "TX" : FtxLook.Snr(s), c.SnrRight - 32, 32, own ? FtxLook.Own : t.Text, TextFormatFlags.Right);
         if (c.Dt >= 0 && !own) Cell(s.Dt.ToString("0.0", CultureInfo.CurrentCulture), c.Dt, 40, t.Muted);
         if (c.Hz >= 0) Cell(s.AudioHz.ToString("0", CultureInfo.InvariantCulture), c.Hz, 46, t.Muted);
-        FtxLook.Message(g, s, FtxLook.List, FtxLook.ListBold, new Rectangle(e.Bounds.X + c.Text, e.Bounds.Y, Math.Max(0, (twice ? e.Bounds.Width - 6 : c.TextRight) - c.Text), e.Bounds.Height));
+        var room = new Rectangle(e.Bounds.X + c.Text, e.Bounds.Y, Math.Max(0, (twice ? e.Bounds.Width - 6 : c.TextRight) - c.Text), e.Bounds.Height);
+        // Was andere an die Station des Kontakts senden, tritt zurück
+        if (StationFilter && !own && !FtxLook.IsMine(s) && !QsoFlow.IsFrom(s.Message, filterStation)) FtxLook.Text(g, FtxLook.Body(s), FtxLook.List, room, t.Muted);
+        else FtxLook.Message(g, s, FtxLook.List, FtxLook.ListBold, room);
         if (c.Land >= 0 && !twice && FtxLook.Land(s) is { } land) Cell(land.Name, c.Land, c.LandRight - c.Land, t.Text);
         if (c.Distance >= 0 && !own && Distance(FtxLocator(s.Message), out var distance, out var bearing))
         {
@@ -1819,6 +1860,7 @@ internal sealed class DigitalPage : Panel
     internal ListBox Messages => ftxList;
     internal string MessagesTitle => FtxTitle;
     internal CheckBox CqOnly => cqOnly;
+    internal CheckBox StationOnly => stationOnly;
 
     private void ClearWspr()
     {
@@ -2149,6 +2191,7 @@ internal sealed class DigitalPage : Panel
             watch.Dispose();
             timer.Dispose();
             runnerTimer.Dispose();
+            clockTimer.Dispose();
             txTimer.Dispose();
             if (capture is { } running)
             {

@@ -142,16 +142,78 @@ internal sealed class QsoCard : Control
             place.Add(flow.Locator);
             if (DigitalPage.Distance(flow.Locator, out var km, out var bearing)) { place.Add(km); place.Add(bearing); }
         }
-        string where = string.Join("  ·  ", place);
-        string report = flow.Done ? L.T("Kontakt beendet") : flow.Received.Length == 0 ? (flow.ReportSent ? L.F("Rapport gesendet {0}", flow.SentReport) : "")
-            : flow.ReportSent ? L.F("Rapport erhalten {0}, gesendet {1}", flow.Received, flow.SentReport) : L.F("Rapport erhalten {0}", flow.Received);
-        var color = flow.Done ? t.Success : quiet;
+        var reports = Reports(g, right - x - (ladder ? 0 : PlaceRoom));
         if (ladder)
         {
-            FtxLook.Text(g, where, FtxLook.Small, new Rectangle(x, 10, Math.Max(0, right - x), 18), quiet);
-            FtxLook.Text(g, report, FtxLook.Small, new Rectangle(x, where.Length > 0 ? 30 : 20, Math.Max(0, right - x), 18), color);
+            // erste Zeile Ort und Ende, zweite Rapporte; was fehlt, lässt keine Lücke
+            bool first = place.Count > 0 || flow.Done;
+            DrawReports(g, reports, x, first ? 28 : 18, 22);
+            int y = reports.Count > 0 ? 10 : 20;
+            if (flow.Done)
+            {
+                string ended = L.T("Kontakt beendet");
+                int w = Math.Min(FtxLook.Width(g, ended, FtxLook.Small), Math.Max(0, right - x));
+                FtxLook.Text(g, ended, FtxLook.Small, new Rectangle(right - w, y, w + 1, 18), t.Success);
+                right -= w + 12;
+            }
+            DrawPlace(g, place, new Rectangle(x, y, Math.Max(0, right - x), 18));
+            return;
         }
-        else FtxLook.Text(g, flow.Done || where.Length == 0 ? report : where, FtxLook.Small, new Rectangle(x, 9, Math.Max(0, right - x), 20), color);
+        int left = right - WidthOf(reports);
+        DrawReports(g, reports, left, 5, 28);
+        DrawPlace(g, place, new Rectangle(x, 9, Math.Max(0, left - (reports.Count > 0 ? ReportGap : 0) - x), 20));
+    }
+
+    /// <summary>Platz, der in der kompakten Karte neben den Rapporten für den Locator bleibt.</summary>
+    private const int PlaceRoom = 40;
+    private const int ReportGap = 14, ValueWidth = 28;
+    private readonly record struct ReportPart(string Name, int NameWidth, string Value, bool Given);
+
+    /// <summary>Ort der Gegenstation; was nicht passt, entfällt von hinten, statt abgeschnitten zu werden.</summary>
+    private static void DrawPlace(Graphics g, List<string> place, Rectangle r)
+    {
+        while (place.Count > 1 && FtxLook.Width(g, string.Join("  ·  ", place), FtxLook.Small) > r.Width) place.RemoveAt(place.Count - 1);
+        FtxLook.Text(g, string.Join("  ·  ", place), FtxLook.Small, r, Theme.Current.Muted);
+    }
+
+    /// <summary>
+    /// „gegeben -09“ und „erhalten -12“, sobald einer bekannt ist, immer in dieser Reihenfolge; der andere ist bis dahin ein Strich.
+    /// Reicht der Platz nicht, stehen dort kurze Zeichen statt der Wörter.
+    /// </summary>
+    private List<ReportPart> Reports(Graphics g, int room)
+    {
+        if (!flow.ReportSent && flow.Received.Length == 0) return [];
+        string given = flow.ReportSent ? flow.SentReport : NoReport, received = flow.Received.Length > 0 ? flow.Received : NoReport;
+        List<ReportPart> Parts(string a, string b) => [new(a, FtxLook.Width(g, a, FtxLook.Small), given, true), new(b, FtxLook.Width(g, b, FtxLook.Small), received, false)];
+        var words = Parts(L.T("gegeben"), L.T("erhalten"));
+        return WidthOf(words) <= room ? words : Parts("TX", "RX");
+    }
+
+    private const string NoReport = "–";
+
+    private static int WidthOf(List<ReportPart> parts)
+    {
+        int width = 0;
+        foreach (var p in parts) width += p.NameWidth + 6 + ValueWidth + (p.Given ? ReportGap : 0);
+        return width;
+    }
+
+    private static void DrawReports(Graphics g, List<ReportPart> parts, int x, int y, int height)
+    {
+        var t = Theme.Current;
+        foreach (var p in parts)
+        {
+            FtxLook.Text(g, p.Name, FtxLook.Small, new Rectangle(x, y + 1, p.NameWidth + 1, height), t.Muted);
+            x += p.NameWidth + 6;
+            FtxLook.Text(g, p.Value, FtxLook.Bold, new Rectangle(x, y, ValueWidth + 2, height), p.Value == NoReport ? t.Muted : p.Given ? FtxLook.Own : t.Text);
+            x += ValueWidth + ReportGap;
+        }
+    }
+
+    /// <summary>Für den Selbsttest: Beschriftung und Werte, wie sie in der Karte stehen.</summary>
+    internal string TestReports
+    {
+        get { using var g = CreateGraphics(); return string.Join(" ", Reports(g, 1000).ConvertAll(p => p.Name + " " + p.Value)); }
     }
 
     /// <summary>Farbe des aktuellen Schritts: läuft = eigene Sendung, nur vorbereitet = Akzent.</summary>
