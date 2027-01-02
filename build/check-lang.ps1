@@ -24,6 +24,12 @@ Get-ChildItem (Join-Path $root 'src') -Recurse -Filter *.cs | ForEach-Object {
     }
 }
 foreach ($k in $indirect) { if (-not $table.ContainsKey($k)) { $missing.Add("(indirekt): $k") } }
+# Namen der Menügruppen (Tabs); reine Betriebsarten wie SSB brauchen keine Übersetzung
+foreach ($line in [IO.File]::ReadAllLines((Join-Path $root 'src\Data\menues\gruppen.txt'), [Text.Encoding]::UTF8)) {
+    if ($line.Length -eq 0 -or $line.StartsWith('#')) { continue }
+    $k = $line.Split([char]0x00A6)[1]
+    if ($k -cnotmatch '^[A-Z]{2,4}$' -and -not $table.ContainsKey($k)) { $missing.Add("(Menügruppe): $k") }
+}
 $missing | Sort-Object -Unique | ForEach-Object { Write-Host "Ohne Übersetzung: $_" }
 if ($bad -or $missing.Count -gt 0) { exit 1 }
 Write-Host "Übersetzungen vollständig ($($table.Count) Texte, 5 Sprachen)."

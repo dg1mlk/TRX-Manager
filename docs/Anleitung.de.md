@@ -463,6 +463,11 @@ Der Reiter zeigt alle 153 Menüpunkte des FT-991A.
 - Werte stehen im CAT-Format (Befehl `EX` im CAT-Handbuch). Die Länge des Werts muss gleich bleiben.
 - Gelb = geändert, Rot = ungültig, wie bei den Speicherkanälen.
 
+**Gruppen:** Die Tabs über der Tabelle teilen die Menüpunkte auf, beim FT-991A nach Betriebsart (SSB, CW, DATA …), bei den anderen Geräten nach Themen (Ton & Filter, Senden, PC & Anschlüsse …). „Alle“ zeigt die ganze Liste.
+- Die Zahl im Tab sagt, wie viele Zeilen zu Suche und Filter passen.
+- Die Suche geht über alle Gruppen: Beim Tippen springt die Anzeige auf „Alle“, ein Klick auf einen Tab engt die Treffer ein. Ist das Suchfeld wieder leer, kommt der vorige Tab zurück.
+- Die Aufteilung ist eine eigene Ordnung des Programms. Die Nummern sind die des Geräts.
+
 **Eigene Bezeichnungen:** Weichen einzelne Bezeichnungen von deinem Gerät ab (Firmware), kannst du sie mit einer Datei `menu_names.txt` neben der Programmdatei korrigieren, eine Zeile je Punkt: `154=PRT/WIRES FREQ`.
 
 **IC-7110, IC-705, IC-7300, TS-590S:** Nach „Aus Gerät lesen“ (Menüs) zeigt der Reiter alle Menüpunkte, die das Gerät meldet.

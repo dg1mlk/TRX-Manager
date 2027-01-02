@@ -1610,6 +1610,21 @@ Angemeldet, aber noch ist keine Meldung eingetroffen. Die nächste erscheint hie
 Noch keine Meldungen: Der Cluster hat die Anmeldung noch nicht bestätigt. Was er schreibt, steht rechts in der Konsole.¦No spots yet: the cluster has not confirmed the sign-in. Its messages are in the console on the right.¦Pas encore de spots : le cluster n'a pas encore confirmé l'identification. Ses messages figurent dans la console à droite.¦Aún no hay avisos: el cluster todavía no ha confirmado el inicio de sesión. Sus mensajes están en la consola de la derecha.¦Ancora nessuno spot: il cluster non ha ancora confermato l'accesso. I suoi messaggi sono nella console a destra.
 Gerät ein- und ausschalten: erst „Live“ starten¦Switch the radio on or off: start “Live” first¦Allumer ou éteindre la radio : démarrez d'abord « Live »¦Encender o apagar la radio: inicie primero «Live»¦Accendere o spegnere la radio: avviare prima «Live»
 TRX Manager läuft¦TRX Manager is running¦TRX Manager est en cours d'exécution¦TRX Manager está en marcha¦TRX Manager è in esecuzione
+Gruppen der Menü-Einstellungen¦Menu setting groups¦Groupes de réglages du menu¦Grupos de ajustes del menú¦Gruppi di impostazioni del menu
+FM & Relais¦FM & repeater¦FM et relais¦FM y repetidor¦FM e ripetitore
+C4FM & WIRES-X¦C4FM & WIRES-X¦C4FM et WIRES-X¦C4FM y WIRES-X¦C4FM e WIRES-X
+Mikrofon-EQ¦Mic EQ¦EQ micro¦EQ micrófono¦EQ microfono
+Leistung & VOX¦Power & VOX¦Puissance et VOX¦Potencia y VOX¦Potenza e VOX
+CAT & PC¦CAT & PC¦CAT et PC¦CAT y PC¦CAT e PC
+Anzeige & Bedienung¦Display & controls¦Affichage et commandes¦Pantalla y controles¦Display e comandi
+Ton & Filter¦Audio & filters¦Audio et filtres¦Audio y filtros¦Audio e filtri
+CW & RTTY¦CW & RTTY¦CW et RTTY¦CW y RTTY¦CW e RTTY
+PC & Anschlüsse¦PC & connectors¦PC et connecteurs¦PC y conectores¦PC e connettori
+Spektrum¦Spectrum¦Spectre¦Espectro¦Spettro
+Anzeige & Töne¦Display & sounds¦Affichage et sons¦Pantalla y sonidos¦Display e suoni
+Bedienung¦Controls¦Commandes¦Controles¦Comandi
+Speicher & Aufnahme¦Memory & recording¦Mémoires et enregistrement¦Memorias y grabación¦Memorie e registrazione
+Digitalfunk & GPS¦Digital voice & GPS¦Voix numérique et GPS¦Voz digital y GPS¦Voce digitale e GPS
 # ---------- Satelliten
 Satelliten¦Satellites¦Satellites¦Satélites¦Satelliti
 Satellit¦Satellite¦Satellite¦Satélite¦Satellite
