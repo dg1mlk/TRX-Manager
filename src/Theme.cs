@@ -240,7 +240,7 @@ namespace Ft991aBackup
             if (bg.A > 0) PaintFace(g, face, bg, Kind == ButtonKind.Tab ? face.Height / 2 : Px(6));
 
             if (JoinLeft) using (var p = new Pen(BarSurface.Behind(this))) g.DrawLine(p, 0, 0, 0, Height);
-            var textRect = ClientRectangle;
+            var textRect = TextArea;
             if (badge > 0)
             {
                 textRect.Width -= BadgeWidth;
@@ -263,6 +263,9 @@ namespace Ft991aBackup
             using (var path = Theme.RoundRect(r, radius))
             using (var b = new SolidBrush(face)) g.FillPath(b, path);
         }
+
+        /// <summary>Bereich, in dessen Mitte die Schrift steht.</summary>
+        protected virtual Rectangle TextArea { get { return ClientRectangle; } }
 
         private static Color Blend(Color a, Color b, float amount)
         {

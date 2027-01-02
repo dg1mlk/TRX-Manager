@@ -1192,7 +1192,7 @@ namespace Ft991aBackup
             string modeText = s != null && s.Valid ? MemoryFields.ModeText(s.Mode) : "";
             FilterWidth.Remember(s);
             display.SetStatus(s, modeText);
-            if (s != null && s.Valid) receiverBar.SetFrequency(s.FrequencyHz);
+            if (s != null && s.Valid) { receiverBar.SetFrequency(s.FrequencyHz); receiverBar.SetMode(s.Mode, s.Transmitting); }
             // AM und FM haben mehr NF-Bandbreite: Spektrum, Kurve und Equalizer bis 5 kHz
             waterfall.Transmitting = s != null && s.Transmitting;
             waterfall.MaxHz = modeText.StartsWith("AM") || modeText.StartsWith("FM") || modeText.Contains("C4FM") || modeText == "WFM" || modeText == "DV" || modeText == "DATA-AM" ? 5000 : 3000;

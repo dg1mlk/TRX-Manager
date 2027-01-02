@@ -43,6 +43,7 @@ namespace Ft991aBackup
             new(3, "Zeichnen", RedrawSelfTest.Run),
             new(2, "Statuszeile digital", Digital.StatusTextSelfTest.Run),
             new(2, "Live-Reiter", LiveAudioSelfTest.Run),
+            new(2, "Sprachprozessor", ProcessorSelfTest.Run),
             new(5, "Abstimmzeile", TuningSelfTest.Run),
             // Senden in digitalen Betriebsarten: nur simulierte Geräte, nichts geht auf Sendung
             new(3, "Senden", Digital.TransmitSelfTest.Run),

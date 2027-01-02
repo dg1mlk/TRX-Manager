@@ -152,6 +152,7 @@ namespace Ft991aBackup
             Level(GSend, "MICG", "MIC GAIN", "Mikrofonverstärkung", "MG", 0, 100, 3, null, 30),
             // Handbuch: 1 = OFF, 2 = ON – das Gerät antwortet und erwartet aber 0 = OFF, 1 = ON (bekannter Fehler im CAT-Handbuch)
             Toggle(GSend, "PROC", "PROC", "Sprachprozessor", "PR0"),
+            Level(GSend, "PROCL", "PROC-Pegel", "Pegel des Sprachprozessors", "PL", 0, 100, 3, null, 50),
             Toggle(GSend, "MICEQ", "MIC-EQ", "Mikrofon-Equalizer", "PR1"),
             Toggle(GSend, "VOX", "VOX", "Sprachsteuerung", "VX"),
             Toggle(GSend, "MONI", "MONI", "Mithören", "ML0", "000", "001"),
@@ -429,7 +430,18 @@ namespace Ft991aBackup
         // ------------------------------------------------------------ Senden (digitale Betriebsarten, Knopf „TX“)
 
         /// <summary>Beim Senden mit dem Knopf „TX“ weiter einstellbar (alles andere wartet auf Empfang).</summary>
-        private static readonly HashSet<string> WhileManualTx = new HashSet<string> { "MICG", "VOX", "PWR", "PROC", "MONI", "MONIL", "AF", "SQL" };
+        private bool processorWarned;
+
+        /// <summary>Digital senden mit eingeschaltetem Sprachprozessor: einmal ins Protokoll, ausschalten muss ihn der Nutzer. Meldet das Gerät den Stand nicht, bleibt es still.</summary>
+        private void WarnProcessor(Ft991a radio, char mode)
+        {
+            if (!rig.ShowsProcessor(mode, true)) return;
+            bool on = radio.QueryFast("PR0;", "PR0") == "PR01;";
+            if (on && !processorWarned) log("⚠ " + L.T("Der Sprachprozessor ist eingeschaltet und verzerrt digitale Signale. Bitte oben in der Leiste ausschalten."));
+            processorWarned = on;
+        }
+
+        private static readonly HashSet<string> WhileManualTx = new HashSet<string> { "MICG", "VOX", "PWR", "PROC", "PROCL", "MONI", "MONIL", "AF", "SQL" };
 
         /// <summary>Beim digitalen Senden einstellbar (Wunsch DG1MLK 2026-12-30).</summary>
         private static readonly HashSet<string> WhileDigitalTx = new HashSet<string> { "MICG", "PWR" };
@@ -625,6 +637,7 @@ namespace Ft991aBackup
                     }
                     reading.Restart();
                     var mod = job.Manual && !job.PcMicrophone ? null : ReadDataMod(radio);
+                    if (!job.Manual) WarnProcessor(radio, plan.Mode);
                     readMs += reading.ElapsedMilliseconds;
                     string wrongInput = mod != null && job.NetworkAudio ? mod.Problem(true) : null;
                     if (wrongInput != null) throw new InvalidOperationException(L.F("Nicht gesendet: {0}", wrongInput));

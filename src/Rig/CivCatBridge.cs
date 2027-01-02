@@ -590,6 +590,8 @@ namespace Ft991aBackup
             Level("RL0", 0x06),   // NR-Stufe 14 06
             Level("NL0", 0x12),   // NB-Stufe 14 12 // ungeprüft am Gerät
             Level("MG", 0x0B),    // Mikrofonverstärkung 14 0B // ungeprüft am Gerät
+            Level("PL", 0x0E),    // Pegel des Sprachprozessors 14 0E // ungeprüft am Gerät
+            ByteFunc("PR0", new byte[] { 0x16, 0x44 }, "0", 0x00, "1", 0x01),               // Sprachprozessor 16 44 // ungeprüft am Gerät
             ByteFunc("VX", new byte[] { 0x16, 0x46 }, "0", 0x00, "1", 0x01),                // VOX (ein nur mit Rufzeichen, siehe TxGuard) // ungeprüft am Gerät
             ByteFunc("NB0", new byte[] { 0x16, 0x22 }, "0", 0x00, "1", 0x01),               // NB
             ByteFunc("NR0", new byte[] { 0x16, 0x40 }, "0", 0x00, "1", 0x01),               // NR
