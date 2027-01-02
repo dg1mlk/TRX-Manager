@@ -20,9 +20,9 @@ internal sealed class DigitalPage : Panel
     private readonly RigControl rig;
     private readonly DigitalModeBar modeBar;
     private readonly DigitalSpectrum spectrum = new();
-    private readonly ModernCombo devices = new() { Width = 210, ItemHeight = DigitalTransmitPanel.FieldItemHeight, AccessibleName = L.T("Audioeingang") };
+    private readonly ModernCombo devices = new() { Width = Px(210), ItemHeight = DigitalTransmitPanel.FieldItemHeight, AccessibleName = L.T("Audioeingang") };
     /// <summary>Ein Feld für Ton vom und zum Gerät; devices und die Tonausgabe erscheinen nur bei getrennter Wahl.</summary>
-    private readonly ModernCombo pair = new() { Width = 210, ItemHeight = DigitalTransmitPanel.FieldItemHeight, SpeakerIcon = true, AccessibleName = L.T("Ton vom und zum Gerät"), Tag = "pair", Margin = new Padding(0, 0, 6, 0) };
+    private readonly ModernCombo pair = new() { Width = Px(210), ItemHeight = DigitalTransmitPanel.FieldItemHeight, SpeakerIcon = true, AccessibleName = L.T("Ton vom und zum Gerät"), Tag = "pair", Margin = new Padding(0, 0, Px(6), 0) };
     private readonly ToolTip deviceTips = new ModernTip();
     private AudioPair[] pairs = [];
     private bool wantSeparate = AudioPair.LoadSeparate(), separate;
@@ -43,43 +43,43 @@ internal sealed class DigitalPage : Panel
         transmit.TestOutput(output);
         ShowPair();
     }
-    private readonly ModernButton refresh = new("⟳") { Width = 34, AccessibleName = L.T("Aktualisieren") };
+    private readonly ModernButton refresh = new("⟳") { Width = Px(34), AccessibleName = L.T("Aktualisieren") };
     private readonly ModernButton reset = new(L.T("Erkennung neu starten"));
     private readonly ModernButton saveImage = new(L.T("Bild speichern …")) { Enabled = false };
     private readonly DigitalTransmitPanel transmit;
     private readonly Label status = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
-    private readonly Label mode = new() { Dock = DockStyle.Top, Height = 22, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+    private readonly Label mode = new() { Dock = DockStyle.Top, Height = Px(22), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly TextBox text = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None };
     private Bitmap? picture;
     private readonly ImageView image = new() { Dock = DockStyle.Fill };
     private ImageWindow? imageWindow;
-    private readonly FlowLayoutPanel imageTools = new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new Padding(12, 0, 0, 0), Visible = false }; // nur beim Bild
-    private readonly ModernButton openImage = new(L.T("Vergrößern")) { Height = 26, Margin = new Padding(0, 0, 6, 0) };
-    private readonly ModernButton turnLeft = new("↺") { Width = 32, Height = 26, Margin = new Padding(0, 0, 6, 0), AccessibleName = L.T("Links drehen") };
-    private readonly ModernButton turnRight = new("↻") { Width = 32, Height = 26, Margin = Padding.Empty, AccessibleName = L.T("Rechts drehen") };
-    private readonly ModernButton openFolder = new(L.T("Ordner öffnen")) { Height = 26, Margin = new Padding(6, 0, 0, 0) };
-    private readonly ModernButton resultText = new(L.T("Text"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
-    private readonly ModernButton resultImage = new(L.T("Bild"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
-    private readonly ModernButton resultWspr = new("WSPR", ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
-    private readonly ListBox wsprList = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 22, BorderStyle = BorderStyle.None, IntegralHeight = false };
-    private readonly Panel wsprHead = new() { Dock = DockStyle.Top, Height = 22 };
+    private readonly FlowLayoutPanel imageTools = new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new Padding(Px(12), 0, 0, 0), Visible = false }; // nur beim Bild
+    private readonly ModernButton openImage = new(L.T("Vergrößern")) { Height = Px(26), Margin = new Padding(0, 0, Px(6), 0) };
+    private readonly ModernButton turnLeft = new("↺") { Width = Px(32), Height = Px(26), Margin = new Padding(0, 0, Px(6), 0), AccessibleName = L.T("Links drehen") };
+    private readonly ModernButton turnRight = new("↻") { Width = Px(32), Height = Px(26), Margin = Padding.Empty, AccessibleName = L.T("Rechts drehen") };
+    private readonly ModernButton openFolder = new(L.T("Ordner öffnen")) { Height = Px(26), Margin = new Padding(Px(6), 0, 0, 0) };
+    private readonly ModernButton resultText = new(L.T("Text"), ButtonKind.Tab) { Height = Px(28), Margin = Padding.Empty };
+    private readonly ModernButton resultImage = new(L.T("Bild"), ButtonKind.Tab) { Height = Px(28), Margin = Padding.Empty };
+    private readonly ModernButton resultWspr = new("WSPR", ButtonKind.Tab) { Height = Px(28), Margin = Padding.Empty };
+    private readonly ListBox wsprList = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = Px(22), BorderStyle = BorderStyle.None, IntegralHeight = false };
+    private readonly Panel wsprHead = new() { Dock = DockStyle.Top, Height = Px(22) };
     private readonly Panel wsprView = new() { Dock = DockStyle.Fill, Visible = false };
     private readonly List<WsprSpot> wsprSpots = [];
-    private static readonly int[] WsprColumns = [6, 50, 136, 192, 304, 376, 432, 488, 546];
+    private static readonly int[] WsprColumns = [Px(6), Px(50), Px(136), Px(192), Px(304), Px(376), Px(432), Px(488), Px(546)];
     // FT8/FT4-Meldungen als Tabelle: UTC, dB, DT, Hz, Nachricht, Entfernung, Richtung
-    private readonly ModernButton resultFtx = new(L.T("Meldungen"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
+    private readonly ModernButton resultFtx = new(L.T("Meldungen"), ButtonKind.Tab) { Height = Px(28), Margin = Padding.Empty };
     private readonly ListBox ftxList = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = FtxLook.ListRow, BorderStyle = BorderStyle.None, IntegralHeight = false };
-    private readonly Panel ftxHead = new() { Dock = DockStyle.Top, Height = 22 };
+    private readonly Panel ftxHead = new() { Dock = DockStyle.Top, Height = Px(22) };
     private readonly Panel ftxView = new() { Dock = DockStyle.Fill, Visible = false };
-    private readonly FlowLayoutPanel resultTabs = new() { Dock = DockStyle.Top, Height = 28, WrapContents = false };
+    private readonly FlowLayoutPanel resultTabs = new() { Dock = DockStyle.Top, Height = Px(28), WrapContents = false };
     private readonly CqTiles tiles;
     // Statuszeile, bei FT8/FT4 rechts daneben der Umschalter der Ansicht
-    private readonly Panel statusRow = new() { Dock = DockStyle.Top, Height = 28 };
+    private readonly Panel statusRow = new() { Dock = DockStyle.Top, Height = Px(28) };
     private readonly FlowLayoutPanel viewSwitch = new() { Dock = DockStyle.Right, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Visible = false };
-    private readonly ModernButton viewContact = new(L.T("Kontakt"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty }, viewTiles = new(L.T("CQ-Kacheln"), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
+    private readonly ModernButton viewContact = new(L.T("Kontakt"), ButtonKind.Tab) { Height = Px(28), Margin = Padding.Empty }, viewTiles = new(L.T("CQ-Kacheln"), ButtonKind.Tab) { Height = Px(28), Margin = Padding.Empty };
     /// <summary>Nur in FT8/FT4: Die Liste zeigt bloß CQ-Rufe und Meldungen an mich. Alles andere (Kacheln, Kontakt, Logbuch) bekommt weiter jede Meldung.</summary>
-    private readonly ModernCheck cqOnly = new() { Text = "CQ only", AutoSize = false, Height = 28, Margin = new Padding(0, 0, 14, 0) };
-    private readonly ModernCheck stationOnly = new() { AutoSize = false, Height = 28, Margin = new Padding(0, 0, 14, 0) };
+    private readonly ModernCheck cqOnly = new() { Text = "CQ only", AutoSize = false, Height = Px(28), Margin = new Padding(0, 0, Px(14), 0) };
+    private readonly ModernCheck stationOnly = new() { AutoSize = false, Height = Px(28), Margin = new Padding(0, 0, Px(14), 0) };
     private string filterStation = "";
     private long refilled;
     private readonly System.Windows.Forms.Timer clockTimer = new() { Interval = 30000 };
@@ -98,7 +98,7 @@ internal sealed class DigitalPage : Panel
     private long receiveHz;
     private readonly System.Windows.Forms.Timer runnerTimer = new() { Interval = 1000 };
     // Ergebnisse links, eigener Funkverkehr rechts; Trennlinie mit der Maus verschiebbar
-    private readonly SplitContainer split = new() { Dock = DockStyle.Fill, Margin = Padding.Empty, SplitterWidth = 6, TabStop = false };
+    private readonly SplitContainer split = new() { Dock = DockStyle.Fill, Margin = Padding.Empty, SplitterWidth = Px(6), TabStop = false };
     /// <summary>
     /// Nur bei WSPR sichtbar: Platz unter der Bedienzeile für die Rapporte. Im schmalen Fenster teilen sich Ergebnisse und Rapporte den unteren Bereich.
     /// Solange nichts darin liegt, nutzt der obere Block den Platz.
@@ -114,16 +114,16 @@ internal sealed class DigitalPage : Panel
     /// Kacheln bzw. Kontaktkarte, Spektrum mit eigenem Funkverkehr, Meldungen. underTable und underSpectrum sind die unteren Hälften.
     /// </summary>
     private bool ftxWide;
-    private readonly Panel underTable = new() { Dock = DockStyle.Bottom, Visible = false, Padding = new Padding(0, 6, 0, 8) }, underSpectrum = new() { Dock = DockStyle.Bottom, Visible = false };
+    private readonly Panel underTable = new() { Dock = DockStyle.Bottom, Visible = false, Padding = new Padding(0, Px(6), 0, Px(8)) }, underSpectrum = new() { Dock = DockStyle.Bottom, Visible = false };
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 65 };
     /// <summary>Beim Senden: eigenen Ton ins Spektrum.</summary>
     private readonly System.Windows.Forms.Timer txTimer = new() { Interval = 100 };
     private DisplaySpectrum? txSpectrum;
     private int txRate;
     private long quietUntil;
-    private readonly Panel clockBar = new() { Dock = DockStyle.Top, Height = 36, Visible = false, Padding = new Padding(10, 4, 4, 4) };
+    private readonly Panel clockBar = new() { Dock = DockStyle.Top, Height = Px(36), Visible = false, Padding = new Padding(Px(10), Px(4), Px(4), Px(4)) };
     private readonly Label clockText = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
-    private readonly ModernButton clockFix = new(L.T("Zeit korrigieren")) { Dock = DockStyle.Right, Width = 150 };
+    private readonly ModernButton clockFix = new(L.T("Zeit korrigieren")) { Dock = DockStyle.Right, Width = Px(150) };
     private readonly System.Windows.Forms.Timer clockHide = new() { Interval = 8000 };
     private bool clockChecking;
     private readonly RxTextFormatter textFormatter = new();
@@ -162,9 +162,9 @@ internal sealed class DigitalPage : Panel
         rig.FilterChanged += OnFilter;
         rig.TxBandChanged += OnTxBand;
         Dock = DockStyle.Fill;
-        Padding = new Padding(0, 0, 0, 10);
+        Padding = new Padding(0, 0, 0, Px(10));
         Visible = false;
-        devices.Margin = new Padding(0, 0, 6, 0);
+        devices.Margin = new Padding(0, 0, Px(6), 0);
         deviceTips.SetToolTip(devices, L.T("Audioeingang"));
         deviceTips.SetToolTip(refresh, L.T("Audioeingang") + ": " + L.T("Aktualisieren"));
         transmit = new DigitalTransmitPanel(rig, pair, devices, refresh, reset, saveImage);
@@ -238,7 +238,7 @@ internal sealed class DigitalPage : Panel
         text.MouseMove += (_, e) => text.Cursor = QsoFlow.CallAt(text.Text, TextIndexAt(e.Location)).Length > 0 ? Cursors.Hand : Cursors.IBeam;
         text.MouseUp += (_, e) => { if (e.Button == MouseButtons.Left && text.SelectionLength == 0) AnswerText(TextIndexAt(e.Location)); };
         resultTabs.Controls.AddRange([resultText, resultImage, resultWspr, resultFtx]);
-        resultFtx.Width = TextRenderer.MeasureText(resultFtx.Text, resultFtx.Font).Width + 24;
+        resultFtx.Width = TextRenderer.MeasureText(resultFtx.Text, resultFtx.Font).Width + Px(24);
         imageTools.Controls.AddRange([openImage, turnLeft, turnRight, openFolder]);
         resultTabs.Controls.Add(imageTools);
         resultTabs.SizeChanged += (_, _) => FitImageTools();
@@ -312,17 +312,17 @@ internal sealed class DigitalPage : Panel
         {
             int edge = Areas.Edge, height = right.ClientSize.Height - edge;
             // mit Rahmen auf einer Höhe mit der Tabelle links
-            if (ftxWide) height -= underSpectrum.Height + 8;
+            if (ftxWide) height -= underSpectrum.Height + Px(8);
             else height -= edge;
             spectrum.SetBounds(edge, edge, (ftxWide ? right.ClientSize.Width : Math.Min(right.ClientSize.Width, SpectrumWidth())) - 2 * edge, height);
             right.Invalidate();
         }
         right.Paint += (_, e) => Areas.Paint(e.Graphics, spectrum.Bounds, spectrum.BackColor);
         // Der Rand der Flächen liegt im vorhandenen Abstand, damit keine Zeile verloren geht
-        var beside = new Padding(ColumnGap, 0, 0, 8 - Areas.Edge);
+        var beside = new Padding(ColumnGap, 0, 0, Px(8) - Areas.Edge);
         right.Margin = beside;
         split.Panel1.Padding = Areas.Around;
-        underTable.Padding = new Padding(Areas.Edge, 6, Areas.Edge, 8);
+        underTable.Padding = new Padding(Areas.Edge, Px(6), Areas.Edge, Px(8));
         void FitColumns()
         {
             if (top.Width <= 0) return;
@@ -1070,8 +1070,8 @@ internal sealed class DigitalPage : Panel
 
     private void FitSplit()
     {
-        if (split.Width < 300 || split.Panel2Collapsed) return;
-        split.SplitterDistance = Math.Clamp((int)(split.Width * splitShares[ShareIndex]), 100, split.Width - 100 - split.SplitterWidth);
+        if (split.Width < Px(300) || split.Panel2Collapsed) return;
+        split.SplitterDistance = Math.Clamp((int)(split.Width * splitShares[ShareIndex]), Px(100), split.Width - Px(100) - split.SplitterWidth);
     }
 
     /// <summary>Für den Selbsttest: Meldung empfangen bzw. anklicken.</summary>
@@ -1217,16 +1217,16 @@ internal sealed class DigitalPage : Panel
 
     // Höhen: Tabelle mit drei bis zehn Zeilen, Ergebnisse (Betriebsart, Status, Unterreiter und einige Zeilen)
     /// <summary>Abstand des Inhalts vom Fensterrand; die Bedienzeile reicht bis an den Rand.</summary>
-    internal const int Side = Areas.Side;
+    internal static readonly int Side = Areas.Side;
     /// <summary>Abstand der Bedienelemente zum Fensterrand, auf ihrer Fläche.</summary>
-    internal const int BarSide = Side + 8;
-    private const int MinSpectrumWidth = 340, ColumnGap = 10;
+    internal static readonly int BarSide = Side + Px(8);
+    private static readonly int MinSpectrumWidth = Px(340), ColumnGap = Px(10);
     /// <summary>FT8/FT4 in drei Spalten: Liste mit Entfernung und Richtung, größte Breite der Mitte, Leiter mit Rand.</summary>
-    private const int MinFtxList = 480, MaxFtxMiddle = 620, MinUnderTable = QsoCard.LadderMinHeight + 14;
+    private static readonly int MinFtxList = Px(480), MaxFtxMiddle = Px(620), MinUnderTable = QsoCard.LadderMinHeight + Px(14);
     /// <summary>WSPR-Ergebnisse mit allen Spalten und Rollbalken.</summary>
-    internal const int MinWsprWidth = 600;
-    private const int MinTopHeight = DigitalModeBar.FixedHeight + 3 * DigitalModeBar.RowHeight,
-        MaxTopHeight = DigitalModeBar.FixedHeight + 10 * DigitalModeBar.RowHeight, MinResultHeight = 140;
+    internal static readonly int MinWsprWidth = Px(600);
+    private static readonly int MinTopHeight = DigitalModeBar.FixedHeight + 3 * DigitalModeBar.RowHeight,
+        MaxTopHeight = DigitalModeBar.FixedHeight + 10 * DigitalModeBar.RowHeight, MinResultHeight = Px(140);
 
     /// <summary>Für den Selbsttest: Zeile mit Betriebsart, Band und Decoder-Haken.</summary>
     internal Control TopRow => modeBar.TopRow;
@@ -1595,7 +1595,7 @@ internal sealed class DigitalPage : Panel
         while (wsprList.Items.Count > 500) wsprList.Items.RemoveAt(wsprList.Items.Count - 1);
         wsprList.EndUpdate();
         resultWspr.Text = L.F("WSPR ({0})", wsprSpots.Count);
-        resultWspr.Width = TextRenderer.MeasureText(resultWspr.Text, resultWspr.Font).Width + 24;
+        resultWspr.Width = TextRenderer.MeasureText(resultWspr.Text, resultWspr.Font).Width + Px(24);
         if (!image.Visible) ShowView(2);
     }
 
@@ -1635,7 +1635,7 @@ internal sealed class DigitalPage : Panel
         }
         ftxHead.Invalidate();
         resultFtx.Text = L.F("Meldungen ({0})", ftxSpots.Count);
-        resultFtx.Width = TextRenderer.MeasureText(resultFtx.Text, resultFtx.Font).Width + 24;
+        resultFtx.Width = TextRenderer.MeasureText(resultFtx.Text, resultFtx.Font).Width + Px(24);
     }
 
     /// <summary>Der Filter gilt nur, wo sein Haken zu sehen ist, nicht in der Automatik.</summary>
@@ -1785,14 +1785,14 @@ internal sealed class DigitalPage : Panel
         g.Clear(Areas.Field);
         var c = FtxColumnsNow;
         int h = ftxHead.Height;
-        Head(0, 14, 60);
-        Head(1, c.SnrRight - 40, 40, TextFormatFlags.Right);
-        if (c.Dt >= 0) Head(2, c.Dt, 40);
-        if (c.Hz >= 0) Head(3, c.Hz, 46);
+        Head(0, Px(14), Px(60));
+        Head(1, c.SnrRight - Px(40), Px(40), TextFormatFlags.Right);
+        if (c.Dt >= 0) Head(2, c.Dt, Px(40));
+        if (c.Hz >= 0) Head(3, c.Hz, Px(46));
         // Die Anzahl steht im Kopf, weil bei fest gewähltem FT8/FT4 der Unterreiter entfällt
         FtxLook.Text(g, FtxTitle, FtxLook.ListBold, new Rectangle(c.Text, 0, Math.Max(0, c.TextRight - c.Text), h), t.Text);
         if (c.Land >= 0) Head(6, c.Land, c.LandRight - c.Land);
-        if (c.Distance >= 0) { Head(4, c.Distance, 76, TextFormatFlags.Right); Head(5, c.Bearing - 8, 52, TextFormatFlags.Right); }
+        if (c.Distance >= 0) { Head(4, c.Distance, Px(76), TextFormatFlags.Right); Head(5, c.Bearing - Px(8), Px(52), TextFormatFlags.Right); }
 
         void Head(int i, int x, int width, TextFormatFlags align = TextFormatFlags.Left) => FtxLook.Text(g, L.T(FtxHeads[i]), FtxLook.Small, new Rectangle(x, 0, width, h), t.Muted, align);
     }
@@ -1805,19 +1805,19 @@ internal sealed class DigitalPage : Panel
         FtxLook.Row(e, s, e.Index > 0 ? ftxList.Items[e.Index - 1] as FtxSpot : null, true);
         var c = FtxColumnsNow;
         bool own = FtxLook.IsSent(s), twice = QsoFlow.Split(s.Message).Length > 1; // Doppelmeldung einer DXpedition: braucht den Platz der übrigen Spalten
-        Cell(FtxLook.Clock(s), 14, 54, t.Muted);
-        Cell(own ? "TX" : FtxLook.Snr(s), c.SnrRight - 32, 32, own ? FtxLook.Own : t.Text, TextFormatFlags.Right);
-        if (c.Dt >= 0 && !own) Cell(s.Dt.ToString("0.0", CultureInfo.CurrentCulture), c.Dt, 40, t.Muted);
-        if (c.Hz >= 0) Cell(s.AudioHz.ToString("0", CultureInfo.InvariantCulture), c.Hz, 46, t.Muted);
-        var room = new Rectangle(e.Bounds.X + c.Text, e.Bounds.Y, Math.Max(0, (twice ? e.Bounds.Width - 6 : c.TextRight) - c.Text), e.Bounds.Height);
+        Cell(FtxLook.Clock(s), Px(14), Px(54), t.Muted);
+        Cell(own ? "TX" : FtxLook.Snr(s), c.SnrRight - Px(32), Px(32), own ? FtxLook.Own : t.Text, TextFormatFlags.Right);
+        if (c.Dt >= 0 && !own) Cell(s.Dt.ToString("0.0", CultureInfo.CurrentCulture), c.Dt, Px(40), t.Muted);
+        if (c.Hz >= 0) Cell(s.AudioHz.ToString("0", CultureInfo.InvariantCulture), c.Hz, Px(46), t.Muted);
+        var room = new Rectangle(e.Bounds.X + c.Text, e.Bounds.Y, Math.Max(0, (twice ? e.Bounds.Width - Px(6) : c.TextRight) - c.Text), e.Bounds.Height);
         // Was andere an die Station des Kontakts senden, tritt zurück
         if (StationFilter && !own && !FtxLook.IsMine(s) && !QsoFlow.IsFrom(s.Message, filterStation)) FtxLook.Text(g, FtxLook.Body(s), FtxLook.List, room, t.Muted);
         else FtxLook.Message(g, s, FtxLook.List, FtxLook.ListBold, room);
         if (c.Land >= 0 && !twice && FtxLook.Land(s) is { } land) Cell(land.Name, c.Land, c.LandRight - c.Land, t.Text);
         if (c.Distance >= 0 && !own && Distance(FtxLocator(s.Message), out var distance, out var bearing))
         {
-            Cell(distance, c.Distance, 76, t.Text, TextFormatFlags.Right);
-            Cell(bearing, c.Bearing, 44, t.Text, TextFormatFlags.Right);
+            Cell(distance, c.Distance, Px(76), t.Text, TextFormatFlags.Right);
+            Cell(bearing, c.Bearing, Px(44), t.Text, TextFormatFlags.Right);
         }
 
         void Cell(string value, int x, int width, Color color, TextFormatFlags align = TextFormatFlags.Left) =>
@@ -1847,7 +1847,7 @@ internal sealed class DigitalPage : Panel
         viewTiles.Invalidate();
         viewSwitch.Visible = ftx;
         resultTabs.Visible = !ftx && selection.Mode != "JS8"; // nur ein Unterreiter, seine Anzahl steht im Tabellenkopf
-        int columns = !tiled ? 0 : ftxWide ? CqTiles.ColumnsIn(underTable.ClientSize.Width - 12) : CqTiles.ColumnsFor(split.Panel1.ClientSize.Width);
+        int columns = !tiled ? 0 : ftxWide ? CqTiles.ColumnsIn(underTable.ClientSize.Width - Px(12)) : CqTiles.ColumnsFor(split.Panel1.ClientSize.Width);
         if (columns > 0) { if (!ftxWide) tiles.Width = CqTiles.WidthFor(columns); tiles.SetColumns(columns); }
         tiles.Visible = columns > 0;
         ftxHead.Invalidate();
@@ -1867,7 +1867,7 @@ internal sealed class DigitalPage : Panel
         wsprSpots.Clear();
         wsprList.Items.Clear();
         resultWspr.Text = "WSPR";
-        resultWspr.Width = TextRenderer.MeasureText(resultWspr.Text, resultWspr.Font).Width + 24;
+        resultWspr.Width = TextRenderer.MeasureText(resultWspr.Text, resultWspr.Font).Width + Px(24);
     }
 
     /// <summary>Entfernung und Richtung vom eigenen Locator (leer, wenn keiner eingetragen ist).</summary>
@@ -1900,7 +1900,7 @@ internal sealed class DigitalPage : Panel
         g.Clear(Areas.Field);
         using var font = new Font("Segoe UI", 8.5f);
         for (int i = 0; i < WsprHeads.Length; i++)
-            TextRenderer.DrawText(g, L.T(WsprHeads[i]), font, new Point(WsprColumns[i], 4), t.Muted, TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(g, L.T(WsprHeads[i]), font, new Point(WsprColumns[i], Px(4)), t.Muted, TextFormatFlags.NoPadding);
     }
 
     private void DrawWsprSpot(object? sender, DrawItemEventArgs e)
@@ -1920,8 +1920,8 @@ internal sealed class DigitalPage : Panel
         using var bold = new Font("Segoe UI Semibold", 9f);
         for (int i = 0; i < cells.Length; i++)
         {
-            int right = i + 1 < WsprColumns.Length ? WsprColumns[i + 1] - 4 : e.Bounds.Right;
-            var r = new Rectangle(e.Bounds.X + WsprColumns[i], e.Bounds.Y, Math.Max(10, right - WsprColumns[i]), e.Bounds.Height);
+            int right = i + 1 < WsprColumns.Length ? WsprColumns[i + 1] - Px(4) : e.Bounds.Right;
+            var r = new Rectangle(e.Bounds.X + WsprColumns[i], e.Bounds.Y, Math.Max(Px(10), right - WsprColumns[i]), e.Bounds.Height);
             TextRenderer.DrawText(e.Graphics, cells[i], i == 1 ? bold : wsprList.Font, r, i == 1 ? t.Accent : t.Text,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
         }

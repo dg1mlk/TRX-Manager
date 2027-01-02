@@ -19,7 +19,7 @@ namespace Ft991aBackup
         public PowerButton()
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
-            Size = new Size(84, 34);
+            Size = new Size(Px(84), Px(34));
         }
 
         /// <summary>true = Gerät ist eingeschaltet.</summary>
@@ -45,7 +45,7 @@ namespace Ft991aBackup
             var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
             using (var path = new GraphicsPath())
             {
-                float d = 10;
+                float d = Px(10);
                 path.AddArc(r.X, r.Y, d, d, 180, 90); path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
                 path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); path.AddArc(r.X, r.Bottom - d, d, d, 90, 90); path.CloseFigure();
                 using (var b = new SolidBrush(back)) g.FillPath(b, path);
@@ -55,11 +55,11 @@ namespace Ft991aBackup
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             var sym = g.MeasureString("⏻", symbol);
             var lab = g.MeasureString(text, label);
-            float x = (Width - sym.Width - (ready ? lab.Width - 4 : 0)) / 2f;
+            float x = (Width - sym.Width - (ready ? lab.Width - Px(4) : 0)) / 2f;
             using (var b = new SolidBrush(fg))
             {
                 g.DrawString("⏻", symbol, b, x, (Height - sym.Height) / 2f);
-                if (ready) g.DrawString(text, label, b, x + sym.Width - 4, (Height - lab.Height) / 2f);
+                if (ready) g.DrawString(text, label, b, x + sym.Width - Px(4), (Height - lab.Height) / 2f);
             }
         }
 

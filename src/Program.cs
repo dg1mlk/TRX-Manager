@@ -27,6 +27,7 @@ namespace Ft991aBackup
                 }
                 return 0;
             }
+            Application.SetHighDpiMode(HighDpiMode.SystemAware); // vor dem ersten Maß (Dpi.Px); der Selbsttest oben läuft immer mit 100 %
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             if (args.Length > 2 && args[0] == "--snapshot")

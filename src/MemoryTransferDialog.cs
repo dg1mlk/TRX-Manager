@@ -36,8 +36,8 @@ namespace Ft991aBackup
         private readonly IcomProfile target;
         private readonly Theme t = Theme.Current;
         private readonly Panel[] pages = new Panel[5];
-        private readonly Label title = new() { Dock = DockStyle.Top, Height = 34, Font = new Font("Segoe UI Semibold", 13f), TextAlign = ContentAlignment.MiddleLeft };
-        private readonly Label hint = new() { Dock = DockStyle.Top, Height = 44, TextAlign = ContentAlignment.TopLeft };
+        private readonly Label title = new() { Dock = DockStyle.Top, Height = Px(34), Font = new Font("Segoe UI Semibold", 13f), TextAlign = ContentAlignment.MiddleLeft };
+        private readonly Label hint = new() { Dock = DockStyle.Top, Height = Px(44), TextAlign = ContentAlignment.TopLeft };
         private readonly ProgressLine line = new() { Dock = DockStyle.Bottom };
         private readonly Label status = new() { AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
         private readonly ModernButton back = new(L.T("Zurück")), next = new(L.T("Weiter"), ButtonKind.Primary), close = new(L.T("Schließen")), stop = new(L.T("Abbrechen"));
@@ -46,21 +46,21 @@ namespace Ft991aBackup
         private readonly DataGridView files = Grid();
         // 2 Kanäle
         private readonly DataGridView list = Grid();
-        private readonly TextBox search = new() { Width = 220, BorderStyle = BorderStyle.FixedSingle, Margin = new Padding(0, 4, 16, 0), Font = new Font("Segoe UI", 10f) };
-        private readonly Label count = new() { AutoSize = true, Margin = new Padding(12, 9, 0, 0) };
+        private readonly TextBox search = new() { Width = Px(220), BorderStyle = BorderStyle.FixedSingle, Margin = new Padding(0, Px(4), Px(16), 0), Font = new Font("Segoe UI", 10f) };
+        private readonly Label count = new() { AutoSize = true, Margin = new Padding(Px(12), Px(9), 0, 0) };
         // 3 Ziel und Vorschau
-        private readonly RadioButton same = new() { AutoSize = true, Checked = true, Margin = new Padding(0, 6, 20, 0) };
-        private readonly RadioButton from = new() { Text = L.T("Der Reihe nach ab Gruppe"), AutoSize = true, Margin = new Padding(0, 6, 4, 0) };
-        private readonly NumericUpDown group = new() { Minimum = 0, Maximum = 99, Width = 52, Margin = new Padding(0, 4, 8, 0) }, channel = new() { Minimum = 0, Maximum = 99, Width = 52, Margin = new Padding(0, 4, 20, 0) };
+        private readonly RadioButton same = new() { AutoSize = true, Checked = true, Margin = new Padding(0, Px(6), Px(20), 0) };
+        private readonly RadioButton from = new() { Text = L.T("Der Reihe nach ab Gruppe"), AutoSize = true, Margin = new Padding(0, Px(6), Px(4), 0) };
+        private readonly NumericUpDown group = new() { Minimum = 0, Maximum = 99, Width = Px(52), Margin = new Padding(0, Px(4), Px(8), 0) }, channel = new() { Minimum = 0, Maximum = 99, Width = Px(52), Margin = new Padding(0, Px(4), Px(20), 0) };
         /// <summary>Reihenfolge wie <see cref="OccupiedAction"/>.</summary>
         private static readonly string[] ActionTexts = { L.T("nächster freier Platz"), L.T("überschreiben"), L.T("überspringen") };
         private readonly ModernButton[] occupiedAll = { new(L.T("Alle auf freie Plätze")), new(L.T("Alle überschreiben")), new(L.T("Alle überspringen")) };
         private readonly ModernButton[] convertedAll = { new(L.T("Alle übertragen")), new(L.T("Alle überspringen")) };
-        private readonly Label occupiedText = new() { AutoSize = true, Margin = new Padding(0, 8, 8, 0) }, convertedText = new() { AutoSize = true, Margin = new Padding(20, 8, 8, 0) };
-        private readonly ModernButton reread = new(L.T("Neu lesen")) { Height = 30, Margin = new Padding(16, 2, 0, 0) };
+        private readonly Label occupiedText = new() { AutoSize = true, Margin = new Padding(0, Px(8), Px(8), 0) }, convertedText = new() { AutoSize = true, Margin = new Padding(Px(20), Px(8), Px(8), 0) };
+        private readonly ModernButton reread = new(L.T("Neu lesen")) { Height = Px(30), Margin = new Padding(Px(16), Px(2), 0, 0) };
         private readonly DataGridView preview = Grid();
         // 4 Ergebnis
-        private readonly Label result = new() { Dock = DockStyle.Fill, Font = new Font("Segoe UI", 11f), TextAlign = ContentAlignment.TopLeft, Padding = new Padding(0, 10, 0, 0) };
+        private readonly Label result = new() { Dock = DockStyle.Fill, Font = new Font("Segoe UI", 11f), TextAlign = ContentAlignment.TopLeft, Padding = new Padding(0, Px(10), 0, 0) };
         private readonly ModernButton undo = new(L.T("Zurücknehmen …"));
         // 5 Rücknahme
         private readonly DataGridView undoList = Grid();
@@ -81,14 +81,14 @@ namespace Ft991aBackup
         {
             this.target = target; this.host = host;
             Text = L.F("Speicherkanäle auf den {0} übertragen", target.Name);
-            ClientSize = new Size(1120, 660); MinimumSize = new Size(900, 520);
+            ClientSize = new Size(Px(1120), Px(660)); MinimumSize = new Size(Px(900), Px(520));
             StartPosition = FormStartPosition.CenterParent; ShowInTaskbar = false; MinimizeBox = false;
             BackColor = t.Surface; ForeColor = t.Text; Font = new Font("Segoe UI", 9.5f);
-            Padding = new Padding(20, 12, 20, 12);
+            Padding = new Padding(Px(20), Px(12), Px(20), Px(12));
             HandleCreated += (_, _) => Theme.ApplyTitleBar(this, t.IsDark);
 
             BuildPages();
-            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 48, Padding = new Padding(0, 10, 0, 0) };
+            var bottom = new Panel { Dock = DockStyle.Bottom, Height = Px(48), Padding = new Padding(0, Px(10), 0, 0) };
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, WrapContents = false };
             buttons.Controls.AddRange(new Control[] { undo, stop, back, next, close });
             bottom.Controls.Add(status); bottom.Controls.Add(buttons);
@@ -119,14 +119,14 @@ namespace Ft991aBackup
 
         private static DataGridViewTextBoxColumn Column(string head, int width, bool fill = false)
         {
-            var c = new DataGridViewTextBoxColumn { HeaderText = head, Width = width, ReadOnly = true, SortMode = DataGridViewColumnSortMode.NotSortable };
-            if (fill) { c.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill; c.MinimumWidth = width; }
+            var c = new DataGridViewTextBoxColumn { HeaderText = head, Width = Px(width), ReadOnly = true, SortMode = DataGridViewColumnSortMode.NotSortable };
+            if (fill) { c.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill; c.MinimumWidth = Px(width); }
             return c;
         }
 
         private static FlowLayoutPanel Bar(params Control[] c)
         {
-            var p = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, WrapContents = false };
+            var p = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Px(42), WrapContents = false };
             p.Controls.AddRange(c);
             return p;
         }
@@ -137,12 +137,12 @@ namespace Ft991aBackup
 
             files.Columns.AddRange(Column(L.T("GERÄT"), 110), Column(L.T("GELESEN AM"), 170), Column(L.T("KANÄLE"), 90), Column(L.T("DATEI"), 300, true));
             files.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) Next(); };
-            var other = new ModernButton(L.T("Andere Datei …")) { Height = 30 };
+            var other = new ModernButton(L.T("Andere Datei …")) { Height = Px(30) };
             other.Click += (_, _) => PickFile();
             pages[0].Controls.Add(files); pages[0].Controls.Add(Bar(other));
 
             list.ReadOnly = false;
-            list.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "", Width = 40, FlatStyle = FlatStyle.Flat });
+            list.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "", Width = Px(40), FlatStyle = FlatStyle.Flat });
             list.Columns.AddRange(Column(L.T("KANAL"), 80), Column(L.T("FREQUENZ (MHz)"), 140), Column("MODE", 90), Column("NAME", 200), Column(L.T("ABLAGE, TON, SPLIT"), 220, true));
             list.CurrentCellDirtyStateChanged += (_, _) => { if (list.IsCurrentCellDirty) list.CommitEdit(DataGridViewDataErrorContexts.Commit); };
             list.CellValueChanged += (_, e) =>
@@ -151,14 +151,14 @@ namespace Ft991aBackup
                 ((TransferItem)list.Rows[e.RowIndex].Tag!).Selected = (bool)list.Rows[e.RowIndex].Cells[0].Value!;
                 ShowCount();
             };
-            var all = new ModernButton(L.T("Alle")) { Height = 30 }; var none = new ModernButton(L.T("Keine")) { Height = 30 };
+            var all = new ModernButton(L.T("Alle")) { Height = Px(30) }; var none = new ModernButton(L.T("Keine")) { Height = Px(30) };
             all.Click += (_, _) => SelectVisible(true); none.Click += (_, _) => SelectVisible(false);
             search.TextChanged += (_, _) => FilterList();
             pages[1].Controls.Add(list);
-            pages[1].Controls.Add(Bar(new Label { Text = L.T("Suchen"), AutoSize = true, ForeColor = t.Muted, Margin = new Padding(0, 8, 8, 0) }, search, all, none, count));
+            pages[1].Controls.Add(Bar(new Label { Text = L.T("Suchen"), AutoSize = true, ForeColor = t.Muted, Margin = new Padding(0, Px(8), Px(8), 0) }, search, all, none, count));
 
-            preview.Columns.AddRange(new DataGridViewCheckBoxColumn { HeaderText = "", Width = 34, FlatStyle = FlatStyle.Flat }, Column("", 46), Column(L.T("PLATZ"), 66), Column(L.T("BISHER"), 200, true), Column(L.T("NEU"), 240, true), Column(L.T("VON"), 66),
-                new DataGridViewComboBoxColumn { HeaderText = L.T("WENN BELEGT"), Width = 170, FlatStyle = FlatStyle.Flat, DisplayStyle = DataGridViewComboBoxDisplayStyle.ComboBox, DisplayStyleForCurrentCellOnly = false, SortMode = DataGridViewColumnSortMode.NotSortable }, Column(L.T("HINWEIS"), 200, true));
+            preview.Columns.AddRange(new DataGridViewCheckBoxColumn { HeaderText = "", Width = Px(34), FlatStyle = FlatStyle.Flat }, Column("", 46), Column(L.T("PLATZ"), 66), Column(L.T("BISHER"), 200, true), Column(L.T("NEU"), 240, true), Column(L.T("VON"), 66),
+                new DataGridViewComboBoxColumn { HeaderText = L.T("WENN BELEGT"), Width = Px(170), FlatStyle = FlatStyle.Flat, DisplayStyle = DataGridViewComboBoxDisplayStyle.ComboBox, DisplayStyleForCurrentCellOnly = false, SortMode = DataGridViewColumnSortMode.NotSortable }, Column(L.T("HINWEIS"), 200, true));
             preview.ReadOnly = false;
             preview.Columns[1].DefaultCellStyle.Font = new Font("Segoe UI", 13f); preview.Columns[1].DefaultCellStyle.Padding = Padding.Empty;
             preview.EditMode = DataGridViewEditMode.EditOnEnter;
@@ -166,10 +166,10 @@ namespace Ft991aBackup
             preview.CellValueChanged += PreviewChanged;
             for (int i = 0; i < occupiedAll.Length; i++) { var action = (OccupiedAction)i; occupiedAll[i].Click += (_, _) => { foreach (var it in items) it.IfOccupied = action; Replan(); }; }
             convertedAll[0].Click += (_, _) => SkipConverted(false); convertedAll[1].Click += (_, _) => SkipConverted(true);
-            foreach (var b in occupiedAll.Concat(convertedAll)) b.Height = 30;
+            foreach (var b in occupiedAll.Concat(convertedAll)) b.Height = Px(30);
             pages[2].Controls.Add(preview);
             pages[2].Controls.Add(Bar(new Control[] { occupiedText }.Concat(occupiedAll).Append(convertedText).Concat(convertedAll).ToArray()));
-            pages[2].Controls.Add(Bar(same, from, group, new Label { Text = L.T("Kanal"), AutoSize = true, Margin = new Padding(0, 8, 6, 0) }, channel, reread));
+            pages[2].Controls.Add(Bar(same, from, group, new Label { Text = L.T("Kanal"), AutoSize = true, Margin = new Padding(0, Px(8), Px(6), 0) }, channel, reread));
             foreach (var b in new ButtonBase[] { same, from }) b.FlatStyle = FlatStyle.Flat;
             foreach (var n in new[] { group, channel }) { n.BackColor = t.Surface2; n.ForeColor = t.Text; n.ValueChanged += (_, _) => { if (from.Checked) Replan(); else from.Checked = true; }; }
             search.BackColor = t.Surface2; search.ForeColor = t.Text;
@@ -179,7 +179,7 @@ namespace Ft991aBackup
             pages[3].Controls.Add(result);
 
             undoList.ReadOnly = false;
-            undoList.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = L.T("LÖSCHEN"), Width = 90, FlatStyle = FlatStyle.Flat });
+            undoList.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = L.T("LÖSCHEN"), Width = Px(90), FlatStyle = FlatStyle.Flat });
             undoList.Columns.AddRange(Column(L.T("PLATZ"), 80), Column(L.T("JETZT"), 300, true), Column(L.T("NACH DER RÜCKNAHME"), 300, true));
             undoList.CurrentCellDirtyStateChanged += (_, _) => { if (undoList.IsCurrentCellDirty) undoList.CommitEdit(DataGridViewDataErrorContexts.Commit); };
             undoList.CellValueChanged += (_, e) =>
@@ -191,7 +191,7 @@ namespace Ft991aBackup
                 row.Cells[3].Value = AfterUndo(c);
                 UndoCount();
             };
-            var clearAll = new ModernButton(L.T("Alle neuen löschen")) { Height = 30 }; var keepAll = new ModernButton(L.T("Alle neuen behalten")) { Height = 30 };
+            var clearAll = new ModernButton(L.T("Alle neuen löschen")) { Height = Px(30) }; var keepAll = new ModernButton(L.T("Alle neuen behalten")) { Height = Px(30) };
             clearAll.Click += (_, _) => ClearAll(true); keepAll.Click += (_, _) => ClearAll(false);
             pages[4].Controls.Add(undoList); pages[4].Controls.Add(Bar(clearAll, keepAll));
         }

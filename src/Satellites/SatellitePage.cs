@@ -28,12 +28,12 @@ namespace Ft991aBackup.Satellites
         {
             View(L.T("Alle")), View("FM"), View("SSB/CW"), View(L.T("Merkliste"))
         };
-        private readonly ModernButton refresh = new("⟳", ButtonKind.Ghost) { Width = 36 };
+        private readonly ModernButton refresh = new("⟳", ButtonKind.Ghost) { Width = Px(36) };
         private readonly KwViewRow viewRow;
-        private readonly ModernCombo elevation = new() { Width = 76 };
-        private readonly TextBox locator = new() { Width = 76, BorderStyle = BorderStyle.FixedSingle, CharacterCasing = CharacterCasing.Upper, MaxLength = 6 };
-        private readonly Panel header = new() { Dock = DockStyle.Top, Height = 26 };
-        private readonly ListBox list = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 28, BorderStyle = BorderStyle.None, IntegralHeight = false, Font = new Font("Segoe UI", 9.5f) };
+        private readonly ModernCombo elevation = new() { Width = Px(76) };
+        private readonly TextBox locator = new() { Width = Px(76), BorderStyle = BorderStyle.FixedSingle, CharacterCasing = CharacterCasing.Upper, MaxLength = 6 };
+        private readonly Panel header = new() { Dock = DockStyle.Top, Height = Px(26) };
+        private readonly ListBox list = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = Px(28), BorderStyle = BorderStyle.None, IntegralHeight = false, Font = new Font("Segoe UI", 9.5f) };
         private readonly HintLabel hint = new();
         private readonly PassDetail detail = new();
         private readonly CardPanel card = new();
@@ -73,11 +73,11 @@ namespace Ft991aBackup.Satellites
         private string MyLocator => demoLocator ?? ShortwaveInfo.MyLocator;
 
         // Spalten: Stern, Satellit, Betriebsart, Beginn, Ende, Höhe, Richtung, Empfang, Senden, Gehört
-        private static readonly int[] ColWidth = { 30, 86, 86, 92, 62, 104, 0, 92, 176, 96 };
+        private static readonly int[] ColWidth = { Px(30), Px(86), Px(86), Px(92), Px(62), Px(104), 0, Px(92), Px(176), Px(96) };
         private static readonly ListColumns.Optional[] Drop = { new(8), new(2), new(9), new(5, 62) };
         internal static int[] Columns(int width) => ListColumns.Fit(width, 8, ColWidth, 6, 112, Drop);
 
-        private static ModernButton View(string text) => new(text, ButtonKind.Segment) { Height = FieldPanel.FieldHeight - 6, Margin = Padding.Empty };
+        private static ModernButton View(string text) => new(text, ButtonKind.Segment) { Height = FieldPanel.FieldHeight - Px(6), Margin = Padding.Empty };
 
         public SatellitePage(RigControl rigControl)
         {
@@ -93,14 +93,14 @@ namespace Ft991aBackup.Satellites
             for (int i = 0; i < views.Length; i++) { int k = i; views[i].Click += (_, _) => { view = k; SaveSettings(); FillList(); }; }
             refresh.Click += async (_, _) => await Refresh(true);
 
-            var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, WrapContents = false };
+            var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Px(40), WrapContents = false };
             top.Controls.Add(Muted(L.T("Überflüge ab Höhe")));
             foreach (int e in Elevations) elevation.Items.Add(e + "°");
             elevation.SelectedIndex = Array.IndexOf(Elevations, minElevation);
             top.Controls.Add(elevation);
             top.Controls.Add(Muted(L.T("Mein Locator")));
             locator.Text = MyLocator;
-            locator.Margin = new Padding(0, 8, 0, 0);
+            locator.Margin = new Padding(0, Px(8), 0, 0);
             top.Controls.Add(locator);
 
             noLocator = new EmptyHint(L.T("Hier stehen die Überflüge der Amateurfunksatelliten an deinem Standort. Dafür fehlt noch dein Locator."), (L.T("Locator eintragen"), () => { OwnStation.Edit(); TakeLocator(); }));
@@ -116,7 +116,7 @@ namespace Ft991aBackup.Satellites
             inner.Controls.Add(hint);
             foreach (var h in new[] { noLocator, noOrbits, noPasses }) { (h == noPasses ? listSide : inner).Controls.Add(h); h.BringToFront(); }
             card.Controls.Add(inner);
-            var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 6, 0, 0) };
+            var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, Px(6), 0, 0) };
             body.Controls.Add(card);
             Controls.Add(body);
             Controls.Add(top);
@@ -145,7 +145,7 @@ namespace Ft991aBackup.Satellites
             detail.TunePressed += () => { if (TracksSelected) StopTracking(TrackEnd.User); else StartTracking(); };
             detail.Map.Swapped += SaveSettings;
             tip.SetToolTip(detail.Map, L.T("Erdkugel: ziehen dreht, Mausrad vergrößert, Doppelklick stellt zurück. Ein Klick auf die kleine Karte tauscht Erde und Himmel."));
-            inner.Resize += (_, _) => detail.Width = Math.Clamp(inner.Width * 28 / 100, 312, 460);
+            inner.Resize += (_, _) => detail.Width = Math.Clamp(inner.Width * 28 / 100, Px(312), Px(460));
             tick.Tick += (_, _) => Tick();
             rig.Commanded += hz =>
             {
@@ -164,7 +164,7 @@ namespace Ft991aBackup.Satellites
             MarkView();
         }
 
-        private static Label Muted(string text) => new() { Text = text, AutoSize = true, Margin = new Padding(0, 11, 6, 0), Tag = "muted" };
+        private static Label Muted(string text) => new() { Text = text, AutoSize = true, Margin = new Padding(0, Px(11), Px(6), 0), Tag = "muted" };
 
         // ------------------------------------------------------------ Einstellungen
 
@@ -438,8 +438,8 @@ namespace Ft991aBackup.Satellites
             string[] titles = { "", L.T("Satellit"), L.T("Betriebsart"), L.T("Beginn"), L.T("Ende"), L.T("Höhe"), L.T("Verlauf"), L.T("Empfang MHz"), L.T("Sendeweg"), L.T("Gehört") };
             for (int i = 1; i < titles.Length; i++)
             {
-                int width = (i + 1 < x.Length ? x[i + 1] : header.Width) - x[i] - 6;
-                if (width > 24) TextRenderer.DrawText(e.Graphics, titles[i], HeadFont, new Rectangle(x[i], 0, width, 26), t.Muted, Cell);
+                int width = (i + 1 < x.Length ? x[i + 1] : header.Width) - x[i] - Px(6);
+                if (width > Px(24)) TextRenderer.DrawText(e.Graphics, titles[i], HeadFont, new Rectangle(x[i], 0, width, Px(26)), t.Muted, Cell);
             }
         }
 
@@ -459,8 +459,8 @@ namespace Ft991aBackup.Satellites
             var text = c.Receivable ? t.Text : t.Muted;
             void Put(int i, string what, Color color, Font? font = null)
             {
-                int width = (i + 1 < x.Length ? x[i + 1] : r.Width) - x[i] - 6;
-                if (width > 20) TextRenderer.DrawText(g, what, font ?? list.Font, new Rectangle(r.X + x[i], r.Y, width, r.Height), color, Cell);
+                int width = (i + 1 < x.Length ? x[i + 1] : r.Width) - x[i] - Px(6);
+                if (width > Px(20)) TextRenderer.DrawText(g, what, font ?? list.Font, new Rectangle(r.X + x[i], r.Y, width, r.Height), color, Cell);
             }
             bool star = favorites.Contains(s.Norad);
             Put(0, star ? "★" : "☆", star ? t.Warn : Theme.Mix(t.Surface, t.Muted, 0.6f), StarFont);
@@ -470,14 +470,14 @@ namespace Ft991aBackup.Satellites
             Put(3, Tracks(row) && !runs ? L.T("eingestellt") : runs ? L.T("läuft") : wait.TotalHours < 1 ? L.F("in {0}", PassDetail.Span(wait)) : p.Rise.ToLocalTime().ToString("HH:mm"), runs || Tracks(row) ? t.Success : wait.TotalHours < 1 ? t.Accent : text);
             Put(4, p.Set.ToLocalTime().ToString("HH:mm"), text);
             Put(5, PassDetail.Degrees(p.Elevation), text);
-            if (x[6] - x[5] > 90)
+            if (x[6] - x[5] > Px(90))
             {
                 // Balken: je höher der Überflug, desto stärker und länger das Signal
-                var track = new Rectangle(r.X + x[5] + 34, r.Y + r.Height / 2 - 2, x[6] - x[5] - 52, 5);
+                var track = new Rectangle(r.X + x[5] + Px(34), r.Y + r.Height / 2 - Px(2), x[6] - x[5] - Px(52), Px(5));
                 g.SmoothingMode = SmoothingMode.AntiAlias;
-                Areas.Fill(g, track, 2, Theme.Mix(t.Surface, t.Muted, 0.25f));
-                int w = Math.Max(5, (int)(track.Width * Math.Min(1, p.Elevation / 90)));
-                Areas.Fill(g, new Rectangle(track.X, track.Y, w, track.Height), 2, p.Elevation >= 40 ? t.Success : p.Elevation >= 20 ? t.Accent : t.Muted);
+                Areas.Fill(g, track, Px(2), Theme.Mix(t.Surface, t.Muted, 0.25f));
+                int w = Math.Max(Px(5), (int)(track.Width * Math.Min(1, p.Elevation / 90)));
+                Areas.Fill(g, new Rectangle(track.X, track.Y, w, track.Height), Px(2), p.Elevation >= 40 ? t.Success : p.Elevation >= 20 ? t.Accent : t.Muted);
                 g.SmoothingMode = SmoothingMode.None;
             }
             Put(6, L.F("{0} über {1} nach {2}", L.T(PassDetail.Compass(p.RiseAzimuth)), L.T(PassDetail.Compass(p.TopAzimuth)), L.T(PassDetail.Compass(p.SetAzimuth))), text);

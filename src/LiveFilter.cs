@@ -134,14 +134,14 @@ namespace Ft991aBackup
     /// </summary>
     public sealed class FilterPanel : Panel
     {
-        private readonly Label lblWidth = new Label { Text = L.T("Bandbreite"), AutoSize = false, Height = 18, Tag = "muted" };
-        private readonly ModernButton narrower = new ModernButton("−") { Width = 34, Height = 28 };
-        private readonly Label width = new Label { AutoSize = false, Height = 28, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Bahnschrift SemiBold", 12f) };
-        private readonly ModernButton wider = new ModernButton("+") { Width = 34, Height = 28 };
-        private readonly Label range = new Label { AutoSize = false, Height = 18, Tag = "muted", AutoEllipsis = true, Font = new Font("Segoe UI", 8.5f) };
+        private readonly Label lblWidth = new Label { Text = L.T("Bandbreite"), AutoSize = false, Height = Px(18), Tag = "muted" };
+        private readonly ModernButton narrower = new ModernButton("−") { Width = Px(34), Height = Px(28) };
+        private readonly Label width = new Label { AutoSize = false, Height = Px(28), TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Bahnschrift SemiBold", 12f) };
+        private readonly ModernButton wider = new ModernButton("+") { Width = Px(34), Height = Px(28) };
+        private readonly Label range = new Label { AutoSize = false, Height = Px(18), Tag = "muted", AutoEllipsis = true, Font = new Font("Segoe UI", 8.5f) };
         private readonly Label standard = new Label { Text = L.T("Standard"), AutoSize = true, Cursor = Cursors.Hand, Font = new Font("Segoe UI", 8.5f) };
-        private readonly Label lblShift = new Label { Text = "IF-Shift", AutoSize = false, Height = 18, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI Semibold", 9f) };
-        private readonly Label shiftText = new Label { AutoSize = false, Height = 18, TextAlign = ContentAlignment.MiddleRight, Cursor = Cursors.Hand, Font = new Font("Segoe UI Semibold", 9f) };
+        private readonly Label lblShift = new Label { Text = "IF-Shift", AutoSize = false, Height = Px(18), TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI Semibold", 9f) };
+        private readonly Label shiftText = new Label { AutoSize = false, Height = Px(18), TextAlign = ContentAlignment.MiddleRight, Cursor = Cursors.Hand, Font = new Font("Segoe UI Semibold", 9f) };
         private readonly MiniSlider shift = new MiniSlider { Min = -1200, Max = 1200, Step = 20 };
         private readonly ToolTip tip = new ModernTip();
 
@@ -184,21 +184,21 @@ namespace Ft991aBackup
 
         private void LayoutParts()
         {
-            int w = Math.Max(150, Width);
-            lblWidth.SetBounds(0, 0, w, 18);
-            narrower.SetBounds(0, 20, 34, 28);
-            wider.SetBounds(w - 34, 20, 34, 28);
-            width.SetBounds(38, 20, w - 76, 28);
-            standard.Location = new Point(w - standard.Width, 50);
-            range.SetBounds(0, 50, Math.Max(40, w - standard.Width - 6), 18);
-            int y = showWidth ? 72 : 0;
+            int w = Math.Max(Px(150), Width);
+            lblWidth.SetBounds(0, 0, w, Px(18));
+            narrower.SetBounds(0, Px(20), Px(34), Px(28));
+            wider.SetBounds(w - Px(34), Px(20), Px(34), Px(28));
+            width.SetBounds(Px(38), Px(20), w - Px(76), Px(28));
+            standard.Location = new Point(w - standard.Width, Px(50));
+            range.SetBounds(0, Px(50), Math.Max(Px(40), w - standard.Width - Px(6)), Px(18));
+            int y = showWidth ? Px(72) : 0;
             // wie die Regler der anderen Karten (LivePage.MakeRow): eine Zeile, in schmalen Spalten zwei
             bool narrow = w < LivePage.NarrowRow;
-            lblShift.SetBounds(0, y, narrow ? w - 80 : 88, narrow ? 22 : 32);
-            shiftText.SetBounds(w - (narrow ? 80 : LivePage.ValueWidth), y, narrow ? 80 : LivePage.ValueWidth, narrow ? 22 : 32);
-            if (narrow) shift.SetBounds(0, y + 22, w, 22);
-            else shift.SetBounds(90, y + 5, w - 90 - LivePage.ValueWidth - 4, 22);
-            int h = y + (narrow ? 46 : 32);
+            lblShift.SetBounds(0, y, narrow ? w - Px(80) : Px(88), narrow ? Px(22) : Px(32));
+            shiftText.SetBounds(w - (narrow ? Px(80) : LivePage.ValueWidth), y, narrow ? Px(80) : LivePage.ValueWidth, narrow ? Px(22) : Px(32));
+            if (narrow) shift.SetBounds(0, y + Px(22), w, Px(22));
+            else shift.SetBounds(Px(90), y + Px(5), w - Px(90) - LivePage.ValueWidth - Px(4), Px(22));
+            int h = y + (narrow ? Px(46) : Px(32));
             if (Height != h) Height = h;
         }
 

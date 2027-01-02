@@ -11,7 +11,7 @@ namespace Ft991aBackup
     /// </summary>
     internal sealed class KwViewRow : Panel
     {
-        private const int Gap = 16;
+        private static readonly int Gap = Px(16);
         private readonly SegmentBar views;
         private readonly ModernButton refresh;
         private readonly Label state = new() { AutoSize = false, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleRight, Font = new Font("Segoe UI", 9f) };
@@ -22,7 +22,7 @@ namespace Ft991aBackup
         {
             (this.views, this.refresh) = (views, refresh);
             Dock = DockStyle.Top;
-            Height = FieldPanel.FieldHeight + 6;
+            Height = FieldPanel.FieldHeight + Px(6);
             Controls.Add(views);
             Controls.Add(state);
             Controls.Add(refresh);
@@ -52,7 +52,7 @@ namespace Ft991aBackup
             var bar = views.GetPreferredSize(Size.Empty);
             views.SetBounds(0, 0, bar.Width, bar.Height);
             refresh.SetBounds(Width - refresh.Width, 0, refresh.Width, FieldPanel.FieldHeight);
-            int right = showRefresh ? refresh.Left - 4 : Width - 8;
+            int right = showRefresh ? refresh.Left - Px(4) : Width - Px(8);
             int room = Math.Max(0, right - bar.Width - Gap);
             string full = source.Length > 0 ? text + "   ·   " + source : text;
             state.Text = TextRenderer.MeasureText(full, state.Font).Width <= room ? full : text;

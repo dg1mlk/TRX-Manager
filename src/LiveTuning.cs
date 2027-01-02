@@ -42,30 +42,30 @@ namespace Ft991aBackup
         private static readonly long[] Steps = { 10, 100, 500, 1000, 2500, 5000, 9000, 10000, 12500, 25000, 100000 };
 
         private readonly RigControl rig;
-        private readonly Panel inner = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10, 6, 10, 8) };
-        private readonly Label head = new Label { Text = L.T("Frequenz und Betriebsart"), Dock = DockStyle.Top, Height = 26, Font = new Font("Segoe UI Semibold", 10.5f) };
-        private readonly FlowLayoutPanel rowFreq = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, WrapContents = false };
+        private readonly Panel inner = new Panel { Dock = DockStyle.Fill, Padding = new Padding(Px(10), Px(6), Px(10), Px(8)) };
+        private readonly Label head = new Label { Text = L.T("Frequenz und Betriebsart"), Dock = DockStyle.Top, Height = Px(26), Font = new Font("Segoe UI Semibold", 10.5f) };
+        private readonly FlowLayoutPanel rowFreq = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Px(42), WrapContents = false };
         private readonly FlowLayoutPanel rowMode = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true };
         private readonly FlowLayoutPanel rowBand = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true };
-        private readonly TextBox freq = new TextBox { Width = 170, Font = new Font("Bahnschrift SemiBold", 15f), BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Right, Margin = new Padding(0, 2, 6, 0) };
-        private readonly Label unit = new Label { Text = "MHz", AutoSize = true, Margin = new Padding(0, 11, 10, 0) };
-        private readonly ModernButton apply = new ModernButton(L.T("Einstellen"), ButtonKind.Primary) { Margin = new Padding(0, 3, 18, 0) };
-        private readonly ModernButton down = new ModernButton("−") { Width = 40, Margin = new Padding(0, 3, 4, 0) };
-        private readonly ModernCombo step = new ModernCombo { Width = 96, Margin = new Padding(0, 6, 4, 0) };
-        private readonly ModernButton up = new ModernButton("+") { Width = 40, Margin = new Padding(0, 3, 14, 0) };
+        private readonly TextBox freq = new TextBox { Width = Px(170), Font = new Font("Bahnschrift SemiBold", 15f), BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Right, Margin = new Padding(0, Px(2), Px(6), 0) };
+        private readonly Label unit = new Label { Text = "MHz", AutoSize = true, Margin = new Padding(0, Px(11), Px(10), 0) };
+        private readonly ModernButton apply = new ModernButton(L.T("Einstellen"), ButtonKind.Primary) { Margin = new Padding(0, Px(3), Px(18), 0) };
+        private readonly ModernButton down = new ModernButton("−") { Width = Px(40), Margin = new Padding(0, Px(3), Px(4), 0) };
+        private readonly ModernCombo step = new ModernCombo { Width = Px(96), Margin = new Padding(0, Px(6), Px(4), 0) };
+        private readonly ModernButton up = new ModernButton("+") { Width = Px(40), Margin = new Padding(0, Px(3), Px(14), 0) };
         /// <summary>Kompakt: Band und Betriebsart als Auswahl; die Knopfreihen klappen mit „more“ auf.</summary>
         internal ModernCombo BandPick { get { return bandPick; } }
         internal ModernCombo ModePick { get { return modePick; } }
-        private readonly ModernCombo bandPick = new ModernCombo { Width = 86, Margin = new Padding(0, 6, 6, 0), MaxDropDownItems = 16 };
-        private readonly ModernCombo modePick = new ModernCombo { Width = 100, Margin = new Padding(0, 6, 6, 0), MaxDropDownItems = 16 };
-        private readonly ModernButton more = new ModernButton("▾") { Width = 34, Margin = new Padding(0, 3, 0, 0) };
+        private readonly ModernCombo bandPick = new ModernCombo { Width = Px(86), Margin = new Padding(0, Px(6), Px(6), 0), MaxDropDownItems = 16 };
+        private readonly ModernCombo modePick = new ModernCombo { Width = Px(100), Margin = new Padding(0, Px(6), Px(6), 0), MaxDropDownItems = 16 };
+        private readonly ModernButton more = new ModernButton("▾") { Width = Px(34), Margin = new Padding(0, Px(3), 0, 0) };
         /// <summary>Gewählt, aber vom Gerät noch nicht gemeldet (leer = nichts offen). Bis dahin zeigen Auswahl und Knöpfe die Wahl, nicht den alten Stand.</summary>
         private string wantedBand = "", wantedMode = "";
         private Deadline wantedUntil;
         private const int WantedMs = 4000;
         private readonly HamBand[] Bands = HamBand.All.Where(b => RigControl.InRxRange(b.DefaultHz)).ToArray();
         /// <summary>Gehörtes Relais: rechts in der Zeile, im schmalen Fenster darunter. Nur in FM sichtbar.</summary>
-        internal readonly RelayPanel Relay = new RelayPanel { Margin = new Padding(18, 0, 0, 0) };
+        internal readonly RelayPanel Relay = new RelayPanel { Margin = new Padding(Px(18), 0, 0, 0) };
         private readonly Panel rowRelay = new Panel { Dock = DockStyle.Top, Height = RelayPanel.RowHeight, Visible = false };
         /// <summary>Knopfreihen für Betriebsart und Band zeigen (gilt bis zum Programmende).</summary>
         public static bool Expanded;
@@ -105,16 +105,16 @@ namespace Ft991aBackup
 
             foreach (var m in Modes)
             {
-                var b = new ModernButton(RigProfiles.ModeName(m).Replace("DATA-USB", "DATA-U").Replace("DATA-LSB", "DATA-L").Replace("RTTY-LSB", "RTTY-L").Replace("RTTY-USB", "RTTY-U")) { Tag = m, Margin = new Padding(0, 4, 4, 0), Height = 28 };
-                b.Width = Math.Max(46, TextRenderer.MeasureText(b.Text, b.Font).Width + 16);
+                var b = new ModernButton(RigProfiles.ModeName(m).Replace("DATA-USB", "DATA-U").Replace("DATA-LSB", "DATA-L").Replace("RTTY-LSB", "RTTY-L").Replace("RTTY-USB", "RTTY-U")) { Tag = m, Margin = new Padding(0, Px(4), Px(4), 0), Height = Px(28) };
+                b.Width = Math.Max(Px(46), TextRenderer.MeasureText(b.Text, b.Font).Width + Px(16));
                 b.Click += (s, e) => GoMode((string)b.Tag);
                 modeButtons.Add(b); rowMode.Controls.Add(b);
             }
 
             foreach (var band in Bands)
             {
-                var b = new ModernButton(band.Name) { Tag = band, Margin = new Padding(0, 6, 4, 0), Height = 28 };
-                b.Width = Math.Max(46, TextRenderer.MeasureText(b.Text, b.Font).Width + 16);
+                var b = new ModernButton(band.Name) { Tag = band, Margin = new Padding(0, Px(6), Px(4), 0), Height = Px(28) };
+                b.Width = Math.Max(Px(46), TextRenderer.MeasureText(b.Text, b.Font).Width + Px(16));
                 b.Click += (s, e) => GoBand((HamBand)b.Tag);
                 bandButtons.Add(b); rowBand.Controls.Add(b);
             }
@@ -164,7 +164,7 @@ namespace Ft991aBackup
         }
 
         private bool relayBelow;
-        private const int LineHeight = 42;
+        private static readonly int LineHeight = Px(42);
 
         /// <summary>Schmales Fenster: Schrittweite, Band und Betriebsart gemeinsam in eine zweite Zeile, statt rechts abgeschnitten zu sein.</summary>
         private void WrapRow()
@@ -204,7 +204,7 @@ namespace Ft991aBackup
 
         private void FitHeight()
         {
-            Height = Padding.Vertical + inner.Padding.Vertical + (head.Visible ? head.Height : 0) + rowFreq.Height + (relayBelow ? rowRelay.Height : 0) + (Expanded ? rowMode.Height + rowBand.Height : 0) + 4;
+            Height = Padding.Vertical + inner.Padding.Vertical + (head.Visible ? head.Height : 0) + rowFreq.Height + (relayBelow ? rowRelay.Height : 0) + (Expanded ? rowMode.Height + rowBand.Height : 0) + Px(4);
         }
 
         private void Commit()

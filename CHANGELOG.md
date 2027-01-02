@@ -23,6 +23,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Nach „Rufton 1750 Hz“ speichert das Programm den Empfangston 45 Sekunden lang als WAV auf diesem PC, dazu eine Textdatei mit Frequenz, Filter und erkannter Kennung. Die letzten 10 Aufnahmen bleiben, gesendet wird davon nichts. Damit lässt sich die Erkennung an echten Relais verbessern. Klick auf die Relaiskennung, „Aufnahmen nach Rufton zeigen …“.
 
 ### Geändert
+- Scharfe Schrift: Ist in Windows eine Skalierung von 125, 150, 175 oder 200 % eingestellt, zeichnet das Programm jetzt selbst in dieser Größe. Bisher hat Windows das fertige Bild vergrößert, dadurch war alles leicht unscharf. Größe und Aufteilung bleiben gleich. Bei mehreren Bildschirmen gilt die Skalierung des Hauptbildschirms; auf einem Bildschirm mit anderer Skalierung bleibt das Bild wie bisher etwas weicher.
+- Live-Betrieb: Das Band-Scope füllt jetzt den freien Platz. Auf großen Bildschirmen zeigt es dadurch mehr Verlauf, statt dass darunter eine leere Fläche bleibt.
 - Baken: Die Spalte „Gehört“ erkennt jetzt auch deutlich schwächere Baken, weil das Programm gezielt nach der Bake sucht, die laut Sendeplan dran ist. War nur ein Teil des Rufzeichens lesbar, steht „(teilweise)“ dabei, bei einem fremden Signal „anderes Signal“ statt einzelner Buchstaben.
 - Zur Auswahl stehen nur noch Betriebsarten, die das Gerät kann: bei Icom und Kenwood zum Beispiel kein C4FM und (außer beim IC-R8500) kein AM-N. Die Namen sind die vom Gerät, etwa CW-R und USB-D bei Icom oder FSK beim TS-590S.
 - Live-Betrieb, IC-7110 und IC-705: Die Filter stehen jetzt mit in der Karte „Empfang“, „Ton am PC: Senden“ rechts daneben. IF-Shift braucht nur noch eine Zeile, ein Klick auf den Wert stellt ihn auf 0. Ausgabe, Lautstärke und Pegel stehen kompakter.
@@ -31,6 +33,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Live-Betrieb: Das Feld „Funktion suchen“ ist entfallen. Der Zustand steht jetzt kurz ganz rechts in der Reiterzeile („● Live“), in jedem Reiter sichtbar, der ganze Satz als Kurzhilfe. Die Zeile im Reiter erscheint nur noch, wenn kein Gerät läuft und etwas zu tun ist.
 
 ### Behoben
+- Fenster „Info“: Der letzte Absatz zu den Marken war abgeschnitten.
 - Baken: Beim Öffnen sah 20 m gewählt aus, obwohl das Gerät woanders stand, und „Gehört“ blieb ohne Erklärung leer. Jetzt ist ein Band nur blau, wenn das Gerät dort steht. Eine Zeile über der Liste sagt, ob mitgehört wird oder warum nicht, und stellt das Gerät auf Klick ein.
 - Baken: Kam der Ton über WLAN etwas später an oder ging die Uhr bis zu einer halben Sekunde falsch, fehlte ein Teil der Sendung.
 - Baken, KW-Hörplan: Die geschätzte Empfangsqualität war an Wintertagen auf den höheren Bändern zu schlecht.
