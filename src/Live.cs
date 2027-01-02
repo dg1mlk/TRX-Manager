@@ -1,4 +1,5 @@
 ﻿using System;
+using Ft991aBackup.Satellites;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
@@ -564,6 +565,7 @@ namespace Ft991aBackup
             var result = new TxResult();
             RadioStatus before = null;
             bool changed = false;
+            SatTxLink sat = null;
             // Anzeige „TX“ sofort mit dem Tasten und mit dem Ende umschalten, nicht erst bei der nächsten Abfrage
             Action<bool, bool> report = (on, unconfirmed) =>
             {
@@ -594,14 +596,16 @@ namespace Ft991aBackup
                     CheckRead(st);
                     if (!s.LiveOk) Raise(s, true, "Live"); // die Schleife, die das sonst meldet, kommt erst nach der Sendung wieder dran
                     if (job.ExpectedHz > 0 && st.FrequencyHz != job.ExpectedHz) throw new InvalidOperationException(L.T("Nicht gesendet: Die Frequenz wurde inzwischen geändert."));
-                    txShift = ReadShift(radio, 3);
+                    sat = satActive;
+                    txShift = sat != null ? PrepareSatellite(radio, sat, job) : ReadShift(radio, 3);
                     if (txShift is { Known: false }) nextDataMod = default; // gleich danach neu lesen
                     double readMs = reading.ElapsedMilliseconds;
-                    var plan = TxPlan.For(st, job, txShift);
+                    // Satellit: Empfang bleibt, wie er ist; Band, Horizont und Umsetzer sind schon geprüft
+                    var plan = sat != null ? new TxPlan { Mode = st.Mode, DialHz = st.FrequencyHz, Lsb = sat.Mode == "LSB" } : TxPlan.For(st, job, txShift);
                     if (plan.Error != null && txShift is { State: TxShift.Kind.Unknown }) throw new TxMissedException(plan.Error);
                     if (plan.Error != null) throw new InvalidOperationException(plan.Error);
                     before = st;
-                    if (!job.Manual || job.PcMicrophone) plan.Mode = rig.MapMode(plan.Mode); // IC-910H: kein Datenmodus, gesendet wird in USB bzw. LSB
+                    if (sat == null && (!job.Manual || job.PcMicrophone)) plan.Mode = rig.MapMode(plan.Mode); // IC-910H: kein Datenmodus, gesendet wird in USB bzw. LSB
                     if (plan.Mode != st.Mode || plan.DialHz != st.FrequencyHz)
                     {
                         changed = true;
@@ -688,6 +692,7 @@ namespace Ft991aBackup
                             WaitForEnd(s, job, (int)Math.Min(left + 1, 200));
                             if (Ending(s, job)) break;
                             SendLiveValues(s, radio, adjusted, ref checkAt, ref powerW);
+                            if (sat != null && sat.Now().Refuse is { } gone) { log(L.F("Senden beendet: {0}", gone)); break; } // z. B. untergegangen
                             string keyed = radio.QueryFast("TX;", "TX");
                             if (job.Manual)
                             {
@@ -729,6 +734,10 @@ namespace Ft991aBackup
                         if (result.MayStillTransmit && s.VoxAfterTx) RefuseVox(s, L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!"));
                     }
                 }
+                if (sat != null && result.MayStillTransmit) satWanted = null; // zurückstellen, sobald das Gerät wieder empfängt
+                if (sat != null && !result.MayStillTransmit)
+                    try { AfterSatellite(radio, sat, job); }
+                    catch (Exception ex) { if (result.Error == null) result.Error = ex.Message; }
                 if (changed && !result.MayStillTransmit)
                     try
                     {
@@ -1445,6 +1454,7 @@ namespace Ft991aBackup
                     }
                     SettleRelease(s, radio, 2);
                     Drain(s, radio);
+                    StepSatellite(radio);
                     if (!ScanStep(s, radio, lastPower)) continue;
 
                     var st = radio.ReadIf();
@@ -1542,6 +1552,7 @@ namespace Ft991aBackup
                 // Beenden mit eingeschaltetem DXpedition-Modus: Sendebandbreite zurück. Gelingt es nicht, holt es die nächste Verbindung nach
                 if (connected && radio != null) SettleRelease(s, radio, 6);
                 if (s.TxBandOn && connected && radio != null) TxBandNow(s, radio, false);
+                EndSatellite(connected ? radio : null);
             }
             catch (OperationCanceledException) when (s.Stop) { } // Verbindungsaufbau wegen Stop abgebrochen
             catch (UnauthorizedAccessException)
@@ -1556,6 +1567,7 @@ namespace Ft991aBackup
             }
             finally
             {
+                EndSatellite(null); // nur noch der Hinweis, falls die Verbindung vorher abgerissen ist
                 if (radio != null) try { radio.Dispose(); } catch { }
                 EndScan(s, null);
                 ClearQueue(s); // Befehle dieser Sitzung verfallen mit ihr

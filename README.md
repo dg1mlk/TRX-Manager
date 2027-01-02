@@ -36,7 +36,7 @@ Empfang digitaler Betriebsarten über die USB-Soundkarte des FT-991A („USB Aud
 
 ## Satelliten
 
-Überflüge von Amateurfunksatelliten am eigenen Locator mit Himmelskarte, Empfang per Klick und Dopplerkorrektur, nur Empfang. Bahndaten und Empfangsmeldungen von AMSAT.
+Überflüge von Amateurfunksatelliten am eigenen Locator mit Himmelskarte, Empfang per Klick und Dopplerkorrektur, mit IC-7110 und IC-705 auch Senden. Bahndaten und Empfangsmeldungen von AMSAT.
 
 ## Verbindung (Knopf „Verbindung“)
 

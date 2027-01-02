@@ -29,6 +29,13 @@ namespace Ft991aBackup
         /// <summary>Ein Sendedurchgang (digitale Betriebsarten) läuft; das Gerät nimmt dann keine anderen Befehle an.</summary>
         public bool Transmitting { get { var l = live(); return l != null && l.Transmitting; } }
 
+        /// <summary>Sendeweg über einen Satelliten einrichten (Split, anderer VFO) bzw. mit null zurückstellen. false = geht gerade nicht.</summary>
+        internal bool SetSatTx(Satellites.SatTxLink link) { var l = live(); return l != null && l.SetSatTx(link); }
+        internal Satellites.SatTxState SatTx { get { var l = live(); return l == null ? Satellites.SatTxState.Off : l.SatTx; } }
+        /// <summary>Warum der Sendeweg nicht steht (MainForm leitet es vom LiveController hierher), im UI-Thread.</summary>
+        internal event Action<string> SatTxFailed;
+        internal void OnSatTxFailed(string text) { SatTxFailed?.Invoke(text); }
+
         /// <summary>RIT mitlesen (RadioStatus.RitHz), siehe LiveController.WatchRit.</summary>
         public void WatchRit(bool on) { var l = live(); if (l != null) l.WatchRit = on; }
 

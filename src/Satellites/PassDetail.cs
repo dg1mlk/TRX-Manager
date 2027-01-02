@@ -8,8 +8,9 @@ namespace Ft991aBackup.Satellites
 {
     /// <summary>Was die Seite zum Senden zeigt. Ready: Sendeweg am Gerät eingestellt (Split an), Sending: Gerät sendet.</summary>
     /// <param name="Hz">Sendefrequenz mit Doppler und Abgleich.</param>
+    /// <param name="Manual">Das Programm kann dieses Gerät nicht zum Senden einstellen: nur die Frequenz anzeigen.</param>
     /// <param name="Why">warum gerade nicht gesendet werden kann, sonst leer</param>
-    internal sealed record SatTxView(bool Ready, bool Sending, bool Busy, long Hz, double Shift, int Trim, TimeSpan Since, string Why, bool FullDuplex);
+    internal sealed record SatTxView(bool Ready, bool Sending, bool Busy, long Hz, double Shift, int Trim, TimeSpan Since, string Why, bool Manual = false, bool PcMicrophone = false);
 
     /// <summary>
     /// Rechte Seite im Reiter „Satelliten“: Erdkugel, Himmelskarte und Zeiten des gewählten Überflugs, darunter Empfangsfrequenz mit Doppler, Stelle im Umsetzer und
@@ -27,7 +28,8 @@ namespace Ft991aBackup.Satellites
         private readonly ModernButton tune = new("", ButtonKind.Primary);
         private readonly PassMap map = new();
         private readonly MiniSlider trim = new() { Min = -SatLink.MaxTrim / SatLink.TrimStep, Max = SatLink.MaxTrim / SatLink.TrimStep, Step = 1 };
-        private readonly ModernButton arm = new("", ButtonKind.Normal), ptt = new("PTT", ButtonKind.Primary), wake = new("", ButtonKind.Normal);
+        private readonly ModernButton arm = new("", ButtonKind.Normal), wake = new("", ButtonKind.Normal);
+        private readonly PttKey ptt = new() { AccessibleName = "PTT" };
         private SatTxView? tx;
         private bool filling;
 
@@ -46,6 +48,11 @@ namespace Ft991aBackup.Satellites
         /// <summary>Senden vorbereiten bzw. beenden.</summary>
         internal event Action? ArmPressed;
         internal event Action? PttPressed;
+        /// <summary>Leertaste losgelassen.</summary>
+        internal event Action? PttReleased;
+        internal PttKey Ptt => ptt;
+        internal ModernButton ArmButton => arm;
+        internal ModernButton WakeButton => wake;
         /// <summary>Umsetzer mit seinem Ton einschalten (SO-50).</summary>
         internal event Action? WakePressed;
         /// <summary>Anderer Abgleich des Sendewegs in Hz.</summary>
@@ -63,11 +70,12 @@ namespace Ft991aBackup.Satellites
             new ModernTip().SetToolTip(place, L.T("Stelle im Umsetzer wählen. Während der Korrektur geht das auch mit dem Abstimmknopf am Gerät."));
             trim.Changing += v => Trimmed?.Invoke(v * SatLink.TrimStep);
             arm.Click += (_, _) => ArmPressed?.Invoke();
-            ptt.Click += (_, _) => PttPressed?.Invoke();
+            ptt.Toggled += () => PttPressed?.Invoke();
+            ptt.Released += () => PttReleased?.Invoke();
             wake.Click += (_, _) => WakePressed?.Invoke();
             var tips = new ModernTip();
             tips.SetToolTip(trim, L.T("Verschiebt nur den Sendeweg, bis deine Stimme auf der Empfangsfrequenz richtig klingt. Ohne zweiten Empfänger sagt es dir die Gegenstation."));
-            tips.SetToolTip(arm, L.T("Stellt den Sendeweg auf VFO B ein und schaltet Split ein. Beim Ausschalten, am Ende des Überflugs und beim Trennen kommt alles zurück."));
+            tips.SetToolTip(arm, L.T("Stellt den Sendeweg auf dem anderen VFO ein und schaltet Split ein. Beim Ausschalten, am Ende des Überflugs und beim Trennen kommt alles zurück."));
             Controls.AddRange(new Control[] { map, channels, place, tune, trim, arm, ptt, wake });
         }
 
@@ -106,16 +114,16 @@ namespace Ft991aBackup.Satellites
                 if (!trim.Dragging) trim.Value = tx.Trim / SatLink.TrimStep;
                 arm.Text = tx.Ready ? L.T("Senden aus") : L.T("Senden vorbereiten");
                 arm.Enabled = !tx.Busy && !tx.Sending && (tx.Ready || tx.Why.Length == 0);
-                ptt.Text = tx.Sending ? L.T("Senden beenden") : L.T("PTT");
-                ptt.Kind = tx.Sending ? ButtonKind.Danger : ButtonKind.Primary;
                 ptt.Enabled = tx.Sending || !tx.Busy && tx.Why.Length == 0;
+                ptt.Set(tx.Sending ? PttKey.State.Sending : PttKey.State.Ready, (int)tx.Since.TotalSeconds);
                 wake.Text = L.F("Umsetzer einschalten ({0}, 2 s)", SatUplink.ToneText(channel?.Up?.ArmTone ?? 0));
                 wake.Enabled = ptt.Enabled && !tx.Sending;
-                foreach (var b in new[] { arm, ptt, wake }) b.Invalidate();
+                arm.Invalidate();
+                wake.Invalidate();
             }
             (this.now, this.look, this.atSatellite, this.rate, this.tracking) = (now, look, atSatellite, rate, tracking);
             if (channel != null && !place.Dragging) place.Value = (int)Math.Round((atSatellite - channel.Low) / 100);
-            string text = tracking ? tx != null ? L.T("Anhalten") : L.T("Doppler folgt  ·  Anhalten") : button ?? L.F("Am {0} einstellen", RigProfiles.Current.Name);
+            string text = tracking ? tx is { Manual: false } ? L.T("Anhalten") : L.T("Doppler folgt  ·  Anhalten") : button ?? L.F("Am {0} einstellen", RigProfiles.Current.Name);
             if (tune.Text != text) tune.Text = text;
             tune.Kind = tracking ? ButtonKind.Normal : ButtonKind.Primary;
             tune.Enabled = tracking || button == null;
@@ -158,13 +166,13 @@ namespace Ft991aBackup.Satellites
             channels.SetBounds(Pad, ComboTop + Px(2), w, Px(30));
             trim.SetBounds(Pad, ExtraTop + Px(17), w, Px(22));
             wake.SetBounds(Pad, ExtraTop + Px(6), w, Px(32));
-            if (Sends)
+            if (Sends && !tx!.Manual)
             {
                 int off = Math.Max(Px(96), w * 30 / 100);
                 if (Ready) { ptt.SetBounds(Pad, ButtonTop, w - Px(8) - off, Px(36)); arm.SetBounds(Pad + w - off, ButtonTop, off, Px(36)); }
                 else { tune.SetBounds(Pad, ButtonTop, off, Px(36)); arm.SetBounds(Pad + off + Px(8), ButtonTop, w - off - Px(8), Px(36)); }
             }
-            (arm.Visible, ptt.Visible, trim.Visible, wake.Visible) = (any && Sends, any && Ready, any && Trims, any && Wakes);
+            (arm.Visible, ptt.Visible, trim.Visible, wake.Visible) = (any && Sends && !tx!.Manual, any && Ready, any && Trims, any && Wakes);
             tune.Visible = any && !Ready;
             place.Visible = any && Linear;
             channels.Visible = any && Choice;
@@ -236,7 +244,7 @@ namespace Ft991aBackup.Satellites
             {
                 var up = channel.Up!;
                 var color = tx!.Sending ? t.Danger : tx.Ready ? t.Text : t.Muted;
-                string state = tx.Sending ? L.F("sendet seit {0}", Span(tx.Since)) : tx.Ready ? L.T("bereit, Split an") : L.T("aus");
+                string state = tx.Sending ? L.F("sendet seit {0}", Span(tx.Since)) : tx.Ready ? L.T("bereit, Split an") : tx.Manual ? L.T("am Gerät selbst einstellen") : tx.Busy ? L.T("wird eingestellt …") : L.T("aus");
                 Put(L.T("Senden") + "  ·  " + state, Small, tx.Sending ? t.Danger : tx.Ready ? t.Success : t.Muted, Pad, SendTop, w - Px(110), Px(15));
                 Put(L.F("Doppler {0} kHz", (tx.Shift / 1000).ToString("+0.00;−0.00;0.00", CultureInfo.CurrentCulture)), Small, t.Muted, Pad + Px(100), SendTop, w - Px(100), Px(15), TextFormatFlags.Right);
                 Put((tx.Hz / 1e6).ToString("0.00000", CultureInfo.CurrentCulture) + " MHz  " + up.Mode, FreqFont, color, Pad, SendTop + Px(16), w, Px(28));
@@ -246,11 +254,13 @@ namespace Ft991aBackup.Satellites
                     Put(L.T("Abgleich des Sendewegs"), Small, t.Muted, Pad, ExtraTop, w - Px(70), Px(15));
                     Put(tx.Trim.ToString("+0;−0;0", CultureInfo.CurrentCulture) + " Hz", Small, t.Muted, Pad + Px(100), ExtraTop, w - Px(100), Px(15), TextFormatFlags.Right);
                 }
-                string note = tx.Why.Length > 0 ? tx.Why : !tx.Ready ? L.T("Gesendet wird erst, wenn du PTT drückst.")
-                    : (tx.FullDuplex ? "" : L.T("Beim Senden ist der Empfänger stumm.") + " ") + (channel.Linear ? L.T("Kleine Leistung wählen, sonst leiden die anderen.") : L.T("Erst hören, dann kurz sprechen."));
-                TextRenderer.DrawText(g, note, Small, new Rectangle(Pad, ButtonTop - TxNote + Px(1), w, TxNote - Px(4)), tx.Why.Length > 0 ? t.Warn : t.Muted, TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+                string note = tx.Manual ? L.F("Der {0} lässt sich vom Programm nicht zum Senden einstellen.", RigProfiles.Current.Name)
+                    : tx.Why.Length > 0 ? tx.Why
+                    : !tx.Ready ? L.T("Gesendet wird erst, wenn du PTT drückst.")
+                    : (tx.PcMicrophone ? L.T("Mikrofon am PC.") : L.T("Mikrofon am Gerät.")) + " " + L.T("Beim Senden ist der Empfänger stumm.") + (channel.Linear ? " " + L.T("Kleine Leistung wählen.") : "");
+                TextRenderer.DrawText(g, note, Small, new Rectangle(Pad, ButtonTop - TxNote + Px(1), w, TxNote - Px(4)), tx.Why.Length > 0 && !tx.Manual ? t.Warn : t.Muted, TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
             }
-            if (HasUplink) Put(L.F("Sendeweg (nur Angabe): {0}", UplinkText(channel)), Small, t.Muted, Pad, UplinkTop + Px(2), w, Px(16));
+            if (HasUplink) Put(L.F("Sendeweg: {0}", UplinkText(channel)), Small, t.Muted, Pad, UplinkTop + Px(2), w, Px(16));
         }
 
         /// <summary>„12:30“, ab einer Stunde „3:05 h“.</summary>

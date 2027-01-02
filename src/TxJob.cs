@@ -29,6 +29,11 @@ namespace Ft991aBackup
         public bool PcMicrophone;
         /// <summary>Rufton 1750 Hz für Relais: nur in FM.</summary>
         public bool ToneBurst;
+        /// <summary>Satellit: Umsetzer mit diesem CTCSS-Ton einschalten (Zehntel Hertz, SO-50), 0 = normales Senden.</summary>
+        internal int ArmTone;
+        /// <summary>Träger mit Ton zum Einschalten eines Umsetzers; endet von selbst.</summary>
+        internal const double ArmSeconds = 2;
+        internal static TxJob SatelliteArm(int tone) { var job = Voice(); job.Name = "CTCSS"; job.ArmTone = tone; job.Prepare = _ => ArmSeconds; return job; }
         /// <summary>SSTV-Bild: etwas längere Zeitgrenze.</summary>
         public bool Picture;
         internal double MaxSeconds { get { return Manual ? VoiceLimitSeconds : Picture ? PictureLimitSeconds : HardLimitSeconds; } }

@@ -231,6 +231,7 @@ namespace Ft991aBackup
             if (c == "RM5") return Meter("RM5", 0x11, v => IcomMeter.PoRaw(v, MaxPower(false))); // Po
             if (c == "RM6") return Meter("RM6", 0x12, IcomMeter.SwrRaw); // SWR
             if (c == "ZQ") return ReadDataMod();
+            if (c.StartsWith(SatCommand, StringComparison.Ordinal)) return HandleSatellite(c);
             if (c == Rit.Command) return ReadRit();
             if (c == TxShift.Command) return ReadShift();
             if (c == TxShift.SentCommand)

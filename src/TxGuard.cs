@@ -154,6 +154,9 @@ namespace Ft991aBackup
                 case 0x07: return len <= 2 ? null : "unbekannt";                  // VFO-Betrieb wählen (kein Speichern)
                 case 0x08: return len <= 3 || (len == 4 && sub == 0xA0) ? null : "unbekannt"; // Speicherkanal bzw. -gruppe (A0) aufrufen (kein Speichern)
                 case 0x0C: return len == 1 ? null : "unbekannt";                  // Ablage lesen (setzen: 0D, nie)
+                case 0x25: return sub == 0x01 && len == 2 || sub == 0x01 && len == 7 && splitWrite ? null : "unbekannt"; // Frequenz des anderen VFO: setzen nur für den Sendeweg
+                case 0x26: return sub == 0x01 && len == 2 || sub == 0x01 && len == 5 && splitWrite ? null : "unbekannt"; // Betriebsart ebenso
+                case 0x0F when splitWrite && len == 2 && (sub == 0x01 || sub == 0x11 || sub == 0x12): return null; // WithSplitWrite: Split ein, frühere Ablage zurück
                 case 0x0F: return len == 1 || (len == 2 && (sub == 0x00 || sub == 0x10)) ? null : "unbekannt"; // Split/Ablage lesen oder ausschalten, nie einschalten
                 case 0x11: return len <= 2 ? null : "unbekannt";                  // Abschwächer
                 case 0x14: return sub >= 0x01 && sub <= 0x12 && (len == 2 || len == 4) ? null : "unbekannt"; // Pegel lesen/setzen
@@ -258,6 +261,19 @@ namespace Ft991aBackup
             menuWrite = (menu, value);
             try { return write(); }
             finally { menuWrite = null; }
+        }
+
+        [ThreadStatic] private static bool splitWrite;
+
+        /// <summary>
+        /// Einzige Stelle, an der Split eingeschaltet und der andere VFO beschrieben wird: der Sendeweg über einen Satelliten, nur nach „Senden vorbereiten“
+        /// im Reiter Satelliten und danach wieder zurück (CivCatBridge.Satellite, Auftrag DG1MLK 2027-01-02).
+        /// </summary>
+        internal static bool WithSplitWrite(Func<bool> write)
+        {
+            splitWrite = true;
+            try { return write(); }
+            finally { splitWrite = false; }
         }
 
         [ThreadStatic] private static byte[] memoryClear;
