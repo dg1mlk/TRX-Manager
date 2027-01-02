@@ -226,6 +226,7 @@ namespace Ft991aBackup
             if (c.StartsWith("MD0") && c.Length == 4) return SetMode(c[3]) ? null : "?;";
             // Messwerte in die Skala des Programms umrechnen (S9 = 130 wie beim FT-991A, Po in Watt, SWR)
             if (c == "SM0") return Meter("SM0", 0x02, IcomMeter.SRaw);
+            if (c == "BY") return ReadSquelch();
             if (c == "RM4") return Meter("RM4", 0x13, IcomMeter.AlcRaw); // ALC
             if (c == "RM5") return Meter("RM5", 0x11, v => IcomMeter.PoRaw(v, MaxPower(false))); // Po
             if (c == "RM6") return Meter("RM6", 0x12, IcomMeter.SwrRaw); // SWR
@@ -261,6 +262,13 @@ namespace Ft991aBackup
                 if (!profile.HasMemoryGroups || !int.TryParse(c.Substring(2, 3), NumberStyles.None, CultureInfo.InvariantCulture, out g) || !int.TryParse(c.Substring(5), NumberStyles.None, CultureInfo.InvariantCulture, out ch)
                     || g > 100 || ch > LastInGroup(g)) return "?;";
                 return SelectMemory(ch, g) ? null : "?;";
+            }
+            if (c.StartsWith(LiveController.QuickRecall) && c.Length == 8)
+            {
+                int g, ch;
+                if (!memoryMode || !int.TryParse(c.Substring(2, 3), NumberStyles.None, CultureInfo.InvariantCulture, out g) || !int.TryParse(c.Substring(5), NumberStyles.None, CultureInfo.InvariantCulture, out ch)
+                    || g != memoryGroup || ch > LastInGroup(g)) return Handle("MC" + c.Substring(2));
+                return SelectChannel(ch) ? null : "?;";
             }
             // Kanal ▲ / ▼ (FT-991A CH0/CH1): bei Icom den nächsten Kanal direkt aufrufen
             if (c == "CH0" || c == "CH1")
@@ -472,10 +480,25 @@ namespace Ft991aBackup
                 if (!Set(Cat(new byte[] { 0x08, 0xA0 }, Bcd.ToBcd(group, 2)))) return false;
                 memoryGroup = group;
             }
+            return SelectChannel(ch);
+        }
+
+        /// <summary>Kanalnummer in der eingestellten Gruppe aufrufen; das Gerät ist schon im Speicherbetrieb.</summary>
+        private bool SelectChannel(int ch)
+        {
+            MemoryKey = null; lastHz = -1;
             if (!Set(Cat(new byte[] { 0x08 }, Bcd.ToBcd(ch, 2)))) return false;
             memoryChannel = ch.ToString("D3");
             MemoryKey = !profile.HasMemoryGroups ? memoryChannel : memoryGroup >= 0 ? memoryGroup.ToString("00") + "-" + ch.ToString("00") : null;
             return true;
+        }
+
+        /// <summary>Rauschsperre (15 01): BY1 = offen, wie beim FT-991A.</summary>
+        private string ReadSquelch()
+        {
+            byte[] d;
+            var r = Exchange(new byte[] { 0x15, 0x01 }, true, out d);
+            return r == Result.Ng ? "?;" : r == Result.Data && d.Length >= 1 ? (d[0] != 0 ? "BY10;" : "BY00;") : null;
         }
 
         private static int LastInGroup(int group) { return group == 100 ? 3 : 99; }

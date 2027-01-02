@@ -665,6 +665,7 @@ namespace Ft991aBackup
             };
             btnUpdate.Click += (s, e) => { if (pendingUpdate != null) ShowUpdate(pendingUpdate); };
             livePage.Info += s => Log(s);
+            livePage.ScanStarting += hz => rig.ScanStarting(hz);
 
             feedTimer.Tick += (s, e) => PumpFeed();
             gridMem.CellValueChanged += MemCellChanged;
@@ -723,7 +724,7 @@ namespace Ft991aBackup
             {
                 if (e.Control && e.KeyCode == Keys.S) { Save(false); e.Handled = true; }
                 else if (e.Control && e.KeyCode == Keys.O) { OpenFileDialogAndLoad(); e.Handled = true; }
-                else if (e.KeyCode == Keys.Escape && (digitalPage.StopTransmission() | receiverBar.StopTransmission() | (liveAudio != null && liveAudio.StopTransmission()))) { e.Handled = e.SuppressKeyPress = true; }
+                else if (e.KeyCode == Keys.Escape && (livePage.StopScan() | digitalPage.StopTransmission() | receiverBar.StopTransmission() | (liveAudio != null && liveAudio.StopTransmission()))) { e.Handled = e.SuppressKeyPress = true; }
                 else if (e.Modifiers == Keys.Control && TabForKey(e.KeyCode) is { } tab) { tab.PerformClick(); e.Handled = e.SuppressKeyPress = true; }
                 else if (e.Modifiers == Keys.Control && e.KeyCode == Keys.F && SearchField() is { } field) { field.Focus(); field.SelectAll(); e.Handled = e.SuppressKeyPress = true; }
                 else if (e.Modifiers == Keys.Control && e.KeyCode == Keys.L) { display.BeginEdit(); e.Handled = e.SuppressKeyPress = true; }
@@ -1325,10 +1326,14 @@ namespace Ft991aBackup
             if (livePage.ShowsRemembered) livePage.ShowRemembered(last);
         }
 
+        /// <summary>Haltewahl und übersprungene Kanäle gehören zum Gerät.</summary>
+        private void UseScanSettings() { livePage.UseScanSettings(new ScanSettings(Stations.Loaded && Stations.Active != null ? ScanSettings.FileFor(Stations.ActiveId) : null)); }
+
         /// <summary>Zuletzt gelesene Kanäle des aktiven Geräts in der Liste im Live-Betrieb zeigen. Die Tabellen bleiben leer.</summary>
         private void ShowLastChannels()
         {
             var st = Stations.Loaded ? Stations.Active : null;
+            UseScanSettings();
             if (st != null) livePage.ShowRemembered(LastChannels.Load(LastChannels.FileFor(st.Id), RigProfiles.Current));
         }
 
@@ -2130,6 +2135,7 @@ namespace Ft991aBackup
             if (!opts.Simulate) lc.MenuChanges = OpenMenuChanges(); // Simulation: nur im Speicher
             if (!opts.Simulate) lc.Filters = rig.SavedFilters = OpenFilters();
             lc.FilterChanged += r => Ui(() => { if (IsCurrentLive(lc)) rig.OnFilter(r); });
+            lc.ScanChanged += r => Ui(() => { if (IsCurrentLive(lc)) livePage.ShowScan(r); });
             lc.TxBandChanged += r => Ui(() => { if (IsCurrentLive(lc)) rig.OnTxBand(r); });
             live = lc;
             if (liveSubscription != null) liveSubscription.Dispose(); // Handler der abgelösten Sitzung lösen
@@ -2478,6 +2484,7 @@ namespace Ft991aBackup
             logbookPage.Demo();
             digitalPage.Demo();
             var contact = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_DIGITAL"); if (contact == "FT8" || contact == "FT4" || contact == "PSK31") digitalPage.DemoContact(contact); else if (contact == "WSPR") digitalPage.DemoReports(); else if (contact == "FT8FRAGE" || contact == "FT4FRAGE") digitalPage.DemoContact(contact.Substring(0, 3), true); else if (contact == "FT8BELEGT" || contact == "FT8WARTET") digitalPage.DemoContact("FT8", true, busy: true, waiting: contact == "FT8WARTET"); else if (contact == "FT8LAUF" || contact == "FT4LAUF") digitalPage.DemoContact(contact.Substring(0, 3), running: true); else if (contact == "JS8" || contact == "JS8TX") digitalPage.DemoJs8(contact == "JS8TX"); else if (contact == "FT8DX" || contact == "FT8DXRAPPORT") digitalPage.DemoDxpedition(contact == "FT8DXRAPPORT");
+            if (Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_SCAN") is { } demoScan) Shown += (s, e) => BeginInvoke(() => livePage.DemoScan("70 cm", 6, demoScan == "HALT")); // die Datei wird erst dann geladen
             receiverBar.Demo();
             tuning.Demo(145600000, MemoryFields.ModeText(demo[0]));
             filter.Demo(); filter.ShowStatus(shown);
@@ -2971,6 +2978,7 @@ namespace Ft991aBackup
             SaveSettings();
             SetConn(null, null);
             UpdateStationButton();
+            UseScanSettings();
             if (livePage.ShowsRemembered || BuildDocument(new List<string>()).Memories.Count == 0) ShowLastChannels(); // Kanäle gehören zum Gerät
             Log(L.F("Gerät: {0} ({1}, {2}).", st.Title, st.Rig.Name, st.ConnectionText));
             var p = cbPort.SelectedItem as PortItem;

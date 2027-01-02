@@ -15,6 +15,8 @@ namespace Ft991aBackup
         public string Key;
         public string Label, Name, Mode;
         public long FrequencyHz;
+        /// <summary>Gespeicherter Ton, kurz („T 88,5“, siehe <see cref="ChannelTones"/>); null = aus einem Stand, der ihn noch nicht enthielt.</summary>
+        public string Tone;
         /// <summary>Band für die Auswahl über der Liste; "" = keines davon, der Kanal steht nur unter „Alle“.</summary>
         public string Band
         {
@@ -37,12 +39,12 @@ namespace Ft991aBackup
                 return f == null || f.FrequencyHz <= 0 ? null : new MemItem
                 {
                     Key = f.Channel.ToString("000"), Label = Ft991a.ChannelLabel(f.Channel), Name = (f.Name ?? "").Trim(),
-                    Mode = MemoryFields.ModeText(f.Mode), FrequencyHz = f.FrequencyHz
+                    Mode = MemoryFields.ModeText(f.Mode), FrequencyHz = f.FrequencyHz, Tone = ChannelTones.Of(m, RigProfiles.Current)
                 };
             }
             decimal mhz;
             if (string.IsNullOrEmpty(m.Channel) || !decimal.TryParse(m.Frequency, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out mhz) || mhz <= 0 || mhz > 100000) return null;
-            return new MemItem { Key = m.Channel, Label = m.Label ?? m.Channel, Name = (m.Name ?? "").Trim(), Mode = m.Mode ?? "", FrequencyHz = (long)(mhz * 1000000) };
+            return new MemItem { Key = m.Channel, Label = m.Label ?? m.Channel, Name = (m.Name ?? "").Trim(), Mode = m.Mode ?? "", FrequencyHz = (long)(mhz * 1000000), Tone = ChannelTones.Of(m, RigProfiles.Current) };
         }
     }
 
@@ -188,7 +190,7 @@ namespace Ft991aBackup
     }
 
     /// <summary>Reiter „Live-Betrieb“: Speicherliste links, Funktionen (ohne Blättern) rechts.</summary>
-    public sealed class LivePage : Panel
+    public sealed partial class LivePage : Panel
     {
         private sealed class Row
         {
@@ -295,6 +297,7 @@ namespace Ft991aBackup
                 string band = b;
                 btn.Click += (s, e) =>
                 {
+                    StopScan(); // er läuft über die Auswahl
                     bandFilter = band;
                     foreach (ModernButton x in bandBar.Controls) { x.Checked = x == btn; x.Invalidate(); }
                     FillList();
@@ -304,6 +307,7 @@ namespace Ft991aBackup
             list.DrawItem += DrawMemItem;
             list.MouseClick += (s, e) =>
             {
+                if (e.Button != MouseButtons.Left) return;
                 int i = list.IndexFromPoint(e.Location);
                 if (i < 0) return;
                 var m = (MemItem)list.Items[i];
@@ -311,11 +315,14 @@ namespace Ft991aBackup
             };
             btnUp.Click += (s, e) => StepChannel(1);
             btnDown.Click += (s, e) => StepChannel(-1);
-            memButtons.Controls.Add(btnUp);
-            memButtons.Controls.Add(btnDown);
+            memButtons.Controls.AddRange(new Control[] { btnScan, btnUp, btnDown, btnScanNext, btnScanSkip });
+            BuildScan();
             left.Controls.Add(noMemories);
             left.Controls.Add(list);
             left.Controls.Add(lblMemHint);
+            left.Controls.Add(holdBar);
+            left.Controls.Add(scanGap);
+            left.Controls.Add(scanStatus);
             left.Controls.Add(memButtons);
             left.Controls.Add(bandBar);
             left.Controls.Add(lblMem);
@@ -701,13 +708,13 @@ namespace Ft991aBackup
         private void UpdateHint()
         {
             noMemories.Present = memories.Count == 0;
-            lblMemHint.Visible = memories.Count > 0; // sonst steht der Hinweis in der Liste
+            UpdateScan(); // ohne Kanäle steht der Hinweis in der Liste
             lblMemHint.Text = (rememberedNote != null && memories.Count > 0 ? rememberedNote + "\n" : "") + (memories.Count == 0 ? L.T("Noch keine Kanäle – „Aus Gerät lesen“ oder eine Sicherung öffnen.")
                 : list.Items.Count == 0 ? L.F("Kein Kanal in diesem Band. Unter „Alle“ stehen {0}.", memories.Count)
                 : L.T("Klick = Kanal am Gerät aufrufen") + "   ·   " + L.F("{0} Kanäle", list.Items.Count));
         }
 
-        private static readonly Font ChannelFont = new Font("Segoe UI Semibold", 9.5f), ModeFont = new Font("Segoe UI", 8.5f);
+        private static readonly Font ChannelFont = new Font("Segoe UI Semibold", 9.5f), ModeFont = new Font("Segoe UI", 8.5f), SkippedFont = new Font("Segoe UI", 9.5f, FontStyle.Strikeout);
 
         private void DrawMemItem(object sender, DrawItemEventArgs e)
         {
@@ -716,13 +723,23 @@ namespace Ft991aBackup
             var m = (MemItem)list.Items[e.Index];
             bool cur = m.Key == currentChannel;
             bool sel = (e.State & DrawItemState.Selected) != 0;
-            Color bg = cur ? t.Selection : sel ? t.Hover : list.BackColor;
+            bool busyChannel = scan is { Held: true } && scan.Key == m.Key, skips = scanSettings.Skips(m);
+            Color bg = busyChannel ? Theme.Mix(t.Surface, t.Success, 0.22f) : cur ? t.Selection : sel ? t.Hover : list.BackColor;
             using (var b = new SolidBrush(bg)) e.Graphics.FillRectangle(b, e.Bounds);
             var r = e.Bounds;
-            TextRenderer.DrawText(e.Graphics, m.Label, ChannelFont, new Rectangle(r.X + 8, r.Y, 50, r.Height), t.Accent, TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(e.Graphics, m.Label, ChannelFont, new Rectangle(r.X + 8, r.Y, 50, r.Height), busyChannel ? t.Success : skips ? t.Muted : t.Accent, TextFormatFlags.VerticalCenter);
             string freq = (m.FrequencyHz / 1e6).ToString("0.0000", CultureInfo.GetCultureInfo("de-DE"));
-            TextRenderer.DrawText(e.Graphics, freq, list.Font, new Rectangle(r.X + 52, r.Y, 86, r.Height), t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
-            TextRenderer.DrawText(e.Graphics, m.Name ?? "", list.Font, new Rectangle(r.X + 146, r.Y, r.Width - 218, r.Height), t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(e.Graphics, freq, skips ? SkippedFont : list.Font, new Rectangle(r.X + 52, r.Y, 86, r.Height), skips ? t.Muted : t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
+            // Betriebsart rechts, links davon der Ton, der Rest gehört dem Namen
+            int right = r.Right - 8 - Math.Max(28, TextRenderer.MeasureText(RigProfiles.ModeName(m.Mode), ModeFont).Width);
+            if (!string.IsNullOrEmpty(m.Tone))
+            {
+                int w = Math.Min(TextRenderer.MeasureText(m.Tone, ModeFont).Width, Math.Max(0, right - r.X - 146));
+                TextRenderer.DrawText(e.Graphics, m.Tone, ModeFont, new Rectangle(right - w, r.Y, w, r.Height), t.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Right | TextFormatFlags.EndEllipsis);
+                right -= w;
+            }
+            string name = busyChannel ? "● " + (string.IsNullOrEmpty(m.Name) ? L.T("belegt") : m.Name) : skips ? L.T("übersprungen") : m.Name ?? "";
+            TextRenderer.DrawText(e.Graphics, name, list.Font, new Rectangle(r.X + 146, r.Y, Math.Max(0, right - r.X - 150), r.Height), busyChannel ? t.Success : skips ? t.Muted : t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             TextRenderer.DrawText(e.Graphics, RigProfiles.ModeName(m.Mode), ModeFont, new Rectangle(r.Right - 72, r.Y, 68, r.Height), t.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
         }
 
@@ -734,6 +751,7 @@ namespace Ft991aBackup
             if (key != null && RigProfiles.Current.Protocol != RigProtocol.YaesuCat && !memories.Any(m => m.Key == key && m.FrequencyHz == s.FrequencyHz)) key = null;
             Highlight(key);
             if (s == null || !s.Valid) return;
+            ScanMeter(s);
             statusMode = s.Mode;
             if (RigProfiles.Current.FilterFunc is not { Key: "FIL" } fil) return;
             if (s.Filter != null && s.Filter != statusFilter) values[fil.Key] = s.Filter.Length > 0 ? s.Filter : "?";
@@ -745,10 +763,11 @@ namespace Ft991aBackup
         private void Highlight(string key)
         {
             if (key == currentChannel) return;
+            InvalidateItem(currentChannel);
             currentChannel = key;
             for (int i = 0; key != null && i < list.Items.Count; i++)
                 if (((MemItem)list.Items[i]).Key == key) { if (i < list.TopIndex || i > list.TopIndex + Math.Max(1, list.ClientSize.Height / list.ItemHeight) - 1) list.TopIndex = Math.Max(0, i - 3); break; }
-            list.Invalidate();
+            InvalidateItem(key);
         }
 
         // ---------------------------------------------------------------- Zustand / Theme
@@ -768,8 +787,10 @@ namespace Ft991aBackup
             if (!on)
             {
                 currentChannel = null;
+                scan = null;
                 list.Invalidate();
             }
+            UpdateScan();
         }
 
         /// <summary>Während einer Übertragung (Verbinden, Lesen, Schreiben) keine Schaltflächen für den ersten Schritt.</summary>
@@ -853,6 +874,9 @@ namespace Ft991aBackup
         public void ApplyTheme()
         {
             var t = Theme.Current;
+            holdBar.BackColor = scanGap.BackColor = lblHold.BackColor = t.Surface;
+            lblHold.ForeColor = t.Muted;
+            scanStatus.Invalidate();
             BackColor = t.Bg;
             top.BackColor = t.Bg;
             right.BackColor = groups.BackColor = t.Bg;

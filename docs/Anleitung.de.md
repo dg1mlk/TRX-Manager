@@ -151,6 +151,10 @@ Im ersten Reiter bedienst du das Gerät während des Funkbetriebs vom PC aus.
 **Speicher (links):**
 - Ein Klick auf einen Kanal ruft ihn am Gerät auf. Im Speicher des Geräts ändert sich dabei nichts.
 - „▲ Kanal“ und „▼ Kanal“ schalten weiter, bei Icom und Kenwood durch die angezeigte Liste.
+- **Suchlauf:** „▶ Suchlauf“ ruft die Kanäle der angezeigten Auswahl der Reihe nach auf und hält, sobald die Rauschsperre öffnet. Dafür muss SQL zugedreht sein, bei SQL 0 hält er auf jedem Kanal. „Bei Signal“ legt fest, wie lange: „bis Signalende“ bleibt, solange der Kanal belegt ist, und 3 Sekunden danach; „3 s“ geht nach 3 Sekunden weiter, auch wenn noch Signal da ist.
+- „Weiter“ verlässt den gehaltenen Kanal sofort, „Überspringen“ lässt ihn ab jetzt aus. Ein Rechtsklick auf einen Kanal nimmt ihn aus dem Suchlauf oder wieder auf. Beides merkt sich das Programm je Gerät.
+- Der Suchlauf endet mit „Stopp“, Esc, einem Klick auf einen Kanal, beim Drehen am Gerät und beim Senden. Hält er gerade, sendet TX auf diesem Kanal; wechselt er gerade, wird nur der Suchlauf beendet, und du drückst noch einmal.
+- Neben der Betriebsart steht bei FM der gespeicherte Ton: „T 88,5“ nur beim Senden, „TSQ 88,5“ auch als Tonsquelch, „DCS 023“ digital. Der FT-991A gibt nur die Art heraus. Fehlen die Töne nach einem Update, die Kanäle einmal neu lesen.
 - Über dem Kanal-Verzeichnis lässt sich nach Band filtern. Kanäle außerhalb von KW, 2 m und 70 cm (z. B. 6 m, Flugfunk) stehen nur unter „Alle“.
 - Die Liste stammt aus der geöffneten Sicherung oder aus „Aus Gerät lesen“ (Reiter Speicherkanäle). Beim Lesen wächst sie mit; aufrufen lassen sich die Kanäle erst danach.
 - Nach dem Programmstart zeigt die Liste die zuletzt gelesenen Kanäle des Geräts, darunter steht „Zuletzt gelesen am …“. Was seitdem am Gerät geändert wurde, fehlt darin, bis du neu liest. Die Reiter Speicherkanäle und Menü-Einstellungen bleiben bis dahin leer, ein alter Stand gelangt so nie ins Gerät.

@@ -1705,3 +1705,34 @@ nur bei Sonnenlicht auf dem Satelliten¦only while the satellite is in sunlight�
 nur zeitweise eingeschaltet¦switched on only at times¦activé par moments seulement¦activado solo a veces¦acceso solo a volte
 unregelmäßig in Betrieb¦irregular operation¦fonctionnement irrégulier¦funcionamiento irregular¦funzionamento irregolare
 nur bei Sonnenlicht, Mode A/B im Wechsel¦sunlight only, alternates mode A/B¦au soleil seulement, mode A/B alterné¦solo al sol, alterna modo A/B¦solo al sole, alterna modo A/B
+# ---------- Suchlauf über die Speicherkanäle
+▶  Suchlauf¦▶  Scan¦▶  Balayage¦▶  Escaneo¦▶  Scansione
+■  Stopp¦■  Stop¦■  Stop¦■  Parar¦■  Stop
+Überspringen¦Skip¦Ignorer¦Omitir¦Salta
+Bei Signal:¦On signal:¦Si signal :¦Con señal:¦Con segnale:
+bis Signalende¦until clear¦jusqu'à la fin¦hasta el fin¦fino alla fine
+3 s¦3 s¦3 s¦3 s¦3 s
+Suchlauf¦Scan¦Balayage¦Escaneo¦Scansione
+Hält auf {0}¦Holding on {0}¦Arrêt sur {0}¦Parado en {0}¦Fermo su {0}
+Weiter 3 s, nachdem der Kanal frei ist¦Continues 3 s after the channel clears¦Reprend 3 s après la libération du canal¦Sigue 3 s después de quedar libre el canal¦Riprende 3 s dopo che il canale è libero
+Weiter nach 3 s, auch wenn noch Signal da ist¦Continues after 3 s even if the signal remains¦Reprend après 3 s même si le signal persiste¦Sigue tras 3 s aunque siga la señal¦Riprende dopo 3 s anche se il segnale c'è ancora
+SQL steht auf 0: Der Suchlauf hält auf jedem Kanal.¦SQL is at 0: the scan stops on every channel.¦SQL est à 0 : le balayage s'arrête sur chaque canal.¦SQL está en 0: el escaneo se para en cada canal.¦SQL è a 0: la scansione si ferma su ogni canale.
+Ruft die Kanäle der Liste der Reihe nach auf und hält, sobald die Rauschsperre öffnet.¦Recalls the listed channels one after another and stops as soon as the squelch opens.¦Rappelle les canaux de la liste l'un après l'autre et s'arrête dès que le squelch s'ouvre.¦Recupera los canales de la lista uno tras otro y se para en cuanto se abre el squelch.¦Richiama i canali della lista uno dopo l'altro e si ferma appena si apre lo squelch.
+Bleibt auf dem Kanal, solange er belegt ist, und 3 Sekunden danach.¦Stays on the channel while it is busy and for 3 seconds afterwards.¦Reste sur le canal tant qu'il est occupé, puis 3 secondes de plus.¦Permanece en el canal mientras esté ocupado y 3 segundos más.¦Resta sul canale finché è occupato e per altri 3 secondi.
+Geht nach 3 Sekunden weiter, auch wenn der Kanal noch belegt ist.¦Moves on after 3 seconds even if the channel is still busy.¦Continue après 3 secondes même si le canal est encore occupé.¦Sigue tras 3 segundos aunque el canal siga ocupado.¦Prosegue dopo 3 secondi anche se il canale è ancora occupato.
+Diesen Kanal ab jetzt auslassen. Rechtsklick auf den Kanal nimmt ihn wieder auf.¦Leave this channel out from now on. Right-click the channel to include it again.¦Ignorer ce canal désormais. Un clic droit sur le canal le réintègre.¦Omitir este canal a partir de ahora. Clic derecho en el canal para volver a incluirlo.¦Salta questo canale da ora in poi. Clic destro sul canale per includerlo di nuovo.
+Wieder in den Suchlauf aufnehmen¦Include in the scan again¦Réintégrer dans le balayage¦Volver a incluir en el escaneo¦Includi di nuovo nella scansione
+Im Suchlauf überspringen¦Skip when scanning¦Ignorer pendant le balayage¦Omitir en el escaneo¦Salta nella scansione
+Kein Kanal für den Suchlauf: Alle in dieser Auswahl sind übersprungen.¦No channel to scan: all in this selection are skipped.¦Aucun canal à balayer : tous ceux de cette sélection sont ignorés.¦Ningún canal para escanear: todos los de esta selección están omitidos.¦Nessun canale da scandire: tutti quelli di questa selezione sono saltati.
+Suchlauf über {0} Speicherkanäle¦Scanning {0} memory channels¦Balayage de {0} canaux mémoire¦Escaneo de {0} canales de memoria¦Scansione di {0} canali di memoria
+Suchlauf beendet¦Scan ended¦Balayage terminé¦Escaneo terminado¦Scansione terminata
+Das Gerät wurde verstellt.¦The radio was retuned.¦La radio a été réglée autrement.¦Se ha cambiado el ajuste de la radio.¦La radio è stata risintonizzata.
+Das Gerät sendet.¦The radio is transmitting.¦La radio émet.¦La radio está transmitiendo.¦La radio sta trasmettendo.
+kein Kanal übrig.¦no channel left.¦aucun canal restant.¦no queda ningún canal.¦nessun canale rimasto.
+Das Gerät meldet nicht, ob die Rauschsperre offen ist.¦The radio does not report whether the squelch is open.¦La radio n'indique pas si le squelch est ouvert.¦La radio no indica si el squelch está abierto.¦La radio non segnala se lo squelch è aperto.
+Kanal {0} passt am Gerät nicht zur Liste und wird ausgelassen.¦Channel {0} on the radio does not match the list and is left out.¦Le canal {0} de la radio ne correspond pas à la liste et est ignoré.¦El canal {0} de la radio no coincide con la lista y se omite.¦Il canale {0} della radio non corrisponde alla lista e viene saltato.
+Die Kanäle am Gerät passen nicht zur Liste. Bitte neu lesen.¦The channels on the radio do not match the list. Please read them again.¦Les canaux de la radio ne correspondent pas à la liste. Veuillez les relire.¦Los canales de la radio no coinciden con la lista. Léalos de nuevo.¦I canali della radio non corrispondono alla lista. Rileggerli.
+Das Gerät antwortet nicht.¦The radio does not respond.¦La radio ne répond pas.¦La radio no responde.¦La radio non risponde.
+Das Gerät wird gelesen oder beschrieben.¦The radio is being read or written.¦Lecture ou écriture de la radio en cours.¦Se está leyendo o escribiendo la radio.¦La radio viene letta o scritta.
+Die Verbindung ist unterbrochen.¦The connection is interrupted.¦La connexion est interrompue.¦La conexión está interrumpida.¦La connessione è interrotta.
+Nicht gesendet: Der Suchlauf war gerade zwischen zwei Kanälen. Er ist jetzt beendet, zum Senden noch einmal drücken.¦Not transmitted: the scan was between two channels. It has now ended; press again to transmit.¦Pas d'émission : le balayage était entre deux canaux. Il est maintenant terminé, appuyez de nouveau pour émettre.¦No se ha transmitido: el escaneo estaba entre dos canales. Ya ha terminado; pulse de nuevo para transmitir.¦Nessuna trasmissione: la scansione era tra due canali. Ora è terminata, premere di nuovo per trasmettere.

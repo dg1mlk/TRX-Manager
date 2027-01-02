@@ -18,6 +18,15 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - FM-N sprang bei IC-7110, IC-705, IC-7300 und TS-590S sofort auf FM zurück. Jetzt stellt FM-N bei Icom FM mit FIL2 (10 kHz) ein, beim TS-590S FM-NAR, und wird so angezeigt.
 - Icom: Der Wechsel der Betriebsart konnte den Filter verstellen. Nach FM gilt in SSB und CW wieder der Filter von vorher.
 
+## [Unveröffentlicht]
+
+### Neu
+- Live-Betrieb, Karte „Speicher“: Suchlauf über die Kanäle der gewählten Auswahl (Alle, KW, 2 m, 70 cm). Er hält, sobald die Rauschsperre öffnet, wahlweise „bis Signalende“ (und 3 Sekunden danach) oder fest „3 s“. „Überspringen“ oder ein Rechtsklick lässt einen Kanal dauerhaft aus. Der Suchlauf endet mit „Stopp“, Esc, einem Klick auf einen Kanal, beim Drehen am Gerät und beim Senden. Gesendet oder gespeichert wird dabei nichts. Mit simulierten Geräten geprüft, noch nicht am Funkgerät.
+- Live-Betrieb, Karte „Speicher“: Bei FM-Kanälen steht der gespeicherte Ton, zum Beispiel „T 88,5“ (Ton beim Senden), „TSQ 88,5“ (Tonsquelch) oder „DCS 023“. Der FT-991A gibt nur die Art heraus, nicht die Frequenz. Nach dem Update die Kanäle einmal neu lesen, der gemerkte Stand enthält die Töne noch nicht.
+
+### Behoben
+- IC-7300: Ein FM-Kanal mit Relaiston erschien in der Kanalliste als DATA-FM.
+
 ## [0.25] – 2027-01-02
 
 ### Hinweis

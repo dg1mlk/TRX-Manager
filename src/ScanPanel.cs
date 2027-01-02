@@ -1,0 +1,257 @@
+// Karte „Speicher“ im Live-Reiter: Anzeige und gemerkte Einstellungen des Suchlaufs.
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace Ft991aBackup
+{
+    /// <summary>Haltewahl und übersprungene Kanäle eines Geräts. Ohne Datei (Simulation, Test) nur im Speicher.</summary>
+    internal sealed class ScanSettings
+    {
+        private const string HoldLine = "halten=3s";
+        private readonly string? file;
+        private readonly HashSet<string> skipped = new();
+        internal ScanHold Hold { get; private set; } = ScanHold.UntilClear;
+
+        internal ScanSettings(string? file)
+        {
+            this.file = file;
+            if (file == null) return;
+            foreach (string line in SafeFile.ReadLinesOrEmpty(file))
+                if (line == HoldLine) Hold = ScanHold.ThreeSeconds;
+                else if (line.Contains(';')) skipped.Add(line);
+        }
+
+        internal static string FileFor(string stationId) { return AppPaths.DataFile("suchlauf-" + string.Concat(stationId.Split(Path.GetInvalidFileNameChars())) + ".txt"); }
+
+        /// <summary>Mit Frequenz: Wird der Platz neu belegt, gehört er wieder zum Suchlauf.</summary>
+        private static string Id(MemItem m) { return m.Key + ";" + m.FrequencyHz.ToString(CultureInfo.InvariantCulture); }
+        internal bool Skips(MemItem m) { return skipped.Contains(Id(m)); }
+        internal void Skip(MemItem m, bool on) { if (on ? skipped.Add(Id(m)) : skipped.Remove(Id(m))) Save(); }
+        internal void SetHold(ScanHold hold) { if (Hold == hold) return; Hold = hold; Save(); }
+
+        private void Save()
+        {
+            if (file == null) return;
+            try { SafeFile.WriteAllLines(file, skipped.OrderBy(x => x, StringComparer.Ordinal).Prepend(Hold == ScanHold.ThreeSeconds ? HoldLine : "halten=frei").ToArray()); }
+            catch (Exception ex) when (SafeFile.IsFileError(ex)) { } // gilt dann bis zum Beenden
+        }
+    }
+
+    /// <summary>Statusfeld unter der Liste, solange der Suchlauf läuft.</summary>
+    internal sealed class ScanStatus : Control
+    {
+        private static readonly Font Head = new("Segoe UI Semibold", 9.5f), Small = new("Segoe UI", 8.5f);
+        private string title = "", right = "", note = "";
+        private bool held;
+        private double share;
+
+        internal ScanStatus()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Height = 54;
+        }
+
+        internal string Title { get { return title; } }
+        internal string RightText { get { return right; } }
+        internal string Note { get { return note; } }
+
+        /// <summary>note = null: Fortschrittsbalken (share 0–1) statt einer zweiten Zeile.</summary>
+        internal void Display(bool held, string title, string right, string? note, double share)
+        {
+            if (this.held == held && this.title == title && this.right == right && this.note == (note ?? "") && this.share == share) return;
+            this.held = held; this.title = title; this.right = right; this.note = note ?? ""; this.share = share;
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var t = Theme.Current;
+            var g = e.Graphics;
+            g.Clear(t.Surface);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            ModernButton.PaintFace(g, ClientRectangle, t.Bg, 6);
+            const TextFormatFlags f = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+            int w = TextRenderer.MeasureText(right, Head).Width;
+            TextRenderer.DrawText(g, title, Head, new Rectangle(10, 6, Math.Max(0, Width - 24 - w), 22), held ? t.Success : t.Text, f);
+            TextRenderer.DrawText(g, right, Head, new Rectangle(Width - 10 - w, 6, w, 22), held ? t.Text : t.Muted, f | TextFormatFlags.Right);
+            if (note.Length > 0) { TextRenderer.DrawText(g, note, Small, new Rectangle(10, 28, Width - 20, 20), t.Muted, f); return; }
+            var bar = new Rectangle(13, 37, Math.Max(8, Width - 26), 5);
+            ModernButton.PaintFace(g, bar, t.Surface2, 2);
+            if (share > 0) ModernButton.PaintFace(g, bar with { Width = Math.Max(5, (int)(bar.Width * Math.Min(1, share))) }, t.Accent, 2);
+        }
+    }
+
+    public sealed partial class LivePage
+    {
+        private ScanSettings scanSettings = new(null);
+        /// <summary>Laufender Suchlauf; null = keiner.</summary>
+        private ScanState? scan;
+        private int scanS = -1;
+        private readonly ScanStatus scanStatus = new() { Dock = DockStyle.Bottom, Visible = false };
+        private readonly Panel scanGap = new() { Dock = DockStyle.Bottom, Height = 6 };
+        private readonly FlowLayoutPanel holdBar = new() { Dock = DockStyle.Bottom, Height = 30, WrapContents = false };
+        private readonly Label lblHold = new() { AutoSize = true, Text = L.T("Bei Signal:"), Margin = new Padding(0, 7, 4, 0) };
+        private readonly ModernButton btnHoldClear = new(L.T("bis Signalende"), ButtonKind.Tab) { Height = 30, Margin = new Padding(0, 0, 2, 0) };
+        private readonly ModernButton btnHold3 = new(L.T("3 s"), ButtonKind.Tab) { Height = 30, Margin = Padding.Empty };
+        private readonly ModernButton btnScan = new(L.T("▶  Suchlauf"), ButtonKind.Primary);
+        private readonly ModernButton btnScanNext = new(L.T("Weiter")) { Visible = false }, btnScanSkip = new(L.T("Überspringen")) { Visible = false };
+        private readonly ContextMenuStrip scanMenu = new();
+
+        /// <summary>Der Suchlauf beginnt mit dieser Frequenz: Abläufe, die selbst abstimmen, sollen aufhören.</summary>
+        public event Action<long>? ScanStarting;
+
+        private void BuildScan()
+        {
+            btnScan.Click += (_, _) => { if (scan != null) StopScan(); else StartScan(); };
+            btnScanNext.Click += (_, _) => Controller?.ScanNext();
+            btnScanSkip.Click += (_, _) => { if (memories.Find(m => m.Key == scan?.Key) is { } m) SetSkipped(m, true); };
+            btnHoldClear.Click += (_, _) => SetHold(ScanHold.UntilClear);
+            btnHold3.Click += (_, _) => SetHold(ScanHold.ThreeSeconds);
+            tip.SetToolTip(btnScan, L.T("Ruft die Kanäle der Liste der Reihe nach auf und hält, sobald die Rauschsperre öffnet."));
+            tip.SetToolTip(btnHoldClear, L.T("Bleibt auf dem Kanal, solange er belegt ist, und 3 Sekunden danach."));
+            tip.SetToolTip(btnHold3, L.T("Geht nach 3 Sekunden weiter, auch wenn der Kanal noch belegt ist."));
+            tip.SetToolTip(btnScanSkip, L.T("Diesen Kanal ab jetzt auslassen. Rechtsklick auf den Kanal nimmt ihn wieder auf."));
+            holdBar.Controls.AddRange(new Control[] { lblHold, btnHoldClear, btnHold3 });
+            scanMenu.Renderer = new ToolStripProfessionalRenderer(new ThemedColorTable());
+            list.MouseUp += (_, e) =>
+            {
+                int i = e.Button == MouseButtons.Right ? list.IndexFromPoint(e.Location) : -1;
+                if (i < 0) return;
+                var m = (MemItem)list.Items[i];
+                bool skips = scanSettings.Skips(m);
+                scanMenu.Items.Clear();
+                scanMenu.Items.Add(skips ? L.T("Wieder in den Suchlauf aufnehmen") : L.T("Im Suchlauf überspringen"), null, (_, _) => SetSkipped(m, !skips));
+                foreach (ToolStripItem x in scanMenu.Items) x.ForeColor = Theme.Current.Text;
+                scanMenu.Show(list, e.Location);
+            };
+            memButtons.Resize += (_, _) => PlaceScan();
+            Disposed += (_, _) => scanMenu.Dispose();
+            ShowHold();
+        }
+
+        /// <summary>Einstellungen des gewählten Geräts übernehmen.</summary>
+        internal void UseScanSettings(ScanSettings s) { scanSettings = s; ShowHold(); list.Invalidate(); UpdateScan(); }
+
+        private void SetHold(ScanHold hold) { scanSettings.SetHold(hold); Controller?.SetScanHold(hold); ShowHold(); UpdateScan(); }
+
+        private void ShowHold()
+        {
+            btnHoldClear.Checked = scanSettings.Hold == ScanHold.UntilClear;
+            btnHold3.Checked = !btnHoldClear.Checked;
+            btnHoldClear.Invalidate(); btnHold3.Invalidate();
+        }
+
+        private IEnumerable<string> SkippedKeys { get { return memories.Where(scanSettings.Skips).Select(m => m.Key); } }
+
+        internal void SetSkipped(MemItem m, bool on)
+        {
+            scanSettings.Skip(m, on);
+            Controller?.SetScanSkipped(SkippedKeys.ToList());
+            InvalidateItem(m.Key);
+            UpdateScan();
+        }
+
+        internal void StartScan()
+        {
+            if (Controller == null || !liveOn) { Notify(L.T("Live-Betrieb ist pausiert – zuerst oben rechts „▶ Live“ klicken.")); return; }
+            var rig = RigProfiles.Current;
+            var channels = list.Items.Cast<MemItem>().Select(m => new ScanChannel(m.Key, m.Label, rig.MemoryRecall(m.Key), m.FrequencyHz)).Where(c => c.Command != null).ToList();
+            var skipped = SkippedKeys.ToHashSet();
+            var first = channels.Find(c => !skipped.Contains(c.Key));
+            if (first == null) { Notify(L.T("Kein Kanal für den Suchlauf: Alle in dieser Auswahl sind übersprungen.")); return; }
+            if (!Controller.AcceptsCommands) { Notify(L.T("Das Gerät ist gerade beschäftigt (Lesen, Schreiben oder Senden). Bitte danach noch einmal klicken.")); return; }
+            ScanStarting?.Invoke(first.Hz);
+            Controller.StartScan(channels, currentChannel ?? lastRecalled, skipped, scanSettings.Hold);
+        }
+
+        /// <summary>true = es lief einer.</summary>
+        public bool StopScan()
+        {
+            if (scan == null) return false;
+            Controller?.StopScan();
+            return true;
+        }
+
+        internal bool Scanning { get { return scan != null; } }
+        internal (string Title, string Right, string Note) ScanText { get { return (scanStatus.Title, scanStatus.RightText, scanStatus.Note); } }
+
+        public void ShowScan(ScanState s)
+        {
+            bool was = scan != null;
+            string? old = scan?.Key;
+            scan = s.Active ? s : null;
+            if (s.Key != null) lastRecalled = s.Key;
+            if (!s.Active || s.Held) InvalidateItem(s.Key);
+            if (old != s.Key) InvalidateItem(old);
+            if (!s.Held) scanS = -1;
+            UpdateScan();
+            if (was != s.Active) UpdateHint();
+            if (s.Ended != null) { lblMemHint.Text = L.T("Suchlauf beendet") + ": " + s.Ended; }
+        }
+
+        /// <summary>Für das Bild: Suchlauf auf dem Kanal index der angezeigten Liste.</summary>
+        internal void DemoScan(string band, int index, bool held)
+        {
+            values["SQL"] = "020";
+            SelectBand(band);
+            foreach (ModernButton x in bandBar.Controls) x.Checked = x.Text == L.T(band);
+            var m = (MemItem)list.Items[index];
+            ShowStatus(new RadioStatus { Valid = true, State = '1', MemoryKey = m.Key, FrequencyHz = m.FrequencyHz, Mode = '4' });
+            ShowScan(new ScanState(true, held, m.Key, index + 1, list.Items.Count, null));
+            if (held) { scanS = 95; UpdateScan(); }
+        }
+
+        private void UpdateScan()
+        {
+            bool on = scan != null, any = memories.Count > 0;
+            btnScan.Text = on ? L.T("■  Stopp") : L.T("▶  Suchlauf");
+            btnScan.Enabled = on || liveOn && list.Items.Count > 0;
+            btnUp.Visible = btnDown.Visible = !on;
+            btnScanNext.Visible = btnScanSkip.Visible = on;
+            btnScan.Visible = holdBar.Visible = any;
+            btnScanSkip.Enabled = btnScanNext.Enabled = scan is { Held: true };
+            scanStatus.Visible = scanGap.Visible = on;
+            lblMemHint.Visible = any && !on;
+            if (scan is { } s)
+            {
+                string label = memories.Find(m => m.Key == s.Key)?.Label ?? s.Key ?? "";
+                values.TryGetValue("SQL", out string? sql);
+                string note = int.TryParse(sql, out int level) && level == 0 ? L.T("SQL steht auf 0: Der Suchlauf hält auf jedem Kanal.")
+                    : scanSettings.Hold == ScanHold.ThreeSeconds ? L.T("Weiter nach 3 s, auch wenn noch Signal da ist") : L.T("Weiter 3 s, nachdem der Kanal frei ist");
+                if (s.Held) scanStatus.Display(true, L.F("Hält auf {0}", label), scanS >= 0 ? MeterCal.SText(scanS) : "", note, 0);
+                else scanStatus.Display(false, L.T("Suchlauf") + (bandFilter == "Alle" ? "" : " " + bandFilter), s.Index > 0 ? L.F("{0} von {1}", s.Index, s.Count) : "", null, s.Count == 0 ? 0 : s.Index / (double)s.Count);
+            }
+            PlaceScan();
+        }
+
+        /// <summary>S-Wert des gehaltenen Kanals.</summary>
+        private void ScanMeter(RadioStatus s) { if (scan is { Held: true } && s.Valid && s.SMeter >= 0 && s.SMeter != scanS) { scanS = s.SMeter; UpdateScan(); } }
+
+        /// <summary>Knöpfe teilen sich die Breite der Karte, auch wenn sie schmal gezogen ist.</summary>
+        private void PlaceScan()
+        {
+            var shown = new[] { btnScan, btnUp, btnDown }.Concat(new[] { btnScanNext, btnScanSkip }).Where(b => scan != null ? b == btnScan || b == btnScanNext || b == btnScanSkip : b == btnUp || b == btnDown || b == btnScan && memories.Count > 0).ToArray();
+            if (shown.Length == 0) return;
+            int[] want = shown.Select(b => TextRenderer.MeasureText(b.Text, b.Font).Width + 30).ToArray();
+            int room = memButtons.ClientSize.Width - 8 * (shown.Length - 1), sum = want.Sum();
+            for (int i = 0; i < shown.Length; i++)
+            {
+                shown[i].Margin = new Padding(0, 0, i < shown.Length - 1 ? 8 : 0, 0);
+                shown[i].Width = room < sum ? Math.Max(30, want[i] * room / sum) : want[i];
+            }
+        }
+
+        private void InvalidateItem(string? key)
+        {
+            int i = key == null ? -1 : list.Items.Cast<MemItem>().ToList().FindIndex(m => m.Key == key);
+            if (i >= 0) list.Invalidate(list.GetItemRectangle(i));
+        }
+    }
+}

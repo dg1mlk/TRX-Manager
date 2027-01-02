@@ -108,6 +108,10 @@ namespace Ft991aBackup
         private readonly Random rnd = new Random();
         /// <summary>Simulierter VFO-A (nach MA/FA aktiv, nach MC wieder Speicherbetrieb).</summary>
         public bool SimVfo;
+        /// <summary>Rauschsperre offen auf dieser Frequenz. Ab Werk wechselt der Betrieb, damit der Suchlauf in der Simulation etwas findet.</summary>
+        public Func<long, bool> SquelchOpen = Traffic;
+        internal static bool Traffic(long hz) { return (hz / 1000 + Environment.TickCount64 / 9000) % 4 == 0; }
+        private long ShownHz { get { string v; return !SimVfo && Memories.TryGetValue(simChannel, out v) ? long.Parse(v.Substring(5, 9)) : SimFrequencyHz; } }
         public long SimFrequencyHz = 14074000;
         public char SimMode = 'C';
         /// <summary>Split: Sendefrequenz auf VFO-B, 0 = aus. Ablage wie IF P10: 1 = plus, 2 = minus.</summary>
@@ -201,6 +205,7 @@ namespace Ft991aBackup
                 SimFrequencyHz += CwShift(nm) - CwShift(SimMode);
                 SimMode = nm; WrittenCommands.Add(command); return;
             }
+            if (c == "BY") { answers.Enqueue(SquelchOpen(ShownHz) ? "BY10;" : "BY00;"); return; }
             if (c == "SM0") { answers.Enqueue("SM0" + rnd.Next(20, 140).ToString("000") + ";"); return; }
             if (c == "TX") { answers.Enqueue(Transmitting ? "TX1;" : KeyedAtRadio ? "TX2;" : "TX0;"); return; }
             if (c == "TX0" || c == "TX1") { Transmitting = c == "TX1"; WrittenCommands.Add(command); return; }

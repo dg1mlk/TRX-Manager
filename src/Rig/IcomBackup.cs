@@ -173,14 +173,14 @@ namespace Ft991aBackup
             return b;
         }
 
-        /// <summary>Anzeige aus dem Speichersatz (nach der Kanaladresse): [0] Split/Select, [1–5] Frequenz, [6] Mode, [7] Filter, [8] Datenmodus … Name am Ende.</summary>
+        /// <summary>Anzeige aus dem Speichersatz (nach der Kanaladresse): [0] Split/Select, [1–5] Frequenz, [6] Mode, [7] Filter, [8] Datenmodus (IC-7300: oberes Halbbyte, das untere ist die Tonart) … Name am Ende.</summary>
         public MemoryEntry Decode(string key, byte[] d)
         {
             if (profile.IsR8500) return DecodeR8500(key, d);
             if (d == null || d.Length < 9 || d[0] == 0xFF) return null; // FF = leerer Kanal
             long hz = Bcd.BcdToFrequency(d, 1, 5);
             if (hz <= 0) return null;
-            char m = CivMode.FromCiv(d[6], d[8] == 0x01, d[7]);
+            char m = CivMode.FromCiv(d[6], profile.HasMemoryGroups ? d[8] == 0x01 : d[8] >> 4 == 1, d[7]);
             string mode = m != '0' ? MemoryFields.ModeText(m) : d[6].ToString("X2");
             string name = "";
             if (d.Length >= 9 + NameLength)
