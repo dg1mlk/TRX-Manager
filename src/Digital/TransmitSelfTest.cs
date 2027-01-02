@@ -547,7 +547,7 @@ internal static class TransmitSelfTest
                 Check(parts.Exists(p => p.Name == L.T("Ton vom und zum Gerät")) != apart && parts.Exists(p => p.Name == L.T("Audioeingang")) == apart && parts.Exists(p => p.Name == L.T("Tonausgabe")) == apart,
                     $"Bedienzeile {width} px, {mode}: falsche Tonfelder");
                 // alle Felder gleich hoch und auf einer Linie
-                foreach (var name in new[] { mode == "SSTV" ? "Verfahren" : "Ton (Hz)", "Einmessen", "Pegelton 10 s" })
+                foreach (var name in new[] { mode == "SSTV" ? "Verfahren (Senden)" : "Ton (Hz)", "Einmessen", "Pegelton 10 s" })
                     Check(parts.FindLast(p => p.Name == L.T(name)).Bounds.Height == FieldPanel.FieldHeight, $"Bedienzeile {width} px, {mode}: „{name}“ andere Höhe"); // die Beschriftung davor kann genauso heißen
                 foreach (var name in new[] { "Ton vom und zum Gerät", "Audioeingang", "Tonausgabe" })
                     Check(parts.Find(p => p.Name == L.T(name)).Bounds.Height is var high && (high == 0 || high == FieldPanel.FieldHeight), $"Bedienzeile {width} px, {mode}: „{name}“ andere Höhe");

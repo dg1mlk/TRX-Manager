@@ -247,6 +247,15 @@ internal static class ImageArchiveSelfTest
             Hear(sstv, audio[..(2 * Rate)]);
             sstv.TestSelect("CW");
             check(files().Length == 4, "Fehlstart gespeichert");
+            sstv.TestSelect("SSTV");
+            Hear(sstv, audio[(10 * Rate)..(20 * Rate)]);
+            check(files().Length == 4, "Bild ohne Kopf bei automatischem Verfahren");
+            sstv.SstvFormat.SelectedItem = "Robot 36"; // mitten im Bild eingestiegen
+            Hear(sstv, audio[(10 * Rate)..(20 * Rate)]);
+            sstv.WatchImage(Environment.TickCount64 + 6000);
+            check(files().Length == 5, "Bild bei Wahl von Hand nicht empfangen");
+            sstv.TestSelect("CW");
+            check(sstv.SstvFormat.SelectedIndex == 0, "Wahl von Hand bleibt nach dem Wechsel der Betriebsart");
         }
 
         (var closing, files) = Open("SSTV");

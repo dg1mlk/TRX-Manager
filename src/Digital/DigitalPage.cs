@@ -76,6 +76,12 @@ internal sealed class DigitalPage : Panel
     // Statuszeile, bei FT8/FT4 rechts daneben der Umschalter der Ansicht
     private readonly Panel statusRow = new() { Dock = DockStyle.Top, Height = Px(28) };
     private readonly FlowLayoutPanel viewSwitch = new() { Dock = DockStyle.Right, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Visible = false };
+    /// <summary>Nur bei SSTV: Verfahren für den Empfang. Ab Werk und nach jedem Wechsel der Betriebsart automatisch.</summary>
+    private readonly FlowLayoutPanel sstvReceive = new() { Dock = DockStyle.Right, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Visible = false };
+    private readonly Label sstvLabel = new() { Text = L.T("Verfahren (Empfang)"), AutoSize = true, Font = new Font("Segoe UI", 9f), Margin = new Padding(Px(8), Px(6), Px(6), 0) };
+    private readonly ModernCombo sstvFormat = new() { Width = Px(128), ItemHeight = Px(20), Margin = new Padding(0, Px(1), Px(6), 0), AccessibleName = L.T("Verfahren (Empfang)") };
+    /// <summary>Häufige zuerst, wie in der Liste zum Senden.</summary>
+    internal static readonly string[] SstvReceiveModes = [.. SstvEncoder.SendModes, .. SstvDecoder.Modes.Select(m => m.Name).Except(SstvEncoder.SendModes)];
     private readonly ModernButton viewContact = new(L.T("Kontakt"), ButtonKind.Tab) { Height = Px(28), Margin = Padding.Empty }, viewTiles = new(L.T("CQ-Kacheln"), ButtonKind.Tab) { Height = Px(28), Margin = Padding.Empty };
     /// <summary>Nur in FT8/FT4: Die Liste zeigt bloß CQ-Rufe und Meldungen an mich. Alles andere (Kacheln, Kontakt, Logbuch) bekommt weiter jede Meldung.</summary>
     private readonly ModernCheck cqOnly = new() { Text = "CQ only", AutoSize = false, Height = Px(28), Margin = new Padding(0, 0, Px(14), 0) };
@@ -276,7 +282,14 @@ internal sealed class DigitalPage : Panel
         split.Panel1.SizeChanged += (_, _) => ArrangeFtx();
         split.MouseUp += (_, _) => { if (split.Width > 0) splitShares[ShareIndex] = split.SplitterDistance / (double)split.Width; };
         split.Panel1.Controls.AddRange([js8.List, ftxView, wsprView, image, text, resultTabs, statusRow, mode, clockBar]);
-        statusRow.Controls.AddRange([status, viewSwitch, js8.Heartbeats]);
+        sstvReceive.Controls.AddRange([sstvLabel, sstvFormat]);
+        sstvFormat.Items.Add(L.T("Automatisch"));
+        sstvFormat.Items.AddRange(SstvReceiveModes);
+        sstvFormat.SelectedIndex = 0;
+        sstvFormat.SelectedIndexChanged += (_, _) => ChooseSstv();
+        viewTips.SetToolTip(sstvFormat, L.T("Automatisch: Das Verfahren wird am Kopf erkannt, den jedes Bild am Anfang sendet.\nFehlt der Anfang, wähle das Verfahren von Hand, dann steigt das Programm mitten im Bild ein. Bilder mit erkanntem Kopf kommen trotzdem im richtigen Verfahren."));
+        statusRow.Controls.AddRange([status, viewSwitch, sstvReceive, js8.Heartbeats]);
+        statusRow.SizeChanged += (_, _) => sstvLabel.Visible = statusRow.Width >= Px(430); // sonst bliebe für die Meldung nichts übrig
         split.Panel2.Controls.Add(js8.Talk);
         underTable.Controls.Add(js8.Stations);
         split.Panel1.Paint += (_, e) => Areas.Paint(e.Graphics, split.Panel1.DisplayRectangle);
@@ -657,7 +670,7 @@ internal sealed class DigitalPage : Panel
     private void StartReception(AudioInputDevice device)
     {
         CheckClock();
-        var running = new ReceptionSession(selection, device);
+        var running = new ReceptionSession(selection, device) { SstvMode = SstvMode };
         capture = running;
         textFormatter.Reset();
         StartLine();
@@ -697,6 +710,7 @@ internal sealed class DigitalPage : Panel
                 current = next;
                 engine = CreateDecoder(rate, running, current);
             }
+            engine.SelectSstv(running.SstvMode);
             // Das eigene Signal (Mithören, Monitor) nicht auswerten: Stille, damit die Zeitzählung der Decoder weiterläuft
             if (transmit.OnAir) quietUntil = Environment.TickCount64 + QuietAfterTxMs;
             engine.Process(Environment.TickCount64 < quietUntil ? new short[samples.Length] : samples);
@@ -727,6 +741,7 @@ internal sealed class DigitalPage : Panel
     {
         var engine = new DecoderEngine(configuration.Settings(rate)) { FtxCalls = ftxCalls };
         engine.SetAutoCwFrequency(configuration.SelectedAudioHz);
+        engine.SelectSstv(running.SstvMode);
         int faxRow = 0;
         void Report(Action action) => running.Report(configuration, action);
         void Status(string value) => Report(() => ShowModeStatus(value));
@@ -1314,6 +1329,20 @@ internal sealed class DigitalPage : Panel
     /// <summary>Letzter Bandwechsel in FT8/FT4: Ältere Meldungen in der Liste lassen sich nicht mehr beantworten.</summary>
     private DateTimeOffset bandSince = DateTimeOffset.MinValue;
 
+    /// <summary>Gewähltes Verfahren für den SSTV-Empfang, leer = automatisch.</summary>
+    private string SstvMode => sstvFormat.SelectedIndex > 0 ? SstvReceiveModes[sstvFormat.SelectedIndex - 1] : "";
+
+    private void ChooseSstv()
+    {
+        if (capture is { } running) running.SstvMode = SstvMode;
+        if (selection.Mode != "SSTV") return;
+        ShowModeStatus(SstvMode.Length == 0 ? L.T("Das Verfahren wird am Anfang jedes Bildes erkannt.")
+            : L.F("Suche laufendes Bild in {0}. Ein erkannter Bildanfang hat Vorrang.", SstvMode));
+    }
+
+    /// <summary>Für den Selbsttest.</summary>
+    internal ComboBox SstvFormat => sstvFormat;
+
     private void ResetRecognition(bool clearSpectrum = true)
     {
         KeepImage(); // Der Decoder beginnt neu, das Bild geht nicht weiter
@@ -1333,7 +1362,7 @@ internal sealed class DigitalPage : Panel
         next = transmit.WithVariant(next.ForRadioMode(lastTuning?.Mode));
         if (selection == next) return;
         if (next.Mode != "FT8") modeBar.Dxpedition = false;
-        if (next.Mode != selection.Mode) { StopRunner(); flow.Reset(next.Mode); tiles.Clear(); }
+        if (next.Mode != selection.Mode) { StopRunner(); flow.Reset(next.Mode); tiles.Clear(); sstvFormat.SelectedIndex = 0; }
         // Der Text des bisherigen Decoders gehört nicht zur neuen Betriebsart; Meldungen zum Empfang selbst bleiben.
         // Vor UpdateResultTabs, denn JS8 zeigt dort gleich die Zahl der Stationen.
         if (next.Mode != selection.Mode && statusOfMode) ShowReception(ReceptionText());
@@ -1522,7 +1551,9 @@ internal sealed class DigitalPage : Panel
         // eigener Funkverkehr nur, wo man Verbindungen führt; Bild und WSPR-Liste behalten die volle Breite
         fitLayout?.Invoke();
         split.Panel2Collapsed = ftxWide || !TxSignal.CanSend(m) || m == "WSPR";
-        transmit.Picture.Visible = m == "SSTV";
+        transmit.Picture.Visible = sstvReceive.Visible = m == "SSTV";
+        image.EmptyText = m == "SSTV" ? L.T("Hier erscheint das empfangene Bild. Das Verfahren erkennt das Programm selbst.\nLäuft schon ein Bild? Dann rechts oben das Verfahren wählen.") : "";
+        image.Invalidate();
         qso.Visible = m is not ("SSTV" or "JS8"); // dort stehen Sendebild bzw. Gespräch
         ArrangeFtx();
         FitSplit();
@@ -1712,7 +1743,7 @@ internal sealed class DigitalPage : Panel
     {
         if (capture is not { } running)
         {
-            capture = running = new ReceptionSession(selection, new AudioInputDevice(99, "Test")) { Rate = 12000 };
+            capture = running = new ReceptionSession(selection, new AudioInputDevice(99, "Test")) { Rate = 12000, SstvMode = SstvMode };
             var work = new TaskCompletionSource();
             running.Work = work.Task;
             running.Stop.Token.Register(work.SetResult);
@@ -2159,7 +2190,11 @@ internal sealed class DigitalPage : Panel
         status.ForeColor = theme.Muted;
         statusRow.BackColor = mode.BackColor = resultTabs.BackColor = Areas.Field;
         imageTools.BackColor = Areas.Field;
-        status.BackColor = viewSwitch.BackColor = Areas.Field;
+        status.BackColor = viewSwitch.BackColor = sstvReceive.BackColor = sstvLabel.BackColor = Areas.Field;
+        sstvLabel.ForeColor = BarSurface.Caption;
+        sstvFormat.BackColor = theme.Surface2;
+        sstvFormat.ForeColor = theme.Text;
+        Theme.ApplyScrollbars(sstvFormat, theme.IsDark);
         clockBar.BackColor = theme.Warn;
         clockText.ForeColor = Color.White;
         text.BackColor = image.BackColor = Areas.Field;
@@ -2223,6 +2258,8 @@ internal sealed class DigitalPage : Panel
     {
         public readonly AudioInputDevice Device = device;
         public volatile int Rate;
+        /// <summary>SSTV: von Hand gewähltes Verfahren, leer = automatisch. Gilt ohne Neustart des Decoders, damit ein laufendes Bild nicht abreißt.</summary>
+        public volatile string SstvMode = "";
         /// <summary>Bisher gelesene Werte, nur im Lesethread.</summary>
         public long Heard;
         private long lastSamples = Environment.TickCount64;
