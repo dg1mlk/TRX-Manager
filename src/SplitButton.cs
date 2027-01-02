@@ -91,7 +91,13 @@ namespace Ft991aBackup
         internal readonly MiniSlider Slider;
         public event Action? CloseRequested;
 
-        public LevelPopup(LiveFunc func, Control owner)
+        /// <summary>Zweites Mikrofon (am PC): eigene Zeile, dazu je Zeile eine Taste zum Schalten. Sonst null.</summary>
+        internal readonly ModernButton? RadioKey, PcKey;
+        internal readonly MiniSlider? PcSlider;
+        private readonly Label? pcValue;
+
+        /// <param name="withPc">Die Taste gilt gerade dem Mikrofon am PC: beide Mikrofone zeigen.</param>
+        public LevelPopup(LiveFunc func, Control owner, bool withPc = false)
         {
             (this.func, this.owner) = (func, owner);
             var t = Theme.Current;
@@ -106,6 +112,33 @@ namespace Ft991aBackup
             Slider.SetBounds(Px(64), Px(11), Px(144), Px(22));
             value.SetBounds(Px(212), Px(8), Px(54), Px(28));
             Controls.AddRange(new Control[] { caption, Slider, value });
+            if (!withPc) return;
+            // oben das Mikrofon, für das die Taste gerade gilt
+            int key = Px(124), row = Px(36), shift = key + Px(8) - Px(54);
+            Size = new Size(Width + shift, Height + row);
+            caption.Visible = false;
+            foreach (var c in new Control[] { Slider, value }) c.Location = new Point(c.Left + shift, c.Top + row);
+            PcSlider = new MiniSlider { Min = 0, Max = Digital.SpeechCompressor.MaxLevel, KeyWidth = Px(22), BackColor = t.Surface, Value = VoiceProcessor.Level };
+            PcSlider.SetBounds(Slider.Left, Slider.Top - row, Slider.Width, Slider.Height);
+            pcValue = new Label { AutoSize = false, TextAlign = ContentAlignment.MiddleRight, ForeColor = t.Text, BackColor = t.Surface, Bounds = new Rectangle(value.Left, value.Top - row, value.Width, value.Height) };
+            PcKey = new ModernButton(L.T("Mikrofon am PC")) { AutoSize = false, Bounds = new Rectangle(Px(10), Px(8), key, Px(28)), BackColor = t.Surface };
+            RadioKey = new ModernButton(L.T("Mikrofon am Gerät")) { AutoSize = false, Bounds = new Rectangle(Px(10), Px(8) + row, key, Px(28)), BackColor = t.Surface };
+            PcKey.Click += (s, e) => VoiceProcessor.On = !VoiceProcessor.On;
+            PcSlider.Changing += v => VoiceProcessor.Level = v;
+            PcSlider.Committed += v => VoiceProcessor.Level = v;
+            Controls.AddRange(new Control[] { PcKey, PcSlider, pcValue, RadioKey });
+            ShowStates(false);
+        }
+
+        /// <summary>Welche der beiden Mikrofone verdichtet werden.</summary>
+        public void ShowStates(bool radioOn)
+        {
+            if (PcKey is null || RadioKey is null) return;
+            PcKey.Kind = VoiceProcessor.On ? ButtonKind.Primary : ButtonKind.Normal;
+            RadioKey.Kind = radioOn ? ButtonKind.Primary : ButtonKind.Normal;
+            if (!PcSlider!.Dragging) PcSlider.Value = VoiceProcessor.Level;
+            pcValue!.Text = VoiceProcessor.Level.ToString(CultureInfo.CurrentCulture);
+            PcKey.Invalidate(); RadioKey.Invalidate();
         }
 
         /// <summary>Wert vom Gerät oder vom Regler selbst; null oder „?“ = unbekannt.</summary>
@@ -139,7 +172,7 @@ namespace Ft991aBackup
         private void OnFormResize(object? sender, EventArgs e) => CloseRequested?.Invoke();
 
         /// <summary>Gerade verstellt und noch nicht bestätigt: jetzt gilt der Wert.</summary>
-        public void Commit() => Slider.CommitNow();
+        public void Commit() { Slider.CommitNow(); PcSlider?.CommitNow(); }
 
         /// <summary>Klick daneben oder Esc schließt. Die Nachricht geht trotzdem normal weiter; die eigene Taste regelt ihre Klicks selbst.</summary>
         public bool PreFilterMessage(ref Message m)

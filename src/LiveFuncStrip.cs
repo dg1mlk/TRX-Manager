@@ -47,6 +47,8 @@ namespace Ft991aBackup
             /// <summary>Pegel, der zum Knopf gehört (Taste mit Pfeil), und sein Wert; null = keiner.</summary>
             public LiveFunc Level;
             public string LevelValue;
+            /// <summary>COMP: Gerade gilt die Taste dem Programm, weil ein Mikrofon am PC gewählt ist.</summary>
+            public bool ForPc { get { return Func.Key == "PROC" && VoiceProcessor.Chosen; } }
         }
 
         private readonly List<Item> items = new List<Item>();
@@ -58,8 +60,11 @@ namespace Ft991aBackup
             var it = items.FirstOrDefault(x => x.Button == button);
             var texts = it == null ? new[] { button.Text } : it.Func.Options.Select(o => ButtonText(it.Func, o[0])).Concat(new[] { it.Func.Label });
             string level = it == null ? "" : WidestLevel(it, button.Font);
+            if (it != null && it.Func.Key == "PROC" && LiveAudioPanel.Fits(RigProfiles.Current)) level = PcMark + level; // Platz für beide Mikrofone, sonst springt die Leiste
             return texts.Max(s => TextRenderer.MeasureText(s + level, button.Font).Width);
         }
+
+        private const string PcMark = " PC";
 
         /// <summary>Breitester Pegel einer Taste mit Pfeil, mit Leerzeichen davor.</summary>
         private static string WidestLevel(Item it, Font font)
@@ -136,12 +141,31 @@ namespace Ft991aBackup
                 Show(it, null);
             }
             Strips.Add(this);
-            Disposed += (s, e) => { Strips.Remove(this); choiceMenu.Dispose(); CloseLevel(); };
+            VoiceProcessor.Changed += OnVoiceProcessor;
+            Disposed += (s, e) => { Strips.Remove(this); VoiceProcessor.Changed -= OnVoiceProcessor; choiceMenu.Dispose(); CloseLevel(); };
             SetEnabled(Controller() != null && Controller().Running);
         }
 
         /// <summary>Auswahl: Klick schaltet zur nächsten Möglichkeit (ATT AUS/EIN, IPO → AMP1 → AMP2 → IPO).</summary>
         private void Cycle(Item it)
+        {
+            if (it.ForPc) { VoiceProcessor.On = !VoiceProcessor.On; return; }
+            CycleRadio(it);
+        }
+
+        private bool? popupForPc;
+
+        private void OnVoiceProcessor()
+        {
+            foreach (var it in items)
+                if (it.Func.Key == "PROC")
+                {
+                    if (popupFor == it && popupForPc != it.ForPc) CloseLevel(); // anderes Mikrofon gewählt: andere Zeilen
+                    Show(it, it.Value);
+                }
+        }
+
+        private void CycleRadio(Item it)
         {
             var opts = it.Func.OptionsAt(hz); // eine gemeldete, hier nicht angebotene Stufe: weiter mit „aus“
             int i = Array.FindIndex(opts, o => o[0] == it.Value);
@@ -163,7 +187,9 @@ namespace Ft991aBackup
             if (again || form == null) return;
             var f = it.Level;
             popupFor = it;
-            popup = new LevelPopup(f, it.Button);
+            popup = new LevelPopup(f, it.Button, it.ForPc);
+            popupForPc = it.ForPc;
+            if (popup.RadioKey != null) popup.RadioKey.Click += (s, e) => CycleRadio(it);
             popup.Slider.NextValue = f.Next;
             popup.Slider.Changing += v =>
             {
@@ -174,6 +200,7 @@ namespace Ft991aBackup
             popup.Slider.Committed += v => { var c = Controller(); if (c != null && c.Running) c.Set(f, v.ToString(CultureInfo.InvariantCulture)); };
             popup.CloseRequested += CloseLevel;
             popup.ShowValue(it.LevelValue);
+            popup.ShowStates(it.Value == "1");
             popup.ShowAt(form);
         }
 
@@ -275,11 +302,17 @@ namespace Ft991aBackup
         {
             it.Value = value;
             var t = Theme.Current;
+            if (popupFor == it && popup != null) popup.ShowStates(value == "1");
             if (it.Button != null)
             {
                 bool on = value != null && !IsNamedChoice(it.Func) && (it.Func.IsOn(value) || (it.Func.Options.Length > 2 && value != it.Func.Options[0][0]));
                 int width = it.Button.Width;
                 it.Button.Text = ButtonText(it.Func, value, hz) + (it.Level == null || it.LevelValue == null || it.LevelValue == "?" ? "" : " " + it.Level.Display(it.LevelValue));
+                if (it.ForPc)
+                {
+                    on = VoiceProcessor.On;
+                    it.Button.Text = it.Func.Label + PcMark + " " + VoiceProcessor.Level.ToString(CultureInfo.InvariantCulture);
+                }
                 it.Button.Width = width; // feste Breite: Die Leiste springt nicht, wenn der Wert wechselt
                 it.Button.Kind = on ? ButtonKind.Primary : ButtonKind.Normal;
                 it.Button.Enabled = connected && Selectable(it);

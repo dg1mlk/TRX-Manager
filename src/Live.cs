@@ -620,6 +620,7 @@ namespace Ft991aBackup
                     if (plan.Error != null && txShift is { State: TxShift.Kind.Unknown }) throw new TxMissedException(plan.Error);
                     if (plan.Error != null) throw new InvalidOperationException(plan.Error);
                     before = st;
+                    job.Ssb = job.PcMicrophone && !job.ToneBurst && (sat != null ? sat.Mode is "USB" or "LSB" : st.Mode is '1' or '2');
                     if (sat == null && (!job.Manual || job.PcMicrophone)) plan.Mode = rig.MapMode(plan.Mode); // IC-910H: kein Datenmodus, gesendet wird in USB bzw. LSB
                     if (plan.Mode != st.Mode || plan.DialHz != st.FrequencyHz)
                     {
