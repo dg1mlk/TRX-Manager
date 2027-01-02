@@ -38,6 +38,20 @@ internal sealed class QsoFlow
     /// <summary>Der eigene Rapport ist hinausgegangen und bleibt bis zum Ende des Kontakts gleich.</summary>
     internal bool ReportSent => reportSent;
 
+    /// <summary>„Kontakt mit K1ABC beendet“, dazu die bekannten Rapporte.</summary>
+    internal string Summary
+    {
+        get
+        {
+            string text = L.F("Kontakt mit {0} beendet.", Partner);
+            if (!ReportSent && Received.Length == 0) return text;
+            text = text.TrimEnd('.');
+            if (ReportSent) text += "  ·  " + L.T("gegeben") + " " + SentReport;
+            if (Received.Length > 0) text += "  ·  " + L.T("erhalten") + " " + Received;
+            return text;
+        }
+    }
+
     private bool Ftx => IsFtx(Mode);
     internal static bool IsFtx(string mode) => mode is "FT8" or "FT4";
     internal string SentReport => Math.Clamp(snr, -30, 49).ToString("+00;-00;+00", CultureInfo.InvariantCulture);

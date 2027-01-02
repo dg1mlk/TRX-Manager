@@ -14,6 +14,9 @@ namespace Ft991aBackup.Digital;
 /// <summary>Ansicht des Bereichs unten bei FT8/FT4, vom Nutzer umschaltbar.</summary>
 internal enum FtxView { Contact, Tiles }
 
+/// <summary>Was die Meldungsliste zeigt: alles, nur CQ-Rufe oder nur die Station des laufenden Kontakts.</summary>
+internal enum FtxFilter { None, Cq, Station }
+
 /// <summary>Schriften, Farben und Zeichenhilfen für FT8/FT4-Meldungen.</summary>
 internal static class FtxLook
 {
@@ -32,6 +35,8 @@ internal static class FtxLook
     internal static bool IsSent(FtxSpot s) => s.Message.StartsWith(SentMark, StringComparison.Ordinal);
     internal static bool IsCq(FtxSpot s) => s.Message.StartsWith("CQ ", StringComparison.Ordinal);
     internal static bool IsMine(FtxSpot s) => QsoFlow.IsFor(s.Message, TxGuard.Callsign);
+    /// <summary>Meldung von oder an diese Station, auch als Teil einer Doppelmeldung; eigene Sendungen an sie eingeschlossen.</summary>
+    internal static bool Concerns(FtxSpot s, string call) => call.Length > 0 && Array.Exists(QsoFlow.Split(Body(s)), part => QsoFlow.Parse(part) is { } m && (m.From == call || m.To == call));
     internal static string Snr(FtxSpot s) => s.Snr.ToString("+0;-0;0", CultureInfo.InvariantCulture);
     internal static string Clock(FtxSpot s) => s.Time.UtcDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
     /// <summary>Meldung ohne Kennzeichen, einzeilig.</summary>
@@ -145,8 +150,8 @@ internal static class FtxLook
         return ViewLines().FirstOrDefault()?.Trim() == "kacheln" ? FtxView.Tiles : FtxView.Contact;
     }
 
-    /// <summary>Filter „CQ only“, zweite Zeile der Datei; fehlt sie, ist er aus.</summary>
-    internal static bool LoadCqOnly() => ViewLines().ElementAtOrDefault(1)?.Trim() == "cq";
+    /// <summary>Filter der Meldungsliste, zweite Zeile der Datei; fehlt sie, ist er aus.</summary>
+    internal static FtxFilter LoadFilter() => ViewLines().ElementAtOrDefault(1)?.Trim() switch { "cq" => FtxFilter.Cq, "station" => FtxFilter.Station, _ => FtxFilter.None };
 
     private static string[] ViewLines()
     {
@@ -154,9 +159,9 @@ internal static class FtxLook
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
     }
 
-    internal static void SaveView(FtxView view, bool cqOnly)
+    internal static void SaveView(FtxView view, FtxFilter filter)
     {
-        try { SafeFile.WriteAllLines(ViewFile, [view == FtxView.Tiles ? "kacheln" : "kontakt", cqOnly ? "cq" : "alle"]); }
+        try { SafeFile.WriteAllLines(ViewFile, [view == FtxView.Tiles ? "kacheln" : "kontakt", filter switch { FtxFilter.Cq => "cq", FtxFilter.Station => "station", _ => "alle" }]); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 }
