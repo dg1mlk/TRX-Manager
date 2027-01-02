@@ -221,6 +221,8 @@ namespace Ft991aBackup
             public readonly Dictionary<string, string> LiveLatest = new Dictionary<string, string>();
             /// <summary>Ein Befehl ging ans Gerät: Filter gleich neu lesen (nur CAT-Thread).</summary>
             public bool FilterStale;
+            /// <summary>Betriebsart oder Kanal wurde umgestellt: Die zuletzt gelesene Betriebsart gilt nicht mehr als Ersatz für eine verlorene Antwort.</summary>
+            public bool ModeStale;
             public readonly Dictionary<string, Deadline> HoldUntil = new Dictionary<string, Deadline>();
             /// <summary>Weckt die Leseschleife, sobald etwas zu senden ist (statt bis zu 120 ms zu warten).</summary>
             public readonly AutoResetEvent Wake = new AutoResetEvent(false);
@@ -1114,12 +1116,17 @@ namespace Ft991aBackup
         /// <summary>false: Enqueue verwirft Befehle, weil kein Live-Betrieb läuft oder das Gerät gerade gelesen wird bzw. sendet.</summary>
         public bool AcceptsCommands { get { return Active != null; } }
 
-        public void Enqueue(string command, string text)
+        public void Enqueue(string command, string text) { Enqueue(command, text, null); }
+
+        /// <summary>Speicherkanal aufrufen. Frequenz und Betriebsart aus der Liste werden danach mit dem Gerät verglichen (Verify).</summary>
+        public void Recall(string command, string text, long hz, string mode) { Enqueue(command, text, hz.ToString(CultureInfo.InvariantCulture) + "/" + mode); }
+
+        private void Enqueue(string command, string text, string expected)
         {
             var s = Active;
             if (s == null) return; // nichts für eine spätere Sitzung aufheben
             if (s.Scan != null && EndsScan(command)) EndScan(s, L.T("Das Gerät wurde verstellt."));
-            s.Commands.Enqueue(command + "\u0001" + text);
+            s.Commands.Enqueue(command + "\u0001" + text + (expected == null ? "" : "\u0001" + expected));
             s.Wake.Set();
         }
 
@@ -1134,7 +1141,7 @@ namespace Ft991aBackup
         }
 
         /// <summary>Nach FA/MD0 die Werte vom Gerät zurücklesen und vergleichen.</summary>
-        private void Verify(Session s, Ft991a radio, string[] sent)
+        private void Verify(Session s, Ft991a radio, string[] sent, string expected)
         {
             string fa = sent.LastOrDefault(x => x.StartsWith("FA") && (x.Length == 11 || x.Length == 12)); // 12: ab 1 GHz (IC-R8500)
             string md = sent.LastOrDefault(x => x.StartsWith("MD0") && x.Length == 4);
@@ -1143,8 +1150,7 @@ namespace Ft991aBackup
             {
                 // Icom/Kenwood: Lehnt das Gerät den Kanal ab, kennt die Brücke danach keinen aufgerufenen Kanal
                 Thread.Sleep(150);
-                var st = radio.ReadIf();
-                log(st.Valid && st.State != '0' && rig.MemoryRecall(st.MemoryKey) == mc + ";" ? "✓ " + L.T("Gerät bestätigt") + "   (" + st.FrequencyHz / 1e6 + " MHz)" : "⚠ " + L.T("Das Gerät hat den Kanal nicht aufgerufen."));
+                VerifyRecall(s, radio, mc, expected);
             }
             if (fa == null && md == null) return;
             Thread.Sleep(150); // dem Gerät Zeit zum Umschalten geben
@@ -1164,6 +1170,61 @@ namespace Ft991aBackup
             else log("⚠ " + L.T("Gerät meldet andere Werte") + ": " + string.Join(", ", wrong));
             if (s != session) return;
             var h = Verified; if (h != null) h(want, string.Join(", ", wrong), wrong.Count == 0);
+        }
+
+        /// <summary>
+        /// Kanalaufruf prüfen (Icom, Kenwood): Steht das Gerät auf Frequenz und Betriebsart aus der Liste? Über WLAN kann ein Befehl verloren gehen oder ein
+        /// älterer zu spät ankommen (DG1MLK 2027-01-02: Frequenz vom Kanal, Betriebsart noch USB vom FT8-Betrieb). Dann den Kanal einmal neu aufrufen, über
+        /// den VFO, damit das Gerät ihn neu lädt. Bleibt es dabei, nur melden: Die Liste kann veraltet sein, das Gerät hat recht.
+        /// </summary>
+        private void VerifyRecall(Session s, Ft991a radio, string mc, string expected)
+        {
+            long hz = 0; char mode = '\0'; string name = "";
+            int slash = expected == null ? -1 : expected.IndexOf('/');
+            if (slash > 0 && long.TryParse(expected.Substring(0, slash), NumberStyles.None, CultureInfo.InvariantCulture, out hz))
+            {
+                name = expected.Substring(slash + 1);
+                mode = rig.MapMode(RigControl.ModeCode(name, hz));
+            }
+            // unbekannte Betriebsart ('0') ist keine Abweichung; FM und FM-N unterscheiden ältere Listen nicht
+            bool Recalled(RadioStatus r) => r.Valid && r.State != '0' && rig.MemoryRecall(r.MemoryKey) == mc + ";";
+            bool Same(RadioStatus r) => (hz == 0 || r.FrequencyHz == hz) && (mode == '\0' || r.Mode == '0' || r.Mode == mode || (mode == '4' || mode == 'B') && (r.Mode == '4' || r.Mode == 'B'));
+            string Text(RadioStatus r) => RigControl.FormatMHz(r.FrequencyHz) + " MHz" + (r.Mode == '0' ? "" : " " + RigProfiles.ModeName(r.Mode));
+
+            var st = ReadIfSure(radio);
+            // Nur wenn nichts Neueres ansteht: Sonst gilt schon der nächste Klick
+            if ((!Recalled(st) || !Same(st)) && expected != null && s.Commands.IsEmpty && !s.Stop)
+            {
+                if (Recalled(st)) log("⚠ " + L.F("Nach dem Aufruf meldet das Gerät {0}. Der Kanal wird noch einmal aufgerufen.", Text(st)));
+                radio.SendCommand("MA;");
+                radio.SendCommand(mc + ";");
+                s.FilterStale = s.ModeStale = true;
+                Thread.Sleep(150);
+                st = ReadIfSure(radio);
+            }
+            if (!Recalled(st)) log("⚠ " + L.T("Das Gerät hat den Kanal nicht aufgerufen."));
+            else if (Same(st)) log("✓ " + L.T("Gerät bestätigt") + "   (" + Text(st) + ")");
+            else log("⚠ " + L.F("In der Liste steht {0}, das Gerät meldet {1}. Wurde der Kanal am Gerät geändert, bitte die Kanäle neu lesen.",
+                RigControl.FormatMHz(hz) + " MHz " + RigProfiles.ModeName(name), Text(st)));
+        }
+
+        /// <summary>
+        /// Speicher → VFO ohne neue Betriebsart (Mausrad, Eingabe, Band-Scope): Icom und Kenwood holen mit dem VFO auch dessen alte Betriebsart zurück, z. B. USB
+        /// statt FM vom Kanal. Die bisherige Betriebsart daher mitnehmen. Liefert den zusätzlichen Befehl „MD0x“ oder null.
+        /// </summary>
+        private static string LeaveMemory(Ft991a radio)
+        {
+            string Mode() => radio.QueryFast("MD0;", "MD0") ?? radio.QueryFast("MD0;", "MD0");
+            string before = Mode();
+            radio.SendCommand("MA;");
+            if (before is not { Length: 5 } || Mode() == before) return null;
+            radio.SendCommand(before);
+            return before.TrimEnd(';');
+        }
+
+        private bool KeepsMode(string[] sent)
+        {
+            return rig.Protocol != RigProtocol.YaesuCat && rig != RigProfiles.IcR8500 && sent.Contains("MA") && sent.Any(x => x.StartsWith("FA", StringComparison.Ordinal)) && !sent.Any(x => x.StartsWith("MD0", StringComparison.Ordinal));
         }
 
         /// <summary>RMn; lesen, Antwort RMnNNN; → 0–255, sonst -1.</summary>
@@ -1223,13 +1284,17 @@ namespace Ft991aBackup
                 if (sent.Length == 1 && sent[0] == TxShift.Command + "0") { ClearShift(radio, parts[1]); continue; }
                 if (sent.Contains("VX1") && !VoxAllowed(s, radio)) continue;
                 if (sent.Any(x => x.StartsWith("VX", StringComparison.Ordinal))) s.VoxAfterTx = false;
+                bool keep = KeepsMode(sent);
+                string kept = null;
                 foreach (var cmd in sent)
-                    if (cmd.Length == 3 && cmd.StartsWith(TxShift.Command, StringComparison.Ordinal)) ClearLeftover(radio, cmd[2] == '0');
+                    if (keep && cmd == "MA") kept = LeaveMemory(radio);
+                    else if (cmd.Length == 3 && cmd.StartsWith(TxShift.Command, StringComparison.Ordinal)) ClearLeftover(radio, cmd[2] == '0');
                     else radio.SendCommand(cmd + ";");
-                s.FilterStale |= sent.Any(TouchesFilter);
+                if (kept != null) sent = sent.Append(kept).ToArray(); // mit prüfen
+                if (sent.Any(TouchesFilter)) s.FilterStale = s.ModeStale = true;
                 if (parts[1].StartsWith(Quiet, StringComparison.Ordinal)) continue;
                 log("→ " + parts[1] + "   (" + parts[0] + ")");
-                Verify(s, radio, sent);
+                Verify(s, radio, sent, parts.Length > 2 ? parts[2] : null);
             }
         }
 
@@ -1467,6 +1532,7 @@ namespace Ft991aBackup
                         s.Wake.WaitOne(misses == 1 ? 50 : 500); continue;
                     }
                     misses = 0;
+                    if (s.ModeStale) { s.ModeStale = false; lastMode = '0'; } // nicht die Betriebsart von vor dem Umstellen zeigen
                     // Betriebsart fehlt: erst beim dritten Mal in Folge als unbekannt anzeigen, eine Antwort kann verloren gehen
                     if (st.Mode == '0' && lastMode != '0' && ++modeMisses < 3) st.Mode = lastMode;
                     else { lastMode = st.Mode; modeMisses = 0; }

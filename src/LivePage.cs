@@ -646,11 +646,14 @@ namespace Ft991aBackup
             Controller.Set(f, value);
         }
 
-        private bool Send(string cmd, string text)
+        private bool Send(string cmd, string text, MemItem channel = null)
         {
             if (Controller == null || !liveOn) { Notify(L.T("Live-Betrieb ist pausiert – zuerst oben rechts „▶ Live“ klicken.")); return false; }
             if (!Controller.AcceptsCommands) { Notify(L.T("Das Gerät ist gerade beschäftigt (Lesen, Schreiben oder Senden). Bitte danach noch einmal klicken.")); return false; }
-            Controller.Enqueue(cmd, text);
+            if (channel == null) { Controller.Enqueue(cmd, text); return true; }
+            // Was noch abstimmt oder eine andere Wahl anzeigt (Mausrad, Satelliten, Auswahl der Betriebsart), hört auf: Der Kanal gilt
+            ScanStarting?.Invoke(channel.FrequencyHz);
+            Controller.Recall(cmd, text, channel.FrequencyHz, channel.Mode);
             return true;
         }
 
@@ -658,7 +661,7 @@ namespace Ft991aBackup
         private void Recall(MemItem m)
         {
             string cmd = RigProfiles.Current.MemoryRecall(m.Key);
-            if (cmd == null || !Send(cmd, L.F("Kanal {0} aufrufen", m.Label) + (string.IsNullOrEmpty(m.Name) ? "" : " (" + m.Name + ")"))) return;
+            if (cmd == null || !Send(cmd, L.F("Kanal {0} aufrufen", m.Label) + (string.IsNullOrEmpty(m.Name) ? "" : " (" + m.Name + ")"), m)) return;
             lastRecalled = m.Key;
             Highlight(m.Key); // gleich zeigen (auch für mehrmals ▲/▼ hintereinander); der nächste Gerätestatus berichtigt es
         }

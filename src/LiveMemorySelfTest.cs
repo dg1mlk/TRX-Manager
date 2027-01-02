@@ -27,6 +27,7 @@ namespace Ft991aBackup
                 Page();
                 IcomRecall();
                 Rejected();
+                ModeFollows();
                 OtherRecall();
                 LastState();
             }
@@ -146,6 +147,50 @@ namespace Ft991aBackup
                 r.SendCommand("MA;");
                 Check(!sim.MemoryMode && r.ReadIf().State == '0', "zurück auf VFO");
             }
+        }
+
+        /// <summary>FT8 (USB-D), dann Klick auf einen FM-Kanal (DG1MLK 2027-01-02): Die Betriebsart kommt vom Kanal und bleibt beim Abstimmen danach.</summary>
+        private static void ModeFollows()
+        {
+            var civ = new SimulatedCivRadio(RigProfiles.Ic7110.Address, 4, true);
+            Follow(RigProfiles.Ic7110, () => new CivCatBridge(civ, RigProfiles.Ic7110), "02-05", 145500000, n => civ.LateModeAfterRecall = n);
+            var kw = new SimulatedKenwoodRadio();
+            Follow(RigProfiles.Ts590s, () => new KenwoodCatBridge(kw, RigProfiles.Ts590s), "020", 29600000, null);
+        }
+
+        private static void Follow(RigProfile rig, Func<ICatTransport> port, string key, long hz, Action<int> late)
+        {
+            RigProfiles.Current = rig;
+            RadioStatus last = null;
+            var log = new List<string>();
+            var lc = new LiveController(() => port(), s => { lock (log) log.Add(s); }, rig);
+            var tune = new RigControl(() => lc);
+            lc.StatusChanged += s => { last = s; tune.OnStatus(s); };
+            string[] Log() { lock (log) return log.ToArray(); }
+            bool Logged(string part, int count = 1) => Wait(() => Log().Count(x => x.Contains(part)) >= count);
+            void Ft8() { tune.Tune(14074000, "DATA-USB", "FT8", digital: true); Check(Wait(() => last is { FrequencyHz: 14074000, Mode: 'C', State: '0' }), rig.Name + ": FT8 eingestellt"); }
+            lc.Start();
+            try
+            {
+                Check(Wait(() => last != null), rig.Name + ": Live-Betrieb");
+                Ft8();
+                lc.Recall(rig.MemoryRecall(key), "Kanal", hz, "FM");
+                Check(Wait(() => last.FrequencyHz == hz && last.Mode == '4' && last.State == '1'), rig.Name + ": Betriebsart vom Kanal, gemeldet " + last.Mode);
+                tune.Tune(hz + 25000, null, "Eingabe");
+                Check(Wait(() => last.FrequencyHz == hz + 25000 && last.State == '0') && last.Mode == '4', rig.Name + ": Abstimmen nach dem Kanal behält FM, gemeldet " + last.Mode);
+                if (late == null) return;
+
+                Ft8();
+                Check(!Log().Any(x => x.StartsWith("⚠")), rig.Name + ": ohne Störung keine Warnung");
+                late(1);
+                lc.Recall(rig.MemoryRecall(key), "Kanal", hz, "FM");
+                Check(Logged(L.F("Nach dem Aufruf meldet das Gerät {0}. Der Kanal wird noch einmal aufgerufen.", "145,500 MHz USB-D")) && Wait(() => last.FrequencyHz == hz && last.Mode == '4'), rig.Name + ": alter Befehl kommt zu spät, zweiter Aufruf");
+                Check(Wait(() => Log().Last().StartsWith("✓")), rig.Name + ": zweiter Aufruf bestätigt: " + Log().Last());
+                late(2);
+                lc.Recall(rig.MemoryRecall(key), "Kanal", hz, "FM");
+                Check(Logged(L.F("In der Liste steht {0}, das Gerät meldet {1}. Wurde der Kanal am Gerät geändert, bitte die Kanäle neu lesen.", "145,500 MHz FM", "145,500 MHz USB-D")), rig.Name + ": bleibende Abweichung genannt: " + Log().Last());
+            }
+            finally { lc.Stop(); }
         }
 
         private static void OtherRecall()

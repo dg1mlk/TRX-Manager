@@ -31,6 +31,11 @@ namespace Ft991aBackup
         /// <summary>Messwerte beim Senden je Unterbefehl (0x11 Po, 0x12 SWR, 0x13 ALC) selbst bestimmen; null = feste Werte.</summary>
         public Func<byte, int> TxMeter;
         public bool MemoryMode;
+        /// <summary>Stand des VFO beim Wechsel in den Speicherbetrieb: 07 holt ihn zurück, samt Betriebsart.</summary>
+        private (long Hz, byte Mode, byte Filter, bool Data)? vfo;
+        private void EnterMemory() { if (!MemoryMode) vfo = (FrequencyHz, Mode, Filter, Data); MemoryMode = true; }
+        /// <summary>So oft kommt nach einem Kanalaufruf noch ein alter Befehl an: Die Frequenz stimmt, die Betriebsart ist die vorige (USB-D).</summary>
+        public int LateModeAfterRecall;
         /// <summary>Befehle, die das Gerät beim Senden mit NG ablehnt (Anfang der Payload als Hex).</summary>
         public string RefuseWhileSending;
         /// <summary>Antwort auf 0F: 00 = aus, 01 = Split, 11 = DUP−, 12 = DUP+; -1 = lehnt den Befehl ab, -2 = keine Antwort.</summary>
@@ -205,7 +210,7 @@ namespace Ft991aBackup
                     {
                         long hz = len == 6 ? Bcd.BcdToFrequency(p, 1, 5) : -1;
                         if (hz < 30000 || hz > 470000000) return Ng;
-                        FrequencyHz = hz; MemoryMode = false;
+                        FrequencyHz = hz; MemoryMode = false; vfo = null;
                         return Done(p);
                     }
                 case 0x06:
@@ -220,7 +225,8 @@ namespace Ft991aBackup
                         return Done(p);
                     }
                 case 0x07:
-                    MemoryMode = false;
+                    if (MemoryMode && vfo is { } v0) (FrequencyHz, Mode, Filter, Data) = v0;
+                    MemoryMode = false; vfo = null;
                     if (len == 2 && p[1] <= 0x01 && (p[1] == 0x01) != OnB) SwapVfos();
                     return Done(p);
                 case 0x25:
@@ -237,7 +243,7 @@ namespace Ft991aBackup
                     return Done(p);
                 case 0x08:
                     {
-                        if (len == 1) { MemoryMode = true; return Done(p); }
+                        if (len == 1) { EnterMemory(); return Done(p); }
                         bool groups = MemoryAddressBytes == 4;
                         if (groups && len == 4 && p[1] == 0xA0) // Speichergruppe, 0100 = Anrufkanäle
                         {
@@ -252,7 +258,8 @@ namespace Ft991aBackup
                         byte[] mem;
                         if (Memories.TryGetValue(groups ? IcomBackup.ToHex(Bcd.ToBcd(MemoryGroup, 2)) + IcomBackup.ToHex(Bcd.ToBcd(ch, 2)) : IcomBackup.ToHex(Bcd.ToBcd(ch, 2)), out mem))
                         {
-                            MemoryMode = true; FrequencyHz = Bcd.BcdToFrequency(mem, 1, 5); Mode = mem[6]; Filter = mem[7]; Data = mem[8] != 0;
+                            EnterMemory(); FrequencyHz = Bcd.BcdToFrequency(mem, 1, 5); Mode = mem[6]; Filter = mem[7]; Data = mem[8] != 0;
+                            if (LateModeAfterRecall > 0) { LateModeAfterRecall--; Mode = CivMode.Usb; Data = true; }
                             if (groups && mem.Length >= 17 && (mem[9] & 0x0F) <= 3) // aus, TONE, TSQL, DTCS: im Kanal und bei 16 5D gleich
                             {
                                 values["16 5D"] = new[] { (byte)(mem[9] & 0x0F) };
@@ -261,7 +268,7 @@ namespace Ft991aBackup
                             }
                             return Done(p);
                         }
-                        MemoryMode = true; FrequencyHz = 7000000 + ch * 1000; Mode = CivMode.Lsb; Data = false;
+                        EnterMemory(); FrequencyHz = 7000000 + ch * 1000; Mode = CivMode.Lsb; Data = false;
                         return Done(p);
                     }
                 case 0x15:

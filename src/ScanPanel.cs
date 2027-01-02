@@ -106,7 +106,7 @@ namespace Ft991aBackup
         private readonly ModernButton btnScanNext = new(L.T("Weiter")) { Visible = false }, btnScanSkip = new(L.T("Überspringen")) { Visible = false };
         private readonly ContextMenuStrip scanMenu = new();
 
-        /// <summary>Der Suchlauf beginnt mit dieser Frequenz: Abläufe, die selbst abstimmen, sollen aufhören.</summary>
+        /// <summary>Der Suchlauf beginnt oder ein Kanal wird aufgerufen, mit dieser Frequenz: Abläufe, die selbst abstimmen, sollen aufhören.</summary>
         public event Action<long>? ScanStarting;
 
         private void BuildScan()

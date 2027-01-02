@@ -9,6 +9,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ### Neu
 - Reiter „Satelliten“: Senden über Satelliten mit IC-7110 und IC-705. „Senden vorbereiten“ stellt den Sendeweg auf dem anderen VFO ein und schaltet Split ein, mit CTCSS für SO-50, AO-123 und ISS. Beide Frequenzen folgen dem Doppler, bei SSB/CW-Umsetzern wie RS-44 und FO-29 wandert der Sendeweg mit der Empfangsfrequenz. Gesendet wird nur mit PTT, mit dem Mikrofon am PC oder am Gerät, und nur über dem Horizont, im Umsetzer und im Amateurfunkband. Danach stellt das Programm Split und VFO zurück. Andere Geräte zeigen nur die berechnete Sendefrequenz. Mit simuliertem Gerät geprüft, noch nicht am Funkgerät.
+- WSPR, „Rapporte: Wer hat mich gehört?“: Filter für Zeitraum (5, 15, 30 Minuten, 1, 3, 6, 12, 24 Stunden) und Band. Sie gelten für Liste, Zusammenfassung, kleine Karte und Großansicht gemeinsam und bleiben gemerkt.
 - WSPR, „Rapporte: Wer hat mich gehört?“: Weltkarte neben der Liste, mit Linien vom eigenen Standort zu den Stationen, Farbe nach SNR und Nachtseite. „Karte vergrößern“ öffnet sie in einem eigenen Fenster mit Rufzeichen, Zoom und Verschieben. Station auf der Karte und Zeile in der Liste heben sich gegenseitig hervor. Zusätzlich abgefragt wird nichts.
 - FT8/FT4: Die Karte des laufenden Kontakts zeigt beide Rapporte, „gegeben“ und „erhalten“, sobald einer bekannt ist. Nach dem Ende stehen sie auch in der Statuszeile.
 - FT8/FT4: Neuer Filter neben „CQ only“. Er trägt das Rufzeichen der Station, zum Beispiel „nur K1ABC“, und zeigt alle Meldungen von ihr und an sie, auch während das Programm wartet, bis sie wieder frei ist. Meldungen an dich bleiben immer sichtbar. Nach dem Ende des Kontakts zeigt die Liste wieder alles.
@@ -47,6 +48,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Während des Sendens mit Ablage oder Split zeigt die Frequenzanzeige oben die Sendefrequenz. Bisher blieb dort die Empfangsfrequenz stehen, als wirke die Ablage nicht.
 - IC-7300: Ein FM-Kanal mit Relaiston erschien in der Kanalliste als DATA-FM.
 - FM-N sprang bei IC-7110, IC-705, IC-7300 und TS-590S sofort auf FM zurück. Jetzt stellt FM-N bei Icom FM mit FIL2 (10 kHz) ein, beim TS-590S FM-NAR, und wird so angezeigt.
+- Live-Betrieb, Klick auf einen Speicherkanal (Icom, Kenwood): Das Programm vergleicht danach Frequenz und Betriebsart mit der Liste. Blieb die Betriebsart stehen, zum Beispiel USB vom FT8-Betrieb, ruft es den Kanal einmal neu auf; stimmt es auch dann nicht, steht es unten im Protokoll. Bisher galt der Aufruf als bestätigt, ohne dass die Betriebsart geprüft wurde.
+- Icom, Kenwood: Wer nach einem Speicherkanal weiter abstimmte, landete im VFO mit dessen alter Betriebsart, zum Beispiel USB statt FM. Die Betriebsart des Kanals bleibt jetzt erhalten.
 - Icom: Der Wechsel der Betriebsart konnte den Filter verstellen. Nach FM gilt in SSB und CW wieder der Filter von vorher.
 
 ## [0.25] – 2027-01-02
