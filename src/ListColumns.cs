@@ -13,9 +13,10 @@ namespace Ft991aBackup
         /// <summary>Entbehrliche Spalte; mit Min &gt; 0 wird sie erst schmaler und entfällt unter dieser Breite.</summary>
         internal readonly record struct Optional(int Column, int Min = 0);
 
-        /// <summary>Linker Rand jeder Spalte. Entfallene Spalten haben die Breite 0, ihr Rand ist der der nächsten.</summary>
+        /// <summary>Linker Rand jeder Spalte. Entfallene Spalten haben die Breite 0, ihr Rand ist der der nächsten. Breiten in Bildpunkten, Ränder und Mindestbreiten für 100 %.</summary>
         internal static int[] Fit(int width, int left, int[] widths, int stretch, int minStretch, Optional[] drop)
         {
+            (left, minStretch) = (Px(left), Px(minStretch));
             var w = (int[])widths.Clone();
             w[stretch] = 0;
             int room = width - left - w.Sum();
@@ -23,11 +24,11 @@ namespace Ft991aBackup
             {
                 if (room >= minStretch) break;
                 int keep = w[o.Column] + room - minStretch;
-                if (o.Min == 0 || keep < o.Min) keep = 0;
+                if (o.Min == 0 || keep < Px(o.Min)) keep = 0;
                 room += w[o.Column] - keep;
                 w[o.Column] = keep;
             }
-            w[stretch] = Math.Max(room, 60);
+            w[stretch] = Math.Max(room, Px(60));
             var x = new int[w.Length];
             x[0] = left;
             for (int i = 1; i < x.Length; i++) x[i] = x[i - 1] + w[i - 1];

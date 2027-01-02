@@ -83,9 +83,9 @@ namespace Ft991aBackup
         public LiveFuncStrip(params string[] keys)
         {
             Dock = DockStyle.Top;
-            Height = 40;
+            Height = Px(40);
             WrapContents = false;
-            var caption = new Label { Text = L.T("Empfänger"), AutoSize = true, Margin = new Padding(0, 10, 10, 0), Tag = "muted" };
+            var caption = new Label { Text = L.T("Empfänger"), AutoSize = true, Margin = new Padding(0, Px(10), Px(10), 0), Tag = "muted" };
             Controls.Add(caption);
             foreach (var key in keys)
             {
@@ -94,9 +94,9 @@ namespace Ft991aBackup
                 var it = new Item { Func = f };
                 if (f.Kind == LiveKind.Level)
                 {
-                    it.Caption = new Label { Text = f.Label, AutoSize = true, Margin = new Padding(6, 10, 6, 0), Tag = "muted" };
-                    it.Slider = new MiniSlider { Min = f.Min, Max = f.Max, Step = f.Step, NextValue = f.Next, Known = false, AccessibleName = f.Label, Width = 110, Margin = new Padding(0, 9, 4, 0) };
-                    it.ValueLabel = new Label { Text = "–", AutoSize = false, Width = 44, Margin = new Padding(0, 10, 10, 0) };
+                    it.Caption = new Label { Text = f.Label, AutoSize = true, Margin = new Padding(Px(6), Px(10), Px(6), 0), Tag = "muted" };
+                    it.Slider = new MiniSlider { Min = f.Min, Max = f.Max, Step = f.Step, NextValue = f.Next, Known = false, AccessibleName = f.Label, Width = Px(110), Margin = new Padding(0, Px(9), Px(4), 0) };
+                    it.ValueLabel = new Label { Text = "–", AutoSize = false, Width = Px(44), Height = Px(23), Margin = new Padding(0, Px(10), Px(10), 0) };
                     it.Slider.Changing += v =>
                     {
                         it.ValueLabel.Text = f.Display(v.ToString(CultureInfo.InvariantCulture));
@@ -109,7 +109,7 @@ namespace Ft991aBackup
                 }
                 else
                 {
-                    it.Button = new ModernButton(f.Label) { Margin = new Padding(0, 3, 8, 0), AutoSize = false, Width = f.Kind == LiveKind.Choice && f.Options.Length > 2 ? 150 : 110 };
+                    it.Button = new ModernButton(f.Label) { Margin = new Padding(0, Px(3), Px(8), 0), AutoSize = false, Width = f.Kind == LiveKind.Choice && f.Options.Length > 2 ? Px(150) : Px(110) };
                     it.Button.Click += (s, e) => { if (IsNamedChoice(f) && f.Options.Length > 2) ShowChoices(it); else Cycle(it); };
                     Controls.Add(it.Button);
                 }
@@ -124,7 +124,7 @@ namespace Ft991aBackup
         /// <summary>Auswahl: Klick schaltet zur nächsten Möglichkeit (ATT AUS/EIN, IPO → AMP1 → AMP2 → IPO).</summary>
         private void Cycle(Item it)
         {
-            var opts = it.Func.Options;
+            var opts = it.Func.OptionsAt(hz); // eine gemeldete, hier nicht angebotene Stufe: weiter mit „aus“
             int i = Array.FindIndex(opts, o => o[0] == it.Value);
             Send(it, opts[(i + 1) % opts.Length][0]);
         }
@@ -135,7 +135,7 @@ namespace Ft991aBackup
         private void ShowChoices(Item it)
         {
             choiceMenu.Items.Clear();
-            foreach (var o in it.Func.Options)
+            foreach (var o in it.Func.OptionsAt(hz))
             {
                 string v = o[0];
                 choiceMenu.Items.Add(new ToolStripMenuItem(o[1], null, (s, e) => Send(it, v)) { Checked = v == it.Value, ForeColor = Theme.Current.Text });
@@ -148,9 +148,9 @@ namespace Ft991aBackup
         /// Ein/Aus: nur der Name, der Zustand steckt in der Farbe (blau = ein). Mehrstufig (IPO/AMP1/AMP2): nur die aktive Stufe,
         /// aus: der Name (Icom „P.AMP“ statt „OFF“). AGC: Name und Wert.
         /// </summary>
-        private static string ButtonText(LiveFunc f, string value)
+        private static string ButtonText(LiveFunc f, string value, long hz = 0)
         {
-            string shown = value == null ? "–" : f.Display(value);
+            string shown = value == null ? "–" : f.DisplayAt(value, hz);
             if (IsNamedChoice(f)) return f.Label + " " + shown;
             return f.Options.Length > 2 && value != null && shown != "OFF" ? shown : f.Label;
         }
@@ -183,6 +183,22 @@ namespace Ft991aBackup
             }
         }
 
+        private long hz;
+        private bool connected;
+
+        /// <summary>Gibt es auf dieser Frequenz etwas anderes zu wählen als das, was eingestellt ist?</summary>
+        private bool Selectable(Item it) { return it.Func.Options == null || it.Func.OptionsAt(hz).Any(o => o[0] != (it.Value ?? "0")); }
+
+        /// <summary>Band gewechselt: nur Stufen anbieten, die das Gerät dort kennt (P.AMP2 nicht auf VHF und UHF).</summary>
+        public void SetFrequency(long now)
+        {
+            if (now <= 0 || now == hz) return;
+            long before = hz;
+            hz = now;
+            foreach (var it in items)
+                if (it.Button != null && it.Func.Options != null && it.Func.OptionsAt(before).Length != it.Func.OptionsAt(now).Length) Show(it, it.Value);
+        }
+
         private void Show(string key, string value)
         {
             foreach (var it in items) if (it.Func.Key == key) Show(it, value);
@@ -196,9 +212,10 @@ namespace Ft991aBackup
             {
                 bool on = value != null && !IsNamedChoice(it.Func) && (it.Func.IsOn(value) || (it.Func.Options.Length > 2 && value != it.Func.Options[0][0]));
                 int width = it.Button.Width;
-                it.Button.Text = ButtonText(it.Func, value);
+                it.Button.Text = ButtonText(it.Func, value, hz);
                 it.Button.Width = width; // feste Breite: Die Leiste springt nicht, wenn der Wert wechselt
                 it.Button.Kind = on ? ButtonKind.Primary : ButtonKind.Normal;
+                it.Button.Enabled = connected && Selectable(it);
                 it.Button.Invalidate();
             }
             else
@@ -213,9 +230,10 @@ namespace Ft991aBackup
 
         private void SetEnabled(bool on)
         {
+            connected = on;
             foreach (var it in items)
             {
-                if (it.Button != null) it.Button.Enabled = on;
+                if (it.Button != null) it.Button.Enabled = on && Selectable(it);
                 if (it.Slider != null) it.Slider.Enabled = on;
                 if (!on) Show(it, null);
             }
@@ -236,7 +254,7 @@ namespace Ft991aBackup
         /// <summary>Für Bildschirmfotos: Beispielwerte zeigen.</summary>
         public void Demo()
         {
-            foreach (var it in items) { if (it.Button != null) it.Button.Enabled = true; if (it.Slider != null) it.Slider.Enabled = true; Show(it, it.Func.SimDefault); }
+            connected = true; foreach (var it in items) { if (it.Button != null) it.Button.Enabled = true; if (it.Slider != null) it.Slider.Enabled = true; Show(it, it.Func.SimDefault); }
         }
     }
 }

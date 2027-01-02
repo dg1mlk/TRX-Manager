@@ -23,6 +23,11 @@ namespace Ft991aBackup
         private readonly byte[] rx = new byte[256];
         /// <summary>Speicherbetrieb, nachdem das Programm einen Kanal aufgerufen hat (MCnnn → 08); IF meldet dann P7 = 1.</summary>
         private bool memoryMode;
+        /// <summary>Filter FIL1–3 vor dem Wechsel nach FM, WFM oder DV (dort hat die Nummer eine andere Bedeutung).</summary>
+        private byte filterBefore = 0x01;
+        /// <summary>Auf der alten Frequenz abgelehnte Betriebsart (WFM), gilt nur für die unmittelbar folgende Frequenz; '\0' = keine.</summary>
+        private char pendingMode;
+        private static bool OwnFilter(byte mode) { return mode == CivMode.Fm || mode == CivMode.Wfm || mode == CivMode.Dv; }
         private string memoryChannel = "001";
         /// <summary>Vom Programm eingestellte Speichergruppe (IC-705/IC-7110); -1 = unbekannt, das Gerät meldet sie nicht.</summary>
         private int memoryGroup = -1;
@@ -79,7 +84,7 @@ namespace Ft991aBackup
         {
             if (!profile.CanSwitchPower) return;
             DiscardInput();
-            memoryMode = false; memoryGroup = -1; MemoryKey = null; lastHz = -1; known.Clear();
+            memoryMode = false; memoryGroup = -1; MemoryKey = null; lastHz = -1; known.Clear(); filterBefore = 0x01; pendingMode = '\0';
             var frame = CivFrame.Build(profile.Address, CivFrame.Controller, 0x18, 0x01);
             LastSent = frame;
             port.WriteWake(frame);
@@ -214,18 +219,27 @@ namespace Ft991aBackup
                 if (!long.TryParse(c.Substring(2), NumberStyles.None, CultureInfo.InvariantCulture, out hz)) return "?;";
                 if (!SetTwice(Cat(new byte[] { 0x05 }, Bcd.FrequencyToBcd(hz)))) return "?;";
                 lastHz = hz;
+                if (pendingMode != '\0') SetMode(pendingMode);
                 return null;
             }
             if (c == "MD0") { char m = ReadMode(); return m != '\0' ? "MD0" + m + ";" : null; }
             if (c.StartsWith("MD0") && c.Length == 4) return SetMode(c[3]) ? null : "?;";
             // Messwerte in die Skala des Programms umrechnen (S9 = 130 wie beim FT-991A, Po in Watt, SWR)
             if (c == "SM0") return Meter("SM0", 0x02, IcomMeter.SRaw);
+            if (c == "BY") return ReadSquelch();
             if (c == "RM4") return Meter("RM4", 0x13, IcomMeter.AlcRaw); // ALC
             if (c == "RM5") return Meter("RM5", 0x11, v => IcomMeter.PoRaw(v, MaxPower(false))); // Po
             if (c == "RM6") return Meter("RM6", 0x12, IcomMeter.SwrRaw); // SWR
             if (c == "ZQ") return ReadDataMod();
+            if (c.StartsWith(SatCommand, StringComparison.Ordinal)) return HandleSatellite(c);
             if (c == Rit.Command) return ReadRit();
             if (c == TxShift.Command) return ReadShift();
+            if (c == TxShift.SentCommand)
+            {
+                var d = QueryTwice(0x1C, 0x03);
+                long hz = d != null && d.Length >= 5 ? Bcd.BcdToFrequency(d, 0, 5) : -1;
+                return hz > 0 ? TxShift.SentCommand + hz.ToString("D9", CultureInfo.InvariantCulture) + ";" : "?;";
+            }
             if (c == TxShift.Command + "0")
             {
                 var d = Query(0x0F);
@@ -255,6 +269,13 @@ namespace Ft991aBackup
                 if (!profile.HasMemoryGroups || !int.TryParse(c.Substring(2, 3), NumberStyles.None, CultureInfo.InvariantCulture, out g) || !int.TryParse(c.Substring(5), NumberStyles.None, CultureInfo.InvariantCulture, out ch)
                     || g > 100 || ch > LastInGroup(g)) return "?;";
                 return SelectMemory(ch, g) ? null : "?;";
+            }
+            if (c.StartsWith(LiveController.QuickRecall) && c.Length == 8)
+            {
+                int g, ch;
+                if (!memoryMode || !int.TryParse(c.Substring(2, 3), NumberStyles.None, CultureInfo.InvariantCulture, out g) || !int.TryParse(c.Substring(5), NumberStyles.None, CultureInfo.InvariantCulture, out ch)
+                    || g != memoryGroup || ch > LastInGroup(g)) return Handle("MC" + c.Substring(2));
+                return SelectChannel(ch) ? null : "?;";
             }
             // Kanal ▲ / ▼ (FT-991A CH0/CH1): bei Icom den nächsten Kanal direkt aufrufen
             if (c == "CH0" || c == "CH1")
@@ -391,23 +412,44 @@ namespace Ft991aBackup
             var m = ReadModeRaw();
             if (m == null) return '\0';
             var data = CivMode.HasDataMode(m[0]) ? ReadDataMode() : false;
-            return data == null ? '\0' : CivMode.FromCiv(m[0], data.Value); // keine Antwort: unbekannt, nicht „ohne Datenmodus“
+            return data == null ? '\0' : CivMode.FromCiv(m[0], data.Value, m.Length >= 2 ? m[1] : (byte)0); // keine Antwort: unbekannt, nicht „ohne Datenmodus“
         }
 
         /// <summary>
         /// Betriebsart setzen: 06 &lt;Mode&gt; &lt;Filter&gt; (der eingestellte Filter FIL1–3 bleibt), danach in SSB/AM/FM
         /// den Datenmodus mit 1A 06 &lt;00|01&gt; &lt;Filter&gt; (aus: 00 00). // ungeprüft am Gerät (1A 06 mit Filterbyte)
+        /// In FM bestimmt der Filter auch den Hub: FM = FIL1, FM-N = FIL2 (FIL3 bleibt). Danach gilt wieder der Filter von vorher, damit SSB
+        /// oder CW nicht schmal bleibt. DV und WFM ohne Filterangabe: Das Gerät nimmt den Standardfilter der Betriebsart.
         /// </summary>
         private bool SetMode(char code)
         {
             byte mode; bool data;
+            pendingMode = '\0';
             if (!CivMode.ToCiv(code, out mode, out data)) return false;
             var cur = ReadModeRaw();
             if (cur == null) return false; // Filter unbekannt: lieber nichts umstellen, als FIL2 oder FIL3 auf FIL1 zu verstellen
             byte fil = cur.Length >= 2 && cur[1] >= 1 && cur[1] <= 3 ? cur[1] : (byte)0x01;
-            if (!SetTwice(0x06, mode, fil)) return false;
+            bool ownBefore = OwnFilter(cur[0]);
+            if (!ownBefore) filterBefore = fil;
+            if (mode == CivMode.Dv || mode == CivMode.Wfm)
+            {
+                if (cur[0] == mode || SetTwice(0x06, mode)) return true;
+                pendingMode = code; // WFM geht womöglich nur im UKW-Bereich: mit der nächsten Frequenz noch einmal
+                return false;
+            }
+            if (code == '4') fil = 0x01;
+            else if (code == 'B') fil = CivMode.IsNarrowFm(cur[0], fil) ? fil : (byte)0x02;
+            else if (ownBefore && mode != cur[0]) fil = mode == CivMode.Fm ? (byte)0x01 : filterBefore;
+            if (!SetTwice(0x06, mode, fil))
+            {
+                if (cur[0] == CivMode.Wfm) pendingMode = code;
+                return false;
+            }
             if (!CivMode.HasDataMode(mode)) return true;
-            return SetTwice(0x1A, 0x06, data ? (byte)0x01 : (byte)0x00, data ? fil : (byte)0x00);
+            if (data) return SetTwice(0x1A, 0x06, 0x01, fil);
+            if (ReadDataMode() == false) return true;
+            // „Datenmodus aus“ verlangt 00 als Filter: danach den gewünschten Filter noch einmal setzen, sonst kann das Gerät auf einen anderen springen
+            return SetTwice(0x1A, 0x06, 0x00, 0x00) && SetTwice(0x06, mode, fil);
         }
 
         private string ReadIf()
@@ -437,6 +479,7 @@ namespace Ft991aBackup
         /// </summary>
         private bool SelectMemory(int ch, int group = -1)
         {
+            pendingMode = '\0'; // der Kanal bringt seine eigene Betriebsart mit
             if (!Set(0x08)) return false;
             memoryMode = true; MemoryKey = null; // ab hier Speicherbetrieb, auch wenn das Gerät den Kanal ablehnt
             lastHz = -1; // der Kanal kann auf einem anderen Band liegen
@@ -445,10 +488,25 @@ namespace Ft991aBackup
                 if (!Set(Cat(new byte[] { 0x08, 0xA0 }, Bcd.ToBcd(group, 2)))) return false;
                 memoryGroup = group;
             }
+            return SelectChannel(ch);
+        }
+
+        /// <summary>Kanalnummer in der eingestellten Gruppe aufrufen; das Gerät ist schon im Speicherbetrieb.</summary>
+        private bool SelectChannel(int ch)
+        {
+            MemoryKey = null; lastHz = -1;
             if (!Set(Cat(new byte[] { 0x08 }, Bcd.ToBcd(ch, 2)))) return false;
             memoryChannel = ch.ToString("D3");
             MemoryKey = !profile.HasMemoryGroups ? memoryChannel : memoryGroup >= 0 ? memoryGroup.ToString("00") + "-" + ch.ToString("00") : null;
             return true;
+        }
+
+        /// <summary>Rauschsperre (15 01): BY1 = offen, wie beim FT-991A.</summary>
+        private string ReadSquelch()
+        {
+            byte[] d;
+            var r = Exchange(new byte[] { 0x15, 0x01 }, true, out d);
+            return r == Result.Ng ? "?;" : r == Result.Data && d.Length >= 1 ? (d[0] != 0 ? "BY10;" : "BY00;") : null;
         }
 
         private static int LastInGroup(int group) { return group == 100 ? 3 : 99; }
@@ -522,6 +580,8 @@ namespace Ft991aBackup
             };
         }
 
+        private static byte ToneSub(byte[] tone) { return tone.Length >= 1 && tone[0] == 0x02 ? (byte)0x01 : (byte)0x00; }
+
         private static readonly CivFunc[] FuncMap =
         {
             Level("AG0", 0x01),   // AF-Pegel 14 01
@@ -559,6 +619,25 @@ namespace Ft991aBackup
             ScopeByte("ZV", 0x1A, 2),   // Scope-Geschwindigkeit FAST/MID/SLOW
             ScopeByte("ZW", 0x1D, 1),   // Scope-VBW schmal/breit
             ScopeByte("ZH", 0x17, 1),   // Scope HOLD
+            // Ton beim Senden und Empfangen 16 5D, Ziffern wie am Gerät (siehe RelayTone) // ungeprüft am Gerät
+            ByteFunc("CT0", new byte[] { 0x16, 0x5D }, Enumerable.Range(0, 10).SelectMany(i => new object[] { i.ToString(CultureInfo.InvariantCulture), i }).ToArray()),
+            new CivFunc
+            {
+                // CTCSS-Ton beim Senden in Zehntel Hertz: 1B 00 (Repeater tone), bei TSQL 1B 01 (TSQL tone) // ungeprüft am Gerät
+                Prefix = "CN0",
+                Read = b =>
+                {
+                    var t = b.Query(0x16, 0x5D); var d = t == null ? null : b.Query(0x1B, ToneSub(t));
+                    int v = d != null && d.Length >= 3 ? Bcd.FromBcd(d, 0, 3) : -1;
+                    return d == null ? null : v < 0 ? "?;" : "CN0" + v.ToString("0000", CultureInfo.InvariantCulture) + ";";
+                },
+                Write = (b, s) =>
+                {
+                    int v; byte[] t;
+                    return int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out v) && v >= 670 && v <= 2541 && (t = b.Query(0x16, 0x5D)) != null
+                        && b.Set(Cat(new byte[] { 0x1B, ToneSub(t) }, Bcd.ToBcd(v, 3)));
+                }
+            },
             new CivFunc
             {
                 // ATT/AMP in einem Knopf: 0 = beides aus, 1 = ATT (11), 2 = P.AMP1, 3 = P.AMP2 (16 02).
@@ -590,7 +669,7 @@ namespace Ft991aBackup
                 {
                     if (s != "0" && s != "1" && s != "2") return false;
                     byte v = (byte)(s[0] - '0');
-                    if (v == 2 && b.profile.HasMemoryGroups && b.CurrentHz(true) >= 100000000) v = 0;
+                    if (!b.profile.Offers("AMP", s, b.CurrentHz(true))) v = 0;
                     if (v != 0 && !b.Set(0x11, 0x00)) return false; // Vorverstärker an: Abschwächer aus
                     return b.Set(0x16, 0x02, v);
                 }
@@ -600,7 +679,7 @@ namespace Ft991aBackup
             {
                 Prefix = "RA0",
                 Read = b => { var d = b.Query(0x11); return d == null ? null : d.Length < 1 ? "?;" : d[0] == 0x00 ? "RA00;" : "RA01;"; },
-                Write = (b, s) => s == "0" ? b.Set(0x11, 0x00) : s == "1" && b.Set(0x16, 0x02, 0x00) && b.Set(0x11, b.profile.AttenuatorOn(b.CurrentHz(true))) // Abschwächer an: Vorverstärker aus
+                Write = (b, s) => s == "0" ? b.Set(0x11, 0x00) : s == "1" && b.profile.Offers("ATT", s, b.CurrentHz(true)) && b.Set(0x16, 0x02, 0x00) && b.Set(0x11, b.profile.AttenuatorOn(b.CurrentHz(true))) // Abschwächer an: Vorverstärker aus
             },
             new CivFunc // Sendeleistung 14 0A (0000–0255 = 0–100 % der Höchstleistung) → Watt
             {

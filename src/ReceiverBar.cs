@@ -56,8 +56,8 @@ namespace Ft991aBackup
         public ReceiverBar()
         {
             Dock = DockStyle.Top;
-            Height = 42;
-            Padding = new Padding(20, 0, 20, 2);
+            Height = Px(42);
+            Padding = new Padding(Px(20), 0, Px(20), Px(2));
             strip.Dock = DockStyle.Top;
             strip.AutoSize = false;
             strip.WrapContents = true; // zu schmales Fenster: zweite Zeile statt abgeschnittener Knöpfe
@@ -122,9 +122,9 @@ namespace Ft991aBackup
 
         private static readonly Spacing[] Spacings =
         {
-            new Spacing { Slider = 56, Key = 20, ButtonPad = 14, ButtonGap = 4, CaptionLeft = 8, CaptionRight = 4, ValueRight = 6 },
-            new Spacing { Slider = 44, Key = 18, ButtonPad = 8, ButtonGap = 3, CaptionLeft = 5, CaptionRight = 2, ValueRight = 4 },
-            new Spacing { Slider = 32, Key = 16, ButtonPad = 6, ButtonGap = 2, CaptionLeft = 4, CaptionRight = 1, ValueRight = 2, HideStepCaptions = true },
+            new Spacing { Slider = Px(56), Key = Px(20), ButtonPad = Px(14), ButtonGap = Px(4), CaptionLeft = Px(8), CaptionRight = Px(4), ValueRight = Px(6) },
+            new Spacing { Slider = Px(44), Key = Px(18), ButtonPad = Px(8), ButtonGap = Px(3), CaptionLeft = Px(5), CaptionRight = Px(2), ValueRight = Px(4) },
+            new Spacing { Slider = Px(32), Key = Px(16), ButtonPad = Px(6), ButtonGap = Px(2), CaptionLeft = Px(4), CaptionRight = 1, ValueRight = Px(2), HideStepCaptions = true },
         };
 
         /// <summary>Was zusammengehört, kommt beim Umbrechen gemeinsam in die nächste Zeile.</summary>
@@ -187,9 +187,9 @@ namespace Ft991aBackup
 
         private Padding MarginOf(Control c, Spacing sp)
         {
-            if (c is MiniSlider) return new Padding(0, 9, 2, 0);
-            if (c is ModernButton) return new Padding(0, 3, sp.ButtonGap, 0);
-            return "muted".Equals(c.Tag) ? new Padding(sp.CaptionLeft, 10, sp.CaptionRight, 0) : new Padding(0, 10, sp.ValueRight, 0);
+            if (c is MiniSlider) return new Padding(0, Px(9), Px(2), 0);
+            if (c is ModernButton) return new Padding(0, Px(3), sp.ButtonGap, 0);
+            return "muted".Equals(c.Tag) ? new Padding(sp.CaptionLeft, Px(10), sp.CaptionRight, 0) : new Padding(0, Px(10), sp.ValueRight, 0);
         }
 
         private int LineWidth(LiveFuncStrip s, Spacing sp) { return Shown(s, sp).Sum(c => WidthOf(c, sp) + MarginOf(c, sp).Horizontal); }
@@ -239,6 +239,7 @@ namespace Ft991aBackup
         /// <summary>Breite der Sendeseite vor dem Andocken festlegen: Ändert sie sich erst dabei, bleibt der linke Rand stehen und sie ragt rechts hinaus.</summary>
         protected override void OnLayout(LayoutEventArgs e)
         {
+            if (textWidth.Count > 0) FitHeight(); // mit den Abständen der neuen Fensterbreite, nicht mit den bisherigen
             FitTxWidth();
             base.OnLayout(e);
         }
@@ -275,7 +276,7 @@ namespace Ft991aBackup
         /// <summary>Übrigen Platz der Zeile auf die Reglerbahnen verteilen, höchstens bis zur Länge der weitesten Stufe.</summary>
         private void Lengthen(int room)
         {
-            const int apart = 16; // so viel bleibt zwischen Empfänger- und Sendeseite frei
+            int apart = Px(16); // so viel bleibt zwischen Empfänger- und Sendeseite frei
             var sliders = new[] { strip, txStrip }.Where(s => s == strip || canTransmit).SelectMany(s => s.Controls.OfType<MiniSlider>()).ToArray();
             longer = 0;
             int free = room - apart - LineWidth(strip, spacing) - (canTransmit ? LineWidth(txStrip, spacing) : 0);
@@ -379,7 +380,7 @@ namespace Ft991aBackup
             tx.Invalidate();
         }
 
-        private void Hint(Control at, string text) { hint.Show(text, at, 0, at.Height + 4, 6000); }
+        private void Hint(Control at, string text) { hint.Show(text, at, 0, at.Height + Px(4), 6000); }
 
         /// <summary>Stumm: AF auf 0, nochmal: vorheriger Wert.</summary>
         private void ToggleMute()
@@ -400,12 +401,12 @@ namespace Ft991aBackup
         }
 
         /// <summary>Raster aller Tasten im Kopf (auch Live und Ein/Aus): zwei Reihen, oben und unten bündig mit dem Frequenzfeld.</summary>
-        public const int HeadGap = 4, HeadRowGap = 10, HeadKeyHeight = (RadioDisplay.HeaderBoxHeight - HeadRowGap) / 2;
+        public static readonly int HeadGap = Px(4), HeadRowGap = Px(10), HeadKeyHeight = (RadioDisplay.HeaderBoxHeight - HeadRowGap) / 2;
 
         /// <summary>Tasten im Kopf anordnen. Zwischen den Reihen bleibt mehr Abstand, damit man TX nicht trifft, wenn man Stumm meint.</summary>
         private void PlaceHeadButtons()
         {
-            const int w = 44, gap = HeadGap, rowGap = HeadRowGap, h = HeadKeyHeight;
+            int w = Px(44), gap = HeadGap, rowGap = HeadRowGap, h = HeadKeyHeight;
             int both = 2 * w + gap;
             bool pc = IcomNetAudio.Selected;
             pcAudio.Visible = pc;
@@ -419,6 +420,7 @@ namespace Ft991aBackup
         /// <summary>Band gewechselt: RF PWR reicht nur bis zur Höchstleistung, die das Gerät dort hat.</summary>
         public void SetFrequency(long hz)
         {
+            strip.SetFrequency(hz);
             if (canTransmit && hz > 0) txStrip.SetMax("PWR", (int)RigProfiles.Current.MaxPowerWattsAt(hz));
         }
 

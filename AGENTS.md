@@ -82,17 +82,29 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
     (`TxGuard.WithMemoryClear`). Sonst wird nie gelöscht.
 - **Ablage und Split (`TxShift`):** Digital wird mit DUP oder Split nie gesendet, Bandgrenzen immer an der wirklichen Sendefrequenz prüfen.
   Keine oder eine unverständliche Antwort heißt „unbekannt“, nie „aus“: dann nicht tasten und VOX nicht einschalten.
-  Das Programm schaltet beides nie ein. Aus nur nach einem Klick: mit dem Knopf im Reiter Digital oder beim Einstellen einer Frequenz (`RigControl.Tune`, nur Icom,
+  Das Programm schaltet beides nie ein (einzige Ausnahme: „Senden vorbereiten“ im Reiter Satelliten, siehe dort). Aus nur nach einem Klick: mit dem Knopf im Reiter Digital oder beim Einstellen einer Frequenz (`RigControl.Tune`, nur Icom,
   nie in FM wegen der Relais), weil die Ablage eines Speicherkanals sonst eingeschaltet bleibt.
-- **Satelliten (`src/Satellites`):** nur Empfang. `DopplerTracker` verstellt nach „Einstellen“ die Frequenz von selbst und nur über `RigControl.SetFrequencyQuick`;
+- **Suchlauf über Speicherkanäle (`ChannelScan`):** läuft im CAT-Thread des `LiveController`, ruft nur Kanäle auf und sendet nie. Belegt = Rauschsperre offen (`BY;`, CI-V 15 01).
+  Neue Befehle, die das Gerät auf eine andere Frequenz stellen, in `EndsScan` eintragen. Während er sucht, wird nicht getastet, nur beendet.
+- **Satelliten (`src/Satellites`):** `DopplerTracker` verstellt nach „Einstellen“ die Frequenz von selbst und nur über `RigControl.SetFrequencyQuick`;
   er hört auf, sobald jemand weit weg stellt. Wer außerhalb von `RigControl.Tune`/`SetFrequencyQuick` Frequenzen schickt, umgeht das Ereignis `Commanded`, daher nicht tun.
+  Senden (Entscheidung DG1MLK 2027-01-02): Erst der Klick auf „Senden vorbereiten“ stellt den anderen VFO ein und schaltet Split ein (`LiveSatellite.cs`, `TxGuard.WithSplitWrite`, nur `RigProfile.HasSplitVfo`),
+  danach immer beides zurück. Getastet wird nur mit PTT, nie von selbst, und nur nach `SatLink.Refuse` (Horizont, Umsetzer, Amateurfunkband) und mit gemeldeter, passender Sendefrequenz (1C 03).
+  Beim Senden keine Frequenz verstellen. Uplink-Frequenzen nur aus belegten Quellen.
 - **REF des Band-Scopes (`ScopeReference`):** „Auto“ verstellt REF am Gerät (CI-V 27 19), ab Werk an (Entscheidung DG1MLK 2026-12-30). Nie beim Senden; der Wert von Hand wird
   gemerkt und beim Ausschalten zurückgestellt.
 - **PTT mit dem Mikrofon am PC (`VoiceTransmitter`):** nur über `TxJob.PcVoice` und den `LiveController`. Statt des Menüpunkts DATA OFF MOD zu ändern, geht das Gerät für
   die Dauer in den Datenmodus und danach zurück. Kein Mikrofon von selbst wählen.
   Bedienung (Entscheidung DG1MLK 2027-01-02): Klick schaltet ein und aus, die Leertaste nur mit dem Zeiger auf PTT. Fenster- und Reiterwechsel, Trennung und Esc beenden immer.
+- **Relais (Rufton, CTCSS; Entscheidung DG1MLK 2027-01-02):** Der Rufton 1750 Hz kommt vom PC über denselben Weg wie PTT (`TxJob.RepeaterCall`, 1,5 Sekunden, nur FM, gleiche Sperren),
+  Icom hat dafür keinen CI-V-Befehl. CTCSS über 16 5D und 1B 00/01 (`RelayTone`), nur nach Klick und nie in einen Speicherkanal.
+- **Relaiskennung (`RelayPanel`, `RelayListener`, `RelayIdFinder`; Entscheidung DG1MLK 2027-01-02):** Der Ton bleibt nur im Arbeitsspeicher und wird beim Frequenzwechsel verworfen, nie speichern
+  (Gespräche Dritter). Einzige Ausnahme (Auftrag DG1MLK 2027-01-02): nach einem Rufton 45 Sekunden als WAV, nur lokal, die letzten 10 (`RelayRecordings`), ab Werk aus, Schalter im Menü der Relaiskennung. An 12db.de geht nur die Frequenz, Antworten 1 Stunde halten, Hinweis „Relaisdaten bereitgestellt von 12db.de“ zeigen, die Liste nie mitliefern. Gehört, „laut Liste“ und
+  undeutlich immer klar unterscheiden. Im Selbsttest nie 12db.de abfragen.
 - **Menüänderung per Knopf = rücksetzbar** (Dauerregel DG1MLK 2026-12-29): neue Knöpfe dafür immer in `RigProfile.MenuSwitches` eintragen,
   Werkswert nur aus dem Handbuch, sonst `null`. Merken und Zurücksetzen laufen dann von selbst (`MenuChanges`, `MenuChangesDialog`).
+- **Maße immer über `Px(…)`** (`src\Dpi.cs`, Entscheidung DG1MLK 2027-01-02): Jede Zahl, die Bildpunkte meint (Größe, Abstand, Linie, Spalte, Schwelle), steht als Maß für 100 % in `Px(28)`,
+  auch in Malcode. Ausnahmen: 0 und 1, Haarlinien samt ihrem Versatz (`Width - 1`), Schriften in Punkt. In Dateien gespeicherte Maße gelten für 100 % (`Unscale`). Der Selbsttest läuft immer mit 100 %.
 - Sichtbare Texte immer über `L.T("deutscher Text")` bzw. `L.F("… {0} …", wert)` und eine Zeile in
   `src\Lang\strings.txt` (Spalten `de¦en¦fr¦es¦it`). `build\check-lang.ps1` meldet fehlende Zeilen.
   Texte im Selbsttest bleiben deutsch.

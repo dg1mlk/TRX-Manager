@@ -24,20 +24,49 @@ namespace Ft991aBackup
         public bool Data = true;
         public int Width = 34;
         public bool Transmitting;
+        /// <summary>WFM nur im UKW-Bereich annehmen (ob das Gerät das so macht, ist nicht geprüft).</summary>
+        public bool WfmBandOnly;
         /// <summary>Po-Messwert beim Senden (15 11): 143 = 50 %, 0 = keine Leistung.</summary>
         public int PoMeter = 143;
         /// <summary>Messwerte beim Senden je Unterbefehl (0x11 Po, 0x12 SWR, 0x13 ALC) selbst bestimmen; null = feste Werte.</summary>
         public Func<byte, int> TxMeter;
         public bool MemoryMode;
+        /// <summary>Stand des VFO beim Wechsel in den Speicherbetrieb: 07 holt ihn zurück, samt Betriebsart.</summary>
+        private (long Hz, byte Mode, byte Filter, bool Data)? vfo;
+        private void EnterMemory() { if (!MemoryMode) vfo = (FrequencyHz, Mode, Filter, Data); MemoryMode = true; }
+        /// <summary>So oft kommt nach einem Kanalaufruf noch ein alter Befehl an: Die Frequenz stimmt, die Betriebsart ist die vorige (USB-D).</summary>
+        public int LateModeAfterRecall;
         /// <summary>Befehle, die das Gerät beim Senden mit NG ablehnt (Anfang der Payload als Hex).</summary>
         public string RefuseWhileSending;
         /// <summary>Antwort auf 0F: 00 = aus, 01 = Split, 11 = DUP−, 12 = DUP+; -1 = lehnt den Befehl ab, -2 = keine Antwort.</summary>
         public int Shift;
         /// <summary>Ablage, die ein aufgerufener Speicherkanal einschaltet; bleibt danach im VFO-Betrieb stehen (IC-7110, DG1MLK 2026-12-30). 0 = keine.</summary>
         public int RecallShift;
-        /// <summary>Ablage bzw. Sendefrequenz bei Split; SplitHz -1 = 1C 03 nicht bekannt.</summary>
+        /// <summary>Ablage bzw. Sendefrequenz bei Split; SplitHz -1 = 1C 03 nicht bekannt, 0 = Frequenz des anderen VFO.</summary>
         public long OffsetHz = 600000, SplitHz = -1;
-        private long SentHz { get { return Shift == 0x11 ? FrequencyHz - OffsetHz : Shift == 0x12 ? FrequencyHz + OffsetHz : Shift == 0x01 && SplitHz > 0 ? SplitHz : FrequencyHz; } }
+        /// <summary>Für Tests: Der Datenmodus schaltet die Ablage aus, bzw. das Gerät sendet trotz Ablage auf der angezeigten Frequenz.</summary>
+        public bool DataDropsShift, IgnoresShift;
+        /// <summary>Der nicht gewählte VFO (25 01, 26 01) mit eigenem Ton und eigener Ablage; Split sendet darauf, solange SplitHz nicht gesetzt ist.</summary>
+        public sealed class Vfo { public long Hz = 146520000; public byte Mode = CivMode.Fm, Filter = 1, Tone; public bool Data; public byte[] ToneHz = Bcd.ToBcd(885, 3); public int Shift; }
+        public Vfo Other = new Vfo();
+        /// <summary>Gewählt ist VFO B.</summary>
+        public bool OnB;
+        /// <summary>Betriebsart, Datenmodus und Ton (Zehntel Hertz, 0 = keiner) beim letzten Tasten.</summary>
+        public string KeyedWith = "";
+        /// <summary>Für Tests: lehnt 25 01 beim Senden ab bzw. nimmt Split nie an.</summary>
+        public bool NoSplit, StuckSplit;
+
+        private void SwapVfos()
+        {
+            var o = Other;
+            Other = new Vfo { Hz = FrequencyHz, Mode = Mode, Filter = Filter, Data = Data, Shift = Shift == 1 ? 0 : Shift, Tone = values.ContainsKey("16 5D") ? values["16 5D"][0] : (byte)0, ToneHz = values.ContainsKey("1B 00") ? values["1B 00"] : Bcd.ToBcd(885, 3) };
+            FrequencyHz = o.Hz; Mode = o.Mode; Filter = o.Filter; Data = o.Data;
+            if (Shift != 1) Shift = o.Shift;
+            if (values.ContainsKey("16 5D")) { values["16 5D"] = new[] { o.Tone }; values["1B 00"] = o.ToneHz; }
+            OnB = !OnB;
+        }
+
+        private long SentHz { get { return IgnoresShift ? FrequencyHz : Shift == 0x11 ? FrequencyHz - OffsetHz : Shift == 0x12 ? FrequencyHz + OffsetHz : Shift == 0x01 ? (SplitHz > 0 ? SplitHz : Other.Hz) : FrequencyHz; } }
         /// <summary>Eingestellte Speichergruppe (IC-705/IC-7110).</summary>
         public int MemoryGroup;
 
@@ -68,6 +97,10 @@ namespace Ft991aBackup
             d.AddRange(Encoding.ASCII.GetBytes((name ?? "").PadRight(nameLen).Substring(0, nameLen)));
             return d.ToArray();
         }
+        /// <summary>Rauschsperre offen auf dieser Frequenz; null = immer zu.</summary>
+        public Func<long, bool> SquelchOpen;
+        /// <summary>Gerät kennt die Abfrage 15 01 nicht.</summary>
+        public bool NoSquelch;
         private readonly Queue<byte> output = new Queue<byte>();
         private readonly Random rnd = new Random();
 
@@ -108,6 +141,11 @@ namespace Ft991aBackup
             values["16 46"] = new byte[] { 0x00 };
             values["16 48"] = new byte[] { 0x00 };
             values["11"] = new byte[] { 0x00 };
+            if (MemoryAddressBytes == 4)
+            {
+                values["16 5D"] = new byte[] { 0x00 };
+                values["1B 00"] = values["1B 01"] = Bcd.ToBcd(885, 3);
+            }
         }
 
         public bool IsSimulation { get { return true; } }
@@ -172,7 +210,7 @@ namespace Ft991aBackup
                     {
                         long hz = len == 6 ? Bcd.BcdToFrequency(p, 1, 5) : -1;
                         if (hz < 30000 || hz > 470000000) return Ng;
-                        FrequencyHz = hz; MemoryMode = false;
+                        FrequencyHz = hz; MemoryMode = false; vfo = null;
                         return Done(p);
                     }
                 case 0x06:
@@ -180,15 +218,32 @@ namespace Ft991aBackup
                         if (len < 2 || len > 3) return Ng;
                         byte m = p[1];
                         if (m > 0x08 && m != CivMode.Dv) return Ng;
+                        if (WfmBandOnly && m == CivMode.Wfm && (FrequencyHz < 74800000 || FrequencyHz > 107999999)) return Ng;
                         Mode = m;
                         Filter = len == 3 ? p[2] : (byte)1; // ohne Filterbyte: FIL1
                         if (!CivMode.HasDataMode(m)) Data = false;
                         return Done(p);
                     }
-                case 0x07: MemoryMode = false; return Done(p);
+                case 0x07:
+                    if (MemoryMode && vfo is { } v0) (FrequencyHz, Mode, Filter, Data) = v0;
+                    MemoryMode = false; vfo = null;
+                    if (len == 2 && p[1] <= 0x01 && (p[1] == 0x01) != OnB) SwapVfos();
+                    return Done(p);
+                case 0x25:
+                    if (MemoryAddressBytes != 4 || len < 2 || p[1] > 0x01 || MemoryMode) return Ng;
+                    if (len == 2) return Join(p, Bcd.FrequencyToBcd(p[1] == 0x00 ? FrequencyHz : Other.Hz));
+                    if (len != 7 || p[1] != 0x01 || Transmitting) return Ng;
+                    Other.Hz = Bcd.BcdToFrequency(p, 2, 5);
+                    return Done(p);
+                case 0x26:
+                    if (MemoryAddressBytes != 4 || len < 2 || p[1] > 0x01 || MemoryMode) return Ng;
+                    if (len == 2) return p[1] == 0x00 ? Join(p, Mode, Data ? (byte)1 : (byte)0, Filter) : Join(p, Other.Mode, Other.Data ? (byte)1 : (byte)0, Other.Filter);
+                    if (len != 5 || p[1] != 0x01 || Transmitting) return Ng;
+                    Other.Mode = p[2]; Other.Data = p[3] != 0; Other.Filter = p[4];
+                    return Done(p);
                 case 0x08:
                     {
-                        if (len == 1) { MemoryMode = true; return Done(p); }
+                        if (len == 1) { EnterMemory(); return Done(p); }
                         bool groups = MemoryAddressBytes == 4;
                         if (groups && len == 4 && p[1] == 0xA0) // Speichergruppe, 0100 = Anrufkanäle
                         {
@@ -203,14 +258,22 @@ namespace Ft991aBackup
                         byte[] mem;
                         if (Memories.TryGetValue(groups ? IcomBackup.ToHex(Bcd.ToBcd(MemoryGroup, 2)) + IcomBackup.ToHex(Bcd.ToBcd(ch, 2)) : IcomBackup.ToHex(Bcd.ToBcd(ch, 2)), out mem))
                         {
-                            MemoryMode = true; FrequencyHz = Bcd.BcdToFrequency(mem, 1, 5); Mode = mem[6]; Filter = mem[7]; Data = mem[8] != 0;
+                            EnterMemory(); FrequencyHz = Bcd.BcdToFrequency(mem, 1, 5); Mode = mem[6]; Filter = mem[7]; Data = mem[8] != 0;
+                            if (LateModeAfterRecall > 0) { LateModeAfterRecall--; Mode = CivMode.Usb; Data = true; }
+                            if (groups && mem.Length >= 17 && (mem[9] & 0x0F) <= 3) // aus, TONE, TSQL, DTCS: im Kanal und bei 16 5D gleich
+                            {
+                                values["16 5D"] = new[] { (byte)(mem[9] & 0x0F) };
+                                values["1B 00"] = mem.Skip(11).Take(3).ToArray();
+                                values["1B 01"] = mem.Skip(14).Take(3).ToArray();
+                            }
                             return Done(p);
                         }
-                        MemoryMode = true; FrequencyHz = 7000000 + ch * 1000; Mode = CivMode.Lsb; Data = false;
+                        EnterMemory(); FrequencyHz = 7000000 + ch * 1000; Mode = CivMode.Lsb; Data = false;
                         return Done(p);
                     }
                 case 0x15:
                     if (len != 2) return Ng;
+                    if (p[1] == 0x01) return NoSquelch ? Ng : Join(p, SquelchOpen != null && SquelchOpen(FrequencyHz) ? (byte)1 : (byte)0);
                     if (p[1] == 0x02) return Join(p, Bcd.ToBcd(rnd.Next(0, 242), 2));
                     if (p[1] == 0x11 || p[1] == 0x12 || p[1] == 0x13) return Join(p, Bcd.ToBcd(Transmitting ? TxMeter != null ? TxMeter(p[1]) : p[1] == 0x11 ? PoMeter : 30 : 0, 2));
                     return Ng;
@@ -243,7 +306,7 @@ namespace Ft991aBackup
                         if (len == 2) return Join(p, Bcd.ToBcd(Width, 1));
                         int w = Bcd.FromBcd(p, 2, 1);
                         int max = Mode == CivMode.Rtty || Mode == CivMode.RttyR ? 31 : Mode == CivMode.Am ? 49 : 40;
-                        if (len != 3 || w < 0 || w > max || Mode == CivMode.Fm) return Ng;
+                        if (len != 3 || w < 0 || w > max || Mode == CivMode.Fm || Mode == CivMode.Wfm || Mode == CivMode.Dv) return Ng;
                         if (w != Width) { values["14 07"] = Bcd.ToBcd(128, 2); values["14 08"] = Bcd.ToBcd(128, 2); } // neue Breite stellt Twin PBT auf Mitte (Handbuch IC-9700, S. 34)
                         Width = w; return Done(p);
                     }
@@ -252,6 +315,7 @@ namespace Ft991aBackup
                         if (len == 2) return Join(p, Data ? (byte)0x01 : (byte)0x00, Data ? Filter : (byte)0x00);
                         if (len != 4 || !CivMode.HasDataMode(Mode) || p[2] > 0x01) return Ng;
                         Data = p[2] == 0x01;
+                        if (Data && DataDropsShift) Shift = 0;
                         if (Data && p[3] >= 1 && p[3] <= 3) Filter = p[3];
                         return Done(p);
                     }
@@ -261,16 +325,28 @@ namespace Ft991aBackup
                     if (Shift == -2) return null;
                     if (Shift < 0 || len > 2) return Ng;
                     if (len == 1) return Join(p, (byte)Shift);
+                    if (NoSplit && p[1] == 0x01 || StuckSplit && p[1] == 0x00) return Ng;
                     Shift = p[1] == 0x10 ? 0 : p[1];
                     return Done(p);
                 case 0x1C:
                     if (len == 2 && p[1] == 0x03) return Shift == 0x01 && SplitHz < 0 ? Ng : Join(p, Bcd.FrequencyToBcd(SentHz));
                     if (len == 2 && p[1] == 0x00) return Join(p, Transmitting ? (byte)0x01 : (byte)0x00);
-                    if (len == 3 && p[1] == 0x00) { Transmitting = p[2] != 0x00; return Done(p); } // 01 nur mit Rufzeichen (TxGuard)
+                    if (len == 3 && p[1] == 0x00) 
+                    {
+                        if (p[2] != 0x00 && !Transmitting)
+                        {
+                            bool other = Shift == 0x01;
+                            byte kind = other ? Other.Tone : values.ContainsKey("16 5D") ? values["16 5D"][0] : (byte)0;
+                            KeyedWith = CivMode.FromCiv(other ? Other.Mode : Mode, other ? Other.Data : Data) + " " + (kind == 0 ? 0 : Bcd.FromBcd(other ? Other.ToneHz : values["1B 00"], 0, 3)) + " " + SentHz;
+                        }
+                        Transmitting = p[2] != 0x00;
+                        return Done(p);
+                    } // 01 nur mit Rufzeichen (TxGuard)
                     return Ng;
                 case 0x11:
                 case 0x14:
                 case 0x16:
+                case 0x1B:
                     {
                         string key = cmd == 0x11 ? "11" : len >= 2 ? CivFrame.Hex(new[] { p[0], p[1] }) : null;
                         int head = cmd == 0x11 ? 1 : 2;

@@ -18,11 +18,11 @@ internal sealed class LogbookPage : Panel
     private readonly Func<bool> simulation;
     private readonly DataGridView grid = MainForm.NewGrid();
     internal TextBox Search => search;
-    private readonly TextBox search = new() { Width = 170, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 9.5f), Margin = new Padding(0, 6, 12, 0) };
+    private readonly TextBox search = new() { Width = Px(170), BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 9.5f), Margin = new Padding(0, Px(6), Px(12), 0) };
     private readonly ModernButton add = new(L.T("Neuer Eintrag …")), edit = new(L.T("Bearbeiten …")), remove = new(L.T("Löschen")),
         exportNew = new(L.T("Neue als ADIF ausgeben …"), ButtonKind.Primary), exportAll = new(L.T("Alle ausgeben …")), import = new(L.T("ADIF einlesen …"));
     private readonly EmptyHint noContacts;
-    private readonly Label count = new() { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+    private readonly Label count = new() { Dock = DockStyle.Bottom, Height = Px(26), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly CardPanel card = new();
     private readonly Timer poll = new() { Interval = 2000 };
     private readonly List<QsoRecord> pending = []; // noch nicht gespeichert, weil die Datei nicht erreichbar war
@@ -44,8 +44,8 @@ internal sealed class LogbookPage : Panel
         Padding = Padding.Empty; // Abstand zum Rand hält das Hauptfenster
 
         search.PlaceholderText = L.T("Rufzeichen, Band, Name …");
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(0, 0, 0, 4) };
-        foreach (var b in new[] { add, edit, remove, exportNew, exportAll, import }) b.Margin = new Padding(0, 1, 8, 4);
+        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(0, 0, 0, Px(4)) };
+        foreach (var b in new[] { add, edit, remove, exportNew, exportAll, import }) b.Margin = new Padding(0, 1, Px(8), Px(4));
         top.Controls.AddRange([search, add, edit, remove, exportNew, exportAll, import]);
         var tip = new ModernTip();
         tip.SetToolTip(exportNew, L.T("Nur Kontakte, die noch nicht oder nach einer Änderung noch nicht wieder ausgegeben wurden."));
@@ -54,9 +54,9 @@ internal sealed class LogbookPage : Panel
         grid.VirtualMode = true;
         grid.ReadOnly = true;
         foreach (var (title, width) in Columns)
-            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = L.T(title), Width = width, SortMode = DataGridViewColumnSortMode.NotSortable });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = L.T(title), Width = Px(width), SortMode = DataGridViewColumnSortMode.NotSortable });
         grid.Columns[^2].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
-        grid.Columns[^2].MinimumWidth = 90;
+        grid.Columns[^2].MinimumWidth = Px(90);
         grid.Columns[2].DefaultCellStyle.Font = new Font("Segoe UI Semibold", 9.5f);
         grid.CellValueNeeded += (_, e) => { if (e.RowIndex >= 0 && e.RowIndex < shown.Count) e.Value = Cell(shown[e.RowIndex], e.ColumnIndex); };
         grid.SelectionChanged += (_, _) => UpdateButtons();

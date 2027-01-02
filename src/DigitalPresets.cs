@@ -32,7 +32,7 @@ namespace Ft991aBackup
         public string Key { get { return Mode + "|" + DialHz; } }
     }
 
-    /// <summary>Frequenzliste je Betriebsart (Quellen: WSJT-X-Standardfrequenzen, IARU-Region-1-Bandplan, DWD-Sendeplan).</summary>
+    /// <summary>Frequenzliste je Betriebsart (Quellen: WSJT-X-Standardfrequenzen, IARU-Region-1-Bandplan, DARC-Bandpläne, DWD-Sendeplan).</summary>
     public static class DigitalPresets
     {
         /// <summary>Betriebsarten in der Reihenfolge der Leiste; Anzeige über L.T.</summary>
@@ -54,7 +54,7 @@ namespace Ft991aBackup
                 case "CW": return "CW-Decoder mit automatischer Tonhöhe und Tempo.\nVorschläge: QRP-Frequenzen bzw. Mitte der CW-Bereiche.";
                 case "RTTY": return "Amateurfunk 45,45 Baud / 170 Hz, DWD-Wetter 50 Baud / 450 Hz.\nBaudrate und Shift werden mit eingestellt.";
                 case "FAX": return "Deutscher Wetterdienst (Pinneberg).\nDie Dial-Frequenz liegt 1,9 kHz unter dem Träger, das Bild bei 1,5–2,3 kHz.";
-                case "SSTV": return "Anruffrequenzen.\nUnter 10 MHz LSB, darüber USB.";
+                case "SSTV": return "Anruffrequenzen.\nUnter 10 MHz LSB, darüber USB, auf 70 cm FM.";
                 case "WSPR": return "Dial-Frequenzen in USB.\nSignale bei 1,4–1,6 kHz.";
                 case "FT8": return "FT8-Decoder im 15-Sekunden-Takt.\nGanzer Bereich 200–3000 Hz.";
                 case "FT4": return "FT4-Decoder im 7,5-Sekunden-Takt.\nGanzer Bereich 200–3000 Hz.";
@@ -76,14 +76,17 @@ namespace Ft991aBackup
             .Select(k => new DigitalPreset { Mode = "FT8", Band = HamBand(k * 1000L), DialHz = k * 1000L, RigMode = "DATA-USB", Note = "DXpedition", AudioCenterHz = 1500, Decodable = true }).ToList();
         public const string DxpeditionInfo = "Übliche Frequenzen für DXpeditionen.\nEs gilt, was die DXpedition ankündigt.";
 
-        /// <summary>Vorschläge zur Betriebsart; bei "AUTO" eine Auswahl aus allen dekodierbaren Betriebsarten.</summary>
-        public static List<DigitalPreset> For(string mode, bool dxpedition = false)
+        /// <summary>Vorschläge zur Betriebsart, soweit das Gerät die Frequenz empfängt; bei "AUTO" eine Auswahl aus allen dekodierbaren Betriebsarten.</summary>
+        public static List<DigitalPreset> For(string mode, bool dxpedition = false) { return Listed(mode, dxpedition).Where(p => RigControl.InRxRange(p.DialHz)).ToList(); }
+
+        private static IEnumerable<DigitalPreset> Listed(string mode, bool dxpedition)
         {
             if (dxpedition && mode == "FT8") return Dxpedition;
             if (mode == "AUTO")
                 return All.Where(p => p.Decodable && (p.DialHz == 7030000 || p.DialHz == 3590000 || p.DialHz == 7648000 || p.DialHz == 7878100
-                                                    || p.DialHz == 14230000 || p.DialHz == 7038600 || p.DialHz == 14095600)).ToList();
-            return All.Where(p => p.Mode == mode).ToList();
+                                                    || p.DialHz == 14230000 || p.DialHz == 7038600 || p.DialHz == 14095600
+                                                    || p.DialHz == 144500000 || p.DialHz == 144489000));
+            return All.Where(p => p.Mode == mode);
         }
 
         /// <summary>
@@ -111,19 +114,8 @@ namespace Ft991aBackup
         /// <summary>Amateurfunkband zur Frequenz (für den Bandfilter); Rundfunk-/Wetterfrequenzen ergeben "".</summary>
         public static string HamBand(long hz)
         {
-            double k = hz / 1000.0;
-            if (k >= 1810 && k <= 2000) return "160 m";
-            if (k >= 3500 && k <= 3800) return "80 m";
-            if (k >= 5351 && k <= 5367) return "60 m";
-            if (k >= 7000 && k <= 7200) return "40 m";
-            if (k >= 10100 && k <= 10150) return "30 m";
-            if (k >= 14000 && k <= 14350) return "20 m";
-            if (k >= 18068 && k <= 18168) return "17 m";
-            if (k >= 21000 && k <= 21450) return "15 m";
-            if (k >= 24890 && k <= 24990) return "12 m";
-            if (k >= 28000 && k <= 29700) return "10 m";
-            if (k >= 50000 && k <= 52000) return "6 m";
-            return "";
+            var band = Ft991aBackup.HamBand.Of(hz);
+            return band == null ? "" : band.Name;
         }
 
         private static List<DigitalPreset> Build()
@@ -161,6 +153,19 @@ namespace Ft991aBackup
             // Olivia: empfohlene Anruffrequenzen (Wikipedia „Olivia MFSK“), Mitte des Signals 1500 Hz über der Dial-Frequenz
             foreach (var k in new[] { 1837.5, 3581.5, 7038.5, 10141.5, 14071.5, 18097.5, 21071.5, 24921.5, 28121.5 }) { add("OLIVIA", k, "DATA-USB", "Olivia 8/250, Anruf", 1500); l[l.Count - 1].Variant = "8/250"; }
             add("OLIVIA", 14106, "DATA-USB", "Olivia 32/1000", 1500); l[l.Count - 1].Variant = "32/1000";
+            // 2 m und 70 cm: WSJT-X (FT8, FT4, WSPR), IARU-Region-1-Bandplan (CW, RTTY, SSTV, 432,088 MHz PSK31, Datenfunk 144,600 MHz), DARC-Bandplan (144,138 MHz PSK31),
+            // JS8Call-Handbuch (144,178 MHz; für 70 cm ausdrücklich keine Empfehlung). FT8 auf 432,174 MHz ist üblich, steht aber weder bei WSJT-X noch im Bandplan.
+            // FT4, JS8, RTTY, MFSK und Olivia fehlen auf 70 cm: nichts Belegtes gefunden, was das Programm senden kann.
+            foreach (var k in new[] { 144050, 432050 }) add("CW", k, "CW", "CW-Anruffrequenz", 700);
+            add("RTTY", 144600, "LSB", "Amateurfunk 45,45 Bd, 170 Hz", 2000); Rtty(l, 4545, 170);
+            add("SSTV", 144500, "USB", "SSTV", 1900); add("SSTV", 433400, "FM", "SSTV in FM, nur Empfang", 1900);
+            foreach (var k in new[] { 144489, 432300 }) add("WSPR", k, "USB", "WSPR", 1500);
+            add("FT8", 144174, "DATA-USB", "FT8 (WSJT-X)", 1500); add("FT8", 432174, "DATA-USB", "FT8, üblich auf 70 cm", 1500);
+            add("FT4", 144170, "DATA-USB", "FT4 (WSJT-X)", 1500);
+            add("JS8", 144178, "DATA-USB", "JS8 (JS8Call)", 1500);
+            foreach (var k in new[] { 144138, 432088 }) add("PSK31", k, "DATA-USB", "PSK31 (z. B. fldigi)", 1000);
+            add("MFSK", 144600, "DATA-USB", "Treffpunkt für Datenfunk", 1500); l[l.Count - 1].Variant = "16";
+            add("OLIVIA", 144600, "DATA-USB", "Treffpunkt für Datenfunk", 1500); l[l.Count - 1].Variant = "8/250";
             return l;
         }
 

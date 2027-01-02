@@ -15,24 +15,36 @@ namespace Ft991aBackup
 {
     /// <summary>
     /// Zwei Karten unter den Funktionen, nur bei „Port: WLAN“. Links Ausgabe, Lautstärke und Pegel des Empfangstons (ein und aus mit „Ton am PC“ im Kopf),
-    /// rechts Mikrofon, Verstärkung, Pegel und PTT. Ein Klick auf PTT sendet, der nächste beendet; Esc, ein anderes Fenster, ein anderer Reiter oder eine
+    /// rechts Mikrofon, Verstärkung, Pegel und PTT, in FM dazu die Zeile „Relais“ mit Rufton 1750 Hz und CTCSS. Ein Klick auf PTT sendet, der nächste beendet; Esc, ein anderes Fenster, ein anderer Reiter oder eine
     /// Trennung beenden es sofort, die Zeitgrenze des LiveControllers spätestens. Das Mikrofon wird nie von selbst gewählt und läuft nur, solange dieser Reiter zu sehen und das Gerät verbunden ist.
     /// </summary>
     internal sealed class LiveAudioPanel : Panel
     {
-        internal const int CardHeight = 162, Gap = 8;
-        private const int Edge = 10, Side = 14, Caption = 100, KeyWidth = 150, OneColumnBelow = 760;
+        internal static readonly int CardHeight = Px(162), Gap = Px(8);
+        private static readonly int Edge = Px(10), Side = Px(14), Caption = Px(100), KeyWidth = Px(150), RelayTop = Px(121);
+        internal static readonly int OneColumnBelow = Px(760);
 
         private readonly CardPanel rx = new() { Dock = DockStyle.None }, tx = new() { Dock = DockStyle.None };
         private readonly Label rxHead = Head(L.T("Ton am PC: Empfang (RX)")), txHead = Head(L.T("Ton am PC: Senden (TX)"));
-        private readonly Label outputName = Titled(L.T("Ausgabe")), volumeName = Titled(L.T("Lautstärke")), rxLevelName = Titled(L.T("Pegel"));
+        private readonly Label outputName = Titled(L.T("Ausgabe")), volumeName = Titled(L.T("Lautstärke"));
         private readonly Label microphoneName = Titled(L.T("Mikrofon")), gainName = Titled(L.T("Verstärkung")), txLevelName = Titled(L.T("Pegel"));
         internal readonly ModernCombo Output = new(), Microphone = new();
         internal readonly MiniSlider Volume = new() { AccessibleName = L.T("Lautstärke") }, Gain = new() { AccessibleName = L.T("Verstärkung") };
         private readonly Label volumeValue = Value(), gainValue = Value();
         private readonly LevelBar rxLevel = new(), txLevel = new();
-        private readonly Label rxNote = Note(), txNote = Note();
+        private readonly Label txNote = Note();
+        private int reserved;
+
+        /// <summary>Geräte mit Ton über WLAN.</summary>
+        internal static bool Fits(RigProfile rig) => rig is IcomProfile { IsIc7110: true } or IcomProfile { IsIc705: true };
+        /// <summary>Über WLAN verbunden: Nur dann gibt es den Ton am PC. (Visible ist auch in einem anderen Reiter false.)</summary>
+        internal bool Offered { get; private set; }
+        internal event Action? OfferedChanged;
         internal readonly PttKey Key = new();
+        private readonly Label relayName = Titled(L.T("Relais")), toneNote = Note();
+        internal readonly MouseButton Call = new(L.T("Rufton 1750 Hz")), Ctcss = new("CTCSS");
+        internal readonly ModernCombo Tone = new() { AccessibleName = L.T("CTCSS-Ton") };
+        internal readonly RelayTone Relay = new();
         private readonly ModernTip tip = new();
         private readonly System.Windows.Forms.Timer timer = new() { Interval = 100 };
 
@@ -42,7 +54,7 @@ namespace Ft991aBackup
         private readonly Func<AudioOutputDevice[]> listOutputs;
         private readonly LiveAudioSettings settings;
         private readonly bool canTransmit = RigProfiles.Current.CanTransmit;
-        private bool connected, filling;
+        private bool connected, filling, relayShown, keyed;
         private char mode = '0';
         private string? message;
         private long messageUntil, keyedAt;
@@ -74,7 +86,6 @@ namespace Ft991aBackup
             microphone.Samples += voice.Feed;
             microphone.Failed += text => Ui(() => { Microphone.SelectedIndex = 0; Show(text); });
 
-            Dock = DockStyle.Top;
             DoubleBuffered = true;
             Volume.Value = settings.Volume;
             Gain.Value = settings.Gain;
@@ -104,14 +115,28 @@ namespace Ft991aBackup
             };
             Key.Toggled += () => { if (voice.Active) voice.Finish(); else Begin(); };
             Key.Released += voice.Finish;
+            Call.Click += (s, e) => { if (!voice.Active) Begin(true); else if (voice.CallWhileTalking()) { called = true; RepeaterCall?.Invoke(true, true); UpdateState(); } };
+            Ctcss.Click += (s, e) => { if (Relay.Toggle() is { } next) Send(RelayTone.KindKey, next); };
+            foreach (var t in LiveFuncs.Tones) Tone.Items.Add(t + " Hz");
+            Tone.SelectionChangeCommitted += (s, e) =>
+            {
+                if (Tone.SelectedIndex < 0) return;
+                Relay.Changed();
+                Send(RelayTone.ToneKey, RelayTone.Code(LiveFuncs.Tones[Tone.SelectedIndex]));
+            };
 
-            foreach (var slider in new[] { Volume, Gain }) tip.SetToolTip(slider, MiniSlider.KeyHint);
+            string hint = L.T("Ein und aus mit der Taste „Ton am PC“ oben. AF am Gerät bleibt unberührt.");
+            foreach (var c in new Control[] { rxHead, rxLevel, Output }) tip.SetToolTip(c, hint);
+            tip.SetToolTip(Volume, hint + "\n" + MiniSlider.KeyHint);
             tip.SetToolTip(Gain, L.T("Verstärkung des Mikrofons im Programm: 50 % lässt den Ton, wie er ist. Am besten so, dass die ALC beim Sprechen gerade nicht anzeigt.") + "\n" + MiniSlider.KeyHint);
             tip.SetToolTip(Key, L.F("Senden mit dem Mikrofon am PC: Ein Klick startet, der nächste beendet. Steht der Mauszeiger auf PTT, sendet auch die Leertaste, solange sie gehalten wird. Nur mit Rufzeichen und in Amateurfunkbändern, höchstens {0:0} Minuten. Esc oder ein anderes Fenster beendet das Senden sofort.", TxJob.VoiceLimitSeconds / 60));
             Key.AccessibleName = "PTT";
+            tip.SetToolTip(Call, L.F("Sendet {0:0.0} Sekunden lang 1750 Hz zum Öffnen eines Relais und geht von selbst zurück auf Empfang. Ein Mikrofon ist dafür nicht nötig. Läuft PTT schon, geht der Ton statt des Mikrofons hinaus.", VoiceTransmitter.CallSeconds));
+            tip.SetToolTip(Ctcss, L.T("CTCSS-Ton beim Senden ein oder aus, am Gerät. Ein Speicherkanal wird dadurch nicht geändert."));
+            tip.SetToolTip(Tone, L.T("CTCSS-Ton beim Senden. Ein Speicherkanal wird dadurch nicht geändert."));
 
-            rx.Controls.AddRange(new Control[] { rxHead, outputName, Output, volumeName, Volume, volumeValue, rxLevelName, rxLevel, rxNote });
-            tx.Controls.AddRange(new Control[] { txHead, microphoneName, Microphone, gainName, Gain, gainValue, txLevelName, txLevel, txNote, Key });
+            rx.Controls.AddRange(new Control[] { rxHead, outputName, Output, volumeName, Volume, volumeValue, rxLevel });
+            tx.Controls.AddRange(new Control[] { txHead, microphoneName, Microphone, gainName, Gain, gainValue, txLevelName, txLevel, txNote, Key, relayName, Call, Ctcss, Tone, toneNote });
             Controls.Add(rx);
             if (canTransmit) Controls.Add(tx); else tx.Dispose();
             timer.Tick += (s, e) => UpdateState();
@@ -134,7 +159,9 @@ namespace Ft991aBackup
         public void RefreshPort()
         {
             if (!IcomNetAudio.Selected) voice.Abort();
-            Visible = IcomNetAudio.Selected;
+            bool changed = Offered != IcomNetAudio.Selected;
+            Visible = Offered = IcomNetAudio.Selected;
+            if (changed) OfferedChanged?.Invoke();
             timer.Enabled = IcomNetAudio.Selected;
             UpdateState();
         }
@@ -142,30 +169,53 @@ namespace Ft991aBackup
         public void SetConnected(bool on)
         {
             connected = on;
-            if (!on) voice.Abort();
+            if (!on) { voice.Abort(); Relay.Clear(); mode = '0'; }
             UpdateState();
         }
 
-        public void ShowStatus(RadioStatus st) { if (st.Valid && !voice.Active) mode = st.Mode; }
+        public void ShowStatus(RadioStatus st)
+        {
+            if (!st.Valid) return;
+            Relay.Show(st);
+            keyed = st.Transmitting;
+            if (!voice.Active) mode = st.Mode;
+        }
+
+        /// <summary>Vom Gerät gelesener Wert (Ton fürs Relais).</summary>
+        public void ShowValue(string key, string value)
+        {
+            if (key != RelayTone.KindKey && key != RelayTone.ToneKey) return;
+            Relay.Show(key, value);
+            UpdateState();
+        }
+
+        private static void Send(string key, string value) { if (LiveFuncs.ByKey(key) is { } f) LiveFuncStrip.Controller()?.Set(f, value); }
 
         /// <summary>Senden mit PTT sofort beenden (Esc). true = es gab etwas zu beenden.</summary>
         public bool StopTransmission() { return voice.Abort(); }
 
         internal bool Sending => voice.Keyed;
+        /// <summary>Ein Durchgang mit Rufton beginnt (true) bzw. ist beendet (false); Keyed: Es wurde wirklich gesendet.</summary>
+        internal event Action<bool, bool>? RepeaterCall;
+        private bool called;
 
-        private async void Begin()
+        private async void Begin(bool repeaterCall = false)
         {
             if (!TxGuard.TxEnabled) { Show(ReceiverBar.LockedText); BeginInvoke(() => OwnStation.Edit()); return; } // erst die Taste loslassen
-            if (microphone.Device == null) { Show(L.T("Zuerst ein Mikrofon wählen.")); return; }
+            if (!repeaterCall && microphone.Device == null) { Show(L.T("Zuerst ein Mikrofon wählen.")); return; }
             if (voice.Active) return;
             message = null;
             WlanAudioPlayer.Muted = true;
-            var sending = voice.SendAsync();
+            called = repeaterCall;
+            var sending = voice.SendAsync(repeaterCall);
+            if (repeaterCall) RepeaterCall?.Invoke(true, false);
             UpdateState();
             TxResult result;
             try { result = await sending; }
             finally { WlanAudioPlayer.Muted = false; }
             if (IsDisposed) return;
+            if (called) RepeaterCall?.Invoke(false, result.WasKeyed);
+            called = false;
             string? text = result.MayStillTransmit ? L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!")
                 : result.Error ?? (result.TimedOut ? L.T("Senden durch die Zeitbegrenzung beendet.") : null);
             if (text != null)
@@ -186,31 +236,53 @@ namespace Ft991aBackup
             bool seen = Visible && FindForm() is { WindowState: not FormWindowState.Minimized };
             if (voice.Active && !seen) voice.Abort(); // Reiter gewechselt oder Fenster minimiert
             rxLevel.Set(WlanAudioPlayer.LevelDb, WlanAudioPlayer.Muted ? L.T("stumm beim Senden") : !WlanAudioPlayer.Running ? L.T("aus") : WlanAudioPlayer.Silent ? L.T("kein Wiedergabegerät") : null);
-            rxNote.Text = L.T("Ein und aus mit der Taste „Ton am PC“ oben. AF am Gerät bleibt unberührt.");
             if (!canTransmit) return;
 
             var chosen = Microphone.SelectedItem as AudioInputDevice;
             microphone.Use(!demo && connected && (seen || voice.Active) && TxGuard.TxEnabled ? chosen : null);
             bool active = voice.Active, keyed = voice.Keyed;
+            double call = keyed ? voice.CallLeft : 0;
             if (!keyed) keyedAt = 0; else if (keyedAt == 0) keyedAt = Environment.TickCount64;
-            Key.Set(active ? keyed ? PttKey.State.Sending : PttKey.State.Waiting : PttKey.State.Ready, keyed ? (int)((Environment.TickCount64 - keyedAt) / 1000) : 0);
+            Key.Set(active ? keyed ? PttKey.State.Sending : PttKey.State.Waiting : PttKey.State.Ready, keyed ? (int)((Environment.TickCount64 - keyedAt) / 1000) : 0, call);
             Key.Enabled = active || connected && c is { Running: true, RadioOn: true };
             txLevel.Sending = keyed;
-            txLevel.Set(microphone.LevelDb, microphone.Device == null ? L.T("aus") : null);
+            if (call > 0) txLevel.Set(VoiceTransmitter.CallDb, null); else txLevel.Set(microphone.LevelDb, microphone.Device == null ? L.T("aus") : null);
+            ShowRelay(active, call > 0);
             if (message != null && Environment.TickCount64 > messageUntil) message = null;
             string text = message ?? (!TxGuard.TxEnabled ? ReceiverBar.LockedText
-                : keyed ? SendingText()
+                : keyed ? call > 0 ? L.T("Sendet den Rufton 1750 Hz über WLAN.") : SendingText()
                 : chosen == null ? L.T("Zuerst ein Mikrofon wählen.")
+                : Fm ? "" // steht auf der Taste
                 : L.T("Klick auf PTT startet und beendet das Senden. Oder Zeiger auf PTT und Leertaste halten."));
             var color = message != null ? Theme.Current.Danger : Theme.Current.Muted;
             if (txNote.ForeColor != color) txNote.ForeColor = color;
             if (txNote.Text != text) { txNote.Text = text; tip.SetToolTip(txNote, text); }
         }
 
+        private bool Fm => mode is '4' or 'B' or 'A';
+
+        /// <summary>Zeile „Relais“: nur in FM, Werte vom Gerät.</summary>
+        private void ShowRelay(bool active, bool calling)
+        {
+            bool fm = Fm;
+            if (relayShown != fm) { relayShown = fm; PlaceCards(); }
+            if (!fm) return;
+            Call.Enabled = Key.Enabled;
+            var kind = calling ? ButtonKind.Danger : ButtonKind.Normal;
+            if (Call.Kind != kind) { Call.Kind = kind; Call.Invalidate(); }
+            Ctcss.Enabled = Tone.Enabled = connected && !active && !keyed && Relay.Known;
+            kind = Relay.On ? ButtonKind.Primary : ButtonKind.Normal;
+            if (Ctcss.Kind != kind) { Ctcss.Kind = kind; Ctcss.Invalidate(); }
+            int at = Array.FindIndex(LiveFuncs.Tones, t => RelayTone.Code(t) == Relay.Tone);
+            if (!Tone.DroppedDown && Tone.SelectedIndex != at) Tone.SelectedIndex = at;
+            string note = string.Join(" · ", new[] { Relay.Extra, Relay.FromChannel && Relay.Known ? L.T("vom Kanal") : "" }.Where(x => x.Length > 0));
+            if (toneNote.Text != note) { toneNote.Text = note; tip.SetToolTip(toneNote, note); }
+        }
+
         private string SendingText()
         {
-            char data = mode is '1' or '8' ? '8' : mode is '4' or 'A' ? 'A' : 'C';
-            return data == mode ? L.F("Sendet als {0} über WLAN.", MemoryFields.ModeText(mode)) : L.F("Sendet als {0} über WLAN, danach zurück auf {1}.", MemoryFields.ModeText(data), MemoryFields.ModeText(mode));
+            char data = mode is '1' or '8' ? '8' : mode is '4' or 'B' or 'A' ? 'A' : 'C';
+            return data == mode ? L.F("Sendet als {0} über WLAN.", RigProfiles.ModeName(mode)) : L.F("Sendet als {0} über WLAN, danach zurück auf {1}.", RigProfiles.ModeName(data), RigProfiles.ModeName(mode));
         }
 
         private void ShowValues()
@@ -241,45 +313,92 @@ namespace Ft991aBackup
 
         protected override void OnResize(EventArgs e) { base.OnResize(e); PlaceCards(); }
 
+        /// <summary>Lage in der Fläche darunter. reservedHeight: So hoch liegt links oben die Karte „Empfang“ darauf, der Ton folgt darunter, „Senden“ steht rechts daneben.</summary>
+        internal void Place(int reservedHeight, Point at, int width)
+        {
+            bool moved = reserved != reservedHeight;
+            reserved = reservedHeight;
+            if (Location != at || Width != width) { Location = at; Width = width; }
+            if (moved) PlaceCards();
+        }
+
         private void PlaceCards()
         {
             if (Key is null) return; // Aufruf aus dem Konstruktor der Basisklasse
             bool stacked = canTransmit && Width < OneColumnBelow;
-            int wanted = (stacked ? 2 : 1) * (CardHeight + Gap);
+            // Senden so hoch wie Empfang und Ton links zusammen; ohne die Karte „Empfang“ daneben knapp
+            int column = stacked ? Width : Width / 2, card = Math.Max(Px(240), column - Gap);
+            bool flat = card >= Px(500); // Empfang in zwei Zeilen statt drei
+            int rxHeight = flat ? Px(72) : Px(100);
+            int high = stacked ? CardHeight : Math.Max(CardHeight, reserved + rxHeight);
+            bool roomy = high >= Px(212);
+            int wanted = stacked ? rxHeight + Gap + CardHeight + Gap : Math.Max(high, reserved + rxHeight) + Gap;
             if (Height != wanted) Height = wanted;
             // Raster wie die Karten darüber: gleich breit, rechts und unten 8 Abstand
-            int column = stacked ? Width : Width / 2, card = Math.Max(240, column - Gap);
-            rx.SetBounds(0, 0, card, CardHeight);
+            rx.SetBounds(0, stacked ? 0 : reserved, card, rxHeight);
             int right = card - Side;
-            rxHead.Location = new Point(Edge, 8);
-            Row(outputName, Output, 32, right);
-            Row(volumeName, Volume, volumeValue, 67, right);
-            Row(rxLevelName, rxLevel, 93, right);
-            rxNote.SetBounds(Edge, 124, right - Edge, 32);
+            rxHead.Location = new Point(Edge, Px(8));
+            if (flat)
+            {
+                // Lautstärke neben der Überschrift, Pegel neben der Ausgabe
+                int x0 = rxHead.Right + Px(16);
+                volumeName.SetBounds(x0, Px(4), Px(76), Px(24));
+                Volume.SetBounds(x0 + Px(80), Px(5), right - Px(54) - x0 - Px(80), Px(22));
+                volumeValue.SetBounds(right - Px(48), Px(4), Px(48), Px(24));
+                int level = Math.Max(Px(190), (right - Side - Caption) / 2 - Px(12));
+                Row(outputName, Output, Px(34), right - level - Px(12));
+                rxLevel.SetBounds(right - level, Px(38), level, Px(24));
+            }
+            else
+            {
+                int bar = Math.Max(rxHead.Right + Px(16), Side + Caption + Px(22)); // Pegel neben der Überschrift, beginnt wie die Bahn darunter
+                rxLevel.SetBounds(bar, Px(4), Math.Max(0, right - bar), Px(24));
+                Row(outputName, Output, Px(32), right);
+                Row(volumeName, Volume, volumeValue, Px(67), right);
+            }
             if (!canTransmit) return;
-            tx.SetBounds(stacked ? 0 : column, stacked ? CardHeight + Gap : 0, card, CardHeight);
-            int key = Math.Min(KeyWidth, card / 3);
-            Key.SetBounds(right - key, 32, key, CardHeight - 32 - Side);
+            tx.SetBounds(stacked ? 0 : column, stacked ? rxHeight + Gap : 0, card, high);
+            int key = Math.Min(KeyWidth, card / 3), gainTop = roomy ? Px(72) : Px(67), levelTop = roomy ? Px(102) : Px(93), relay = roomy ? Px(138) : RelayTop;
+            Key.SetBounds(right - key, Px(32), key, roomy ? Px(94) : RelayTop - Px(8) - Px(32));
+            int end = right;
             right -= key + Side;
-            txHead.Location = new Point(Edge, 8);
-            Row(microphoneName, Microphone, 32, right);
-            Row(gainName, Gain, gainValue, 67, right);
-            Row(txLevelName, txLevel, 93, right);
-            txNote.SetBounds(Edge, 124, right - Edge, 32);
+            txHead.Location = new Point(Edge, Px(8));
+            Row(microphoneName, Microphone, Px(32), right);
+            Row(gainName, Gain, gainValue, gainTop, right);
+            Row(txLevelName, txLevel, levelTop, right);
+            foreach (var c in new Control[] { relayName, Call, Ctcss, Tone, toneNote }) c.Visible = relayShown;
+            bool inHead = relayShown && !roomy;
+            txNote.TextAlign = inHead ? ContentAlignment.MiddleRight : ContentAlignment.TopLeft;
+            // ohne Platz darunter steht der Hinweis in FM neben der Überschrift
+            if (inHead) txNote.SetBounds(txHead.Right + Px(10), 1, end - txHead.Right - Px(10), Px(30));
+            else txNote.SetBounds(Edge, !roomy ? Px(124) : relayShown ? Px(178) : relay, end - Edge, Px(32));
+            if (!relayShown) return;
+            bool tight = end < Px(440);
+            string call = tight ? "1750 Hz" : L.T("Rufton 1750 Hz");
+            if (Call.Text != call) Call.Text = call;
+            relayName.SetBounds(Edge, relay + Px(3), Caption - Px(6), Px(24));
+            int x = Side + Caption;
+            Call.SetBounds(x, relay, tight ? Px(72) : Px(124), Px(30));
+            x += Call.Width + (tight ? Px(4) : Px(12));
+            Ctcss.SetBounds(x, relay, Px(64), Px(30));
+            x += Ctcss.Width + Px(4);
+            Tone.SetBounds(x, relay, Px(88), Tone.Height);
+            x += Tone.Width + Px(8);
+            toneNote.SetBounds(Math.Min(x, end), relay + Px(7), Math.Max(0, end - x), Px(20));
         }
 
         /// <summary>Zeile mit Regler und Wert.</summary>
         private static void Row(Label name, MiniSlider slider, Label value, int y, int end)
         {
-            name.SetBounds(Edge, y, Caption - 6, 24);
-            slider.SetBounds(Side + Caption, y + 1, Math.Max(60, end - 54 - Side - Caption), 22);
-            value.SetBounds(end - 48, y, 48, 24);
+            name.SetBounds(Edge, y, Caption - Px(6), Px(24));
+            slider.SetBounds(Side + Caption, y + 1, Math.Max(Px(60), end - Px(54) - Side - Caption), Px(22));
+            value.SetBounds(end - Px(48), y, Px(48), Px(24));
         }
 
         private static void Row(Label name, Control field, int y, int end)
         {
-            name.SetBounds(Edge, y + (field is ModernCombo ? 3 : 0), Caption - 6, 24);
-            field.SetBounds(Side + Caption, y, Math.Max(60, end - Side - Caption), field is ModernCombo ? field.Height : 24);
+            name.SetBounds(Edge, y + (field is ModernCombo ? Px(3) : 0), Caption - Px(6), Px(24));
+            field.SetBounds(Side + Caption, y, Math.Max(Px(60), end - Side - Caption), field is ModernCombo ? field.Height : Px(24));
         }
 
         public void ApplyTheme()
@@ -291,8 +410,9 @@ namespace Ft991aBackup
                 card.BackColor = t.Surface;
                 foreach (Control c in card.Controls)
                 {
+                    if (c is ModernButton) { c.BackColor = t.Surface; c.Invalidate(); continue; }
                     c.BackColor = c is ModernCombo ? t.Surface2 : t.Surface;
-                    c.ForeColor = c == rxHead || c == txHead || c == rxNote || c == txNote ? t.Muted : c == volumeValue || c == gainValue ? t.Accent : t.Text;
+                    c.ForeColor = c == rxHead || c == txHead || c == txNote || c == toneNote ? t.Muted : c == volumeValue || c == gainValue ? t.Accent : t.Text;
                     c.Invalidate();
                 }
                 card.Invalidate();
@@ -327,6 +447,14 @@ namespace Ft991aBackup
         }
     }
 
+    /// <summary>Knopf nur für die Maus: Er nimmt nie die Eingabe an, sonst löste die Leertaste nach einem Klick das Senden noch einmal aus.</summary>
+    internal sealed class MouseButton : ModernButton
+    {
+        internal MouseButton(string text) : base(text) { SetStyle(ControlStyles.Selectable, false); TabStop = false; }
+        /// <summary>Klick im Selbsttest (PerformClick geht nur bei Knöpfen, die die Eingabe annehmen).</summary>
+        internal void Press() { if (Enabled && Visible) OnClick(EventArgs.Empty); }
+    }
+
     /// <summary>
     /// Taste zum Sprechen: Ein Klick sendet, der nächste beendet. Steht der Mauszeiger darauf, sendet auch die Leertaste, solange sie gehalten wird, egal wo
     /// gerade die Eingabe steht (Wunsch DG1MLK 2027-01-02). Verlässt der Zeiger die Taste, gilt die Leertaste als losgelassen.
@@ -342,9 +470,11 @@ namespace Ft991aBackup
         internal Func<bool> Over;
 
         private const int WmKeyDown = 0x100, WmKeyUp = 0x101, VkSpace = 0x20;
-        private readonly Font big = new("Segoe UI Semibold", 18f), small = new("Segoe UI", 9f);
+        private readonly Font big = new("Segoe UI Semibold", 18f), mid = new("Segoe UI Semibold", 10f), small = new("Segoe UI", 9f);
         private State state;
         private int seconds;
+        /// <summary>Rest des Ruftons in Zehntelsekunden, 0 = keiner.</summary>
+        private int call;
         /// <summary>swallow: Dieser Druck der Leertaste gehört der Taste PTT, auch wenn der Zeiger sie inzwischen verlassen hat (sonst schriebe die Wiederholung Leerzeichen).</summary>
         private bool held, swallow, hover;
 
@@ -358,11 +488,12 @@ namespace Ft991aBackup
 
         internal State Shown => state;
 
-        internal void Set(State next, int seconds)
+        internal void Set(State next, int seconds, double callSeconds = 0)
         {
             if (held && !Over()) Release();
-            if (state == next && this.seconds == seconds) return;
-            (state, this.seconds) = (next, seconds);
+            int tenths = (int)Math.Ceiling(callSeconds * 10);
+            if (state == next && this.seconds == seconds && call == tenths) return;
+            (state, this.seconds, call) = (next, seconds, tenths);
             Invalidate();
         }
 
@@ -414,24 +545,32 @@ namespace Ft991aBackup
             g.SmoothingMode = SmoothingMode.AntiAlias;
             bool sending = state == State.Sending;
             var face = sending ? t.Danger : !Enabled ? Theme.Mix(t.Surface2, t.Surface, 0.55f) : hover || held ? t.Hover : t.Surface2;
-            ModernButton.PaintFace(g, ClientRectangle, face, 10);
+            ModernButton.PaintFace(g, ClientRectangle, face, Px(10));
             var ink = sending ? Color.White : Enabled ? t.Text : t.Muted;
-            string line = sending ? L.T("sendet") + " · " + seconds / 60 + ":" + (seconds % 60).ToString("00", CultureInfo.InvariantCulture) : state == State.Waiting ? L.T("schaltet um …") : L.T("Klick = senden");
+            string line = sending && call > 0 ? L.F("Rufton · noch {0:0.0} s", call / 10.0) : sending ? L.T("sendet") + " · " + seconds / 60 + ":" + (seconds % 60).ToString("00", CultureInfo.InvariantCulture) : state == State.Waiting ? L.T("schaltet um …") : L.T("Klick = senden");
             string below = sending ? held ? L.T("loslassen = Ende") : L.T("Klick = Ende") : state == State.Waiting ? "" : L.T("oder Leertaste halten");
             const TextFormatFlags Center = TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
-            int mid = Height / 2;
-            TextRenderer.DrawText(g, "PTT", big, new Rectangle(0, mid - 36, Width, 36), ink, Center | TextFormatFlags.VerticalCenter);
-            TextRenderer.DrawText(g, line, small, new Rectangle(2, mid + 2, Width - 4, 20), sending ? Color.White : t.Muted, Center);
-            TextRenderer.DrawText(g, below, small, new Rectangle(2, mid + 22, Width - 4, 20), sending ? Theme.Mix(Color.White, t.Danger, 0.2f) : t.Muted, Center);
+            if (Height < Px(60)) // eine Zeile (Reiter Satelliten)
+            {
+                var flat = sending ? t.Danger : !Enabled ? Theme.Mix(t.Accent, t.Surface, 0.55f) : hover || held ? t.AccentHover : t.Accent;
+                using (var b = new SolidBrush(Parent?.BackColor ?? t.Surface)) g.FillRectangle(b, ClientRectangle);
+                ModernButton.PaintFace(g, ClientRectangle, flat, Px(6));
+                TextRenderer.DrawText(g, sending ? line + "  ·  " + below : state == State.Waiting ? line : "PTT", sending || state == State.Waiting ? small : mid, ClientRectangle, Enabled || sending ? Color.White : t.Muted, Center | TextFormatFlags.VerticalCenter);
+                return;
+            }
+            int top = Math.Max(0, (Height - Px(72)) / 2);
+            TextRenderer.DrawText(g, "PTT", big, new Rectangle(0, top, Width, Px(34)), ink, Center | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, line, small, new Rectangle(Px(2), top + Px(35), Width - Px(4), Px(18)), sending ? Color.White : t.Muted, Center);
+            TextRenderer.DrawText(g, below, small, new Rectangle(Px(2), top + Px(53), Width - Px(4), Px(18)), sending ? Theme.Mix(Color.White, t.Danger, 0.2f) : t.Muted, Center);
         }
 
-        protected override void Dispose(bool disposing) { if (disposing) { big.Dispose(); small.Dispose(); } base.Dispose(disposing); }
+        protected override void Dispose(bool disposing) { if (disposing) { big.Dispose(); mid.Dispose(); small.Dispose(); } base.Dispose(disposing); }
     }
 
     /// <summary>Pegelbalken von −60 bis 0 dBFS mit Marke bei −12, daneben der Wert.</summary>
     internal sealed class LevelBar : Control
     {
-        private const int TextWidth = 116;
+        private static readonly int TextWidth = Px(116);
         private const double LowDb = -60, MarkDb = -12;
         private readonly Font font = new("Segoe UI", 8.5f);
         private double level = double.NegativeInfinity;
@@ -458,16 +597,16 @@ namespace Ft991aBackup
             var g = e.Graphics;
             g.Clear(Parent?.BackColor ?? t.Surface);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            int width = Math.Max(20, Width - TextWidth), y = Height / 2 - 4;
-            using (var path = Theme.RoundRect(new RectangleF(0, y, width, 8), 4))
+            int width = Math.Max(Px(20), Width - TextWidth), y = Height / 2 - Px(4);
+            using (var path = Theme.RoundRect(new RectangleF(0, y, width, Px(8)), Px(4)))
             {
                 using (var b = new SolidBrush(t.Surface2)) g.FillPath(b, path);
                 g.SetClip(path);
-                using (var b = new SolidBrush(Sending ? t.Danger : level > -1 ? t.Warn : t.Success)) g.FillRectangle(b, 0, y, (float)(width * Part(level)), 8);
-                using (var b = new SolidBrush(t.Muted)) g.FillRectangle(b, (float)(width * Part(MarkDb)), y, 2, 8);
+                using (var b = new SolidBrush(Sending ? t.Danger : level > -1 ? t.Warn : t.Success)) g.FillRectangle(b, 0, y, (float)(width * Part(level)), Px(8));
+                using (var b = new SolidBrush(t.Muted)) g.FillRectangle(b, (float)(width * Part(MarkDb)), y, Px(2), Px(8));
                 g.ResetClip();
             }
-            TextRenderer.DrawText(g, text, font, new Rectangle(width + 8, 0, TextWidth - 8, Height), t.Muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(g, text, font, new Rectangle(width + Px(8), 0, TextWidth - Px(8), Height), t.Muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
         }
 
         protected override void Dispose(bool disposing) { if (disposing) font.Dispose(); base.Dispose(disposing); }

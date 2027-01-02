@@ -13,10 +13,10 @@ namespace Ft991aBackup.Digital;
 internal sealed class DigitalTransmitPanel : Panel, IBarSurface
 {
     /// <summary>Zeilenhöhe der Auswahlfelder, damit sie so hoch werden wie <see cref="FieldPanel.FieldHeight"/>.</summary>
-    internal const int FieldItemHeight = FieldPanel.FieldHeight - 6;
-    private const int SendHeight = FieldPanel.FieldHeight + 4;
-    private const int RowHeight = 42, StatusHeight = 24, CycleHeight = 20, GroupGap = 24, MinTextWidth = 120, MinStatusWidth = 420, WarningWidth = 860, OneLineWidth = 1400,
-        CompactCombo = 136, CompactPair = 176, CompactStatusWidth = 620, CompactStatusHeight = 36;
+    internal static readonly int FieldItemHeight = FieldPanel.FieldHeight - Px(6);
+    private static readonly int SendHeight = FieldPanel.FieldHeight + Px(4);
+    private static readonly int RowHeight = Px(42), StatusHeight = Px(24), CycleHeight = Px(20), GroupGap = Px(24), MinTextWidth = Px(120), MinStatusWidth = Px(420), WarningWidth = Px(860), OneLineWidth = Px(1400),
+        CompactCombo = Px(136), CompactPair = Px(176), CompactStatusWidth = Px(620), CompactStatusHeight = Px(36);
     private readonly FlowLayoutPanel receive;
     private readonly FlowLayoutPanel buttons = new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
     private readonly FlowLayoutPanel settings = new() { WrapContents = true, Margin = Padding.Empty };
@@ -65,30 +65,30 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     /// <summary>Etwas höher als die übrigen Bedienelemente.</summary>
     private readonly SendStopButton send = new() { Height = SendHeight, Margin = Padding.Empty };
     private readonly ModernButton tune = new(L.T("Pegelton 10 s")) { JoinLeft = true, Margin = Padding.Empty };
-    private readonly NumberBox tone = new() { Minimum = 200, Maximum = 2850, Increment = 10, Unit = "Hz", Value = 1500, Margin = new Padding(0, 0, 12, 0), AccessibleName = L.T("Ton (Hz)") };
-    private readonly NumberBox speed = new() { Minimum = 5, Maximum = 50, Unit = L.T("WPM"), Value = 20, Margin = new Padding(0, 0, 12, 0), AccessibleName = L.T("WPM") };
+    private readonly NumberBox tone = new() { Minimum = 200, Maximum = 2850, Increment = 10, Unit = "Hz", Value = 1500, Margin = new Padding(0, 0, Px(12), 0), AccessibleName = L.T("Ton (Hz)") };
+    private readonly NumberBox speed = new() { Minimum = 5, Maximum = 50, Unit = L.T("WPM"), Value = 20, Margin = new Padding(0, 0, Px(12), 0), AccessibleName = L.T("WPM") };
     /// <summary>SSTV: Sendebild und Verfahren; der Sendetext steht dort im Bild.</summary>
     internal readonly SstvSendPanel Picture = new();
-    private readonly Label toneLabel = Caption(L.T("Ton")), formatLabel = Caption(L.T("Verfahren")), textLabel = Caption(L.T("Text im Bild"));
+    private readonly Label toneLabel = Caption(L.T("Ton")), formatLabel = Caption(L.T("Verfahren (Senden)")), textLabel = Caption(L.T("Text im Bild"));
     private bool Sstv => selection.Mode == "SSTV";
     private readonly Label slotLabel = Caption(L.T("Takt"));
-    private readonly ModernCombo slot = new() { Width = 100, ItemHeight = FieldItemHeight, Margin = new Padding(0, 0, 12, 0) };
+    private readonly ModernCombo slot = new() { Width = Px(100), ItemHeight = FieldItemHeight, Margin = new Padding(0, 0, Px(12), 0) };
     /// <summary>WSPR: in welchem Zyklus gesendet wird (Wunsch DG1MLK 2026-12-30), wie der Takt bei FT8.</summary>
-    private readonly ModernCombo pace = new() { Width = 146, ItemHeight = FieldItemHeight, Margin = new Padding(0, 0, 12, 0), Visible = false, AccessibleName = L.T("Takt") };
+    private readonly ModernCombo pace = new() { Width = Px(146), ItemHeight = FieldItemHeight, Margin = new Padding(0, 0, Px(12), 0), Visible = false, AccessibleName = L.T("Takt") };
     /// <summary>MFSK und Olivia: Variante für Empfang und Senden, je Betriebsart gemerkt.</summary>
     private readonly Label variantLabel = Caption(L.T("Variante"));
-    private readonly ModernCombo variant = new() { Width = 92, ItemHeight = FieldItemHeight, Margin = new Padding(0, 0, 12, 0), Visible = false, AccessibleName = L.T("Variante") };
+    private readonly ModernCombo variant = new() { Width = Px(92), ItemHeight = FieldItemHeight, Margin = new Padding(0, 0, Px(12), 0), Visible = false, AccessibleName = L.T("Variante") };
     private readonly Dictionary<string, string> variants = new() { ["MFSK"] = MfskVariant.Default.Name, ["OLIVIA"] = OliviaVariant.Default.Name };
     /// <summary>Vom Nutzer gewählt.</summary>
     internal event Action<string>? VariantChosen;
-    private readonly MiniSlider level = new() { Min = 1, Max = 100, KeyWidth = 18, Width = 116, Margin = new Padding(0, 6, 4, 0) };
+    private readonly MiniSlider level = new() { Min = 1, Max = 100, KeyWidth = Px(18), Width = Px(116), Margin = new Padding(0, Px(6), Px(4), 0) };
     private readonly Label levelText = Caption("");
-    private readonly ModernButton calibrate = new(L.T("Einmessen")) { JoinRight = true, Margin = new Padding(4, 0, 0, 0) };
-    private readonly ModernCombo output = new() { Width = 170, ItemHeight = FieldItemHeight, Margin = Padding.Empty, AccessibleName = L.T("Tonausgabe") };
-    private readonly StatusLine status = new() { Padding = new Padding(3, 0, 0, 0) };
+    private readonly ModernButton calibrate = new(L.T("Einmessen")) { JoinRight = true, Margin = new Padding(Px(4), 0, 0, 0) };
+    private readonly ModernCombo output = new() { Width = Px(170), ItemHeight = FieldItemHeight, Margin = Padding.Empty, AccessibleName = L.T("Tonausgabe") };
+    private readonly StatusLine status = new() { Padding = new Padding(Px(3), 0, 0, 0) };
     /// <summary>Icom: Modulationseingang, wie ihn das Gerät meldet. Feste Breite, damit die Anordnung nicht springt.</summary>
-    private readonly Label input = new() { AutoSize = false, Size = new Size(170, 24), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Margin = new Padding(12, 5, 0, 0) };
-    private readonly ModernButton switchInput = new("DATA MOD") { AutoSize = false, Size = new Size(170, 30), Margin = new Padding(12, 2, 0, 0), Visible = false };
+    private readonly Label input = new() { AutoSize = false, Size = new Size(Px(170), Px(24)), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Margin = new Padding(Px(12), Px(5), 0, 0) };
+    private readonly ModernButton switchInput = new("DATA MOD") { AutoSize = false, Size = new Size(Px(170), Px(30)), Margin = new Padding(Px(12), Px(2), 0, 0), Visible = false };
     private readonly CycleBar cycle;
     private readonly TxPowerWatch power = new();
     /// <summary>Läuft gerade ein Einmessen; null = nein oder vom Nutzer abgebrochen.</summary>
@@ -169,7 +169,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         receive.Controls.AddRange(receiveControls);
         receiveCombos = receiveControls.Where(c => c is ComboBox).ToArray();
         outputGroup.Visible = false;
-        outputGroup.Margin = new Padding(12, 0, 0, 0);
+        outputGroup.Margin = new Padding(Px(12), 0, 0, 0);
         this.rig = rig;
         transmitter = new DigitalTransmitter(rig.TransmitAsync, device => OpenSink(device));
         transmitter.StatusChanged += value => OnUi(() => ShowStatus(value));
@@ -184,7 +184,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         Margin = Padding.Empty;
         tone.FitWidth();
         speed.FitWidth();
-        template.Height = FieldPanel.FieldHeight - 8;
+        template.Height = FieldPanel.FieldHeight - Px(8);
         template.Font = new Font("Segoe UI", 9f);
         template.FitWidth();
         textField = new TextField(text, template);
@@ -288,7 +288,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
             // Was unter der Zeile steht, nutzt wieder die ganze Breite
             int edge = Compact ? RowHeight - 1 : settings.Bottom;
             BarSize = (Compact ? RowHeight : settings.Bottom) + BarExtra;
-            const int gap = BandPad;
+            int gap = BandPad;
             foreach (Control c in Controls)
                 if (c.Top < edge) c.Location = new Point(c.Left + BarPadX, c.Top + BarPadY);
                 else c.Location = new Point(c.Left + BarPadX, c.Top + BarExtra + gap);
@@ -305,7 +305,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     }
 
     /// <summary>Rand der Bedienzeile links und rechts, oben, zusätzliche Höhe und Abstand zu Takt und Meldung darunter.</summary>
-    private const int BarPadX = DigitalPage.BarSide, BarPadY = 6, BarExtra = 4;
+    private static readonly int BarPadX = DigitalPage.BarSide, BarPadY = Px(6), BarExtra = Px(4);
     /// <summary>Höhe der Bedienzeile, auch zweizeilig.</summary>
     internal int BarSize { get; private set; }
     /// <summary>Ende der Fläche mit Bedienzeile, Takt und Meldung.</summary>
@@ -314,7 +314,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     internal bool Alone { get => alone; set { if (alone == value) return; alone = value; Invalidate(); } }
     private bool alone = true;
     int IBarSurface.BarSize => AreaBottom;
-    private const int BandPad = 2, BandEnd = 5, AreaGap = 8;
+    private static readonly int BandPad = Px(2), BandEnd = Px(5), AreaGap = Px(8);
 
     protected override void OnPaintBackground(PaintEventArgs e)
     {
@@ -335,14 +335,14 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private void SetCompact(bool compact)
     {
         Compact = compact;
-        foreach (var combo in receiveCombos) combo.Width = !compact ? 210 : combo.Tag is "pair" ? CompactPair : CompactCombo;
-        output.Width = compact ? CompactCombo : 170;
+        foreach (var combo in receiveCombos) combo.Width = !compact ? Px(210) : combo.Tag is "pair" ? CompactPair : CompactCombo;
+        output.Width = compact ? CompactCombo : Px(170);
         // „DATA MOD“ steht im einzeiligen Aufbau bei der Meldung darunter
         Control home = compact ? this : settings;
         if (modulation.Parent != home) home.Controls.Add(modulation);
     }
 
-    private const int SendTop = (FieldPanel.FieldHeight - SendHeight) / 2;
+    private static readonly int SendTop = (FieldPanel.FieldHeight - SendHeight) / 2;
 
     private static int WidthOf(Control row) => row.GetPreferredSize(Size.Empty).Width;
 
@@ -352,36 +352,36 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         SetCompact(true);
         int receiveWidth = WidthOf(receive), settingsWidth = WidthOf(settings), buttonsWidth = WidthOf(buttons);
         // lange Texte (CW, RTTY, PSK31) bekommen lieber eine eigene breite Zeile
-        int minText = selection.Mode switch { "CW" or "RTTY" or "PSK31" or "SSTV" or "MFSK" or "OLIVIA" => 280, "JS8" => 360, "FT8" or "FT4" => 150, _ => MinTextWidth } + template.Width;
-        int left = receiveWidth + GroupGap + settingsWidth + 6;
-        if (left + minText + 10 + buttonsWidth > width) return 0;
+        int minText = selection.Mode switch { "CW" or "RTTY" or "PSK31" or "SSTV" or "MFSK" or "OLIVIA" => Px(280), "JS8" => Px(360), "FT8" or "FT4" => Px(150), _ => MinTextWidth } + template.Width;
+        int left = receiveWidth + GroupGap + settingsWidth + Px(6);
+        if (left + minText + Px(10) + buttonsWidth > width) return 0;
         receive.SetBounds(0, 0, receiveWidth, RowHeight);
         separator.Visible = true;
-        separator.SetBounds(receiveWidth + GroupGap / 2 - 1, 5, 1, RowHeight - 12);
+        separator.SetBounds(receiveWidth + GroupGap / 2 - 1, Px(5), 1, RowHeight - Px(12));
         settings.SetBounds(receiveWidth + GroupGap, 0, settingsWidth, RowHeight);
         buttons.Location = new Point(width - buttonsWidth, SendTop);
-        PlaceText(left, 0, width - buttonsWidth - 10 - left);
+        PlaceText(left, 0, width - buttonsWidth - Px(10) - left);
         // darunter Takt, DATA MOD und Meldung (zweizeilig, damit Warnungen vollständig zu lesen sind)
         int inputWidth = WidthOf(modulation), top = RowHeight;
         if (width >= OneLineWidth)
         {
             int at = width - CompactStatusWidth;
-            cycle.SetBounds(0, top + (CompactStatusHeight - CycleHeight) / 2, at - inputWidth - 10, CycleHeight);
-            modulation.SetBounds(at - inputWidth - 2, top - 1, inputWidth, RowHeight - 2);
+            cycle.SetBounds(0, top + (CompactStatusHeight - CycleHeight) / 2, at - inputWidth - Px(10), CycleHeight);
+            modulation.SetBounds(at - inputWidth - Px(2), top - 1, inputWidth, RowHeight - Px(2));
             status.SetBounds(at, top, CompactStatusWidth, CompactStatusHeight);
-            return top + CompactStatusHeight + 6;
+            return top + CompactStatusHeight + Px(6);
         }
-        modulation.SetBounds(width - inputWidth, top - 1, inputWidth, RowHeight - 2);
-        status.SetBounds(0, top, width - inputWidth - 10, CompactStatusHeight);
-        top += CompactStatusHeight + 2;
+        modulation.SetBounds(width - inputWidth, top - 1, inputWidth, RowHeight - Px(2));
+        status.SetBounds(0, top, width - inputWidth - Px(10), CompactStatusHeight);
+        top += CompactStatusHeight + Px(2);
         cycle.SetBounds(0, top, width, CycleHeight);
-        return top + CycleHeight + 6;
+        return top + CycleHeight + Px(6);
     }
 
     /// <summary>Textfeld, bei SSTV mit Beschriftung davor.</summary>
     private void PlaceText(int left, int top, int width)
     {
-        int label = Sstv ? textLabel.Width + 6 : 0;
+        int label = Sstv ? textLabel.Width + Px(6) : 0;
         textLabel.Location = new Point(left, top + (FieldPanel.FieldHeight - textLabel.Height) / 2);
         textField.SetBounds(left + label, top, width - label, FieldPanel.FieldHeight);
     }
@@ -390,14 +390,14 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     {
         SetCompact(false);
         int receiveWidth = WidthOf(receive), buttonsWidth = WidthOf(buttons);
-        bool oneRow = receiveWidth + GroupGap + MinTextWidth + template.Width + 10 + buttonsWidth <= width;
+        bool oneRow = receiveWidth + GroupGap + MinTextWidth + template.Width + Px(10) + buttonsWidth <= width;
         int receiveHeight = oneRow ? RowHeight : Math.Max(RowHeight, receive.GetPreferredSize(new Size(width, 0)).Height);
         receive.SetBounds(0, 0, oneRow ? receiveWidth : width, receiveHeight);
         int left = oneRow ? receiveWidth + GroupGap : 0, top = oneRow ? 0 : receiveHeight;
         separator.Visible = oneRow;
-        separator.SetBounds(receiveWidth + GroupGap / 2 - 1, 5, 1, RowHeight - 12);
+        separator.SetBounds(receiveWidth + GroupGap / 2 - 1, Px(5), 1, RowHeight - Px(12));
         buttons.Location = new Point(width - buttonsWidth, top + SendTop);
-        PlaceText(left, top, Math.Max(40, width - buttonsWidth - 10 - left));
+        PlaceText(left, top, Math.Max(Px(40), width - buttonsWidth - Px(10) - left));
         top += RowHeight;
 
         int settingsWidth = WidthOf(settings);
@@ -405,19 +405,19 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
         int settingsHeight = Math.Max(RowHeight, settings.GetPreferredSize(new Size(width, 0)).Height);
         settings.SetBounds(0, top, statusBeside ? settingsWidth : width, settingsHeight);
         // neben den Einstellungen zweizeilig, damit Warnungen vollständig zu lesen sind
-        if (statusBeside) status.SetBounds(settingsWidth + 10, top, width - settingsWidth - 10, RowHeight - 2);
+        if (statusBeside) status.SetBounds(settingsWidth + Px(10), top, width - settingsWidth - Px(10), RowHeight - Px(2));
         else if (width >= OneLineWidth)
         {
             // Takt und Meldung in einer Zeile; auch die längste Warnung passt rechts daneben
             int split = width - WarningWidth;
-            cycle.SetBounds(0, top + settingsHeight + 2, split - 10, CycleHeight);
+            cycle.SetBounds(0, top + settingsHeight + Px(2), split - Px(10), CycleHeight);
             status.SetBounds(split, top + settingsHeight, WarningWidth, StatusHeight);
-            return top + settingsHeight + StatusHeight + 6;
+            return top + settingsHeight + StatusHeight + Px(6);
         }
         else status.SetBounds(0, top + settingsHeight, width, StatusHeight);
         top += settingsHeight + (statusBeside ? 0 : StatusHeight);
         cycle.SetBounds(0, top, width, CycleHeight);
-        return top + CycleHeight + 6;
+        return top + CycleHeight + Px(6);
     }
 
     /// <summary>MFSK und Olivia ohne Angabe: die zuletzt benutzte Variante.</summary>
@@ -642,7 +642,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     internal static int SeriesGap(int choice, long index, Random random) => choice switch { 1 => index % 2 == 0 ? 2 : 3, 2 => index % 2 != 0 ? 2 : 3, 3 => random.Next(2, 7), _ => 2 };
     private bool seriesRestart;
     private void PlanSeries() => seriesGap = SeriesGap(pace.SelectedIndex, (long)Math.Floor(seriesStart.ToUnixTimeMilliseconds() / 1000.0 / SeriesCycleSeconds), Random.Shared);
-    private int seriesGap = 2;
+    private int seriesGap = Px(2);
     private DateTimeOffset SeriesNext => seriesStart.AddSeconds(seriesGap * SeriesCycleSeconds);
     /// <summary>Für den Selbsttest: anderes Signal statt der 111 Sekunden.</summary>
     internal Func<TxSignal, TxSignal> SeriesSignal = signal => signal;
@@ -1193,7 +1193,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private void ShowLevel() => levelText.Text = level.Value + " %" + (dialHz > 0 && !level.ShowsLive && level.Value == levels[LevelSlot] && MeasuredFor is not null && !NeedsCalibration ? " ✓" : "");
 
     private static FlowLayoutPanel Group() => new() { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
-    private static Label Caption(string value) => new() { Text = value, AutoSize = true, Font = CaptionFont, Margin = new Padding(3, 9, 6, 0) };
+    private static Label Caption(string value) => new() { Text = value, AutoSize = true, Font = CaptionFont, Margin = new Padding(Px(3), Px(9), Px(6), 0) };
     private static readonly Font CaptionFont = new("Segoe UI", 9f);
 
     /// <summary>Was vor dem ersten Öffnen des Reiters geschah (Rufzeichen eingetragen), kam über <see cref="OnUi"/> nicht an.</summary>

@@ -130,7 +130,7 @@ namespace Ft991aBackup
 
         private static void Modes()
         {
-            foreach (char c in "12374569" + "8CA")
+            foreach (char c in "12374569" + "8CAZWV")
             {
                 byte m; bool d;
                 Check(CivMode.ToCiv(c, out m, out d) && CivMode.FromCiv(m, d) == c, "Betriebsart " + c);
@@ -138,10 +138,10 @@ namespace Ft991aBackup
             byte mm; bool dd;
             Check(CivMode.ToCiv('C', out mm, out dd) && mm == 0x01 && dd, "DATA-USB = USB + Datenmodus");
             Check(CivMode.ToCiv('6', out mm, out dd) && mm == 0x04 && !dd && CivMode.ToCiv('9', out mm, out dd) && mm == 0x08, "RTTY/RTTY-R");
-            Check(!CivMode.ToCiv('B', out mm, out dd) && !CivMode.ToCiv('E', out mm, out dd), "FM-N/C4FM gibt es nicht");
-            Check(CivMode.FromCiv(0x17, false) == '0' && CivMode.FromCiv(0x06, false) == '4', "DV/WFM (IC-705)");
+            Check(!CivMode.ToCiv('E', out mm, out dd), "C4FM gibt es nicht");
+            Check(CivMode.FromCiv(CivMode.Fm, false, 1) == '4' && CivMode.FromCiv(CivMode.Fm, false, 2) == 'B' && CivMode.FromCiv(CivMode.Fm, false, 3) == 'B' && CivMode.FromCiv(CivMode.Fm, true, 2) == 'A', "FM-N = FM mit FIL2 oder FIL3");
             var ic = RigProfiles.Ic7300;
-            Check(ic.MapMode('B') == '4' && ic.MapMode('D') == '5' && ic.MapMode('E') == '\0' && ic.MapMode('C') == 'C', "Icom: Betriebsarten angepasst");
+            Check(ic.MapMode('B') == 'B' && ic.MapMode('W') == '\0' && ic.MapMode('V') == '\0' && ic.MapMode('D') == '5' && ic.MapMode('E') == '\0' && ic.MapMode('C') == 'C', "Icom: Betriebsarten angepasst");
             Check("12374569BCADE".All(c => RigProfiles.Ft991a.MapMode(c) == c), "FT-991A: Betriebsarten unverändert");
         }
 
@@ -161,7 +161,7 @@ namespace Ft991aBackup
                 new[] { 0x09 }, new[] { 0x0B }, new[] { 0x1A, 0x00, 0x00, 0x01, 0x01 }, new[] { 0x1A, 0x05, 0x00, 0x78, 0x01 }, new[] { 0x1A, 0x01, 0x03, 0x01, 0x00 },
             };
             foreach (var x in mem) Check(!allow(x) && TxGuard.CivBlockReason(B(x)) == "mem", "Schreibbefehl verworfen: " + CivFrame.Hex(B(x)));
-            var unknown = new[] { new[] { 0x1A, 0x00, 0x00 }, new[] { 0x24, 0x00, 0x00, 0x01 }, new[] { 0x25, 0x00 }, new[] { 0x27, 0x1E, 0x01 }, new[] { 0x05, 0x00 }, new[] { 0x19, 0x01 } };
+            var unknown = new[] { new[] { 0x1A, 0x00, 0x00 }, new[] { 0x24, 0x00, 0x00, 0x01 }, new[] { 0x25, 0x00 }, new[] { 0x27, 0x1E, 0x01 }, new[] { 0x05, 0x00 }, new[] { 0x19, 0x01 }, new[] { 0x1B, 0x02 }, new[] { 0x1B, 0x00, 0x08 } };
             foreach (var x in unknown) Check(!allow(x), "nicht freigegebener Befehl verworfen: " + CivFrame.Hex(B(x)));
             Check(!TxGuard.AllowCiv(B(0xFE, 0xFE, 0x94, 0xE0, 0x1C, 0x00, 0x01)), "Rahmen ohne FD verworfen");
             int blocked = TxGuard.BlockedCount - before;
@@ -173,6 +173,7 @@ namespace Ft991aBackup
                 new[] { 0x14, 0x01, 0x01, 0x28 }, new[] { 0x15, 0x02 }, new[] { 0x16, 0x46, 0x00 }, new[] { 0x16, 0x22, 0x01 }, new[] { 0x19, 0x00 },
                 new[] { 0x1A, 0x06, 0x01, 0x01 }, new[] { 0x1A, 0x03, 0x34 }, new[] { 0x1C, 0x00 }, new[] { 0x1C, 0x00, 0x00 }, new[] { 0x1C, 0x01, 0x01 },
                 new[] { 0x28, 0x00, 0x00 }, new[] { 0x11, 0x20 },
+                new[] { 0x16, 0x5D }, new[] { 0x16, 0x5D, 0x01 }, new[] { 0x1B, 0x00 }, new[] { 0x1B, 0x01, 0x00, 0x08, 0x85 }, // CTCSS
             };
             foreach (var x in fine) Check(allow(x), "erlaubter Befehl geht durch: " + CivFrame.Hex(B(x)));
             Check(TxGuard.BlockedCount - before == blocked, "erlaubte Befehle nicht gezählt");

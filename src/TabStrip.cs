@@ -6,7 +6,7 @@ namespace Ft991aBackup
     /// <summary>Reiterzeile des Hauptfensters, auf dem Grundton des Fensters.</summary>
     public sealed class TabStrip : FlowLayoutPanel
     {
-        public const int BarHeight = 36;
+        public static readonly int BarHeight = Px(36);
 
         public TabStrip()
         {

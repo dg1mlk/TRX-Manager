@@ -38,26 +38,35 @@ namespace Ft991aBackup
     /// </summary>
     public sealed class TuningPanel : Panel
     {
-        private readonly string[] Modes = RigProfiles.Current.ModeChoices ?? new[] { "LSB", "USB", "CW-U", "CW-L", "AM", "FM", "FM-N", "DATA-USB", "DATA-LSB", "RTTY-LSB", "RTTY-USB", "C4FM" };
+        private readonly string[] Modes = RigProfiles.Current.ModeChoices;
         private static readonly long[] Steps = { 10, 100, 500, 1000, 2500, 5000, 9000, 10000, 12500, 25000, 100000 };
 
         private readonly RigControl rig;
-        private readonly Panel inner = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10, 6, 10, 8) };
-        private readonly Label head = new Label { Text = L.T("Frequenz und Betriebsart"), Dock = DockStyle.Top, Height = 26, Font = new Font("Segoe UI Semibold", 10.5f) };
-        private readonly FlowLayoutPanel rowFreq = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, WrapContents = false };
+        private readonly Panel inner = new Panel { Dock = DockStyle.Fill, Padding = new Padding(Px(10), Px(6), Px(10), Px(8)) };
+        private readonly Label head = new Label { Text = L.T("Frequenz und Betriebsart"), Dock = DockStyle.Top, Height = Px(26), Font = new Font("Segoe UI Semibold", 10.5f) };
+        private readonly FlowLayoutPanel rowFreq = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Px(42), WrapContents = false };
         private readonly FlowLayoutPanel rowMode = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true };
         private readonly FlowLayoutPanel rowBand = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true };
-        private readonly TextBox freq = new TextBox { Width = 170, Font = new Font("Bahnschrift SemiBold", 15f), BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Right, Margin = new Padding(0, 2, 6, 0) };
-        private readonly Label unit = new Label { Text = "MHz", AutoSize = true, Margin = new Padding(0, 11, 10, 0) };
-        private readonly ModernButton apply = new ModernButton(L.T("Einstellen"), ButtonKind.Primary) { Margin = new Padding(0, 3, 18, 0) };
-        private readonly ModernButton down = new ModernButton("−") { Width = 40, Margin = new Padding(0, 3, 4, 0) };
-        private readonly ModernCombo step = new ModernCombo { Width = 96, Margin = new Padding(0, 6, 4, 0) };
-        private readonly ModernButton up = new ModernButton("+") { Width = 40, Margin = new Padding(0, 3, 14, 0) };
+        private readonly TextBox freq = new TextBox { Width = Px(170), Font = new Font("Bahnschrift SemiBold", 15f), BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Right, Margin = new Padding(0, Px(2), Px(6), 0) };
+        private readonly Label unit = new Label { Text = "MHz", AutoSize = true, Margin = new Padding(0, Px(11), Px(10), 0) };
+        private readonly ModernButton apply = new ModernButton(L.T("Einstellen"), ButtonKind.Primary) { Margin = new Padding(0, Px(3), Px(18), 0) };
+        private readonly ModernButton down = new ModernButton("−") { Width = Px(40), Margin = new Padding(0, Px(3), Px(4), 0) };
+        private readonly ModernCombo step = new ModernCombo { Width = Px(96), Margin = new Padding(0, Px(6), Px(4), 0) };
+        private readonly ModernButton up = new ModernButton("+") { Width = Px(40), Margin = new Padding(0, Px(3), Px(14), 0) };
         /// <summary>Kompakt: Band und Betriebsart als Auswahl; die Knopfreihen klappen mit „more“ auf.</summary>
-        private readonly ModernCombo bandPick = new ModernCombo { Width = 86, Margin = new Padding(0, 6, 6, 0), MaxDropDownItems = 16 };
-        private readonly ModernCombo modePick = new ModernCombo { Width = 100, Margin = new Padding(0, 6, 6, 0), MaxDropDownItems = 16 };
-        private readonly ModernButton more = new ModernButton("▾") { Width = 34, Margin = new Padding(0, 3, 0, 0) };
-        private bool picking;
+        internal ModernCombo BandPick { get { return bandPick; } }
+        internal ModernCombo ModePick { get { return modePick; } }
+        private readonly ModernCombo bandPick = new ModernCombo { Width = Px(86), Margin = new Padding(0, Px(6), Px(6), 0), MaxDropDownItems = 16 };
+        private readonly ModernCombo modePick = new ModernCombo { Width = Px(100), Margin = new Padding(0, Px(6), Px(6), 0), MaxDropDownItems = 16 };
+        private readonly ModernButton more = new ModernButton("▾") { Width = Px(34), Margin = new Padding(0, Px(3), 0, 0) };
+        /// <summary>Gewählt, aber vom Gerät noch nicht gemeldet (leer = nichts offen). Bis dahin zeigen Auswahl und Knöpfe die Wahl, nicht den alten Stand.</summary>
+        private string wantedBand = "", wantedMode = "";
+        private Deadline wantedUntil;
+        private const int WantedMs = 4000;
+        private readonly HamBand[] Bands = HamBand.All.Where(b => RigControl.InRxRange(b.DefaultHz)).ToArray();
+        /// <summary>Gehörtes Relais: rechts in der Zeile, im schmalen Fenster darunter. Nur in FM sichtbar.</summary>
+        internal readonly RelayPanel Relay = new RelayPanel { Margin = new Padding(Px(18), 0, 0, 0) };
+        private readonly Panel rowRelay = new Panel { Dock = DockStyle.Top, Height = RelayPanel.RowHeight, Visible = false };
         /// <summary>Knopfreihen für Betriebsart und Band zeigen (gilt bis zum Programmende).</summary>
         public static bool Expanded;
         private readonly List<ModernButton> modeButtons = new List<ModernButton>();
@@ -80,36 +89,39 @@ namespace Ft991aBackup
 
             foreach (var s in Steps) step.Items.Add(StepText(s));
             step.SelectedIndex = Array.IndexOf(Steps, 1000L);
-            foreach (var band in HamBand.All) bandPick.Items.Add(band.Name);
-            foreach (var m in Modes) modePick.Items.Add(m);
+            foreach (var band in Bands) bandPick.Items.Add(band.Name);
+            foreach (var m in Modes) modePick.Items.Add(RigProfiles.ModeName(m));
             rowFreq.Controls.AddRange(new Control[] { freq, unit, apply, down, step, up, bandPick, modePick, more });
             tip.SetToolTip(bandPick, L.T("Band wählen – letzte Frequenz und Betriebsart dort"));
             tip.SetToolTip(modePick, L.T("Betriebsart wählen"));
             tip.SetToolTip(more, L.T("Knöpfe für Betriebsart und Band ein-/ausblenden"));
-            bandPick.SelectedIndexChanged += (s, e) => { if (!picking && bandPick.SelectedIndex >= 0) GoBand(HamBand.All[bandPick.SelectedIndex]); };
-            modePick.SelectedIndexChanged += (s, e) => { if (!picking && modePick.SelectedIndex >= 0 && rig.SetMode(Modes[modePick.SelectedIndex])) { currentMode = Modes[modePick.SelectedIndex]; Mark(); } };
+            // SelectionChangeCommitted kommt nur von der Bedienung, nicht vom Mitführen der Anzeige (Mark)
+            bandPick.SelectionChangeCommitted += (s, e) => { if (bandPick.SelectedIndex >= 0 && Bands[bandPick.SelectedIndex].Name != ShownBand) GoBand(Bands[bandPick.SelectedIndex]); };
+            modePick.SelectionChangeCommitted += (s, e) => { if (modePick.SelectedIndex >= 0) GoMode(Modes[modePick.SelectedIndex]); };
+            rig.Commanded += hz => wantedBand = wantedMode = ""; // eine neuere Einstellung, auch aus einem anderen Reiter, gilt
             more.Click += (s, e) => { Expanded = !Expanded; ShowRows(); };
             tip.SetToolTip(freq, L.T("z. B. 7074 (kHz), 7,074 oder 145.500 (MHz) – Enter stellt ein, Pfeiltasten stimmen ab"));
             tip.SetToolTip(step, L.T("Schrittweite für − / + und die Pfeiltasten"));
 
             foreach (var m in Modes)
             {
-                var b = new ModernButton(m.Replace("DATA-USB", "DATA-U").Replace("DATA-LSB", "DATA-L").Replace("RTTY-LSB", "RTTY-L").Replace("RTTY-USB", "RTTY-U")) { Tag = m, Margin = new Padding(0, 4, 4, 0), Height = 28 };
-                b.Width = Math.Max(46, TextRenderer.MeasureText(b.Text, b.Font).Width + 16);
-                b.Click += (s, e) => { if (rig.SetMode((string)b.Tag)) { currentMode = (string)b.Tag; Mark(); } };
+                var b = new ModernButton(RigProfiles.ModeName(m).Replace("DATA-USB", "DATA-U").Replace("DATA-LSB", "DATA-L").Replace("RTTY-LSB", "RTTY-L").Replace("RTTY-USB", "RTTY-U")) { Tag = m, Margin = new Padding(0, Px(4), Px(4), 0), Height = Px(28) };
+                b.Width = Math.Max(Px(46), TextRenderer.MeasureText(b.Text, b.Font).Width + Px(16));
+                b.Click += (s, e) => GoMode((string)b.Tag);
                 modeButtons.Add(b); rowMode.Controls.Add(b);
             }
 
-            foreach (var band in HamBand.All)
+            foreach (var band in Bands)
             {
-                var b = new ModernButton(band.Name) { Tag = band, Margin = new Padding(0, 6, 4, 0), Height = 28 };
-                b.Width = Math.Max(46, TextRenderer.MeasureText(b.Text, b.Font).Width + 16);
+                var b = new ModernButton(band.Name) { Tag = band, Margin = new Padding(0, Px(6), Px(4), 0), Height = Px(28) };
+                b.Width = Math.Max(Px(46), TextRenderer.MeasureText(b.Text, b.Font).Width + Px(16));
                 b.Click += (s, e) => GoBand((HamBand)b.Tag);
                 bandButtons.Add(b); rowBand.Controls.Add(b);
             }
 
             inner.Controls.Add(rowBand);
             inner.Controls.Add(rowMode);
+            inner.Controls.Add(rowRelay);
             inner.Controls.Add(rowFreq);
             inner.Controls.Add(head);
             Controls.Add(inner);
@@ -129,6 +141,8 @@ namespace Ft991aBackup
             rig.FrequencyPreview += hz => ShowFrequency(hz, true);
             rowMode.SizeChanged += (s, e) => FitHeight();
             rowBand.SizeChanged += (s, e) => FitHeight();
+            rowFreq.SizeChanged += (s, e) => PlaceRelay();
+            Relay.Changed += PlaceRelay;
             LoadStack();
             Disposed += (s, e) => SaveStack();
             SetConnected(false);
@@ -149,9 +163,48 @@ namespace Ft991aBackup
             FitHeight();
         }
 
+        private bool relayBelow;
+        private static readonly int LineHeight = Px(42);
+
+        /// <summary>Schmales Fenster: Schrittweite, Band und Betriebsart gemeinsam in eine zweite Zeile, statt rechts abgeschnitten zu sein.</summary>
+        private void WrapRow()
+        {
+            int width = ClientSize.Width - Padding.Horizontal - inner.Padding.Horizontal;
+            int needed = rowFreq.Controls.Cast<Control>().Where(c => c != Relay).Sum(c => c.Width + c.Margin.Horizontal);
+            bool two = width > 0 && needed > width;
+            if (rowFreq.WrapContents == two) return;
+            rowFreq.WrapContents = two;
+            rowFreq.SetFlowBreak(apply, two);
+            rowFreq.Height = two ? 2 * LineHeight : LineHeight;
+            FitHeight();
+        }
+
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            WrapRow(); // vor dem Andocken, damit die Höhe schon in diesem Durchgang gilt
+            base.OnLayout(e);
+        }
+
+
+        private void PlaceRelay()
+        {
+            bool shown = Relay.View != null;
+            // Ist die Zeile schon geteilt, steht das Relais immer darunter
+            int free = rowFreq.WrapContents ? 0 : rowFreq.ClientSize.Width - more.Right - Relay.Margin.Horizontal;
+            relayBelow = shown && free < RelayPanel.MinWidth;
+            Control host = relayBelow ? rowRelay : rowFreq;
+            if (Relay.Parent != host) host.Controls.Add(Relay);
+            // In der eigenen Zeile angedockt: Deren Breite steht erst fest, wenn sie sichtbar ist
+            Relay.Dock = relayBelow ? DockStyle.Fill : DockStyle.None;
+            if (!relayBelow) Relay.Size = new Size(Math.Max(RelayPanel.MinWidth, free), RelayPanel.RowHeight);
+            Relay.Visible = shown;
+            rowRelay.Visible = relayBelow;
+            FitHeight();
+        }
+
         private void FitHeight()
         {
-            Height = Padding.Vertical + inner.Padding.Vertical + (head.Visible ? head.Height : 0) + rowFreq.Height + (Expanded ? rowMode.Height + rowBand.Height : 0) + 4;
+            Height = Padding.Vertical + inner.Padding.Vertical + (head.Visible ? head.Height : 0) + rowFreq.Height + (relayBelow ? rowRelay.Height : 0) + (Expanded ? rowMode.Height + rowBand.Height : 0) + Px(4);
         }
 
         private void Commit()
@@ -172,13 +225,41 @@ namespace Ft991aBackup
             Tuple<long, string> last;
             long hz = stack.TryGetValue(band.Name, out last) && band.Contains(last.Item1) ? last.Item1 : band.DefaultHz;
             string mode = last != null && band.Contains(last.Item1) ? last.Item2 : band.DefaultMode;
-            if (rig.Tune(hz, mode, band.Name)) SaveStack();
+            if (!rig.Tune(hz, mode, band.Name)) return;
+            SaveStack();
+            Want(band.Name, mode);
+        }
+
+        private void GoMode(string mode)
+        {
+            if (rig.SetMode(mode)) Want("", mode);
+        }
+
+        private string ShownBand { get { return wantedBand.Length > 0 ? wantedBand : currentBand; } }
+
+        /// <summary>Die Wahl sofort zeigen. Das Gerät meldet sich bis zum Umschalten noch mit dem alten Stand.</summary>
+        private void Want(string band, string mode)
+        {
+            wantedBand = band; wantedMode = mode; wantedUntil = Deadline.After(WantedMs);
+            Mark();
+        }
+
+        /// <summary>Hat das Gerät die Wahl übernommen? Sonst nach kurzer Zeit wieder den wirklichen Stand zeigen und es sagen.</summary>
+        private void CheckWanted()
+        {
+            if (wantedBand == currentBand) wantedBand = "";
+            if (wantedMode == currentMode && wantedBand.Length == 0) wantedMode = "";
+            if ((wantedBand.Length == 0 && wantedMode.Length == 0) || !wantedUntil.Passed) return;
+            string refused = wantedBand;
+            wantedBand = wantedMode = "";
+            if (refused.Length > 0) rig.Say(L.F("Das Gerät ist nicht auf {0} gewechselt. Bitte noch einmal wählen.", refused));
         }
 
         /// <summary>Laufender Gerätestatus (aus dem Hauptfenster).</summary>
         public void ShowStatus(RadioStatus st)
         {
             bool on = st != null && st.Valid;
+            Relay.ShowStatus(st);
             SetConnected(on);
             if (!on) return;
             currentMode = MemoryFields.ModeText(st.Mode);
@@ -186,6 +267,7 @@ namespace Ft991aBackup
             currentBand = band != null ? band.Name : "";
             if (band != null) stack[band.Name] = Tuple.Create(st.FrequencyHz, currentMode);
             ShowFrequency(rig.DisplayFrequencyHz, false);
+            CheckWanted();
             Mark();
         }
 
@@ -198,28 +280,32 @@ namespace Ft991aBackup
 
         private void SetConnected(bool on)
         {
-            foreach (Control c in rowFreq.Controls) if (c != freq && c != unit && c != step) c.Enabled = on;
+            foreach (Control c in rowFreq.Controls) if (c != freq && c != unit && c != step && c != Relay) c.Enabled = on;
             foreach (var b in modeButtons.Concat(bandButtons)) b.Enabled = on;
             bandPick.Enabled = modePick.Enabled = on;
         }
 
         private void Mark()
         {
-            picking = true;
-            int bi = Array.FindIndex(HamBand.All, b => b.Name == currentBand), mi = Array.IndexOf(Modes, currentMode);
-            if (bandPick.SelectedIndex != bi) bandPick.SelectedIndex = bi;
-            if (modePick.SelectedIndex != mi) modePick.SelectedIndex = mi;
-            picking = false;
+            string band = ShownBand, mode = wantedMode.Length > 0 ? wantedMode : currentMode;
+            Follow(bandPick, Array.FindIndex(Bands, b => b.Name == band));
+            Follow(modePick, Array.IndexOf(Modes, mode));
             foreach (var b in modeButtons)
             {
-                var k = (string)b.Tag == currentMode ? ButtonKind.Primary : ButtonKind.Normal;
+                var k = (string)b.Tag == mode ? ButtonKind.Primary : ButtonKind.Normal;
                 if (b.Kind != k) { b.Kind = k; b.Invalidate(); }
             }
             foreach (var b in bandButtons)
             {
-                var k = ((HamBand)b.Tag).Name == currentBand ? ButtonKind.Primary : ButtonKind.Normal;
+                var k = ((HamBand)b.Tag).Name == band ? ButtonKind.Primary : ButtonKind.Normal;
                 if (b.Kind != k) { b.Kind = k; b.Invalidate(); }
             }
+        }
+
+        /// <summary>Anzeige mitführen, aber nie in einer offenen Liste: Das zöge dem Nutzer den Eintrag unter dem Mauszeiger weg, und sein Klick ginge verloren.</summary>
+        private static void Follow(ModernCombo box, int index)
+        {
+            if (!box.DroppedDown && box.SelectedIndex != index) box.SelectedIndex = index;
         }
 
         private void RememberCurrent()
@@ -269,13 +355,14 @@ namespace Ft991aBackup
         {
             var t = Theme.Current;
             BackColor = t.Bg;
-            inner.BackColor = rowFreq.BackColor = rowMode.BackColor = rowBand.BackColor = t.Surface;
+            inner.BackColor = rowRelay.BackColor = rowFreq.BackColor = rowMode.BackColor = rowBand.BackColor = t.Surface;
             head.ForeColor = t.Text; head.BackColor = t.Surface;
             unit.ForeColor = t.Muted; unit.BackColor = t.Surface;
             freq.BackColor = t.Surface2; freq.ForeColor = t.Text;
             step.BackColor = t.Surface2; step.ForeColor = t.Text;
             bandPick.BackColor = modePick.BackColor = t.Surface2; bandPick.ForeColor = modePick.ForeColor = t.Text;
             more.Invalidate();
+            Relay.Invalidate();
             foreach (var b in modeButtons.Concat(bandButtons)) b.Invalidate();
         }
 
@@ -286,6 +373,12 @@ namespace Ft991aBackup
             SetConnected(true);
             currentMode = mode; var band = HamBand.Of(hz); currentBand = band != null ? band.Name : "";
             ShowFrequency(hz, true); Mark();
+            switch (Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_RELAIS"))
+            {
+                case "GEHOERT": Relay.Show(new RelayView(RelayView.Sign.Heard, "DB0ZU", "Zugspitze", L.F("etwa {0} km", 91) + " · 207° " + RelayView.Compass(207), L.F("Kennung gehört um {0}, {1}-mal", "09:41", 2), true)); break;
+                case "LISTE": Relay.Show(new RelayView(RelayView.Sign.Expected, "DB0ZU", "Zugspitze", L.F("etwa {0} km", 91) + " · 207° " + RelayView.Compass(207), L.T("laut Liste") + " · " + L.T("Kennung noch nicht gehört"), true)); break;
+                case "UNSICHER": Relay.Show(new RelayView(RelayView.Sign.Unsure, "DB0ZV?", L.T("steht nicht in der Relaisliste"), "", L.T("undeutlich gehört, wartet auf die nächste Kennung"))); break;
+            }
         }
     }
 }

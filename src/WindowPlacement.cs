@@ -9,6 +9,7 @@ namespace Ft991aBackup
 {
     /// <summary>
     /// Größe, Lage und Reiter des Fensters vom letzten Mal (fenster.txt, eine Zeile: x;y;Breite;Höhe;maximiert;Reiter), je Programmfenster eigen.
+    /// In der Datei stehen die Maße für 100 %: So passt die Lage auch nach einer anderen Skalierung in Windows und nach Versionen ohne scharfe Schrift.
     /// Nur Rechnen und Format, ohne Oberfläche.
     /// </summary>
     internal sealed record WindowPlacement(Rectangle Bounds, bool Maximized, int Page)
@@ -17,7 +18,7 @@ namespace Ft991aBackup
 
         internal string ToLine()
         {
-            return string.Join(";", new[] { Bounds.X, Bounds.Y, Bounds.Width, Bounds.Height, Maximized ? 1 : 0, Page }.Select(n => n.ToString(CultureInfo.InvariantCulture)));
+            return string.Join(";", new[] { Unscale(Bounds.X), Unscale(Bounds.Y), Unscale(Bounds.Width), Unscale(Bounds.Height), Maximized ? 1 : 0, Page }.Select(n => n.ToString(CultureInfo.InvariantCulture)));
         }
 
         /// <summary>null = fehlt oder unlesbar.</summary>
@@ -28,13 +29,13 @@ namespace Ft991aBackup
             for (int i = 0; i < n.Length; i++)
                 if (parts.Length != n.Length || !int.TryParse(parts[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out n[i])) return null;
             if (n[2] <= 0 || n[3] <= 0) return null;
-            return new WindowPlacement(new Rectangle(n[0], n[1], n[2], n[3]), n[4] == 1, n[5] >= 0 && n[5] < pages ? n[5] : 0);
+            return new WindowPlacement(new Rectangle(Px(n[0]), Px(n[1]), Px(n[2]), Px(n[3])), n[4] == 1, n[5] >= 0 && n[5] < pages ? n[5] : 0);
         }
 
         /// <summary>Erster Start: genug Platz für alle Bedienzeilen, soweit der Bildschirm reicht, mittig.</summary>
         internal static Rectangle First(Rectangle area, Size smallest)
         {
-            var size = new Size(Math.Max(smallest.Width, Math.Min(1500, area.Width * 94 / 100)), Math.Max(smallest.Height, Math.Min(940, area.Height * 94 / 100)));
+            var size = new Size(Math.Max(smallest.Width, Math.Min(Px(1500), area.Width * 94 / 100)), Math.Max(smallest.Height, Math.Min(Px(940), area.Height * 94 / 100)));
             return new Rectangle(area.X + Math.Max(0, (area.Width - size.Width) / 2), area.Y + Math.Max(0, (area.Height - size.Height) / 2), size.Width, size.Height);
         }
 
@@ -49,8 +50,8 @@ namespace Ft991aBackup
             int w = Math.Max(smallest.Width, Math.Min(wanted.Width, area.Width)), h = Math.Max(smallest.Height, Math.Min(wanted.Height, area.Height));
             var r = new Rectangle(wanted.X, wanted.Y, w, h);
             // Titelleiste oben und genug davon seitlich zu sehen: unverändert lassen, auch wenn das Fenster über zwei Bildschirme reicht
-            const int grip = 160;
-            bool reachable = areas.Any(a => r.Y >= a.Y - 8 && r.Y <= a.Bottom - 60 && Math.Min(r.Right, a.Right) - Math.Max(r.X, a.X) >= grip);
+            int grip = Px(160);
+            bool reachable = areas.Any(a => r.Y >= a.Y - Px(8) && r.Y <= a.Bottom - Px(60) && Math.Min(r.Right, a.Right) - Math.Max(r.X, a.X) >= grip);
             if (reachable) return r;
             return new Rectangle(Math.Max(area.X, Math.Min(r.X, area.Right - w)), Math.Max(area.Y, Math.Min(r.Y, area.Bottom - h)), w, h);
         }

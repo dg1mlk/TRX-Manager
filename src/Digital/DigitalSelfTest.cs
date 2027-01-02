@@ -63,6 +63,22 @@ internal static class DigitalSelfTest
         var shifted = (TimeSync.UtcNow - DateTimeOffset.UtcNow).TotalSeconds;
         TimeSync.SetCorrection(0);
         bool clock = ntp is { } n && Math.Abs(n - 2.48) < 0.001 && invalid is null && Math.Abs(shifted - 1.5) < 0.05;
+        // Anzeige im Taktbalken: „OK“ nur nach einer frischen Messung
+        var keep = (TimeSync.LastOffset, TimeSync.LastCheckUtc);
+        ClockState After(double? offset, double minutes = 1, double moved = 0, double correction = 0)
+        {
+            TimeSync.SetCorrection(correction);
+            TimeSync.SetMeasured(offset, TimeSpan.FromMinutes(minutes), moved);
+            return TimeSync.State;
+        }
+        string states = string.Join(" ", After(0.1), After(-2.5), After(-2.5, correction: -2.4), After(0.1, correction: 1.5), After(null), After(0.1, minutes: 31), After(0.1, moved: 2), After(0.1, moved: -2));
+        bool shown = states == "Good Wrong Corrected Wrong Unknown Unknown Unknown Unknown";
+        After(2.5);
+        shown &= CycleBar.ClockText(out _) == L.F("PC-Uhr {0:0.0} s nach", 2.5) && CycleBar.ClockDetails().Contains((-2.5).ToString("0.00", System.Globalization.CultureInfo.CurrentCulture), StringComparison.Ordinal);
+        TimeSync.SetCorrection(0);
+        TimeSync.SetMeasured(keep.LastOffset, keep.LastOffset is null ? default : DateTime.UtcNow - keep.LastCheckUtc);
+        clock &= shown;
+        log.WriteLine($"Digital Zeitanzeige: {(shown ? "OK" : "FEHLER")} ({states})");
         log.WriteLine($"Digital Zeitabgleich: {(clock ? "OK" : "FEHLER")} (NTP-Auswertung {ntp:0.000} s, ungültige Antwort abgelehnt {invalid is null}, Korrektur {shifted:0.00} s)");
         psk &= clock;
         return auto == "OK" && sstv == "OK" && wspr == "OK" && sharedInput && modeSelection && weakCw && spectrumTuning && defaultRate && alternateRate && psk;

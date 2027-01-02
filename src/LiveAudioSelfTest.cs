@@ -32,8 +32,11 @@ namespace Ft991aBackup
                 Plans();
                 Speak();
                 Ends();
-                if (OperatingSystem.IsWindows()) { ScopePanel(); AudioPanel(); }
-                output.WriteLine("Live-Reiter: Referenz-Automatik, Ton am PC, PTT (Datenmodus, Nachlauf, Abbruch, Sperren) OK");
+                Burst();
+                Repeater();
+                Tones();
+                if (OperatingSystem.IsWindows()) { ScopePanel(); AudioPanel(); NothingCut(); }
+                output.WriteLine("Live-Reiter: Referenz-Automatik, Ton am PC, PTT (Datenmodus, Nachlauf, Abbruch, Sperren), Rufton, CTCSS OK");
                 return true;
             }
             catch (Exception ex) { output.WriteLine("Live-Reiter Ton/Referenz: FEHLER " + ex); return false; }
@@ -270,6 +273,155 @@ namespace Ft991aBackup
             finally { live.Stop(); }
         }
 
+        // ------------------------------------------------------------ Relais
+
+        private static double Hertz(IReadOnlyList<short> tone)
+        {
+            int up = 0;
+            for (int i = 1; i < tone.Count; i++) if (tone[i - 1] < 0 && tone[i] >= 0) up++;
+            return up * 48000.0 / tone.Count;
+        }
+
+        private static bool NothingStored(SimulatedCivRadio sim)
+            => !sim.Written.ToArray().Any(w => w.StartsWith("1A 05", StringComparison.Ordinal) || w.StartsWith("1A 00", StringComparison.Ordinal) || w == "09" || w == "0B");
+
+        private static void Burst()
+        {
+            var sim = Radio(CivMode.Fm, false, 145600000);
+            var live = Live(sim);
+            try
+            {
+                var sent = new List<short>();
+                int wrong = 0;
+                var voice = new VoiceTransmitter(live.TransmitAsync, () => block =>
+                {
+                    lock (sent) sent.AddRange(block);
+                    if (!sim.Transmitting || !sim.Data || block.Length != IcomNetCivPort.TxBlock) Interlocked.Increment(ref wrong);
+                });
+                int Keyed() => sim.Written.ToArray().Count(w => w == "1C 00 01");
+                short[] Take() { lock (sent) { var all = sent.ToArray(); sent.Clear(); return all; } }
+
+                var sending = voice.SendAsync(true);
+                Check(SpinWait.SpinUntil(() => voice.CallLeft is > 0 and < 1.4, 5000) && !voice.CallWhileTalking(), "Rufton: zweiter Klick verlängert");
+                Check(sending.Wait(6000) && sending.Result is { WasKeyed: true, Error: null, MayStillTransmit: false }, "Rufton endet nicht von selbst: " + (sending.IsCompleted ? sending.Result.Error : "sendet noch"));
+                var tone = Take();
+                Check(tone.Length == (int)(VoiceTransmitter.CallSeconds * 48000) && Math.Abs(Hertz(tone) - 1750) < 2, $"Rufton: {tone.Length} Werte, {Hertz(tone):0} Hz");
+                Check(tone.Max(v => Math.Abs((int)v)) is > 22800 and < 23400, "Rufton: Pegel");
+                Check(wrong == 0 && sim is { Transmitting: false, Data: false, Mode: CivMode.Fm, FrequencyHz: 145600000 } && voice.CallLeft == 0, "Rufton: nicht auf Sendung oder Betriebsart nicht zurückgestellt");
+
+                sending = voice.SendAsync(true);
+                Check(SpinWait.SpinUntil(() => voice.CallLeft is > 0 and < 1.4, 5000) && voice.Abort() && sending.Wait(1000) && !sim.Transmitting, "Rufton: Abbruch zu langsam");
+                sending = voice.SendAsync(true);
+                Check(SpinWait.SpinUntil(() => voice.CallLeft is > 0 and < 1.4, 5000), "Rufton nach Abbruch");
+                voice.Finish();
+                Check(sending.Wait(1500) && !sim.Transmitting && Take().Length < 72000, "Rufton: Klick auf PTT beendet ihn nicht");
+
+                // mitten im Sprechen: 1,5 Sekunden Ton statt Mikrofon, danach wieder das Mikrofon
+                using (new Talker(voice))
+                {
+                    sending = voice.SendAsync();
+                    Check(SpinWait.SpinUntil(() => voice.Keyed, 5000), "PTT vor dem Rufton");
+                    Check(voice.CallWhileTalking() && SpinWait.SpinUntil(() => voice.CallLeft == 0, 5000), "Rufton während PTT");
+                    Thread.Sleep(200);
+                    Check(voice.Active && sim.Transmitting, "Rufton beendet laufendes PTT");
+                    voice.Finish();
+                    Check(sending.Wait(4000), "PTT nach dem Rufton");
+                }
+                var mixed = Take().Reverse().SkipWhile(v => v == 0).Reverse().ToArray(); // der letzte Block ist mit Stille aufgefüllt
+                int other = mixed.Count(v => v != 4321);
+                Check(mixed[^1] == 4321 && other is > 71000 and < 72100, $"Rufton während PTT: {other} Werte");
+
+                int before = Keyed();
+                sim.Mode = CivMode.Usb; sim.FrequencyHz = 14200000;
+                Check(voice.SendAsync(true).GetAwaiter().GetResult() is { WasKeyed: false, Error: not null }, "Rufton in USB");
+                sim.Mode = CivMode.Fm; sim.FrequencyHz = 150000000;
+                Check(voice.SendAsync(true).GetAwaiter().GetResult() is { WasKeyed: false, Error: not null }, "Rufton außerhalb der Bänder");
+                sim.FrequencyHz = 145600000;
+                TxGuard.SetCallsign("");
+                Check(voice.SendAsync(true).GetAwaiter().GetResult() is { WasKeyed: false, Error: not null }, "Rufton ohne Rufzeichen");
+                TxGuard.SetCallsign("DL0TST");
+                Check(Keyed() == before && NothingStored(sim), "Rufton: trotz Sperre getastet oder Speicher geschrieben");
+            }
+            finally { live.Stop(); }
+            TxPlan Plan(char mode) => TxPlan.For(new RadioStatus { Valid = true, Mode = mode, FrequencyHz = 145600000, State = '1' }, TxJob.RepeaterCall());
+            Check("4AB".All(m => Plan(m) is { Error: null, Mode: 'A' }) && "12357".All(m => Plan(m).Error != null), "Rufton: Betriebsarten");
+        }
+
+        /// <summary>Relais mit Ablage aus einem Speicherkanal: Gesendet wird auf der Eingabe, oder gar nicht.</summary>
+        private static void Repeater()
+        {
+            var sim = Radio(CivMode.Fm, false, 145687500);
+            sim.MemoryMode = true; sim.Shift = 0x11;
+            var live = Live(sim);
+            try
+            {
+                int blocks = 0;
+                var voice = new VoiceTransmitter(live.TransmitAsync, () => _ => Interlocked.Increment(ref blocks));
+                int Keyed() => sim.Written.ToArray().Count(w => w == "1C 00 01");
+                bool Untouched() => sim is { Transmitting: false, Data: false, Mode: CivMode.Fm, FrequencyHz: 145687500, MemoryMode: true } && !sim.Written.ToArray().Any(w => w.StartsWith("0F ", StringComparison.Ordinal) || w.StartsWith("05 ", StringComparison.Ordinal));
+
+                Check(voice.SendAsync(true).GetAwaiter().GetResult() is { WasKeyed: true, Error: null } && blocks > 70 && Untouched() && sim.Shift == 0x11, "Relais: Rufton mit Ablage");
+
+                int before = Keyed(); blocks = 0;
+                sim.DataDropsShift = true;
+                var lost = voice.SendAsync(true).GetAwaiter().GetResult();
+                Check(lost is { WasKeyed: false, Error: { } why } && why.Contains("145,0875") && Keyed() == before && blocks == 0 && Untouched(), "Relais: Datenmodus schaltet die Ablage aus: " + lost.Error);
+                sim.DataDropsShift = false; sim.Shift = 0x11;
+
+                sim.IgnoresShift = true;
+                foreach (var send in new Func<Task<TxResult>>[] { () => voice.SendAsync(true), () => live.TransmitAsync(TxJob.Voice()) }) // Rufton, Knopf TX
+                {
+                    var wrong = send().GetAwaiter().GetResult();
+                    Check(wrong is { WasKeyed: true, Error: { } text, MayStillTransmit: false } && text.Contains("145,6875") && blocks == 0 && Untouched(), "Relais: sendet auf der Ausgabe: " + wrong.Error);
+                }
+                sim.IgnoresShift = false;
+                var manual = live.TransmitAsync(TxJob.Voice());
+                Check(!manual.Wait(1500) && sim.Transmitting, "Relais: Knopf TX bricht mit richtiger Ablage ab");
+                live.Stop();
+                Check(manual.Wait(4000) && !sim.Transmitting, "Relais: Knopf TX endet nicht");
+            }
+            finally { live.Stop(); }
+        }
+
+        private static void Tones()
+        {
+            Check(LiveFuncs.Tones.All(t => RelayTone.Code(t).Length == 4) && RelayTone.Code("88,5") == "0885" && RelayTone.Code("254,1") == "2541", "CTCSS: Tonliste");
+            Check(RigProfiles.Ic7300.LiveFuncs.All(f => f.Key != RelayTone.KindKey) && RigProfiles.Ic705.LiveFuncs.Any(f => f.Key == RelayTone.KindKey), "CTCSS: falsche Geräte");
+
+            var relay = new RelayTone();
+            var vfo = new RadioStatus { Valid = true, State = '0' };
+            relay.Show(vfo);
+            Check(relay.Toggle() == null, "CTCSS: schaltet, ohne den Stand zu kennen");
+            string Click() { string next = relay.Toggle()!; relay.Show(RelayTone.KindKey, next); return next; }
+            relay.Show(RelayTone.KindKey, "0");
+            Check(Click() == "1" && relay.On && Click() == "0" && !relay.On, "CTCSS: ein und aus");
+            relay.Show(RelayTone.KindKey, "2");
+            Check(relay is { On: true, Extra: "TSQL" } && Click() == "0" && Click() == "2", "CTCSS: TSQL kommt nicht zurück");
+            relay.Show(RelayTone.KindKey, "3");
+            relay.Show(new RadioStatus { Valid = true, State = '1', MemoryKey = "010", Channel = "010" });
+            Check(relay is { On: false, FromChannel: true } && Click() == "1" && !relay.FromChannel && Click() == "3", "CTCSS: DTCS kommt nicht zurück");
+            relay.Show(RelayTone.KindKey, "?");
+            Check(!relay.Known && !relay.On && relay.Toggle() == null, "CTCSS: unlesbar");
+
+            var sim = Radio(CivMode.Fm, false, 145600000);
+            var live = Live(sim);
+            try
+            {
+                var seen = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
+                live.ValueChanged += (k, v) => seen[k] = v;
+                bool Is(string key, string value) => SpinWait.SpinUntil(() => seen.TryGetValue(key, out var v) && v == value, 8000);
+                live.Set(LiveFuncs.ByKey(RelayTone.ToneKey), "1000");
+                live.Set(LiveFuncs.ByKey(RelayTone.KindKey), "1");
+                Check(SpinWait.SpinUntil(() => sim.Value("16 5D")[0] == 1 && sim.Value("1B 00").SequenceEqual(new byte[] { 0, 0x10, 0 }), 5000), "CTCSS: Ton oder Schalter nicht am Gerät");
+                live.Set(LiveFuncs.ByKey(RelayTone.KindKey), "2");
+                Check(SpinWait.SpinUntil(() => sim.Value("16 5D")[0] == 2, 5000) && Is(RelayTone.ToneKey, "0885"), "CTCSS: bei TSQL nicht dessen Ton gelesen");
+                live.Set(LiveFuncs.ByKey(RelayTone.ToneKey), "1230");
+                Check(SpinWait.SpinUntil(() => sim.Value("1B 01").SequenceEqual(new byte[] { 0, 0x12, 0x30 }), 5000) && sim.Value("1B 00")[1] == 0x10, "CTCSS: bei TSQL falscher Ton gestellt");
+                Check(NothingStored(sim), "CTCSS: Speicher oder Menü geschrieben");
+            }
+            finally { live.Stop(); }
+        }
+
         // ------------------------------------------------------------ Bedienung
 
         private static bool Until(Func<bool> done, int ms = 5000)
@@ -277,6 +429,67 @@ namespace Ft991aBackup
             var clock = Stopwatch.StartNew();
             while (!done()) { if (clock.ElapsedMilliseconds > ms) return false; Application.DoEvents(); Thread.Sleep(5); }
             return true;
+        }
+
+        /// <summary>Live-Reiter: Nichts ist unten abgeschnitten, nichts liegt übereinander; was nicht hineinpasst, erreicht der Bildlauf ganz.</summary>
+        private static void NothingCut()
+        {
+            LiveFuncStrip.Controller = () => null;
+            foreach (var rig in RigProfiles.All)
+                foreach (bool network in LiveAudioPanel.Fits(rig) ? new[] { true, false } : new[] { false })
+                {
+                    RigProfiles.Current = rig;
+                    IcomNetAudio.Selected = network;
+                    using var form = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Width = 1512, Height = 640 };
+                    using var page = new LivePage();
+                    page.SetFilter(new FilterPanel());
+                    page.AddTuning(new TuningPanel(new RigControl(() => null)));
+                    if (rig is IcomProfile { HasScope: true }) page.AddScope(new BandScopePanel(() => null, new ScopeReferenceStore(null, rig.Id)));
+                    LiveAudioPanel? audio = null;
+                    if (LiveAudioPanel.Fits(rig)) page.AddAudio(audio = new LiveAudioPanel(new PcMicrophone((_, _, _, _) => { }), () => _ => { }, () => [], () => [], new LiveAudioSettings(null)));
+                    page.Dock = DockStyle.None; // Windows macht ein Fenster nie größer als den Bildschirm (GitHub: 1024 × 768), die Seite darin schon
+                    form.Controls.Add(page);
+                    form.Show();
+                    foreach (var (width, height, whole) in new[] { (1512, 610, true), (1900, 800, true), (1512, 480, false), (1150, 560, false), (876, 380, false) })
+                        foreach (char mode in "24") // „Relais“ nur in FM
+                        {
+                            string at = $"{rig.Name}{(network ? " über WLAN" : "")}, {width} × {height}, Betriebsart {mode}: ";
+                            page.Size = new System.Drawing.Size(width, height);
+                            Check(page.Width == width && page.Height == height, at + $"Seite ist {page.Size}");
+                            audio?.ShowStatus(new RadioStatus { Valid = true, Mode = mode, State = '0' });
+                            audio?.ShowValue(RelayTone.KindKey, "0");
+                            Application.DoEvents();
+                            var functions = page.Functions;
+                            Check(!whole || page.Missing == 0 && !functions.VerticalScroll.Visible, at + $"es fehlen {page.Missing} Bildpunkte");
+                            Check(page.Missing == 0 || functions.VerticalScroll.Visible, at + $"es fehlen {page.Missing} Bildpunkte, und es gibt keinen Bildlauf");
+                            functions.AutoScrollPosition = new System.Drawing.Point(0, 10000);
+                            Application.DoEvents();
+                            var window = functions.RectangleToScreen(functions.ClientRectangle);
+                            int lowest = 0;
+                            void Inside(Control box)
+                            {
+                                foreach (Control c in box.Controls)
+                                {
+                                    if (!c.Visible || c.Width == 0 || c.Height == 0) continue;
+                                    var r = c.RectangleToScreen(c.ClientRectangle);
+                                    lowest = Math.Max(lowest, r.Bottom);
+                                    var outer = box.RectangleToScreen(box.ClientRectangle);
+                                    if (box != functions) Check(r.Bottom <= outer.Bottom + 1 && r.Right <= outer.Right + 1, at + $"{c.GetType().Name} „{c.Text}“ ist abgeschnitten ({r} in {outer})");
+                                    if (c is not (ModernCombo or TuningPanel)) Inside(c);
+                                }
+                            }
+                            Inside(functions);
+                            Check(lowest <= window.Bottom + 1, at + $"der Bildlauf endet {lowest - window.Bottom} Bildpunkte zu früh");
+                            functions.AutoScrollPosition = System.Drawing.Point.Empty;
+                            if (audio == null || !network) continue;
+                            var all = new Control[] { audio.Output, audio.Volume, audio.Microphone, audio.Gain, audio.Key, audio.Call, audio.Ctcss, audio.Tone }.Where(c => c.Visible)
+                                .Concat(page.Sliders).Select(c => (c, r: c.RectangleToScreen(c.ClientRectangle))).ToArray();
+                            for (int i = 0; i < all.Length; i++)
+                                for (int k = i + 1; k < all.Length; k++)
+                                    Check(!all[i].r.IntersectsWith(all[k].r), at + $"{all[i].c.GetType().Name} liegt über {all[k].c.GetType().Name}");
+                        }
+                    form.Close();
+                }
         }
 
         private static ModernButton Button(Control parent, string text) => parent.Controls.OfType<FlowLayoutPanel>().Single().Controls.OfType<ModernButton>().First(b => b.Text == text);
@@ -371,6 +584,30 @@ namespace Ft991aBackup
             over = false;
         }
 
+        /// <summary>Zeile „Relais“: CTCSS wie am Gerät, Rufton ohne Mikrofon, beim Senden gesperrt.</summary>
+        private static void RelayRow(LiveAudioPanel panel, SimulatedCivRadio sim, LiveController live)
+        {
+            void Value(string k, string v) { if (!panel.IsDisposed) panel.BeginInvoke(() => panel.ShowValue(k, v)); }
+            live.ValueChanged += Value;
+            sim.Mode = CivMode.Fm; sim.FrequencyHz = 145600000;
+            var fm = new RadioStatus { Valid = true, Mode = '4', State = '1', Channel = "010", MemoryKey = "010" };
+            panel.ShowStatus(fm);
+            Check(Until(() => panel.Call.Enabled && panel.Ctcss.Enabled && panel.Tone.Text == "88,5 Hz" && panel.Ctcss.Kind == ButtonKind.Normal), "Relais: Stand des Geräts nicht gezeigt");
+            Check(panel.Relay.FromChannel, "Relais: „vom Kanal“ fehlt");
+            panel.Ctcss.Press();
+            Check(Until(() => sim.Value("16 5D")[0] == 1 && panel.Ctcss.Kind == ButtonKind.Primary) && !panel.Relay.FromChannel, "CTCSS-Knopf schaltet nicht ein");
+            panel.Call.Press();
+            Check(Until(() => sim.Transmitting && panel.Call.Kind == ButtonKind.Danger && !panel.Ctcss.Enabled && !panel.Tone.Enabled), "Rufton-Knopf ohne Mikrofon sendet nicht");
+            Check(Until(() => !sim.Transmitting && !panel.Sending && panel.Key.Shown == PttKey.State.Ready && panel.Call.Kind == ButtonKind.Normal), "Rufton-Knopf: sendet weiter");
+            panel.ShowStatus(fm);
+            Check(Until(() => panel.Ctcss.Enabled), "CTCSS nach dem Rufton gesperrt");
+            panel.Ctcss.Press();
+            Check(Until(() => sim.Value("16 5D")[0] == 0 && panel.Ctcss.Kind == ButtonKind.Normal), "CTCSS-Knopf schaltet nicht aus");
+            Check(NothingStored(sim), "Relais: Speicher oder Menü geschrieben");
+            live.ValueChanged -= Value;
+            sim.Mode = CivMode.Usb; sim.FrequencyHz = 14200000;
+        }
+
         private static void AudioPanel()
         {
             RigProfiles.Current = RigProfiles.Ic7110;
@@ -392,19 +629,29 @@ namespace Ft991aBackup
             using var panel = new LiveAudioPanel(microphone, () => _ => Interlocked.Increment(ref blocks), () => [new AudioInputDevice(3, "Headset")], () => [new AudioOutputDevice(2, "Kopfhörer")], settings);
             try
             {
+                panel.Dock = DockStyle.Top;
                 form.Controls.Add(panel);
                 form.Controls.Add(field);
                 form.Show();
-                foreach (int width in new[] { 1180, 1000, 600 })
+                foreach (int width in new[] { 1180, 1000, 600, -1180, -1000, -600 }) // negativ: in FM, mit der Zeile „Relais“
                 {
-                    form.Width = width;
+                    form.Width = Math.Abs(width);
+                    panel.ShowStatus(new RadioStatus { Valid = true, Mode = width < 0 ? '4' : '2', State = '0' });
+                    panel.ShowValue(RelayTone.KindKey, "0");
                     Application.DoEvents();
                     foreach (var card in panel.Controls.Cast<Control>())
                         foreach (Control c in card.Controls) Check(card.ClientRectangle.Contains(c.Bounds), $"Ton am PC, Breite {width}: {c.GetType().Name} ragt aus der Karte");
+                    Check(panel.Call.Visible == width < 0 && panel.Ctcss.Visible == width < 0 && panel.Tone.Visible == width < 0, $"Breite {width}: Zeile „Relais“ falsch sichtbar");
+                    var shown = panel.Call.Parent!.Controls.Cast<Control>().Where(c => c.Visible && c.Width > 0).ToArray();
+                    if (width < 0)
+                        for (int i = 0; i < shown.Length; i++)
+                            for (int k = i + 1; k < shown.Length; k++)
+                                Check(!(shown[i] is ModernButton or ModernCombo or PttKey && shown[k] is ModernButton or ModernCombo or PttKey) || !shown[i].Bounds.IntersectsWith(shown[k].Bounds), $"Breite {width}: {shown[i].Text} liegt über {shown[k].Text}");
                 }
                 form.Width = 1000;
                 panel.SetConnected(true);
-                panel.ShowStatus(new RadioStatus { Valid = true, Mode = '2' });
+                RelayRow(panel, sim, live);
+                panel.ShowStatus(new RadioStatus { Valid = true, Mode = '2', State = '0' });
                 Check(!Until(() => open > 0, 400), "Mikrofon läuft, ohne gewählt zu sein");
                 panel.Key.Press();
                 Check(!sim.Transmitting && !live.Transmitting, "PTT ohne Mikrofon");

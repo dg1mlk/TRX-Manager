@@ -152,8 +152,8 @@ namespace Ft991aBackup
                     using (var b = new SolidBrush(BarSurface.On(box) ? BarSurface.Field : box.Enabled ? t.Surface2 : t.Surface)) g.FillRectangle(b, btn);
                     float cx = btn.X + btn.Width / 2f, cy = btn.Y + btn.Height / 2f;
                     g.SmoothingMode = SmoothingMode.AntiAlias;
-                    using (var p = new Pen(box.Enabled ? t.Muted : t.Border, 1.6f))
-                        g.DrawLines(p, new[] { new PointF(cx - 4, cy - 2), new PointF(cx, cy + 2), new PointF(cx + 4, cy - 2) });
+                    using (var p = new Pen(box.Enabled ? t.Muted : t.Border, Px(1.6f)))
+                        g.DrawLines(p, new[] { new PointF(cx - Px(4), cy - Px(2)), new PointF(cx, cy + Px(2)), new PointF(cx + Px(4), cy - Px(2)) });
                     g.SmoothingMode = SmoothingMode.None;
                     using (var p = new Pen(box.BackColor, 2)) g.DrawRectangle(p, 1, 1, r.Width - 3, r.Height - 3);
                     if (BarSurface.On(box))
@@ -211,7 +211,7 @@ namespace Ft991aBackup
                 var t = Theme.Current;
                 using (var g = Graphics.FromHwnd(tabs.Handle))
                 {
-                    int headH = tabs.GetTabRect(0).Bottom + 2;
+                    int headH = tabs.GetTabRect(0).Bottom + Px(2);
                     var bg = tabs.Parent != null ? tabs.Parent.BackColor : t.Bg;
                     using (var b = new SolidBrush(bg)) g.FillRectangle(b, 0, 0, tabs.Width, headH);
                     var page = tabs.DisplayRectangle;
@@ -228,7 +228,7 @@ namespace Ft991aBackup
                         bool sel = i == tabs.SelectedIndex;
                         TextRenderer.DrawText(g, tabs.TabPages[i].Text, font, r, sel ? t.Text : t.Muted,
                             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-                        if (sel) using (var b = new SolidBrush(t.Accent)) g.FillRectangle(b, r.X + 8, headH - 3, r.Width - 16, 3);
+                        if (sel) using (var b = new SolidBrush(t.Accent)) g.FillRectangle(b, r.X + Px(8), headH - Px(3), r.Width - Px(16), Px(3));
                     }
                 }
             }

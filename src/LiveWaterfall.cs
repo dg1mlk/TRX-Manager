@@ -14,7 +14,8 @@ namespace Ft991aBackup
     /// Nur Aufnahme, nie Wiedergabe. Klick schaltet ein/aus.</summary>
     public class LiveWaterfall : Control
     {
-        private const int FftSize = 4096, Hop = 2048, SpecH = 26, LabelH = 14;
+        private const int FftSize = 4096, Hop = 2048;
+        private static readonly int SpecH = Px(26), LabelH = Px(14);
         // ruhige Darstellung: etwa 7 Wasserfallzeilen pro Sekunde, jede gemittelt über mehrere FFTs; Spektrumlinie zusätzlich geglättet
         private const double LinesPerSecond = 7, TraceSmoothing = 0.3;
         /// <summary>Obere Grenze der Anzeige: 3 kHz (SSB, CW, Daten), 5 kHz bei AM und FM (breiterer NF-Bereich).</summary>
@@ -35,7 +36,7 @@ namespace Ft991aBackup
         private const double SilenceDb = -140;
         /// <summary>Das Gerät sendet: Der Rauschboden bleibt stehen, sonst ist die Anzeige danach eine Weile übersteuert.</summary>
         public bool Transmitting;
-        private readonly Font f11 = new Font("Segoe UI", 11f, GraphicsUnit.Pixel);
+        private readonly Font f11 = PixelFont("Segoe UI", 11f);
         private readonly ToolTip tip = new ModernTip();
 
         /// <summary>Vom Nutzer per Klick abgeschaltet (wird gespeichert).</summary>
@@ -47,7 +48,7 @@ namespace Ft991aBackup
         public LiveWaterfall()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            Size = new Size(220, RadioDisplay.HeaderBoxHeight);
+            Size = new Size(Px(220), RadioDisplay.HeaderBoxHeight);
             Cursor = Cursors.Hand;
             message = L.T("Audio aus");
             tip.SetToolTip(this, L.T("Klick: NF-Wasserfall ein/aus"));
@@ -255,8 +256,8 @@ namespace Ft991aBackup
             using (var face = new GraphicsPath())
             {
                 float w = Width - 1, h = Height - 1;
-                face.AddArc(0, 0, 12, 12, 180, 90); face.AddArc(w - 12, 0, 12, 12, 270, 90);
-                face.AddArc(w - 12, h - 12, 12, 12, 0, 90); face.AddArc(0, h - 12, 12, 12, 90, 90); face.CloseFigure();
+                face.AddArc(0, 0, Px(12), Px(12), 180, 90); face.AddArc(w - Px(12), 0, Px(12), Px(12), 270, 90);
+                face.AddArc(w - Px(12), h - Px(12), Px(12), Px(12), 0, 90); face.AddArc(0, h - Px(12), Px(12), Px(12), 90, 90); face.CloseFigure();
                 using (var b = new SolidBrush(Color.Black)) g.FillPath(b, face);
                 g.SetClip(face);
             }
@@ -275,18 +276,18 @@ namespace Ft991aBackup
                 for (int x = 0; x < lastLine.Length; x++)
                 {
                     double v = Math.Max(0, Math.Min(1, (lastLine[x] - floorDb) / 45.0));
-                    pts[x] = new PointF(x + 1, (float)(SpecH - v * (SpecH - 3)));
+                    pts[x] = new PointF(x + 1, (float)(SpecH - v * (SpecH - Px(3))));
                 }
-                using (var p = new Pen(SpectrumColors.Line, 1f)) g.DrawLines(p, pts);
+                using (var p = new Pen(SpectrumColors.Line, Px(1f))) g.DrawLines(p, pts);
             }
             using (var b = new SolidBrush(muted))
             using (var sfC = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
             {
                 float y = Height - LabelH / 2f - 1;
-                g.DrawString("0", f11, b, 4, y - 7);
+                g.DrawString("0", f11, b, Px(4), y - Px(7));
                 g.DrawString(L.T("NF-Spektrum"), f11, b, Width / 2f, y, sfC);
                 using (var sfR = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center })
-                    g.DrawString((MaxHz / 1000).ToString("0") + " kHz", f11, b, Width - 4, y, sfR);
+                    g.DrawString((MaxHz / 1000).ToString("0") + " kHz", f11, b, Width - Px(4), y, sfR);
                 if (!running && message != null)
                     using (var t = new SolidBrush(Color.FromArgb(174, 182, 194))) g.DrawString(message, f11, t, Width / 2f, (Height - LabelH) / 2f, sfC);
             }

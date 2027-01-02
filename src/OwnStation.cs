@@ -35,9 +35,10 @@ namespace Ft991aBackup
     /// <summary>Eingabe von Rufzeichen und Locator. Nichts ist vorbelegt; „Übernehmen“ geht erst, wenn die Eingaben stimmen.</summary>
     internal sealed class OwnStationDialog : Form
     {
-        private const int Edge = 20, FieldLeft = 150;
-        internal readonly TextBox Call = new() { Width = 170, MaxLength = 14, CharacterCasing = CharacterCasing.Upper };
-        internal readonly TextBox Locator = new() { Width = 170, MaxLength = 6, CharacterCasing = CharacterCasing.Upper };
+        private static readonly int FieldLeft = Px(150);
+        private static readonly int Edge = Px(20);
+        internal readonly TextBox Call = new() { Width = Px(170), MaxLength = 14, CharacterCasing = CharacterCasing.Upper };
+        internal readonly TextBox Locator = new() { Width = Px(170), MaxLength = 6, CharacterCasing = CharacterCasing.Upper };
         internal readonly ModernButton Apply = new(L.T("Übernehmen"), ButtonKind.Primary);
         private readonly Label callNote = Note(), locatorNote = Note();
 
@@ -49,18 +50,18 @@ namespace Ft991aBackup
             StartPosition = FormStartPosition.CenterParent;
             BackColor = t.Surface; ForeColor = t.Text; Font = new Font("Segoe UI", 9.5f);
             HandleCreated += (s, e) => Theme.ApplyTitleBar(this, t.IsDark);
-            const int width = 500;
+            int width = Px(500);
 
-            int y = 18;
+            int y = Px(18);
             Row(L.T("Rufzeichen"), Call, callNote, ref y, width);
             Row("Locator", Locator, locatorNote, ref y, width);
 
             var cancel = new ModernButton(L.T("Abbrechen")) { DialogResult = DialogResult.Cancel };
-            cancel.Location = new Point(width - Edge - cancel.Width, y + 4);
-            Apply.Location = new Point(cancel.Left - 8 - Apply.Width, y + 4);
+            cancel.Location = new Point(width - Edge - cancel.Width, y + Px(4));
+            Apply.Location = new Point(cancel.Left - Px(8) - Apply.Width, y + Px(4));
             Apply.Click += (s, e) => { DialogResult = DialogResult.OK; Close(); };
             Controls.Add(Apply); Controls.Add(cancel);
-            ClientSize = new Size(width, y + 4 + cancel.Height + 16);
+            ClientSize = new Size(width, y + Px(4) + cancel.Height + Px(16));
             AcceptButton = Apply; CancelButton = cancel;
 
             Call.Text = call; Locator.Text = locator;
@@ -76,14 +77,14 @@ namespace Ft991aBackup
         private void Row(string name, TextBox field, Label note, ref int y, int width)
         {
             var t = Theme.Current;
-            Controls.Add(new Label { Text = name, AutoSize = true, Location = new Point(Edge, y + 4) });
+            Controls.Add(new Label { Text = name, AutoSize = true, Location = new Point(Edge, y + Px(4)) });
             field.Location = new Point(FieldLeft, y);
             field.BorderStyle = BorderStyle.FixedSingle; field.BackColor = t.Surface2; field.ForeColor = t.Text;
             field.AccessibleName = name;
             Controls.Add(field);
-            note.SetBounds(FieldLeft - 3, y + field.Height + 4, width - FieldLeft - Edge, 36);
+            note.SetBounds(FieldLeft - Px(3), y + field.Height + Px(4), width - FieldLeft - Edge, Px(36));
             Controls.Add(note);
-            y += field.Height + 4 + 36 + 10;
+            y += field.Height + Px(4) + Px(36) + Px(10);
         }
 
         /// <summary>Beide Eingaben prüfen; leer ist erlaubt (nur Empfang bzw. keine Entfernungen).</summary>

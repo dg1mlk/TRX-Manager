@@ -278,7 +278,10 @@ namespace Ft991aBackup
             var noon = new DateTime(2026, 12, 13, 14, 0, 0, DateTimeKind.Utc); var midnight = new DateTime(2026, 12, 13, 1, 0, 0, DateTimeKind.Utc);
             int p20 = Propagation.Score(14.1, 50.1, 8.7, 40.7, -74.0, noon), p10n = Propagation.Score(28.2, 50.1, 8.7, 40.7, -74.0, midnight);
             int p40d = Propagation.Score(7.0, 50.1, 8.7, 48.9, 2.3, new DateTime(2026, 6, 21, 12, 0, 0, DateTimeKind.Utc)), pLocal = Propagation.Score(6.0, 50.1, 8.7, 50.2, 8.8, noon);
+            // Lohja (OH2B) am 2.1.2027 mittags auf 20 m: am IC-7110 mit allen vier Leistungsstufen gehört, die Schätzung sagte „schwach“
+            int p20w = Propagation.Score(14.1, 48.2, 11.3, 60.2, 24.4, new DateTime(2027, 1, 2, 11, 11, 0, DateTimeKind.Utc));
             Propagation.Sfi = sfi0; Propagation.Kp = kp0;
+            Check(p20w >= 2, "Ausbreitung 20 m Wintermittag 1600 km " + p20w);
             Check(p20 >= 3 && p10n == 0 && p40d <= 2 && pLocal == 4, "Ausbreitung 20 m Tag " + p20 + ", 10 m Nacht " + p10n + ", 40 m Mittag " + p40d + ", Bodenwelle " + pLocal);
             log.WriteLine("Ausbreitung (Schätzung): 20 m Tag " + p20 + ", 10 m Nacht " + p10n + ", 40 m Sommermittag " + p40d + ", Bodenwelle " + pLocal);
             log.WriteLine("DX-Cluster geprüft: " + (ok ? "OK" : "FEHLER"));
