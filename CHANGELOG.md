@@ -4,8 +4,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## Unveröffentlicht
 
+## [0.26] – 2027-01-02
+
 ### Hinweis
-- Bisher nur mit simulierten Geräten geprüft, nicht am Funkgerät.
+- Senden über Satelliten (IC-7110 und IC-705) ist noch nicht am Funkgerät erprobt, nur mit simuliertem Gerät. Bitte zuerst mit kleiner Leistung oder an einer Kunstantenne senden und die Sendefrequenz am Gerät prüfen.
+- Auch die anderen Neuerungen sind überwiegend nur mit simulierten Geräten geprüft, besonders „Schnell lesen“, der Suchlauf und die scharfe Schrift.
+- Noch offen: Am IC-7110 öffnete ein Relais mit Ablage (DUP−) beim Rufton 1750 Hz nicht. Die Ursache ist nicht geklärt. Das Programm prüft die Sendefrequenz jetzt und bricht mit einer Meldung ab, wenn sie nicht stimmt.
+- Die Aufnahme nach dem Rufton ist ab Werk aus.
 
 ### Neu
 - Band-Scope beim IC-7110: „Relais“ zeigt den ganzen Bereich der Relaisausgaben fest an, 145,560 bis 145,800 MHz oder 438,540 bis 439,450 MHz. Bei FIX stellen die Tasten daneben jetzt die Breite von 10 kHz bis 1 MHz ein, „Grenzen …“ nimmt eigene Frequenzen. Gespeicherte Kanäle stehen dann als Marken mit Namen im Scope, ein Klick auf eine Marke ruft den Kanal auf. Geändert werden am Gerät nur die festen Grenzen No.4 des jeweiligen Bereichs, „↺“ stellt sie zurück. Liegt die Empfangsfrequenz außerhalb der Grenzen, steht der Grund im Scope. Mit simuliertem Gerät geprüft, noch nicht am Funkgerät.
@@ -39,6 +44,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Live-Betrieb: Das Feld „Funktion suchen“ ist entfallen. Die Taste „Live“ oben rechts zeigt jetzt in jedem Reiter den Zustand: grün = verbunden, blau = aus, orange „Keine Antwort“ = das Gerät meldet sich nicht. In der Simulation steht „Simulation“ darauf. Der ganze Satz erscheint als Kurzhilfe. Die Zeile im Reiter erscheint nur noch, wenn kein Gerät läuft und etwas zu tun ist.
 
 ### Behoben
+- Zeitabgleich (WSPR, FT8, FT4, JS8, Baken): War das Programm während der Abfrage kurz beschäftigt, zeigte es eine falsche Abweichung der PC-Uhr an und glich sie auf Wunsch auch falsch aus. Die Messung läuft jetzt unabhängig davon.
 - Senden mit TX, PTT oder Rufton: Der PO-Balken richtet sich nach der Höchstleistung des Geräts auf dem Band und zeigt auch wenige Watt deutlich. Eine einzelne verlorene WLAN-Antwort löscht Leistung, SWR und ALC nicht mehr. Neben PTT stehen die Werte beim Senden auch als Zahlen, die höchsten danach im Protokoll. Meldet das Gerät keine Leistung oder keine Messwerte, sagt das Programm es. Ist das Mikrofon am PC zu leise (in SSB entsteht dann keine Leistung), nennt es die passende Verstärkung. Der Regler dafür reicht jetzt bis 130 % (bisher 100 %), vorhandene Einstellungen bleiben gleich laut; zu laute Stellen regelt das Programm zurück, statt sie abzuschneiden.
 - Fenster „Info“: Der letzte Absatz zu den Marken war abgeschnitten.
 - Baken: Beim Öffnen sah 20 m gewählt aus, obwohl das Gerät woanders stand, und „Gehört“ blieb ohne Erklärung leer. Jetzt ist ein Band nur blau, wenn das Gerät dort steht. Eine Zeile über der Liste sagt, ob mitgehört wird oder warum nicht, und stellt das Gerät auf Klick ein.
