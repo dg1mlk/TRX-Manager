@@ -6,6 +6,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ### Neu
 - Reiter „Satelliten“: Überflüge von 15 Amateurfunksatelliten (darunter ISS, SO-50, RS-44, AO-7) in den nächsten 24 Stunden am eigenen Locator, mit Höhe, Verlauf, Frequenzen und der Angabe, wie oft sie zuletzt gehört wurden. Rechts zeigt eine Himmelskarte, wohin die Antenne muss. „Am … einstellen“ setzt Empfangsfrequenz und Betriebsart und führt die Frequenz bis zum Untergang dem Doppler nach, auch aus anderen Reitern; Drehen am Abstimmknopf wählt eine andere Stelle im Umsetzer. Nur Empfang, gesendet wird nichts. Bahndaten und Empfangsmeldungen kommen von AMSAT. Mit simuliertem Gerät und Vergleichswerten geprüft, noch nicht am Funkgerät.
+- FT8/FT4 und JS8: Steht die Maus auf der Flagge einer Kachel, erscheint der Name des Landes in der eingestellten Sprache.
 
 ### Geändert
 - Live-Betrieb, PTT mit dem Mikrofon am PC: Ein Klick startet das Senden, der nächste beendet es. Steht der Mauszeiger auf PTT, sendet auch die Leertaste, solange sie gehalten wird. Bisher musste die Maustaste gedrückt bleiben. Esc, ein anderes Fenster, ein anderer Reiter, eine Trennung und die Grenze von 3 Minuten beenden das Senden wie bisher. Mit simuliertem Gerät geprüft, noch nicht am Funkgerät.
