@@ -2,7 +2,10 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … bis 0.0.18, ab dann zweistellig: 0.19, 0.20, …
 
-## [Unveröffentlicht]
+## [0.25] – 2027-01-02
+
+### Hinweis
+- Die Neuerungen dieser Version sind bisher nur mit simulierten Geräten geprüft, nicht am Funkgerät. Das gilt besonders für den IC-910H und für PTT: Bitte zuerst mit kleiner Leistung oder an einer Kunstantenne senden.
 
 ### Neu
 - Reiter „Satelliten“: Überflüge von 15 Amateurfunksatelliten (darunter ISS, SO-50, RS-44, AO-7) in den nächsten 24 Stunden am eigenen Locator, mit Höhe, Verlauf, Frequenzen und der Angabe, wie oft sie zuletzt gehört wurden. Rechts zeigt eine Himmelskarte, wohin die Antenne muss. „Am … einstellen“ setzt Empfangsfrequenz und Betriebsart und führt die Frequenz bis zum Untergang dem Doppler nach, auch aus anderen Reitern; Drehen am Abstimmknopf wählt eine andere Stelle im Umsetzer. Nur Empfang, gesendet wird nichts. Bahndaten und Empfangsmeldungen kommen von AMSAT. Mit simuliertem Gerät und Vergleichswerten geprüft, noch nicht am Funkgerät.
