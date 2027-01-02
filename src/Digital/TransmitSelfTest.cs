@@ -1794,7 +1794,7 @@ internal static class TransmitSelfTest
                 L.Set(lang);
                 string[] tabs = [L.T("Live-Betrieb"), "DX-Cluster", "Digital", L.T("Logbuch"), L.T("KW-Hörplan"), L.T("Baken"), L.T("Speicherkanäle  ") + "505", L.T("Menü-Einstellungen  ") + "430"];
                 var fit = MainForm.TabFit(tabs, 900 - 16 - 36); // Fensterrand, Innenabstand
-                string[] all = [.. tabs, L.T("Satelliten")];
+                string[] all = [.. tabs, L.T("Satelliten"), L.T("Conteste")];
                 var wideFit = MainForm.TabFit(all, 1400);
                 using var tabFont = new System.Drawing.Font("Segoe UI", wideFit.Size);
                 int[] widths = [.. all.Select(s => System.Windows.Forms.TextRenderer.MeasureText(s, tabFont).Width + wideFit.Padding)];
