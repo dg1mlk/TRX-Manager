@@ -23,6 +23,7 @@ namespace Ft991aBackup
             {
                 Icom();
                 FullGroups();
+                Quick();
                 Others();
             }
             catch (Exception ex) { ok = false; o.WriteLine("  Lesen mit Anzeige FEHLER: " + ex); }
@@ -88,6 +89,64 @@ namespace Ft991aBackup
             bool c = false;
             try { read(); } catch (OperationCanceledException) { c = true; }
             Check(c, "nicht abgebrochen");
+        }
+
+        /// <summary>„Schnell lesen“: nur bekannte Gruppen und Anrufkanäle, Gelöschtes verschwindet, nie als Sicherung oder zum Zurückschreiben brauchbar.</summary>
+        private static void Quick()
+        {
+            var keepRig = RigProfiles.Current;
+            RigProfiles.Current = RigProfiles.Ic7110;
+            string file = Path.Combine(Path.GetTempPath(), "trx-selftest-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                var sim = new SimulatedCivRadio(0xBA, 4, true);
+                sim.Memories["01000002"] = sim.MakeMemory(433500000, CivMode.Fm, "Anruf");
+                var full = Ic7110(sim).Backup(false, true, (a, b) => { });
+                var first = LastChannels.From(full, RigProfiles.Ic7110);
+                Check(!full.Incomplete && first.Groups.SequenceEqual(new[] { 0, 2, 99 }) && first.FullRead == "", "bekannte Gruppen: " + string.Join(" ", first.Groups));
+                first.Save(file);
+                // Stand einer früheren Version nennt die Gruppen nicht
+                File.WriteAllText(file, File.ReadAllText(file).Replace("\"Groups\"", "\"Alt\""));
+                first = LastChannels.Load(file, RigProfiles.Ic7110);
+                Check(first != null && first.Groups.SequenceEqual(new[] { 0, 2, 99 }), "Gruppen aus einem Stand ohne diese Angabe");
+
+                // Am Gerät: einen Kanal gelöscht (Gruppe 99 ist jetzt leer), einen in bekannter und einen in neuer Gruppe angelegt
+                sim.Memories.Remove("00990099");
+                sim.Memories["00020006"] = sim.MakeMemory(145600000, CivMode.Fm, "neu");
+                sim.Memories["00500000"] = sim.MakeMemory(145700000, CivMode.Fm, "fremd");
+                int asked = 0;
+                var ib = Ic7110(sim, () => { asked++; return false; });
+                ib.OnlyGroups = first.Groups;
+                var feed = ib.Feed = new BackupFeed();
+                var d = ib.Backup(false, true, (a, b) => { });
+                Check(asked == 304 && feed.Take() is { MemoryDone: 304, MemoryTotal: 304 }, "Schnell lesen: " + asked + " Plätze");
+                Check(d.Memories.Select(m => m.Channel).SequenceEqual(new[] { "00-01", "02-05", "02-06", "100-02" }), "Schnell lesen: " + string.Join(" ", d.Memories.Select(m => m.Channel)));
+                Check(d.QuickRead && d.MemoriesIncomplete && feed.Partial(null) is { QuickRead: true, MemoriesIncomplete: true }, "Schnell lesen: als unvollständig gekennzeichnet");
+                bool refused = false;
+                try { d.Save(file + ".x"); } catch (InvalidOperationException) { refused = true; }
+                Check(refused && !File.Exists(file + ".x"), "Schnell lesen: als Sicherung gespeichert");
+                refused = false;
+                try { new BackupService(RigProfiles.Ic7110, null, s => { }, (a, b) => { }).Write(null, new BackupRequest { Memories = true, Data = d }, null); } catch (InvalidOperationException) { refused = true; }
+                Check(refused, "Schnell lesen: zurückgeschrieben");
+                var kept = new BackupData(); kept.KeepMemories(d);
+                Check(kept.QuickRead && kept.Incomplete, "Schnell lesen: Kennzeichnung beim Übernehmen verloren");
+
+                Check(LastChannels.From(d, RigProfiles.Ic7110) == null, "Schnell lesen ohne früheren Stand gemerkt");
+                var next = LastChannels.From(d, RigProfiles.Ic7110, first);
+                next.Save(file);
+                next = LastChannels.Load(file, RigProfiles.Ic7110);
+                Check(next.Channels.Count == 4 && next.Groups.SequenceEqual(new[] { 0, 2, 99 }) && next.FullRead == full.Created && next.Note == L.F("Schnell gelesen am {0}", LastChannels.Date(d.Created)), "Schnell lesen: gemerkter Stand, " + next.Note);
+
+                // Abbruch: kein neuer Stand
+                asked = 0;
+                ib = Ic7110(sim, () => ++asked > 150);
+                ib.OnlyGroups = first.Groups;
+                feed = ib.Feed = new BackupFeed();
+                Canceled(() => ib.Backup(false, true, (a, b) => { }));
+                var part = feed.Partial(null);
+                Check(part is { QuickRead: false, MemoriesIncomplete: true } && LastChannels.From(part, RigProfiles.Ic7110, first) == null, "Schnell lesen abgebrochen");
+            }
+            finally { RigProfiles.Current = keepRig; File.Delete(file); }
         }
 
         /// <summary>500 Kanäle in den Gruppen gefunden: Rest überspringen, Anrufkanäle trotzdem lesen. Bei 499 wird bis zum Ende gesucht.</summary>
