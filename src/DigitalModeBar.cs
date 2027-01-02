@@ -136,7 +136,8 @@ namespace Ft991aBackup
             }
 
             bandFilter.Items.Add(L.T("Alle Bänder"));
-            foreach (var band in new[] { "160 m", "80 m", "60 m", "40 m", "30 m", "20 m", "17 m", "15 m", "12 m", "10 m", "6 m", "DWD" }) bandFilter.Items.Add(band);
+            foreach (var band in HamBand.All.Where(b => RigControl.InRxRange(b.DefaultHz))) bandFilter.Items.Add(band.Name);
+            if (DigitalPresets.For("FAX").Count > 0) bandFilter.Items.Add("DWD");
             bandFilter.SelectedIndex = 0;
             bandFilter.Margin = new Padding(0, 0, 16, 0);
             var bandLabel = Muted(L.T("Band"));
@@ -189,6 +190,7 @@ namespace Ft991aBackup
             list.MouseClick += (s, e) => { int i = list.IndexFromPoint(e.Location); if (i >= 0) Tune((DigitalPreset)list.Items[i]); };
             list.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter && list.SelectedItem is DigitalPreset p) Tune(p); };
             list.Resize += (s, e) => { header.Invalidate(); list.Invalidate(); };
+            list.MouseLeave += (s, e) => FollowBand();
             bandFilter.SelectedIndexChanged += (s, e) => Refresh(false);
             // nur bei Frequenzwechsel neu zeichnen (Status kommt mehrmals pro Sekunde)
             rig.StatusChanged += st =>
@@ -197,7 +199,7 @@ namespace Ft991aBackup
                 long f = st != null && st.Valid ? st.FrequencyHz : 0;
                 if (f == shownFrequency) return;
                 shownFrequency = f;
-                if (IsHandleCreated) BeginInvoke(new Action(() => list.Invalidate()));
+                if (IsHandleCreated) BeginInvoke(new Action(() => { list.Invalidate(); FollowBand(); }));
             };
             Refresh(false);
         }
@@ -226,6 +228,10 @@ namespace Ft991aBackup
             bandNote.BackColor = Areas.Field;
             bandNote.ForeColor = bandWarn ? Theme.Current.Warn : Theme.Current.Text;
         }
+
+        /// <summary>Für den Selbsttest: Bänder der Liste von oben nach unten.</summary>
+        internal string[] ListedBands { get { return list.Items.Cast<DigitalPreset>().Select(p => p.Band).ToArray(); } }
+        internal void TestFollowBand() { FollowBand(); }
 
         /// <summary>Für den Selbsttest: Erklärung über der Tabelle, so wie sie dasteht.</summary>
         internal string InfoText { get { return info.Text; } }
@@ -286,16 +292,33 @@ namespace Ft991aBackup
             badge.Text = dec ? L.T("Decoder im Programm") : L.T("nur Abstimmen");
             ColorBadge();
             MeasureContent();
+            FillList();
+            if (raise) { var h = ModeChanged; if (h != null) h(mode); }
+        }
+
+        private string listedBand = "";
+
+        /// <summary>Nach einem Bandwechsel die Vorschläge des neuen Bandes nach oben holen, aber nie unter dem Mauszeiger: Sonst träfe ein zweiter Klick eine andere Zeile.</summary>
+        private void FollowBand()
+        {
+            if (IsDisposed || rig.CurrentFrequencyHz <= 0 || DigitalPresets.HamBand(rig.CurrentFrequencyHz) == listedBand) return;
+            if (list.Visible && list.RectangleToScreen(list.ClientRectangle).Contains(Cursor.Position)) return;
+            FillList();
+        }
+
+        private void FillList()
+        {
             string band = bandFilter.SelectedIndex > 0 ? Convert.ToString(bandFilter.SelectedItem) : null;
-            var items = DigitalPresets.For(mode, dxpedition).Where(p => band == null || p.Band == band).ToList();
+            var offered = DigitalPresets.For(mode, dxpedition);
+            if (offered.Count == 0) info.Text = L.T("Das Gerät empfängt keine der üblichen Frequenzen dieser Betriebsart.");
+            var items = offered.Where(p => band == null || p.Band == band).ToList();
             // Band des Geräts zuerst
-            string current = DigitalPresets.HamBand(rig.CurrentFrequencyHz);
+            string current = listedBand = DigitalPresets.HamBand(rig.CurrentFrequencyHz);
             if (band == null && current.Length > 0) items = items.OrderBy(p => p.Band == current ? 0 : 1).ToList();
             list.BeginUpdate();
             list.Items.Clear();
             list.Items.AddRange(items.Cast<object>().ToArray());
             list.EndUpdate();
-            if (raise) { var h = ModeChanged; if (h != null) h(mode); }
         }
 
         private void Tune(DigitalPreset p)
