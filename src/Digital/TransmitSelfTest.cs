@@ -1568,9 +1568,9 @@ internal static class TransmitSelfTest
     private static void ShiftDisplay()
     {
         using var display = new RadioDisplay();
-        string Shown(long hz, TxShift? shift, long preview = 0)
+        string Shown(long hz, TxShift? shift, long preview = 0, bool sending = false)
         {
-            display.SetStatus(new RadioStatus { Valid = true, Channel = "000", FrequencyHz = hz, Mode = '2', Shift = shift }, "USB");
+            display.SetStatus(new RadioStatus { Valid = true, Channel = "000", FrequencyHz = hz, Mode = '2', Shift = shift, Transmitting = sending }, "USB");
             display.PreviewHz = preview;
             using var image = new System.Drawing.Bitmap(display.Width, display.Height);
             display.DrawToBitmap(image, display.ClientRectangle);
@@ -1581,6 +1581,8 @@ internal static class TransmitSelfTest
         Check(Shown(7074000, new TxShift(TxShift.Kind.Split, -1, true)) == "SPLIT", "Anzeige SPLIT ohne Sendefrequenz: " + display.ShiftText);
         Check(Shown(7074000, new TxShift(TxShift.Kind.Minus, 6574000, true), 7075000) == "DUP−", "Anzeige beim Abstimmen: " + display.ShiftText);
         Check(Shown(7074000, new TxShift(TxShift.Kind.None, 7074000, true)) == "" && Shown(7074000, null) == "", "Anzeige ohne Ablage: " + display.ShiftText);
+        Check(Shown(145687500, new TxShift(TxShift.Kind.Minus, 145087500, true)) == "DUP− TX 145.087.50" && display.FrequencyText == "145.687.50", "Anzeige Relais, Empfang: " + display.FrequencyText);
+        Check(Shown(145687500, new TxShift(TxShift.Kind.Minus, 145087500, true), 0, true) == "DUP−" && display.FrequencyText == "145.087.50", "Anzeige Relais, Senden: " + display.FrequencyText);
     }
 
     /// <summary>Reiter Digital: Warnung und Knopf zum Ausschalten, „Senden“ tastet nicht, der Knopf schaltet DUP aus.</summary>
