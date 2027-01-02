@@ -1782,6 +1782,8 @@ Nicht gesendet: Den Rufton gibt es nur in FM, nicht in {0}.¦Not transmitted: th
 # ---------- Relaiskennung (Live-Betrieb)
 Relaiskennung erkennen¦Detect repeater ID¦Détecter l'indicatif du relais¦Detectar el indicativo del repetidor¦Riconosci il nominativo del ripetitore
 Relaiskennung aus¦Repeater ID off¦Indicatif du relais désactivé¦Indicativo del repetidor desactivado¦Nominativo del ripetitore disattivato
+Nach Rufton 1750 Hz Ton aufnehmen¦Record audio after 1750 Hz tone burst¦Enregistrer le son après le 1750 Hz¦Grabar audio tras el tono de 1750 Hz¦Registra l'audio dopo il tono a 1750 Hz
+Speichert {0} Sekunden Empfangston als WAV nur auf diesem PC, die letzten {1} bleiben.¦Saves {0} seconds of received audio as WAV on this PC only, keeps the last {1}.¦Enregistre {0} secondes du son reçu en WAV, uniquement sur ce PC, conserve les {1} derniers.¦Guarda {0} segundos del audio recibido como WAV solo en este PC, conserva los últimos {1}.¦Salva {0} secondi dell'audio ricevuto come WAV solo su questo PC, conserva gli ultimi {1}.
 Aufnahmen nach Rufton zeigen …¦Show recordings after tone burst …¦Afficher les enregistrements après 1750 Hz …¦Mostrar grabaciones tras el tono de 1750 Hz …¦Mostra registrazioni dopo il tono a 1750 Hz …
 Anklicken zum Einschalten¦Click to turn on¦Cliquer pour activer¦Haga clic para activar¦Fare clic per attivare
 steht nicht in der Relaisliste¦not in the repeater list¦absent de la liste des relais¦no está en la lista de repetidores¦non è nell'elenco dei ripetitori
