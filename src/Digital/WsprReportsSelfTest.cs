@@ -67,7 +67,8 @@ internal static class WsprReportsSelfTest
 
             Check(WsprReportsPanel.ColumnsFor(1200).Count == 11 && WsprReportsPanel.ColumnsFor(700).Contains("Land") && WsprReportsPanel.ColumnsFor(700).Contains("Ortszeit") && WsprReportsPanel.ColumnsFor(300) is { Count: 5 } narrow && narrow.Contains("Drift") && narrow.Contains("SNR"), "Spalten je nach Breite");
             Map(Check);
-            if (OperatingSystem.IsWindows()) { Panel(Check); MapPanel(Check); }
+            Filters(Check);
+            if (OperatingSystem.IsWindows()) { Panel(Check); MapPanel(Check); FilterPanel(Check); }
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
         finally { TxGuard.SetCallsign(keep); }
@@ -185,6 +186,58 @@ internal static class WsprReportsSelfTest
         host.ClientSize = new Size(1200, 260);
         host.PerformLayout();
         check(panel.MapWidthNow == 0 && panel.ListWidthNow >= WsprReportsPanel.FullListWidth, "Karte: bei wenig Platz bleibt die Liste vollständig");
+    }
+
+    private static readonly DateTime FilterNow = new(2027, 1, 2, 12, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>Filter, gerechneter Teil: Zeitraum, Bänder, Merken.</summary>
+    private static void Filters(Action<bool, string> check)
+    {
+        WsprReport R(string call, int minutesAgo, long hz) => new(FilterNow.AddMinutes(-minutesAgo), call, "IO91wm", "JO31", hz, 40, -10, 0);
+        WsprReport[] all = [R("A1A", 6, 21_096_100), R("B1B", 16, 21_096_100), R("C1C", 120, 18_106_100), R("D1D", 600, 14_097_100), R("E1E", 1439, 7_040_100)];
+        string Calls(int minutes, string band) => string.Concat(new WsprFilter(minutes, band).Apply(all, FilterNow).Select(r => r.Call[0]));
+        check(string.Join(",", WsprFilter.Periods.Select(m => Calls(m, ""))) == "A,AB,AB,AB,ABC,ABC,ABCD,ABCDE", "Filter: Zeitraum ab Ende der Sendung");
+        check(Calls(60, "17 m") == "" && Calls(180, "17 m") == "C" && Calls(1440, "20 m") == "D" && Calls(1440, "6 m") == "", "Filter: Band");
+        check(string.Join(",", WsprFilter.BandsOf(all)) == "40 m,20 m,17 m,15 m", "Filter: nur Bänder mit Rapporten, in Reihenfolge");
+        foreach (var (hz, band) in new[] { (137_500L, "2200 m"), (475_700, "630 m"), (1_838_100, "160 m"), (5_288_700, "60 m"), (5_366_200, "60 m"), (50_294_500, "6 m"), (70_092_500, "4 m"), (432_301_500, "70 cm"), (1_296_501_500, "23 cm"), (13_555_400, "14 MHz") })
+            check(WsprFilter.BandOf(hz) == band, "Filter: Band zu " + hz + ": " + WsprFilter.BandOf(hz));
+        foreach (var f in new[] { WsprFilter.Default, new WsprFilter(15, "70 cm") }) check(WsprFilter.Parse(f.ToLine()) == f, "Filter: merken");
+        foreach (string? bad in new[] { null, "", "60", "7;", "x;20 m", "-1;", "60;20 m;1" }) check(WsprFilter.Parse(bad) is null, "Filter: unlesbar " + bad);
+    }
+
+    /// <summary>Filter in Liste, Karte und Großansicht, ohne neue Abfrage.</summary>
+    private static void FilterPanel(Action<bool, string> check)
+    {
+        static string Row(string call, string time, string hz) => $"[\"{time}\",\"{call}\",\"IO91wm\",\"JO31\",\"{hz}\",40,-10,0]";
+        string rows = "{\"data\":[" + Row("A1AA", "2027-01-02 11:44:00", "21096100") + "," + Row("C1CC", "2027-01-02 09:44:00", "18106100") + "," + Row("D1DD", "2027-01-02 01:44:00", "18106100") + "]}";
+        int calls = 0;
+        TxGuard.SetCallsign("W9XYZ");
+        using var host = new System.Windows.Forms.Panel { ClientSize = new Size(1510, 260) };
+        using var panel = new WsprReportsPanel(() => false, (_, _) => { calls++; return Task.FromResult(rows); }) { Dock = System.Windows.Forms.DockStyle.Fill };
+        host.Controls.Add(panel);
+        panel.MapView.Now = () => FilterNow;
+        var bar = panel.FilterBar;
+        panel.Load().GetAwaiter().GetResult();
+        check(panel.Reports.Count == 3 && bar.Band.Items.Count == 3 && bar.Period.SelectedIndex == 7 && bar.Period.Items.Count == 8, "Filter: Anfang 24 Stunden, alle Bänder");
+        bar.Period.SelectedIndex = 4; // 3 Stunden
+        check(panel.Reports.Count == 2 && panel.MapView.Stations.Count == 2 && panel.StateText.StartsWith("2 ", StringComparison.Ordinal), "Filter: 3 Stunden, Karte und Zusammenfassung passen");
+        bar.Band.SelectedItem = "15 m";
+        check(panel.Reports.Count == 1 && panel.Filter == new WsprFilter(180, "15 m"), "Filter: Band");
+        bar.Period.SelectedIndex = 0; // 5 Minuten
+        check(panel.Reports.Count == 0 && panel.EmptyText.Contains("11:44", StringComparison.Ordinal) && panel.EmptyText.Contains("15 m", StringComparison.Ordinal) && bar.Band.Items.Count == 3 && panel.MapWidthNow == 0, "Filter: nichts gefunden, Grund und letzte Sendung stehen da: " + panel.EmptyText);
+        panel.SetFilter(new WsprFilter(60, "17 m"));
+        check(panel.Reports.Count == 0 && panel.EmptyText.Contains("09:44", StringComparison.Ordinal), "Filter: letzte Sendung auf dem gewählten Band");
+        panel.SetFilter(WsprFilter.Default);
+        check(calls == 1 && panel.Reports.Count == 3, "Filter: alles ohne neue Abfrage");
+        foreach (int width in new[] { 420, 560, 700, 900, 1510 })
+        {
+            host.ClientSize = new Size(width, 260);
+            host.PerformLayout();
+            check(panel.TopFits, $"Filter: Kopfzeile bei {width} abgeschnitten");
+        }
+        using var window = new WsprMapWindow(remember: false);
+        window.Filters.Set(new WsprFilter(15, "6 m"), ["20 m"]);
+        check(window.Filters.Band.SelectedItem as string == "6 m" && window.Filters.Period.SelectedIndex == 1 && window.MinimumSize.Width < 1000, "Filter: Großansicht zeigt dieselbe Auswahl");
     }
 
     private static void Panel(Action<bool, string> check)

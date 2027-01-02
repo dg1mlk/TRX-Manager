@@ -41,7 +41,7 @@ internal sealed record WsprReport(DateTime Utc, string Call, string Locator, str
 /// </summary>
 internal static class WsprLive
 {
-    internal const int Hours = 24, MaxRows = 500;
+    internal const int Hours = 24, MaxRows = 5000;
     private static readonly Regex PlainCall = new("^[A-Z0-9]{3,10}$", RegexOptions.CultureInvariant);
     private static readonly Regex Printable = new("^[A-Z0-9/_-]{1,14}$", RegexOptions.CultureInvariant);
     private static readonly HttpClient http = Client();
@@ -67,14 +67,19 @@ internal static class WsprLive
 
     /// <summary>Antwort lesen: neueste Sendung zuerst, darin nach Entfernung. Doppelte Meldungen (Sendung und Empfänger gleich) nur einmal, mit dem besten SNR.</summary>
     /// <exception cref="FormatException">Die Antwort hat nicht das erwartete Format.</exception>
-    internal static List<WsprReport> Parse(string json)
+    internal static List<WsprReport> Parse(string json) => Parse(json, out _);
+
+    /// <param name="rows">Zeilen der Antwort; <see cref="MaxRows"/> heißt, dass ältere Rapporte fehlen können.</param>
+    internal static List<WsprReport> Parse(string json, out int rows)
     {
+        rows = 0;
         var all = new List<WsprReport>();
         try
         {
             using var doc = JsonDocument.Parse(json);
             foreach (var row in doc.RootElement.GetProperty("data").EnumerateArray())
             {
+                rows++;
                 string call = Text(row[1]);
                 if (!Printable.IsMatch(call)) continue;
                 var utc = DateTime.ParseExact(row[0].GetString()!, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);

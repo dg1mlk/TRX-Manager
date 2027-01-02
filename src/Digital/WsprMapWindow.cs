@@ -15,6 +15,7 @@ internal sealed class WsprMapWindow : Form
     private readonly FlowLayoutPanel buttons = new() { Dock = DockStyle.Left, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
     private readonly Panel bar = new() { Dock = DockStyle.Top, Height = Px(50), Padding = new Padding(Px(10), Px(8), Px(10), Px(8)) };
     private readonly bool remember;
+    internal WsprFilterBar Filters { get; } = new(24) { Height = Px(34), Margin = Padding.Empty };
 
     internal WsprMapView View { get; } = new(large: true) { Dock = DockStyle.Fill };
     private static string PlaceFile => AppPaths.WindowFile("wspr-karte.txt");
@@ -25,11 +26,10 @@ internal sealed class WsprMapWindow : Form
         this.remember = remember;
         Font = new Font("Segoe UI", 9.5f);
         Icon = AppIcon.Shared;
-        MinimumSize = new Size(Px(520), Px(360));
         smaller.Width = larger.Width = Px(38);
         smaller.AccessibleName = L.T("Verkleinern");
         larger.AccessibleName = L.T("Vergrößern");
-        buttons.Controls.AddRange([world, around, smaller, larger]);
+        buttons.Controls.AddRange([Filters, world, around, smaller, larger]);
         bar.Controls.AddRange([state, buttons]);
         Controls.AddRange([View, bar]);
         world.Click += (_, _) => View.ShowWorld();
@@ -39,6 +39,8 @@ internal sealed class WsprMapWindow : Form
         var tips = new ModernTip();
         foreach (var b in new[] { world, around, smaller, larger })
             tips.SetToolTip(b, L.T("Mausrad: Größe  ·  Ziehen: verschieben  ·  Doppelklick: ganze Welt\nKlick auf eine Station: in der Liste zeigen. Der dunkle Teil der Karte liegt in der Nacht."));
+        // alle Bedienelemente ganz zu sehen, in jeder Sprache
+        MinimumSize = new Size(buttons.Controls.Cast<Control>().Sum(c => c.Width + c.Margin.Horizontal) + Px(44), Px(360));
         Place();
         HandleCreated += (_, _) => Theme.ApplyTitleBar(this, Theme.Current.IsDark);
         FormClosing += (_, _) => Remember();
@@ -78,6 +80,8 @@ internal sealed class WsprMapWindow : Form
         BackColor = bar.BackColor = state.BackColor = t.Bg;
         ForeColor = t.Text;
         state.ForeColor = t.Muted;
+        Filters.BackColor = t.Bg;
+        ThemeControls.Apply(Filters);
         Theme.ApplyTitleBar(this, t.IsDark);
         Invalidate(true);
     }
