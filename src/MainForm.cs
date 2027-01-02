@@ -222,6 +222,8 @@ namespace Ft991aBackup
                 bandScope = new BandScopePanel(() => live);
                 bandScope.TuneRequested += hz => rig.Tune(hz, null, L.T("Band-Scope"));
                 bandScope.MenuChangesRequested += () => MenuChangesDialog.Open(this, rig);
+                bandScope.RecallRequested += livePage.RecallChannel;
+                livePage.ChannelsChanged += () => bandScope.SetChannels(livePage.Channels);
                 livePage.AddScope(bandScope); // rechts neben dem Speicher über den Funktionen
                 bandScope.SetConnected(false);
             }
@@ -2197,6 +2199,7 @@ namespace Ft991aBackup
             if (!opts.Simulate) lc.Release = OpenRelease();
             if (!opts.Simulate) lc.MenuChanges = OpenMenuChanges(); // Simulation: nur im Speicher
             if (!opts.Simulate) lc.Filters = rig.SavedFilters = OpenFilters();
+            if (!opts.Simulate) lc.EdgeNumbers = new ScopeEdgeNumbers(AppPaths.WindowFile("scope-grenzen.txt"), RigProfiles.Current.Id);
             lc.FilterChanged += r => Ui(() => { if (IsCurrentLive(lc)) rig.OnFilter(r); });
             lc.ScanChanged += r => Ui(() => { if (IsCurrentLive(lc)) livePage.ShowScan(r); });
             lc.TxBandChanged += r => Ui(() => { if (IsCurrentLive(lc)) rig.OnTxBand(r); });

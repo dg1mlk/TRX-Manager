@@ -21,7 +21,7 @@ namespace Ft991aBackup
 
         public MenuSwitch(string key, string? factory) { Key = key; Factory = factory; }
 
-        // Zwischensprache: ZXnnnn; = lesen, ZXnnnnww; = schreiben (ww = Rohwert hex, ein Byte), Antwort ZXnnnnww;
+        // Zwischensprache: ZXnnnn; = lesen, ZXnnnnww; = schreiben (ww = Rohwert hex, ein Byte, bei festen Scope-Grenzen acht), Antwort ZXnnnnww;
         public const string Prefix = "ZX";
         public static string ReadCommand(string key) { return Prefix + key + ";"; }
         public static string SetCommand(string key, string raw) { return Prefix + key + raw + ";"; }
@@ -35,14 +35,14 @@ namespace Ft991aBackup
         private static string Raw(RigProfile rig, string raw) { return rig.Protocol == RigProtocol.KenwoodCat && raw.Length == 2 && raw[0] == '0' ? raw.Substring(1) : raw; }
 
         /// <summary>Der Rohwert steht für diese Einstellung im Handbuch.</summary>
-        public static bool Valid(RigProfile rig, string key, string raw) { return raw.Length == 2 && Find(rig, key) != null && RigMenuCatalog.Text(Item(rig, key), Raw(rig, raw)).Length > 0; }
+        public static bool Valid(RigProfile rig, string key, string raw) { if (raw.Length != 2) return Find(rig, key) != null && ScopeEdges.Valid(rig, key, raw); return Find(rig, key) != null && RigMenuCatalog.Text(Item(rig, key), Raw(rig, raw)).Length > 0; }
 
         /// <summary>„DATA MOD“</summary>
         public static string Name(RigProfile rig, string key) 
         {
             var i = Item(rig, key);
             // „TX bandwidth“ gibt es je Betriebsart
-            return i == null ? key : i.Kind == "tbw" && i.Path.EndsWith("SSB-D", StringComparison.Ordinal) ? "SSB-D " + i.Name : i.Name;
+            return i == null ? key : i.Kind == "kanten" ? "Scope FIX " + i.Path.Substring(i.Path.LastIndexOf('>') + 1).Trim() + " MHz, " + i.Name : i.Kind == "tbw" && i.Path.EndsWith("SSB-D", StringComparison.Ordinal) ? "SSB-D " + i.Name : i.Name;
         }
 
         /// <summary>Klartext des Werts, sonst der Rohwert.</summary>

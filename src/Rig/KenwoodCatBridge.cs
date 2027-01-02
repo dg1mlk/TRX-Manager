@@ -260,7 +260,7 @@ namespace Ft991aBackup
                 return a != null && a.Length == cmd.Length + 2 ? MenuSwitch.SetCommand(key, "0" + a[cmd.Length]) : "?;";
             }
             if (!MenuSwitch.Valid(profile, key, raw)) return "?;";
-            return TxGuard.WithMenuWrite(menu, (byte)(raw[1] - '0'), () => Set(cmd + raw[1])) ? null : "?;";
+            return TxGuard.WithMenuWrite(menu, new[] { (byte)(raw[1] - '0') }, () => Set(cmd + raw[1])) ? null : "?;";
         }
 
         /// <summary>Messwert aus einer Antwort wie „SM00012;“ oder „RM10003;“ (Punkte 0–30), ab Position start; -1 = keiner.</summary>

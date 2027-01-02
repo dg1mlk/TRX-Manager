@@ -27,7 +27,7 @@ namespace Ft991aBackup
         /// Betriebsart (USB → USB-D), denn nur dort hört es auf DATA MOD. Das Gerätemenü bleibt unverändert, das Handmikrofon auch.
         /// </summary>
         public bool PcMicrophone;
-        /// <summary>Rufton 1750 Hz für Relais: nur in FM.</summary>
+        /// <summary>Rufton 1750 Hz oder DTMF-Folge für Relais: nur in FM.</summary>
         public bool ToneBurst;
         /// <summary>Satellit: Umsetzer mit diesem CTCSS-Ton einschalten (Zehntel Hertz, SO-50), 0 = normales Senden.</summary>
         internal int ArmTone;
@@ -46,6 +46,9 @@ namespace Ft991aBackup
 
         /// <summary>Durchgang für den Knopf „Rufton 1750 Hz“: derselbe Weg wie PTT, endet von selbst; die Grenze greift nur, falls der Ton hängt.</summary>
         public static TxJob RepeaterCall() { var job = PcVoice(); job.Name = "1750 Hz"; job.ToneBurst = true; job.Prepare = _ => 5; return job; }
+
+        /// <summary>Durchgang für eine DTMF-Folge dieser Länge: wie der Rufton; die Grenze greift nur, falls der Ton hängt.</summary>
+        public static TxJob Dtmf(double seconds) { var job = PcVoice(); job.Name = "DTMF"; job.ToneBurst = true; job.Prepare = _ => seconds + 4; return job; }
 
         /// <summary>Kurzname für das Protokoll, z. B. „FT8“.</summary>
         public string Name = "";
@@ -178,7 +181,7 @@ namespace Ft991aBackup
             if (job.Manual)
             {
                 var manual = ForManual(st, shift);
-                if (job.ToneBurst && manual.Error == null && manual.Mode != '4' && manual.Mode != 'B' && manual.Mode != 'A') manual.Error = L.F("Nicht gesendet: Den Rufton gibt es nur in FM, nicht in {0}.", MemoryFields.ModeText(manual.Mode));
+                if (job.ToneBurst && manual.Error == null && manual.Mode != '4' && manual.Mode != 'B' && manual.Mode != 'A') manual.Error = L.F("Nicht gesendet: {0} gibt es nur in FM, nicht in {1}.", job.Name, MemoryFields.ModeText(manual.Mode));
                 return job.PcMicrophone && manual.Error == null ? WithDataMode(manual) : manual;
             }
             var p = new TxPlan { DialHz = st.FrequencyHz };
