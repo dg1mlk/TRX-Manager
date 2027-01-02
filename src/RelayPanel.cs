@@ -58,7 +58,7 @@ namespace Ft991aBackup
 
     internal sealed class RelayPanel : Control
     {
-        internal const int MinWidth = 300, RowHeight = 42;
+        internal static readonly int MinWidth = Px(300), RowHeight = Px(42);
         private const int StableMs = 2500;                      // so lange muss die Frequenz stehen, bevor 12db.de gefragt wird
         private const TextFormatFlags Flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
 
@@ -213,42 +213,42 @@ namespace Ft991aBackup
             var g = e.Graphics;
             g.Clear(t.Surface);
             if (View is not { } v) return;
-            using (var p = new Pen(t.Border)) g.DrawLine(p, 0, 6, 0, Height - 6);
+            using (var p = new Pen(t.Border)) g.DrawLine(p, 0, Px(6), 0, Height - Px(6));
             var color = v.Kind switch { RelayView.Sign.Heard => t.Success, RelayView.Sign.Unsure => t.Warn, _ => t.Muted };
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            if (v.Kind is RelayView.Sign.Heard or RelayView.Sign.Unsure) using (var b = new SolidBrush(color)) g.FillEllipse(b, 14, 9, 9, 9);
-            else if (v.Kind == RelayView.Sign.Expected) using (var p = new Pen(color, 1.5f)) g.DrawEllipse(p, 14, 9, 8, 8);
+            if (v.Kind is RelayView.Sign.Heard or RelayView.Sign.Unsure) using (var b = new SolidBrush(color)) g.FillEllipse(b, Px(14), Px(9), Px(9), Px(9));
+            else if (v.Kind == RelayView.Sign.Expected) using (var p = new Pen(color, 1.5f)) g.DrawEllipse(p, Px(14), Px(9), Px(8), Px(8));
             g.SmoothingMode = SmoothingMode.None;
 
-            const int top = 1, line = 24, lower = 24, left = 32;
-            int right = Width - 8, x = left;
+            int top = 1, line = Px(24), lower = Px(24), left = Px(32);
+            int right = Width - Px(8), x = left;
             int Wide(string s, Font f) => TextRenderer.MeasureText(g, s, f, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
             void Put(string s, Font f, Color c, int from, int to, int y, int h, TextFormatFlags side = TextFormatFlags.Left)
             {
                 if (s.Length > 0 && to > from) TextRenderer.DrawText(g, s, f, new Rectangle(from, y, to - from, h), c, Flags | TextFormatFlags.VerticalCenter | side);
             }
             var main = v.Kind == RelayView.Sign.Heard ? t.Text : color;
-            if (v.Call.Length > 0) { Put(v.Call, callFont, main, x, right, top, line); x += Wide(v.Call, callFont) + 12; }
+            if (v.Call.Length > 0) { Put(v.Call, callFont, main, x, right, top, line); x += Wide(v.Call, callFont) + Px(12); }
             int end = right;
             // Ist es eng, geht der Ort vor: erst entfällt die Richtung, dann die Entfernung (beides steht auch im Hinweis)
             foreach (string where in new[] { v.Path, v.Path.Split(" · ")[0] })
             {
                 int wide = Wide(where, placeFont);
-                if (wide == 0 || right - wide - 12 - x < Math.Min(90, Wide(v.Place, placeFont))) continue;
+                if (wide == 0 || right - wide - Px(12) - x < Math.Min(Px(90), Wide(v.Place, placeFont))) continue;
                 Put(where, placeFont, main, right - wide, right, top, line);
-                end = right - wide - 12;
+                end = right - wide - Px(12);
                 break;
             }
             Put(v.Place, placeFont, v.Kind == RelayView.Sign.Heard ? t.Text : t.Muted, x, end, top, line);
             end = right;
             if (v.FromList)
             {
-                string credit = Wide(Credit, smallFont) + 16 + Wide(v.Status, smallFont) <= right - left ? Credit : "12db.de";
+                string credit = Wide(Credit, smallFont) + Px(16) + Wide(v.Status, smallFont) <= right - left ? Credit : "12db.de";
                 int w = Wide(credit, smallFont);
-                Put(credit, smallFont, t.Muted, right - w, right, lower, 16);
-                end = right - w - 12;
+                Put(credit, smallFont, t.Muted, right - w, right, lower, Px(16));
+                end = right - w - Px(12);
             }
-            Put(v.Status, smallFont, v.Kind == RelayView.Sign.Heard ? t.Success : t.Muted, left, end, lower, 16);
+            Put(v.Status, smallFont, v.Kind == RelayView.Sign.Heard ? t.Success : t.Muted, left, end, lower, Px(16));
         }
     }
 }

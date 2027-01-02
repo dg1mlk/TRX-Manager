@@ -20,9 +20,9 @@ namespace Ft991aBackup
     /// </summary>
     internal sealed class LiveAudioPanel : Panel
     {
-        internal const int CardHeight = 162, Gap = 8;
-        private const int Edge = 10, Side = 14, Caption = 100, KeyWidth = 150, RelayTop = 121;
-        internal const int OneColumnBelow = 760;
+        internal static readonly int CardHeight = Px(162), Gap = Px(8);
+        private static readonly int Edge = Px(10), Side = Px(14), Caption = Px(100), KeyWidth = Px(150), RelayTop = Px(121);
+        internal static readonly int OneColumnBelow = Px(760);
 
         private readonly CardPanel rx = new() { Dock = DockStyle.None }, tx = new() { Dock = DockStyle.None };
         private readonly Label rxHead = Head(L.T("Ton am PC: Empfang (RX)")), txHead = Head(L.T("Ton am PC: Senden (TX)"));
@@ -307,78 +307,78 @@ namespace Ft991aBackup
             if (Key is null) return; // Aufruf aus dem Konstruktor der Basisklasse
             bool stacked = canTransmit && Width < OneColumnBelow;
             // Senden so hoch wie Empfang und Ton links zusammen; ohne die Karte „Empfang“ daneben knapp
-            int column = stacked ? Width : Width / 2, card = Math.Max(240, column - Gap);
-            bool flat = card >= 500; // Empfang in zwei Zeilen statt drei
-            int rxHeight = flat ? 72 : 100;
+            int column = stacked ? Width : Width / 2, card = Math.Max(Px(240), column - Gap);
+            bool flat = card >= Px(500); // Empfang in zwei Zeilen statt drei
+            int rxHeight = flat ? Px(72) : Px(100);
             int high = stacked ? CardHeight : Math.Max(CardHeight, reserved + rxHeight);
-            bool roomy = high >= 212;
+            bool roomy = high >= Px(212);
             int wanted = stacked ? rxHeight + Gap + CardHeight + Gap : Math.Max(high, reserved + rxHeight) + Gap;
             if (Height != wanted) Height = wanted;
             // Raster wie die Karten darüber: gleich breit, rechts und unten 8 Abstand
             rx.SetBounds(0, stacked ? 0 : reserved, card, rxHeight);
             int right = card - Side;
-            rxHead.Location = new Point(Edge, 8);
+            rxHead.Location = new Point(Edge, Px(8));
             if (flat)
             {
                 // Lautstärke neben der Überschrift, Pegel neben der Ausgabe
-                int x0 = rxHead.Right + 16;
-                volumeName.SetBounds(x0, 4, 76, 24);
-                Volume.SetBounds(x0 + 80, 5, right - 54 - x0 - 80, 22);
-                volumeValue.SetBounds(right - 48, 4, 48, 24);
-                int level = Math.Max(190, (right - Side - Caption) / 2 - 12);
-                Row(outputName, Output, 34, right - level - 12);
-                rxLevel.SetBounds(right - level, 38, level, 24);
+                int x0 = rxHead.Right + Px(16);
+                volumeName.SetBounds(x0, Px(4), Px(76), Px(24));
+                Volume.SetBounds(x0 + Px(80), Px(5), right - Px(54) - x0 - Px(80), Px(22));
+                volumeValue.SetBounds(right - Px(48), Px(4), Px(48), Px(24));
+                int level = Math.Max(Px(190), (right - Side - Caption) / 2 - Px(12));
+                Row(outputName, Output, Px(34), right - level - Px(12));
+                rxLevel.SetBounds(right - level, Px(38), level, Px(24));
             }
             else
             {
-                int bar = Math.Max(rxHead.Right + 16, Side + Caption + 22); // Pegel neben der Überschrift, beginnt wie die Bahn darunter
-                rxLevel.SetBounds(bar, 4, Math.Max(0, right - bar), 24);
-                Row(outputName, Output, 32, right);
-                Row(volumeName, Volume, volumeValue, 67, right);
+                int bar = Math.Max(rxHead.Right + Px(16), Side + Caption + Px(22)); // Pegel neben der Überschrift, beginnt wie die Bahn darunter
+                rxLevel.SetBounds(bar, Px(4), Math.Max(0, right - bar), Px(24));
+                Row(outputName, Output, Px(32), right);
+                Row(volumeName, Volume, volumeValue, Px(67), right);
             }
             if (!canTransmit) return;
             tx.SetBounds(stacked ? 0 : column, stacked ? rxHeight + Gap : 0, card, high);
-            int key = Math.Min(KeyWidth, card / 3), gainTop = roomy ? 72 : 67, levelTop = roomy ? 102 : 93, relay = roomy ? 138 : RelayTop;
-            Key.SetBounds(right - key, 32, key, roomy ? 94 : RelayTop - 8 - 32);
+            int key = Math.Min(KeyWidth, card / 3), gainTop = roomy ? Px(72) : Px(67), levelTop = roomy ? Px(102) : Px(93), relay = roomy ? Px(138) : RelayTop;
+            Key.SetBounds(right - key, Px(32), key, roomy ? Px(94) : RelayTop - Px(8) - Px(32));
             int end = right;
             right -= key + Side;
-            txHead.Location = new Point(Edge, 8);
-            Row(microphoneName, Microphone, 32, right);
+            txHead.Location = new Point(Edge, Px(8));
+            Row(microphoneName, Microphone, Px(32), right);
             Row(gainName, Gain, gainValue, gainTop, right);
             Row(txLevelName, txLevel, levelTop, right);
             foreach (var c in new Control[] { relayName, Call, Ctcss, Tone, toneNote }) c.Visible = relayShown;
             bool inHead = relayShown && !roomy;
             txNote.TextAlign = inHead ? ContentAlignment.MiddleRight : ContentAlignment.TopLeft;
             // ohne Platz darunter steht der Hinweis in FM neben der Überschrift
-            if (inHead) txNote.SetBounds(txHead.Right + 10, 1, end - txHead.Right - 10, 30);
-            else txNote.SetBounds(Edge, !roomy ? 124 : relayShown ? 178 : relay, end - Edge, 32);
+            if (inHead) txNote.SetBounds(txHead.Right + Px(10), 1, end - txHead.Right - Px(10), Px(30));
+            else txNote.SetBounds(Edge, !roomy ? Px(124) : relayShown ? Px(178) : relay, end - Edge, Px(32));
             if (!relayShown) return;
-            bool tight = end < 440;
+            bool tight = end < Px(440);
             string call = tight ? "1750 Hz" : L.T("Rufton 1750 Hz");
             if (Call.Text != call) Call.Text = call;
-            relayName.SetBounds(Edge, relay + 3, Caption - 6, 24);
+            relayName.SetBounds(Edge, relay + Px(3), Caption - Px(6), Px(24));
             int x = Side + Caption;
-            Call.SetBounds(x, relay, tight ? 72 : 124, 30);
-            x += Call.Width + (tight ? 4 : 12);
-            Ctcss.SetBounds(x, relay, 64, 30);
-            x += Ctcss.Width + 4;
-            Tone.SetBounds(x, relay, 88, Tone.Height);
-            x += Tone.Width + 8;
-            toneNote.SetBounds(Math.Min(x, end), relay + 7, Math.Max(0, end - x), 20);
+            Call.SetBounds(x, relay, tight ? Px(72) : Px(124), Px(30));
+            x += Call.Width + (tight ? Px(4) : Px(12));
+            Ctcss.SetBounds(x, relay, Px(64), Px(30));
+            x += Ctcss.Width + Px(4);
+            Tone.SetBounds(x, relay, Px(88), Tone.Height);
+            x += Tone.Width + Px(8);
+            toneNote.SetBounds(Math.Min(x, end), relay + Px(7), Math.Max(0, end - x), Px(20));
         }
 
         /// <summary>Zeile mit Regler und Wert.</summary>
         private static void Row(Label name, MiniSlider slider, Label value, int y, int end)
         {
-            name.SetBounds(Edge, y, Caption - 6, 24);
-            slider.SetBounds(Side + Caption, y + 1, Math.Max(60, end - 54 - Side - Caption), 22);
-            value.SetBounds(end - 48, y, 48, 24);
+            name.SetBounds(Edge, y, Caption - Px(6), Px(24));
+            slider.SetBounds(Side + Caption, y + 1, Math.Max(Px(60), end - Px(54) - Side - Caption), Px(22));
+            value.SetBounds(end - Px(48), y, Px(48), Px(24));
         }
 
         private static void Row(Label name, Control field, int y, int end)
         {
-            name.SetBounds(Edge, y + (field is ModernCombo ? 3 : 0), Caption - 6, 24);
-            field.SetBounds(Side + Caption, y, Math.Max(60, end - Side - Caption), field is ModernCombo ? field.Height : 24);
+            name.SetBounds(Edge, y + (field is ModernCombo ? Px(3) : 0), Caption - Px(6), Px(24));
+            field.SetBounds(Side + Caption, y, Math.Max(Px(60), end - Side - Caption), field is ModernCombo ? field.Height : Px(24));
         }
 
         public void ApplyTheme()
@@ -525,15 +525,15 @@ namespace Ft991aBackup
             g.SmoothingMode = SmoothingMode.AntiAlias;
             bool sending = state == State.Sending;
             var face = sending ? t.Danger : !Enabled ? Theme.Mix(t.Surface2, t.Surface, 0.55f) : hover || held ? t.Hover : t.Surface2;
-            ModernButton.PaintFace(g, ClientRectangle, face, 10);
+            ModernButton.PaintFace(g, ClientRectangle, face, Px(10));
             var ink = sending ? Color.White : Enabled ? t.Text : t.Muted;
             string line = sending && call > 0 ? L.F("Rufton · noch {0:0.0} s", call / 10.0) : sending ? L.T("sendet") + " · " + seconds / 60 + ":" + (seconds % 60).ToString("00", CultureInfo.InvariantCulture) : state == State.Waiting ? L.T("schaltet um …") : L.T("Klick = senden");
             string below = sending ? held ? L.T("loslassen = Ende") : L.T("Klick = Ende") : state == State.Waiting ? "" : L.T("oder Leertaste halten");
             const TextFormatFlags Center = TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
-            int top = Math.Max(0, (Height - 72) / 2);
-            TextRenderer.DrawText(g, "PTT", big, new Rectangle(0, top, Width, 34), ink, Center | TextFormatFlags.VerticalCenter);
-            TextRenderer.DrawText(g, line, small, new Rectangle(2, top + 35, Width - 4, 18), sending ? Color.White : t.Muted, Center);
-            TextRenderer.DrawText(g, below, small, new Rectangle(2, top + 53, Width - 4, 18), sending ? Theme.Mix(Color.White, t.Danger, 0.2f) : t.Muted, Center);
+            int top = Math.Max(0, (Height - Px(72)) / 2);
+            TextRenderer.DrawText(g, "PTT", big, new Rectangle(0, top, Width, Px(34)), ink, Center | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, line, small, new Rectangle(Px(2), top + Px(35), Width - Px(4), Px(18)), sending ? Color.White : t.Muted, Center);
+            TextRenderer.DrawText(g, below, small, new Rectangle(Px(2), top + Px(53), Width - Px(4), Px(18)), sending ? Theme.Mix(Color.White, t.Danger, 0.2f) : t.Muted, Center);
         }
 
         protected override void Dispose(bool disposing) { if (disposing) { big.Dispose(); small.Dispose(); } base.Dispose(disposing); }
@@ -542,7 +542,7 @@ namespace Ft991aBackup
     /// <summary>Pegelbalken von −60 bis 0 dBFS mit Marke bei −12, daneben der Wert.</summary>
     internal sealed class LevelBar : Control
     {
-        private const int TextWidth = 116;
+        private static readonly int TextWidth = Px(116);
         private const double LowDb = -60, MarkDb = -12;
         private readonly Font font = new("Segoe UI", 8.5f);
         private double level = double.NegativeInfinity;
@@ -569,16 +569,16 @@ namespace Ft991aBackup
             var g = e.Graphics;
             g.Clear(Parent?.BackColor ?? t.Surface);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            int width = Math.Max(20, Width - TextWidth), y = Height / 2 - 4;
-            using (var path = Theme.RoundRect(new RectangleF(0, y, width, 8), 4))
+            int width = Math.Max(Px(20), Width - TextWidth), y = Height / 2 - Px(4);
+            using (var path = Theme.RoundRect(new RectangleF(0, y, width, Px(8)), Px(4)))
             {
                 using (var b = new SolidBrush(t.Surface2)) g.FillPath(b, path);
                 g.SetClip(path);
-                using (var b = new SolidBrush(Sending ? t.Danger : level > -1 ? t.Warn : t.Success)) g.FillRectangle(b, 0, y, (float)(width * Part(level)), 8);
-                using (var b = new SolidBrush(t.Muted)) g.FillRectangle(b, (float)(width * Part(MarkDb)), y, 2, 8);
+                using (var b = new SolidBrush(Sending ? t.Danger : level > -1 ? t.Warn : t.Success)) g.FillRectangle(b, 0, y, (float)(width * Part(level)), Px(8));
+                using (var b = new SolidBrush(t.Muted)) g.FillRectangle(b, (float)(width * Part(MarkDb)), y, Px(2), Px(8));
                 g.ResetClip();
             }
-            TextRenderer.DrawText(g, text, font, new Rectangle(width + 8, 0, TextWidth - 8, Height), t.Muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(g, text, font, new Rectangle(width + Px(8), 0, TextWidth - Px(8), Height), t.Muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
         }
 
         protected override void Dispose(bool disposing) { if (disposing) font.Dispose(); base.Dispose(disposing); }

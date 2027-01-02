@@ -97,12 +97,12 @@ internal sealed class CycleBar : Control
             _ => (t.Accent, 0.3f)
         };
         BarSurface.PaintBehind(e.Graphics, this);
-        Areas.Fill(e.Graphics, ClientRectangle, 5, view.Phase is CyclePhase.Transmit or CyclePhase.Wait ? Theme.Mix(t.Surface2, color, 0.25f) : t.Surface2);
+        Areas.Fill(e.Graphics, ClientRectangle, Px(5), view.Phase is CyclePhase.Transmit or CyclePhase.Wait ? Theme.Mix(t.Surface2, color, 0.25f) : t.Surface2);
         e.Graphics.SetClip(new Rectangle(0, 0, (int)Math.Round(view.Fraction * ClientSize.Width), ClientSize.Height));
-        Areas.Fill(e.Graphics, ClientRectangle, 5, Theme.Mix(t.Surface2, color, share));
+        Areas.Fill(e.Graphics, ClientRectangle, Px(5), Theme.Mix(t.Surface2, color, share));
         e.Graphics.ResetClip();
         using var font = new Font("Segoe UI Semibold", 9f);
-        TextRenderer.DrawText(e.Graphics, view.Text, font, new Rectangle(8, 0, Math.Max(0, ClientSize.Width - 16), ClientSize.Height),
+        TextRenderer.DrawText(e.Graphics, view.Text, font, new Rectangle(Px(8), 0, Math.Max(0, ClientSize.Width - Px(16)), ClientSize.Height),
             view.Phase == CyclePhase.Idle ? t.Muted : t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
     }
 

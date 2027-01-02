@@ -161,7 +161,7 @@ namespace Ft991aBackup
                 : score == 2 ? System.Drawing.Color.FromArgb(239, 170, 40)
                 : score == 1 ? System.Drawing.Color.FromArgb(226, 90, 70)
                 : off;
-            int bw = 5, gap = 2, maxH = Math.Min(14, cell.Height - 6);
+            int bw = Px(5), gap = Px(2), maxH = Math.Min(Px(14), cell.Height - Px(6));
             int x = cell.X, bottom = cell.Y + (cell.Height + maxH) / 2;
             for (int i = 0; i < 4; i++)
             {

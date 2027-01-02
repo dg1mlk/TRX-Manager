@@ -550,7 +550,7 @@ internal static class TransmitSelfTest
                 foreach (var name in new[] { mode == "SSTV" ? "Verfahren" : "Ton (Hz)", "Einmessen", "Pegelton 10 s" })
                     Check(parts.FindLast(p => p.Name == L.T(name)).Bounds.Height == FieldPanel.FieldHeight, $"Bedienzeile {width} px, {mode}: „{name}“ andere Höhe"); // die Beschriftung davor kann genauso heißen
                 foreach (var name in new[] { "Ton vom und zum Gerät", "Audioeingang", "Tonausgabe" })
-                    Check(parts.Find(p => p.Name == L.T(name)).Bounds.Height is 0 or FieldPanel.FieldHeight, $"Bedienzeile {width} px, {mode}: „{name}“ andere Höhe");
+                    Check(parts.Find(p => p.Name == L.T(name)).Bounds.Height is var high && (high == 0 || high == FieldPanel.FieldHeight), $"Bedienzeile {width} px, {mode}: „{name}“ andere Höhe");
                 Check(parts.Find(p => p.Name == L.T("Einmessen")).Bounds.Right == parts.Find(p => p.Name == L.T("Pegelton 10 s")).Bounds.Left, $"Bedienzeile {width} px, {mode}: „Einmessen“ und „Pegelton“ nicht verbunden");
                 bool Shown(string name) => parts.Exists(p => p.Name == L.T(name));
                 Check(Shown("Erkennung neu starten") == (mode is "CW" or "RTTY" or "AUTO" or "FAX" or "SSTV"), $"Bedienzeile {mode}: „Erkennung neu starten“");

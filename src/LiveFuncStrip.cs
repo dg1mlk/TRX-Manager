@@ -83,9 +83,9 @@ namespace Ft991aBackup
         public LiveFuncStrip(params string[] keys)
         {
             Dock = DockStyle.Top;
-            Height = 40;
+            Height = Px(40);
             WrapContents = false;
-            var caption = new Label { Text = L.T("Empfänger"), AutoSize = true, Margin = new Padding(0, 10, 10, 0), Tag = "muted" };
+            var caption = new Label { Text = L.T("Empfänger"), AutoSize = true, Margin = new Padding(0, Px(10), Px(10), 0), Tag = "muted" };
             Controls.Add(caption);
             foreach (var key in keys)
             {
@@ -94,9 +94,9 @@ namespace Ft991aBackup
                 var it = new Item { Func = f };
                 if (f.Kind == LiveKind.Level)
                 {
-                    it.Caption = new Label { Text = f.Label, AutoSize = true, Margin = new Padding(6, 10, 6, 0), Tag = "muted" };
-                    it.Slider = new MiniSlider { Min = f.Min, Max = f.Max, Step = f.Step, NextValue = f.Next, Known = false, AccessibleName = f.Label, Width = 110, Margin = new Padding(0, 9, 4, 0) };
-                    it.ValueLabel = new Label { Text = "–", AutoSize = false, Width = 44, Margin = new Padding(0, 10, 10, 0) };
+                    it.Caption = new Label { Text = f.Label, AutoSize = true, Margin = new Padding(Px(6), Px(10), Px(6), 0), Tag = "muted" };
+                    it.Slider = new MiniSlider { Min = f.Min, Max = f.Max, Step = f.Step, NextValue = f.Next, Known = false, AccessibleName = f.Label, Width = Px(110), Margin = new Padding(0, Px(9), Px(4), 0) };
+                    it.ValueLabel = new Label { Text = "–", AutoSize = false, Width = Px(44), Height = Px(23), Margin = new Padding(0, Px(10), Px(10), 0) };
                     it.Slider.Changing += v =>
                     {
                         it.ValueLabel.Text = f.Display(v.ToString(CultureInfo.InvariantCulture));
@@ -109,7 +109,7 @@ namespace Ft991aBackup
                 }
                 else
                 {
-                    it.Button = new ModernButton(f.Label) { Margin = new Padding(0, 3, 8, 0), AutoSize = false, Width = f.Kind == LiveKind.Choice && f.Options.Length > 2 ? 150 : 110 };
+                    it.Button = new ModernButton(f.Label) { Margin = new Padding(0, Px(3), Px(8), 0), AutoSize = false, Width = f.Kind == LiveKind.Choice && f.Options.Length > 2 ? Px(150) : Px(110) };
                     it.Button.Click += (s, e) => { if (IsNamedChoice(f) && f.Options.Length > 2) ShowChoices(it); else Cycle(it); };
                     Controls.Add(it.Button);
                 }

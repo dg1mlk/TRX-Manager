@@ -21,7 +21,7 @@ internal sealed class WsprReportsPanel : Panel
 {
     private const int MinPauseMs = 15_000, StaleMs = 10 * 60_000;
 
-    private sealed record Column(string Head, int Width, Func<WsprReport, string> Cell, bool Right = false);
+    private sealed record Column(string Head, int At100, Func<WsprReport, string> Cell, bool Right = false) { internal int Width => Px(At100); }
     /// <summary>In schmalen Fenstern entfallen diese Spalten zuerst, in dieser Reihenfolge.</summary>
     private static readonly string[] Optional = ["Frequenz", "Locator", "Leistung", "Richtung", "Ortszeit", "Land"];
     private readonly Dictionary<WsprReport, (string Country, string Time)> places = [];
@@ -43,10 +43,10 @@ internal sealed class WsprReportsPanel : Panel
     private readonly Label title = new() { Dock = DockStyle.Left, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI Semibold", 9.5f) };
     private readonly Label state = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly ModernButton refresh = new(L.T("Aktualisieren")) { Dock = DockStyle.Right, Margin = Padding.Empty };
-    private readonly Panel top = new() { Dock = DockStyle.Top, Height = 30, Padding = new Padding(4, 1, 0, 3) };
-    private readonly Panel head = new() { Dock = DockStyle.Top, Height = 22 };
-    private readonly Label empty = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(16) };
-    private readonly ListBox list = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 22, BorderStyle = BorderStyle.None, IntegralHeight = false, Visible = false };
+    private readonly Panel top = new() { Dock = DockStyle.Top, Height = Px(30), Padding = new Padding(Px(4), 1, 0, Px(3)) };
+    private readonly Panel head = new() { Dock = DockStyle.Top, Height = Px(22) };
+    private readonly Label empty = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(Px(16)) };
+    private readonly ListBox list = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = Px(22), BorderStyle = BorderStyle.None, IntegralHeight = false, Visible = false };
     private readonly Font bold = new("Segoe UI Semibold", 9f), small = new("Segoe UI", 8.5f);
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
     private readonly CancellationTokenSource stop = new();
@@ -66,7 +66,7 @@ internal sealed class WsprReportsPanel : Panel
         this.automatic = automatic;
         this.download = download ?? WsprLive.Download;
         title.Text = L.T("Rapporte: Wer hat mich gehört?");
-        title.Width = TextRenderer.MeasureText(title.Text, title.Font).Width + 12;
+        title.Width = TextRenderer.MeasureText(title.Text, title.Font).Width + Px(12);
         top.Controls.AddRange([state, refresh, title]);
         Controls.AddRange([list, empty, head, top]);
         empty.Click += (_, _) => { if (noCall) OwnStation.Edit(); };
@@ -204,7 +204,7 @@ internal sealed class WsprReportsPanel : Panel
         var shown = AllColumns.ToList();
         foreach (var name in Optional)
         {
-            if (shown.Sum(c => c.Width) + 12 <= width) break;
+            if (shown.Sum(c => c.Width) + Px(12) <= width) break;
             shown.RemoveAll(c => c.Head == name);
         }
         return shown.ConvertAll(c => c.Head);
@@ -214,11 +214,11 @@ internal sealed class WsprReportsPanel : Panel
     {
         // Breite des Kopfs samt Rollbalken, damit Kopf und Zeilen gleich stehen
         var names = ColumnsFor(head.Width - SystemInformation.VerticalScrollBarWidth);
-        int x = row.X + 6;
+        int x = row.X + Px(6);
         foreach (var c in AllColumns)
         {
             if (!names.Contains(c.Head)) continue;
-            yield return (c, new Rectangle(x, row.Y, c.Width - 10, row.Height));
+            yield return (c, new Rectangle(x, row.Y, c.Width - Px(10), row.Height));
             x += c.Width;
         }
     }

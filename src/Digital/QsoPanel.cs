@@ -14,25 +14,25 @@ internal sealed class QsoPanel : Panel
     /// <summary>Kennzeichen eigener Sendungen in den Listen.</summary>
     internal const string SentMark = "▲ ";
     private const int MaxEntries = 300;
-    private static readonly int[] Columns = [6, 70, 108];
+    private static readonly int[] Columns = [Px(6), Px(70), Px(108)];
 
     private readonly QsoFlow flow;
-    private readonly Label station = new() { Dock = DockStyle.Top, Height = 22, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
-    private readonly FlowLayoutPanel steps = new() { Dock = DockStyle.Top, Height = 28, WrapContents = false };
+    private readonly Label station = new() { Dock = DockStyle.Top, Height = Px(22), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+    private readonly FlowLayoutPanel steps = new() { Dock = DockStyle.Top, Height = Px(28), WrapContents = false };
     private readonly Dictionary<QsoStep, ModernButton> buttons = [];
-    private readonly ListBox list = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 22, BorderStyle = BorderStyle.None, IntegralHeight = false, Cursor = Cursors.Hand };
+    private readonly ListBox list = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = Px(22), BorderStyle = BorderStyle.None, IntegralHeight = false, Cursor = Cursors.Hand };
 
     // Rückfrage nach drei Versuchen: bleibt stehen, bis sie beantwortet ist; solange wird nicht gesendet. Auch der Wartezustand steht hier
-    private readonly Panel question = new() { Dock = DockStyle.Top, Height = 38, Visible = false };
+    private readonly Panel question = new() { Dock = DockStyle.Top, Height = Px(38), Visible = false };
     private readonly Label questionText = new() { TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly ModernButton resume = new(L.T("Weiter versuchen"));
     private readonly ModernButton cancel = new(L.T("Abbrechen"));
     private readonly QsoRunner runner;
 
     // FT8/FT4: Kontaktkarte, daneben der Verlauf als Sprechblasen; in der Kachelansicht oder bei wenig Platz kompakt über der Liste
-    private const int LadderMinWidth = 330, BubblesMinWidth = 250, CardGap = 8;
+    private static readonly int LadderMinWidth = Px(330), BubblesMinWidth = Px(250), CardGap = Px(8);
     private readonly QsoCard card;
-    private readonly ListBox bubbles = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 48, BorderStyle = BorderStyle.None, IntegralHeight = false, Cursor = Cursors.Hand, Visible = false };
+    private readonly ListBox bubbles = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = Px(48), BorderStyle = BorderStyle.None, IntegralHeight = false, Cursor = Cursors.Hand, Visible = false };
     private readonly Panel gap = new() { Visible = false };
     private FtxView view;
     private Control? cardHost;
@@ -46,13 +46,13 @@ internal sealed class QsoPanel : Panel
         this.runner = runner;
         this.flow = flow;
         Dock = DockStyle.Fill;
-        Padding = new Padding(10, 0, 0, 0);
+        Padding = new Padding(Px(10), 0, 0, 0);
         list.AccessibleName = L.T("Eigener Funkverkehr");
         var tip = new ModernTip();
         foreach (var step in QsoFlow.StepsFor("FT8"))
         {
-            var button = new ModernButton(StepName(step), ButtonKind.Tab) { Height = 28, Margin = Padding.Empty };
-            button.Width = TextRenderer.MeasureText(button.Text, button.Font).Width + 14;
+            var button = new ModernButton(StepName(step), ButtonKind.Tab) { Height = Px(28), Margin = Padding.Empty };
+            button.Width = TextRenderer.MeasureText(button.Text, button.Font).Width + Px(14);
             tip.SetToolTip(button, L.T("Diese Meldung in das Sendefeld einsetzen. Gesendet wird erst mit „Senden“, danach läuft der Kontakt bis 73 von selbst weiter."));
             button.Click += (_, _) => StepChosen?.Invoke(step);
             buttons.Add(step, button);
@@ -150,7 +150,7 @@ internal sealed class QsoPanel : Panel
     private void SetPadding()
     {
         var around = Areas.Around;
-        Padding = new Padding(around.Left + (cardHost is null ? 4 : 0), cardHost is null ? around.Top : 6, around.Right, around.Bottom);
+        Padding = new Padding(around.Left + (cardHost is null ? Px(4) : 0), cardHost is null ? around.Top : Px(6), around.Right, around.Bottom);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -185,7 +185,7 @@ internal sealed class QsoPanel : Panel
         BubblesShown = apart || ftx && view == FtxView.Contact && width >= LadderMinWidth + CardGap + BubblesMinWidth && height >= QsoCard.LadderMinHeight;
         SuspendLayout();
         station.Visible = steps.Visible = !ftx;
-        station.Padding = new Padding(5, 0, 0, 0);
+        station.Padding = new Padding(Px(5), 0, 0, 0);
         if (apart != (card.Parent != this))
         {
             if (apart) cardHost!.Controls.Add(card);
@@ -197,31 +197,31 @@ internal sealed class QsoPanel : Panel
         card.Dock = apart ? DockStyle.Fill : BubblesShown ? DockStyle.Left : DockStyle.Top;
         gap.Dock = BubblesShown ? DockStyle.Left : DockStyle.Top;
         if (apart) { }
-        else if (BubblesShown) { card.Width = Math.Max(LadderMinWidth, Math.Min(470, (width - CardGap) / 2)); gap.Width = CardGap + 2 * Areas.Edge; }
-        else { card.Height = QsoCard.ChainHeight; gap.Height = 2 * Areas.Edge + 4; }
+        else if (BubblesShown) { card.Width = Math.Max(LadderMinWidth, Math.Min(Px(470), (width - CardGap) / 2)); gap.Width = CardGap + 2 * Areas.Edge; }
+        else { card.Height = QsoCard.ChainHeight; gap.Height = 2 * Areas.Edge + Px(4); }
         bool shown = bubbles.Visible;
         bubbles.Visible = BubblesShown;
         list.Visible = !BubblesShown;
-        list.ItemHeight = ftx ? FtxLook.ListRow : 22;
+        list.ItemHeight = ftx ? FtxLook.ListRow : Px(22);
         ResumeLayout(true);
         if (BubblesShown && !shown) ShowLatest();
         Invalidate();
     }
 
-    private static int Under => Areas.Edge + 3;
+    private static int Under => Areas.Edge + Px(3);
 
     // Rückfrage: Text neben den Knöpfen, wenn beides in eine Zeile passt, sonst darüber
-    private int QuestionButtons => cancel.Width + 8 + (runner.Pause is not null ? resume.Width + 6 : 0);
-    private bool QuestionStacked(int width) => TextRenderer.MeasureText(questionText.Text, questionText.Font).Width + 20 + QuestionButtons > width;
-    private int QuestionHeight(int width) => (QuestionStacked(width) ? 66 : 38) + (QsoFlow.IsFtx(flow.Mode) ? Under : 0);
+    private int QuestionButtons => cancel.Width + Px(8) + (runner.Pause is not null ? resume.Width + Px(6) : 0);
+    private bool QuestionStacked(int width) => TextRenderer.MeasureText(questionText.Text, questionText.Font).Width + Px(20) + QuestionButtons > width;
+    private int QuestionHeight(int width) => (QuestionStacked(width) ? Px(66) : Px(38)) + (QsoFlow.IsFtx(flow.Mode) ? Under : 0);
 
     private void PlaceQuestion(int width)
     {
         bool stacked = QuestionStacked(width);
-        int top = stacked ? 30 : 4;
-        cancel.SetBounds(width - 4 - cancel.Width, top, cancel.Width, 30);
-        resume.SetBounds(cancel.Left - 6 - resume.Width, top, resume.Width, 30);
-        questionText.SetBounds(8, stacked ? 4 : 0, (stacked ? width : width - QuestionButtons) - 12, stacked ? 24 : 38);
+        int top = stacked ? Px(30) : Px(4);
+        cancel.SetBounds(width - Px(4) - cancel.Width, top, cancel.Width, Px(30));
+        resume.SetBounds(cancel.Left - Px(6) - resume.Width, top, resume.Width, Px(30));
+        questionText.SetBounds(Px(8), stacked ? Px(4) : 0, (stacked ? width : width - QuestionButtons) - Px(12), stacked ? Px(24) : Px(38));
     }
 
     /// <summary>Gegenstation und gewählten Schritt anzeigen.</summary>
@@ -275,7 +275,7 @@ internal sealed class QsoPanel : Panel
         get
         {
             var room = questionText.ClientSize;
-            var need = TextRenderer.MeasureText(questionText.Text, questionText.Font, new Size(room.Width, 1000), TextFormatFlags.WordBreak);
+            var need = TextRenderer.MeasureText(questionText.Text, questionText.Font, new Size(room.Width, Px(1000)), TextFormatFlags.WordBreak);
             return need.Width <= room.Width && need.Height <= room.Height && cancel.Right <= question.Width && (runner.Pause is null || resume.Left >= 0 && resume.Right <= cancel.Left && resume.Width >= TextRenderer.MeasureText(resume.Text, resume.Font).Width)
                 && (questionText.Bottom <= cancel.Top || questionText.Right <= (runner.Pause is not null ? resume.Left : cancel.Left));
         }
@@ -306,9 +306,9 @@ internal sealed class QsoPanel : Panel
         {
             FtxLook.Row(e, s, null, false);
             var row = e.Bounds;
-            FtxLook.Text(e.Graphics, FtxLook.Clock(s), FtxLook.List, new Rectangle(row.X + 14, row.Y, 54, row.Height), t.Muted);
-            FtxLook.Text(e.Graphics, own ? "TX" : FtxLook.Snr(s), FtxLook.List, new Rectangle(row.X + 66, row.Y, 32, row.Height), own ? FtxLook.Own : t.Text, TextFormatFlags.Right);
-            FtxLook.Message(e.Graphics, s, FtxLook.List, FtxLook.ListBold, Rectangle.FromLTRB(row.X + 112, row.Y, DrawPower(e.Graphics, s, row), row.Bottom));
+            FtxLook.Text(e.Graphics, FtxLook.Clock(s), FtxLook.List, new Rectangle(row.X + Px(14), row.Y, Px(54), row.Height), t.Muted);
+            FtxLook.Text(e.Graphics, own ? "TX" : FtxLook.Snr(s), FtxLook.List, new Rectangle(row.X + Px(66), row.Y, Px(32), row.Height), own ? FtxLook.Own : t.Text, TextFormatFlags.Right);
+            FtxLook.Message(e.Graphics, s, FtxLook.List, FtxLook.ListBold, Rectangle.FromLTRB(row.X + Px(112), row.Y, DrawPower(e.Graphics, s, row), row.Bottom));
             return;
         }
         FillRow(e, s, list.BackColor);
@@ -316,8 +316,8 @@ internal sealed class QsoPanel : Panel
         using var bold = new Font("Segoe UI Semibold", 9f);
         for (int i = 0; i < cells.Length; i++)
         {
-            int right = i + 1 < Columns.Length ? e.Bounds.X + Columns[i + 1] - 4 : DrawPower(e.Graphics, s, e.Bounds);
-            var r = Rectangle.FromLTRB(e.Bounds.X + Columns[i], e.Bounds.Y, Math.Max(e.Bounds.X + Columns[i] + 10, right), e.Bounds.Bottom);
+            int right = i + 1 < Columns.Length ? e.Bounds.X + Columns[i + 1] - Px(4) : DrawPower(e.Graphics, s, e.Bounds);
+            var r = Rectangle.FromLTRB(e.Bounds.X + Columns[i], e.Bounds.Y, Math.Max(e.Bounds.X + Columns[i] + Px(10), right), e.Bounds.Bottom);
             TextRenderer.DrawText(e.Graphics, cells[i], i == 2 ? bold : list.Font, r, i == 2 ? MessageColor(s.Message) : t.Text,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
         }
@@ -326,10 +326,10 @@ internal sealed class QsoPanel : Panel
     /// <summary>Leistung einer eigenen Sendung rechtsbündig in der Zeile. Liefert, wo der Text davor enden muss.</summary>
     private static int DrawPower(Graphics g, FtxSpot s, Rectangle row)
     {
-        if (s.Power is not { Text.Length: > 0 } power) return row.Right - 4;
+        if (s.Power is not { Text.Length: > 0 } power) return row.Right - Px(4);
         int width = FtxLook.Width(g, power.Text, FtxLook.Small);
-        FtxLook.Text(g, power.Text, FtxLook.Small, new Rectangle(row.Right - 8 - width, row.Y, width + 1, row.Height), Theme.Current.Muted);
-        return row.Right - 16 - width;
+        FtxLook.Text(g, power.Text, FtxLook.Small, new Rectangle(row.Right - Px(8) - width, row.Y, width + 1, row.Height), Theme.Current.Muted);
+        return row.Right - Px(16) - width;
     }
 
     /// <summary>Für den Selbsttest: Leistung der letzten eigenen Sendung.</summary>
@@ -348,15 +348,15 @@ internal sealed class QsoPanel : Panel
         bool own = FtxLook.IsSent(s), mine = FtxLook.IsMine(s);
         // Oben rechts, wie stark: Empfangenes in dB, eigene Sendung mit ihrer Leistung
         string head = FtxLook.Clock(s) + (own ? "   " + L.T("gesendet") : ""), strength = own ? s.Power?.Text ?? "" : FtxLook.Snr(s) + " dB", body = FtxLook.Body(s);
-        int room = e.Bounds.Width - 16;
-        int width = Math.Min(room, Math.Max(Math.Min(210, room), 26 + Math.Max(FtxLook.Width(g, head, FtxLook.Small) + 14 + FtxLook.Width(g, strength, FtxLook.Small), FtxLook.Width(g, body, FtxLook.LargeBold))));
-        var r = new Rectangle(own ? e.Bounds.Right - 8 - width : e.Bounds.X + 8, e.Bounds.Y + 3, width, e.Bounds.Height - 6);
+        int room = e.Bounds.Width - Px(16);
+        int width = Math.Min(room, Math.Max(Math.Min(Px(210), room), Px(26) + Math.Max(FtxLook.Width(g, head, FtxLook.Small) + Px(14) + FtxLook.Width(g, strength, FtxLook.Small), FtxLook.Width(g, body, FtxLook.LargeBold))));
+        var r = new Rectangle(own ? e.Bounds.Right - Px(8) - width : e.Bounds.X + Px(8), e.Bounds.Y + Px(3), width, e.Bounds.Height - Px(6));
         var fill = own ? FtxLook.Tint(FtxLook.Own, 0.2f) : mine ? FtxLook.Tint(t.Danger, 0.35f) : t.Surface2;
         FtxLook.Box(g, r, fill, (e.State & DrawItemState.Selected) != 0 && bubbles.Focused ? t.Accent : fill, 8);
         var quiet = mine ? Theme.Mix(t.Muted, t.Text, 0.5f) : t.Muted;
-        FtxLook.Text(g, head, FtxLook.Small, new Rectangle(r.X + 12, r.Y + 3, r.Width - 16, 16), quiet);
-        FtxLook.Text(g, strength, FtxLook.Small, new Rectangle(r.X + 12, r.Y + 3, r.Width - 24, 16), quiet, TextFormatFlags.Right);
-        FtxLook.Text(g, body, FtxLook.LargeBold, new Rectangle(r.X + 12, r.Y + 18, r.Width - 16, 21), FtxLook.IsCq(s) && !own ? t.Success : t.Text);
+        FtxLook.Text(g, head, FtxLook.Small, new Rectangle(r.X + Px(12), r.Y + Px(3), r.Width - Px(16), Px(16)), quiet);
+        FtxLook.Text(g, strength, FtxLook.Small, new Rectangle(r.X + Px(12), r.Y + Px(3), r.Width - Px(24), Px(16)), quiet, TextFormatFlags.Right);
+        FtxLook.Text(g, body, FtxLook.LargeBold, new Rectangle(r.X + Px(12), r.Y + Px(18), r.Width - Px(16), Px(21)), FtxLook.IsCq(s) && !own ? t.Success : t.Text);
     }
 
     /// <summary>Zeilenhintergrund: Meldungen an das eigene Rufzeichen rot hinterlegt.</summary>

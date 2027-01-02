@@ -15,8 +15,8 @@ internal sealed class LogEntryDialog : Form
     private readonly QsoRecord source;
     private readonly TextBox call = Box(160, 20), time = Box(160, 16), mhz = Box(160, 14), sent = Box(70, 10), received = Box(70, 10),
         locator = Box(110, 12), name = Box(300, 60), qth = Box(300, 60), power = Box(70, 8), comment = Box(300, 200);
-    private readonly ModernCombo mode = new() { Width = 160 };
-    private readonly Label error = new() { AutoSize = false, Size = new Size(460, 36), Location = new Point(20, 436) };
+    private readonly ModernCombo mode = new() { Width = Px(160) };
+    private readonly Label error = new() { AutoSize = false, Size = new Size(Px(460), Px(36)), Location = new Point(Px(20), Px(436)) };
     private readonly string timeText, mhzText;
 
     /// <summary>Übernommene Angaben, erst nach „Speichern“.</summary>
@@ -29,7 +29,7 @@ internal sealed class LogEntryDialog : Form
         Text = isNew ? L.T("Kontakt eintragen") : L.T("Kontakt bearbeiten");
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(500, 530);
+        ClientSize = new Size(Px(500), Px(530));
         BackColor = t.Surface; ForeColor = t.Text; Font = new Font("Segoe UI", 9.5f);
         HandleCreated += (_, _) => Theme.ApplyTitleBar(this, t.IsDark);
 
@@ -43,14 +43,14 @@ internal sealed class LogEntryDialog : Form
         sent.Text = record["RST_SENT"]; received.Text = record["RST_RCVD"];
         locator.Text = record["GRIDSQUARE"]; name.Text = record["NAME"]; qth.Text = record["QTH"]; power.Text = record["TX_PWR"]; comment.Text = record["COMMENT"];
 
-        int y = 18;
+        int y = Px(18);
         void Row(string label, Control c)
         {
-            c.Location = new Point(180, y);
-            Controls.Add(new Label { Text = label, AutoSize = true, Location = new Point(20, y + 4) });
+            c.Location = new Point(Px(180), y);
+            Controls.Add(new Label { Text = label, AutoSize = true, Location = new Point(Px(20), y + Px(4)) });
             Controls.Add(c);
             c.AccessibleName = label;
-            y += 37;
+            y += Px(37);
         }
         Row(L.T("Rufzeichen"), call);
         Row(L.T("Beginn (UTC)"), time);
@@ -68,15 +68,15 @@ internal sealed class LogEntryDialog : Form
 
         var ok = new ModernButton(L.T("Speichern"), ButtonKind.Primary);
         var cancel = new ModernButton(L.T("Abbrechen")) { DialogResult = DialogResult.Cancel };
-        cancel.Location = new Point(480 - cancel.Width, 480);
-        ok.Location = new Point(cancel.Left - ok.Width - 8, 480);
+        cancel.Location = new Point(Px(480) - cancel.Width, Px(480));
+        ok.Location = new Point(cancel.Left - ok.Width - Px(8), Px(480));
         ok.Click += (_, _) => Accept();
         Controls.AddRange([error, ok, cancel]);
         AcceptButton = ok; CancelButton = cancel;
         ThemeControls.Apply(this);
     }
 
-    private static TextBox Box(int width, int length) => new() { Width = width, MaxLength = length, BorderStyle = BorderStyle.FixedSingle };
+    private static TextBox Box(int width, int length) => new() { Width = Px(width), MaxLength = length, BorderStyle = BorderStyle.FixedSingle };
 
     private void Accept()
     {

@@ -17,7 +17,8 @@ namespace Ft991aBackup
         private readonly float[] eqLevel = new float[EqBands], eqPeak = new float[EqBands];
         private int eqTick;
         private static readonly string[] Names = { "Oszilloskop", "NF-Kurve", "NF-Pegel", "Equalizer" };
-        private const int Ring = 32768, LabelH = 14;
+        private const int Ring = 32768;
+        private static readonly int LabelH = Px(14);
         /// <summary>Zeitbasis des Oszilloskops: Abtastwerte je Pixel (Mausrad).</summary>
         private static readonly int[] Steps = { 1, 2, 4, 8, 16, 32, 64 };
         private int timeBase;
@@ -32,7 +33,7 @@ namespace Ft991aBackup
         private double level, peak;
         private bool active;
         private readonly Timer refresh = new Timer { Interval = 50 };
-        private readonly Font f11 = new Font("Segoe UI", 11f, GraphicsUnit.Pixel);
+        private readonly Font f11 = PixelFont("Segoe UI", 11f);
         private readonly ToolTip tip = new ModernTip();
         private int mode;
 
@@ -87,7 +88,7 @@ namespace Ft991aBackup
         public AudioScope()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            Size = new Size(150, RadioDisplay.HeaderBoxHeight);
+            Size = new Size(Px(150), RadioDisplay.HeaderBoxHeight);
             WheelFilter.Scopes.Add(this);
 
             if (!filterAdded) { Application.AddMessageFilter(new WheelFilter()); filterAdded = true; }
@@ -160,12 +161,12 @@ namespace Ft991aBackup
             using (var face = new GraphicsPath())
             {
                 float w = Width - 1, h = Height - 1;
-                face.AddArc(0, 0, 12, 12, 180, 90); face.AddArc(w - 12, 0, 12, 12, 270, 90);
-                face.AddArc(w - 12, h - 12, 12, 12, 0, 90); face.AddArc(0, h - 12, 12, 12, 90, 90); face.CloseFigure();
+                face.AddArc(0, 0, Px(12), Px(12), 180, 90); face.AddArc(w - Px(12), 0, Px(12), Px(12), 270, 90);
+                face.AddArc(w - Px(12), h - Px(12), Px(12), Px(12), 0, 90); face.AddArc(0, h - Px(12), Px(12), Px(12), 90, 90); face.CloseFigure();
                 using (var b = new SolidBrush(Color.Black)) g.FillPath(b, face);
                 g.SetClip(face);
             }
-            var area = new RectangleF(2, 2, Width - 4, Height - LabelH - 4);
+            var area = new RectangleF(Px(2), Px(2), Width - Px(4), Height - LabelH - Px(4));
             using (var grid = new Pen(Color.FromArgb(70, 76, 86), 1f) { DashStyle = DashStyle.Dot })
             {
                 for (int k = 1; k < 4; k++) { float x = area.X + area.Width * k / 4f; g.DrawLine(grid, x, area.Top, x, area.Bottom); }
@@ -226,7 +227,7 @@ namespace Ft991aBackup
 
                 spanText = (ms < 10 ? ms.ToString("0.0") : ms.ToString("0")) + " ms";
 
-                if (gain > 1.5f) using (var gf = new Font("Segoe UI", 7f)) TextRenderer.DrawText(g, "×" + gain.ToString("0"), gf, new Point((int)area.X + 2, (int)area.Y + 1), Color.FromArgb(120, trace));
+                if (gain > 1.5f) using (var gf = new Font("Segoe UI", 7f)) TextRenderer.DrawText(g, "×" + gain.ToString("0"), gf, new Point((int)area.X + Px(2), (int)area.Y + 1), Color.FromArgb(120, trace));
                 if (pts != null && pts.Length > 1) using (var p = new Pen(trace, 1.2f)) g.DrawLines(p, pts);
             }
             else if (on && mode == 1 && spec != null && spec.Length > 1)
@@ -249,17 +250,17 @@ namespace Ft991aBackup
                     double db = a > 0 ? 20 * Math.Log10(a) : -60;
                     return (float)(area.Width * Math.Max(0, Math.Min(1, (db + 60) / 60)));
                 };
-                var bar = new RectangleF(area.X + 4, area.Top + area.Height / 2 - 7, area.Width - 8, 14);
+                var bar = new RectangleF(area.X + Px(4), area.Top + area.Height / 2 - Px(7), area.Width - Px(8), Px(14));
                 using (var b = new SolidBrush(Color.FromArgb(30, 34, 40))) g.FillRectangle(b, bar);
                 float lw = dbx(lv) * bar.Width / area.Width;
                 float hot = bar.Width * 54 / 60f;
                 using (var b = new SolidBrush(Color.FromArgb(60, 140, 230))) g.FillRectangle(b, bar.X, bar.Y, Math.Min(lw, hot), bar.Height);
                 if (lw > hot) using (var b = new SolidBrush(Color.FromArgb(226, 75, 74))) g.FillRectangle(b, bar.X + hot, bar.Y, lw - hot, bar.Height);
                 float px = bar.X + dbx(pk) * bar.Width / area.Width;
-                using (var p = new Pen(pk >= 0.5 ? Color.FromArgb(226, 75, 74) : Color.FromArgb(220, 225, 232), 2f)) g.DrawLine(p, px, bar.Y - 2, px, bar.Bottom + 2);
+                using (var p = new Pen(pk >= 0.5 ? Color.FromArgb(226, 75, 74) : Color.FromArgb(220, 225, 232), Px(2f))) g.DrawLine(p, px, bar.Y - Px(2), px, bar.Bottom + Px(2));
                 double pdb = pk > 0 ? 20 * Math.Log10(pk) : -60;
                 using (var b = new SolidBrush(Color.FromArgb(174, 182, 194)))
-                    g.DrawString(L.F("Spitze {0:0} dB", Math.Max(-60, pdb)), f11, b, bar.X, bar.Bottom + 2);
+                    g.DrawString(L.F("Spitze {0:0} dB", Math.Max(-60, pdb)), f11, b, bar.X, bar.Bottom + Px(2));
             }
             using (var b = new SolidBrush(Color.FromArgb(120, 128, 140)))
             using (var sfC = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
@@ -293,7 +294,7 @@ namespace Ft991aBackup
         private void DrawEqualizer(Graphics g, RectangleF area)
         {
             g.SmoothingMode = SmoothingMode.None;
-            const float gap = 2;
+            float gap = Px(2);
             float bw = (area.Width - 2 - gap * (EqBands - 1)) / EqBands, sh = area.Height / EqSegments;
             for (int b = 0; b < EqBands; b++)
             {

@@ -71,7 +71,7 @@ namespace Ft991aBackup.Satellites
             {
                 if (Beside) return new RectangleF(Width / 2f + (Width / 2f - Height) / 2, 0, Height, Height);
                 float d = Math.Min(Width, Height) * 0.34f;
-                return d < 64 ? RectangleF.Empty : new RectangleF(Width - d, Height - d, d, d);
+                return d < Px(64) ? RectangleF.Empty : new RectangleF(Width - d, Height - d, d, d);
             }
         }
 
@@ -98,7 +98,7 @@ namespace Ft991aBackup.Satellites
             if (drag is { } from)
             {
                 float perPixel = (float)(180 / Math.PI) / (Large.Width / 2 * zoom);
-                if (!dragged && Math.Abs(e.X - from.X) + Math.Abs(e.Y - from.Y) < 4) return;
+                if (!dragged && Math.Abs(e.X - from.X) + Math.Abs(e.Y - from.Y) < Px(4)) return;
                 dragged = turned = true;
                 double lat = Math.Clamp(dragMiddle.Lat + (e.Y - from.Y) * perPixel, -85, 85);
                 middle = new GeoPoint(lat, dragMiddle.Lon - (e.X - from.X) * perPixel / Math.Max(0.3, Math.Cos(dragMiddle.Lat * Math.PI / 180)));
@@ -143,20 +143,20 @@ namespace Ft991aBackup.Satellites
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            if (!hasPass || Width < 30 || Height < 30) return;
+            if (!hasPass || Width < Px(30) || Height < Px(30)) return;
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             var small = Inset;
             if (SkyLarge) Sky(g, Large, false); else Earth(g, Large, false);
             if (small.IsEmpty) return;
-            using (var b = new SolidBrush(Theme.Current.Surface)) g.FillEllipse(b, RectangleF.Inflate(small, 5, 5));
+            using (var b = new SolidBrush(Theme.Current.Surface)) g.FillEllipse(b, RectangleF.Inflate(small, Px(5), Px(5)));
             if (SkyLarge) Earth(g, small, true); else Sky(g, small, true);
         }
 
         private void Earth(Graphics g, RectangleF box, bool small)
         {
             var t = Theme.Current;
-            var view = RectangleF.Inflate(box, -2, -2);
+            var view = RectangleF.Inflate(box, -Px(2), -Px(2));
             var center = small ? home : middle;
             float cx = view.X + view.Width / 2, cy = view.Y + view.Height / 2, r = view.Width / 2 * (small ? 1 : zoom);
             var globe = new Globe(center, cx, cy, r);
@@ -190,16 +190,16 @@ namespace Ft991aBackup.Satellites
                 var ring = Globe.Circle(s, s.Footprint);
                 using (var p = new Pen(Color.FromArgb(210, sat), small ? 1f : 1.4f)) globe.Draw(g, p, ring.Append(ring[0]).ToArray());
             }
-            using (var p = new Pen(t.Accent, small ? 1.6f : 2.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round }) globe.Draw(g, p, path);
-            if (globe.Project(home, out var h)) Dot(g, h, small ? 2.5f : 4, t.Warn);
-            if (below is { } at && globe.Project(at, out var q)) Dot(g, q, small ? 3 : 5.5f, sat);
+            using (var p = new Pen(t.Accent, small ? Px(1.6f) : Px(2.6f)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round }) globe.Draw(g, p, path);
+            if (globe.Project(home, out var h)) Dot(g, h, small ? Px(2.5f) : Px(4), t.Warn);
+            if (below is { } at && globe.Project(at, out var q)) Dot(g, q, small ? Px(3) : Px(5.5f), sat);
             g.Restore(state);
             using (var p = new Pen(Theme.Mix(t.Surface, t.IsDark ? t.Accent : t.Muted, 0.45f), 1.2f)) g.DrawEllipse(p, view);
         }
 
         private static void Dot(Graphics g, PointF at, float r, Color color)
         {
-            using (var b = new SolidBrush(Color.White)) g.FillEllipse(b, at.X - r - 1.5f, at.Y - r - 1.5f, 2 * r + 3, 2 * r + 3);
+            using (var b = new SolidBrush(Color.White)) g.FillEllipse(b, at.X - r - Px(1.5f), at.Y - r - Px(1.5f), 2 * r + Px(3), 2 * r + Px(3));
             using (var b = new SolidBrush(color)) g.FillEllipse(b, at.X - r, at.Y - r, 2 * r, 2 * r);
         }
 
@@ -207,7 +207,7 @@ namespace Ft991aBackup.Satellites
         private void Sky(Graphics g, RectangleF box, bool small)
         {
             var t = Theme.Current;
-            float r = box.Width / 2 - (small ? 11 : 15), cx = box.X + box.Width / 2, cy = box.Y + box.Height / 2;
+            float r = box.Width / 2 - (small ? Px(11) : Px(15)), cx = box.X + box.Width / 2, cy = box.Y + box.Height / 2;
             PointF At(double az, double el) { var (s, c) = Math.SinCos(az * Math.PI / 180); double d = r * (90 - Math.Max(0, el)) / 90; return new PointF(cx + (float)(d * s), cy - (float)(d * c)); }
             using (var b = new SolidBrush(Theme.Mix(t.Surface, t.Surface2, small ? 1f : 0.7f))) g.FillEllipse(b, cx - r, cy - r, 2 * r, 2 * r);
             using (var p = new Pen(t.Border))
@@ -216,14 +216,14 @@ namespace Ft991aBackup.Satellites
                 g.DrawLine(p, cx - r, cy, cx + r, cy);
                 g.DrawLine(p, cx, cy - r, cx, cy + r);
             }
-            float off = small ? 6 : 8;
+            float off = small ? Px(6) : Px(8);
             foreach (var (name, az) in new[] { ("N", 0), ("O", 90), ("S", 180), ("W", 270) })
             {
                 var (s, c) = Math.SinCos(az * Math.PI / 180.0);
-                TextRenderer.DrawText(g, L.T(name), small ? Tiny : Small, new Rectangle((int)Math.Round(cx + (r + off) * s) - 10, (int)Math.Round(cy - (r + off) * c) - 8, 20, 16), t.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, L.T(name), small ? Tiny : Small, new Rectangle((int)Math.Round(cx + (r + off) * s) - Px(10), (int)Math.Round(cy - (r + off) * c) - Px(8), Px(20), Px(16)), t.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             }
             var points = track.Select(p => At(p.Az, p.El)).ToArray();
-            float w = small ? 1.8f : 2.6f, a = small ? 0.75f : 1.1f;
+            float w = small ? Px(1.8f) : Px(2.6f), a = Px(small ? 0.75f : 1.1f);
             using (var p = new Pen(t.Accent, w) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round }) g.DrawLines(p, points);
             using (var b = new SolidBrush(t.Accent))
             {
@@ -234,7 +234,7 @@ namespace Ft991aBackup.Satellites
                 PointF Tip(double turn, double len) => new(end.X + (float)(len * a * Math.Cos(angle + turn)), end.Y + (float)(len * a * Math.Sin(angle + turn)));
                 g.FillPolygon(b, new[] { Tip(0, 5), Tip(2.5, 8), Tip(-2.5, 8) });
             }
-            if (runs && look is { Elevation: > 0 } l) Dot(g, At(l.Azimuth, l.Elevation), small ? 3.5f : 5.5f, t.Success);
+            if (runs && look is { Elevation: > 0 } l) Dot(g, At(l.Azimuth, l.Elevation), small ? Px(3.5f) : Px(5.5f), t.Success);
         }
     }
 }

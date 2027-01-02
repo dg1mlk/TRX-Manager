@@ -18,23 +18,23 @@ namespace Ft991aBackup
     {
         private readonly FlowLayoutPanel bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true };
         private readonly ScopeView view = new ScopeView { Dock = DockStyle.Fill };
-        private readonly Label title = new Label { Text = L.T("Band-Scope"), AutoSize = true, Font = new Font("Segoe UI Semibold", 9.5f), Margin = new Padding(4, 8, 12, 0) };
-        private readonly ModernButton btnOn = new ModernButton(L.T("Scope")) { Width = 74, Height = 28, Margin = new Padding(0, 2, 12, 0) };
-        private readonly ModernButton btnMode = new ModernButton("CENT") { Width = 64, Height = 28, Margin = new Padding(0, 2, 12, 0) };
+        private readonly Label title = new Label { Text = L.T("Band-Scope"), AutoSize = true, Font = new Font("Segoe UI Semibold", 9.5f), Margin = new Padding(Px(4), Px(8), Px(12), 0) };
+        private readonly ModernButton btnOn = new ModernButton(L.T("Scope")) { Width = Px(74), Height = Px(28), Margin = new Padding(0, Px(2), Px(12), 0) };
+        private readonly ModernButton btnMode = new ModernButton("CENT") { Width = Px(64), Height = Px(28), Margin = new Padding(0, Px(2), Px(12), 0) };
         private readonly ModernButton[] spanButtons = new ModernButton[IcomScope.Spans.Length];
-        private readonly Label info = new Label { AutoSize = true, Margin = new Padding(8, 8, 0, 0) };
+        private readonly Label info = new Label { AutoSize = true, Margin = new Padding(Px(8), Px(8), 0, 0) };
         // Darstellung wie am Gerät: Referenzpegel, Geschwindigkeit, VBW, HOLD (werden vom Gerät gelesen)
-        private readonly Label refLabel = new Label { AutoSize = true, Margin = new Padding(12, 8, 4, 0), Text = "REF –" };
+        private readonly Label refLabel = new Label { AutoSize = true, Margin = new Padding(Px(12), Px(8), Px(4), 0), Text = "REF –" };
         /// <summary>REF folgt dem Rauschen (ab Werk an). Verstellt wird das Gerät, siehe <see cref="ScopeReference"/>.</summary>
-        private readonly ModernButton btnRefAuto = new ModernButton("Auto") { Width = 54, Height = 28, Margin = new Padding(0, 2, 4, 0) };
-        private readonly ModernButton btnRefDown = new ModernButton("−") { Width = 30, Height = 28, Margin = new Padding(0, 2, 2, 0) };
-        private readonly ModernButton btnRefUp = new ModernButton("+") { Width = 30, Height = 28, Margin = new Padding(0, 2, 10, 0) };
-        private readonly ModernButton btnSpeed = new ModernButton("MID") { Width = 58, Height = 28, Margin = new Padding(0, 2, 4, 0) };
-        private readonly ModernButton btnVbw = new ModernButton("VBW") { Width = 74, Height = 28, Margin = new Padding(0, 2, 4, 0) };
-        private readonly ModernButton btnHold = new ModernButton("HOLD") { Width = 62, Height = 28, Margin = new Padding(0, 2, 12, 0) };
+        private readonly ModernButton btnRefAuto = new ModernButton("Auto") { Width = Px(54), Height = Px(28), Margin = new Padding(0, Px(2), Px(4), 0) };
+        private readonly ModernButton btnRefDown = new ModernButton("−") { Width = Px(30), Height = Px(28), Margin = new Padding(0, Px(2), Px(2), 0) };
+        private readonly ModernButton btnRefUp = new ModernButton("+") { Width = Px(30), Height = Px(28), Margin = new Padding(0, Px(2), Px(10), 0) };
+        private readonly ModernButton btnSpeed = new ModernButton("MID") { Width = Px(58), Height = Px(28), Margin = new Padding(0, Px(2), Px(4), 0) };
+        private readonly ModernButton btnVbw = new ModernButton("VBW") { Width = Px(74), Height = Px(28), Margin = new Padding(0, Px(2), Px(4), 0) };
+        private readonly ModernButton btnHold = new ModernButton("HOLD") { Width = Px(62), Height = Px(28), Margin = new Padding(0, Px(2), Px(12), 0) };
         // Mittelung (Menüeinstellung am Gerät): nur, wenn die Menünummer für das Gerät belegt ist
-        private readonly ModernButton btnAvg = new ModernButton("AVG –") { Width = 74, Height = 28, Margin = new Padding(0, 2, 4, 0) };
-        private readonly ModernButton btnReset = new ModernButton("↺") { Width = 30, Height = 28, Margin = new Padding(0, 2, 4, 0) };
+        private readonly ModernButton btnAvg = new ModernButton("AVG –") { Width = Px(74), Height = Px(28), Margin = new Padding(0, Px(2), Px(4), 0) };
+        private readonly ModernButton btnReset = new ModernButton("↺") { Width = Px(30), Height = Px(28), Margin = new Padding(0, Px(2), Px(4), 0) };
         private int refHalfDb = int.MinValue, speed = -1, vbw = -1, hold = -1;
         private string averaging;
         private readonly ScopeReference reference = new ScopeReference();
@@ -65,16 +65,16 @@ namespace Ft991aBackup
             this.store = store;
             store.Load();
             Dock = DockStyle.Top;
-            Height = 250;
+            Height = Px(250);
             DoubleBuffered = ResizeRedraw = true;
-            Padding = new Padding(10, 4, 10, 8);
+            Padding = new Padding(Px(10), Px(4), Px(10), Px(8));
             bar.Controls.Add(title);
             bar.Controls.Add(btnOn);
             bar.Controls.Add(btnMode);
             for (int i = 0; i < spanButtons.Length; i++)
             {
                 int s = IcomScope.Spans[i];
-                var b = new ModernButton("±" + SpanText(s)) { Width = 62, Height = 28, Margin = new Padding(0, 2, 4, 0) };
+                var b = new ModernButton("±" + SpanText(s)) { Width = Px(62), Height = Px(28), Margin = new Padding(0, Px(2), Px(4), 0) };
                 b.Click += (o, e) => SetSpan(s);
                 spanButtons[i] = b;
                 bar.Controls.Add(b);
@@ -335,8 +335,8 @@ namespace Ft991aBackup
                 Cursor = Cursors.Cross;
             }
 
-            private int SpecH { get { return Math.Max(40, (Height - 20) * 2 / 5); } }
-            private int LabelH { get { return 18; } }
+            private int SpecH { get { return Math.Max(Px(40), (Height - Px(20)) * 2 / 5); } }
+            private int LabelH { get { return Px(18); } }
 
             public void Clear()
             {
@@ -381,7 +381,7 @@ namespace Ft991aBackup
                 if (b <= a) b = a + 1;
                 int m = 0;
                 for (int i = a; i < b && i < d.Length; i++) if (d[i] > m) m = d[i];
-                return Math.Min(160, m);
+                return Math.Min(Px(160), m);
             }
 
             private void Blit()
@@ -433,8 +433,8 @@ namespace Ft991aBackup
                 using (var face = new GraphicsPath())
                 {
                     float w = Width - 1, h = Height - LabelH - 1;
-                    face.AddArc(0, 0, 10, 10, 180, 90); face.AddArc(w - 10, 0, 10, 10, 270, 90);
-                    face.AddArc(w - 10, h - 10, 10, 10, 0, 90); face.AddArc(0, h - 10, 10, 10, 90, 90); face.CloseFigure();
+                    face.AddArc(0, 0, Px(10), Px(10), 180, 90); face.AddArc(w - Px(10), 0, Px(10), Px(10), 270, 90);
+                    face.AddArc(w - Px(10), h - Px(10), Px(10), Px(10), 0, 90); face.AddArc(0, h - Px(10), Px(10), Px(10), 90, 90); face.CloseFigure();
                     using (var b = new SolidBrush(Color.Black)) g.FillPath(b, face);
                     g.SetClip(face);
                 }
@@ -449,7 +449,7 @@ namespace Ft991aBackup
                 {
                     int w = Width - 2;
                     var pts = new PointF[w];
-                    for (int x = 0; x < w; x++) pts[x] = new PointF(x + 1, (float)(specH - Level(d, x, w) / 160.0 * (specH - 3)));
+                    for (int x = 0; x < w; x++) pts[x] = new PointF(x + 1, (float)(specH - Level(d, x, w) / 160.0 * (specH - Px(3))));
                     using (var p = new Pen(SpectrumColors.Line, 1.2f)) g.DrawLines(p, pts);
                 }
                 if (highHz > lowHz && MarkerHz >= lowHz && MarkerHz <= highHz)
@@ -462,9 +462,9 @@ namespace Ft991aBackup
                     using (var p = new Pen(Color.FromArgb(140, 255, 255, 255), 1f)) g.DrawLine(p, hoverX, 1, hoverX, Height - LabelH);
                     string t = (HzAt(hoverX) / 1e6).ToString("0.00000", CultureInfo.CurrentCulture) + " MHz";
                     var sz = g.MeasureString(t, f9);
-                    float tx = Math.Min(Width - sz.Width - 4, hoverX + 6);
-                    using (var bg = new SolidBrush(Color.FromArgb(180, 0, 0, 0))) g.FillRectangle(bg, tx - 2, 3, sz.Width + 4, sz.Height);
-                    using (var tb = new SolidBrush(Color.White)) g.DrawString(t, f9, tb, tx, 3);
+                    float tx = Math.Min(Width - sz.Width - Px(4), hoverX + Px(6));
+                    using (var bg = new SolidBrush(Color.FromArgb(180, 0, 0, 0))) g.FillRectangle(bg, tx - Px(2), Px(3), sz.Width + Px(4), sz.Height);
+                    using (var tb = new SolidBrush(Color.White)) g.DrawString(t, f9, tb, tx, Px(3));
                 }
                 bool noData = line == null || line.Data == null;
                 if (noData)
@@ -481,10 +481,10 @@ namespace Ft991aBackup
                     using (var sfC = new StringFormat { Alignment = StringAlignment.Center })
                     using (var sfR = new StringFormat { Alignment = StringAlignment.Far })
                     {
-                        float y = Height - LabelH + 2;
-                        g.DrawString((lowHz / 1e6).ToString("0.000", CultureInfo.CurrentCulture), f9, b, 2, y);
+                        float y = Height - LabelH + Px(2);
+                        g.DrawString((lowHz / 1e6).ToString("0.000", CultureInfo.CurrentCulture), f9, b, Px(2), y);
                         g.DrawString(((lowHz + highHz) / 2 / 1e6).ToString("0.000", CultureInfo.CurrentCulture), f9, b, Width / 2f, y, sfC);
-                        g.DrawString((highHz / 1e6).ToString("0.000", CultureInfo.CurrentCulture), f9, b, Width - 2, y, sfR);
+                        g.DrawString((highHz / 1e6).ToString("0.000", CultureInfo.CurrentCulture), f9, b, Width - Px(2), y, sfR);
                     }
             }
 

@@ -293,13 +293,13 @@ namespace Ft991aBackup
             Text = L.T("Update verfügbar");
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(680, 500);
+            ClientSize = new Size(Px(680), Px(500));
             BackColor = t.Surface; ForeColor = t.Text; Font = new Font("Segoe UI", 9.5f);
             HandleCreated += (s, e) => Theme.ApplyTitleBar(this, t.IsDark);
 
             var head = new Label
             {
-                Dock = DockStyle.Top, Height = 76, Padding = new Padding(20, 16, 20, 0), Font = new Font("Segoe UI Semibold", 12f),
+                Dock = DockStyle.Top, Height = Px(76), Padding = new Padding(Px(20), Px(16), Px(20), 0), Font = new Font("Segoe UI Semibold", 12f),
                 Text = L.F("Version {0} ist verfügbar (installiert: {1})", r.Display, AppInfo.Version) + "\n" + L.T("Das bringt das Update:")
             };
             var notes = new TextBox
@@ -308,9 +308,9 @@ namespace Ft991aBackup
                 BackColor = t.LogBg, ForeColor = t.Text, Font = new Font("Segoe UI", 9.5f),
                 Text = Updater.FormatNotes(r.Notes)
             };
-            var notesHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(20, 0, 20, 10), BackColor = t.Surface };
+            var notesHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(Px(20), 0, Px(20), Px(10)), BackColor = t.Surface };
             notesHost.Controls.Add(notes);
-            var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 56, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(16, 10, 16, 10), BackColor = t.Surface };
+            var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, MinimumSize = new Size(0, Px(56)), FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(Px(16), Px(10), Px(16), Px(10)), BackColor = t.Surface };
             var install = new ModernButton(L.T("⬇  Jetzt aktualisieren"), ButtonKind.Primary) { DialogResult = DialogResult.Yes };
             var later = new ModernButton(L.T("Später")) { DialogResult = DialogResult.Cancel };
             var skip = new ModernButton(L.T("Diese Version überspringen"), ButtonKind.Ghost) { DialogResult = DialogResult.Ignore };
@@ -334,12 +334,12 @@ namespace Ft991aBackup
             Text = L.F("Neu in Version {0}", AppInfo.Version);
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(680, 500);
+            ClientSize = new Size(Px(680), Px(500));
             BackColor = t.Surface; ForeColor = t.Text; Font = new Font("Segoe UI", 9.5f);
             HandleCreated += (s, e) => Theme.ApplyTitleBar(this, t.IsDark);
             var head = new Label
             {
-                Dock = DockStyle.Top, Height = 76, Padding = new Padding(20, 16, 20, 0), Font = new Font("Segoe UI Semibold", 12f),
+                Dock = DockStyle.Top, Height = Px(76), Padding = new Padding(Px(20), Px(16), Px(20), 0), Font = new Font("Segoe UI Semibold", 12f),
                 Text = L.F("Das Update auf Version {0} ist installiert.", AppInfo.Version) + "\n" + L.T("Das ist neu:")
             };
             var notes = new TextBox
@@ -347,9 +347,9 @@ namespace Ft991aBackup
                 Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None,
                 BackColor = t.LogBg, ForeColor = t.Text, Font = new Font("Segoe UI", 9.5f), Text = Updater.FormatNotes(notesMarkdown), TabStop = false
             };
-            var notesHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(20, 0, 20, 10), BackColor = t.Surface };
+            var notesHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(Px(20), 0, Px(20), Px(10)), BackColor = t.Surface };
             notesHost.Controls.Add(notes);
-            var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 56, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(16, 10, 16, 10), BackColor = t.Surface };
+            var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, MinimumSize = new Size(0, Px(56)), FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(Px(16), Px(10), Px(16), Px(10)), BackColor = t.Surface };
             var ok = new ModernButton(L.T("OK"), ButtonKind.Primary) { DialogResult = DialogResult.OK };
             var page = new ModernButton(L.T("Auf dg1mlk.de ansehen"), ButtonKind.Ghost);
             page.Click += (s, e) => { Shell.Open(AppInfo.WebUrl); };
@@ -374,34 +374,36 @@ namespace Ft991aBackup
             Text = L.T("Über ") + AppInfo.Name;
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(560, 360);
+            ClientSize = new Size(Px(560), Px(360));
             BackColor = t.Surface; ForeColor = t.Text; Font = new Font("Segoe UI", 9.5f);
             HandleCreated += (s, e) => Theme.ApplyTitleBar(this, t.IsDark);
 
-            var title = new Label { Text = AppInfo.Name, Font = new Font("Bahnschrift SemiBold", 18f), AutoSize = true, Location = new Point(24, 20) };
-            var ver = new Label { Text = L.T("Version ") + AppInfo.Version, ForeColor = t.Muted, AutoSize = true, Location = new Point(26, 60) };
+            var title = new Label { Text = AppInfo.Name, Font = new Font("Bahnschrift SemiBold", 18f), AutoSize = true, Location = new Point(Px(24), Px(20)) };
+            var ver = new Label { Text = L.T("Version ") + AppInfo.Version, ForeColor = t.Muted, AutoSize = true, Location = new Point(Px(26), Px(60)) };
             var text = new Label
             {
-                Location = new Point(24, 92), Size = new Size(510, 120),
+                Location = new Point(Px(24), Px(92)), AutoSize = true, MaximumSize = new Size(Px(510), 0),
                 Text = L.T("Sichern, Bearbeiten und Live-Bedienung von Funkgeräten: Yaesu FT-991A, Icom IC-7300/IC-705/IC-7110 und Kenwood TS-590S.") + "\n\n" +
                        L.T("Copyright © 2026 Markus Kuchler, DG1MLK – alle Rechte vorbehalten. Kostenlos nutzbar, Weitergabe nur mit Zustimmung.") + "\n" +
                        L.T("Die Software wird ohne Gewährleistung bereitgestellt (siehe LICENSE).") + "\n\n" +
                        L.T("Yaesu, Icom und Kenwood sind Marken ihrer jeweiligen Inhaber. Dies ist kein offizielles Produkt dieser Hersteller.")
             };
-            var link = new LinkLabel { Text = AppInfo.WebUrl, AutoSize = true, Location = new Point(24, 222), LinkColor = t.Accent, ActiveLinkColor = t.AccentHover };
+            int y = text.Top + text.GetPreferredSize(text.MaximumSize).Height + Px(12); // je nach Sprache verschieden hoch
+            var link = new LinkLabel { Text = AppInfo.WebUrl, AutoSize = true, Location = new Point(Px(24), y), LinkColor = t.Accent, ActiveLinkColor = t.AccentHover };
             link.LinkClicked += (s, e) => { Shell.Open(AppInfo.WebUrl); };
-            var lic = new LinkLabel { Text = L.T("Lizenz anzeigen"), AutoSize = true, Location = new Point(24, 248), LinkColor = t.Accent, ActiveLinkColor = t.AccentHover };
+            var lic = new LinkLabel { Text = L.T("Lizenz anzeigen"), AutoSize = true, Location = new Point(Px(24), y + Px(26)), LinkColor = t.Accent, ActiveLinkColor = t.AccentHover };
             lic.LinkClicked += (s, e) =>
             {
                 string f = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "LICENSE.txt");
                 Shell.Open(File.Exists(f) ? f : AppInfo.WebUrl);
             };
-            var auto = new CheckBox { Text = L.T("Automatisch nach Updates suchen (beim Start und alle 3 Stunden)"), AutoSize = true, Location = new Point(24, 280), Checked = Updater.AutoCheck, FlatStyle = FlatStyle.Flat };
+            var auto = new CheckBox { Text = L.T("Automatisch nach Updates suchen (beim Start und alle 3 Stunden)"), AutoSize = true, Location = new Point(Px(24), y + Px(58)), Checked = Updater.AutoCheck, FlatStyle = FlatStyle.Flat };
             auto.CheckedChanged += (s, e) => { Updater.AutoCheck = auto.Checked; Updater.SaveState(); };
-            var check = new ModernButton(L.T("Jetzt nach Updates suchen"), ButtonKind.Primary) { Location = new Point(24, 312) };
+            var check = new ModernButton(L.T("Jetzt nach Updates suchen"), ButtonKind.Primary) { Location = new Point(Px(24), y + Px(92)) };
             check.Click += (s, e) => { CheckNow = true; Close(); };
-            var close = new ModernButton(L.T("Schließen")) { Location = new Point(440, 312), DialogResult = DialogResult.Cancel };
+            var close = new ModernButton(L.T("Schließen")) { Location = new Point(Px(440), y + Px(92)), DialogResult = DialogResult.Cancel };
             Controls.AddRange(new Control[] { title, ver, text, link, lic, auto, check, close });
+            ClientSize = new Size(ClientSize.Width, close.Bottom + Px(16));
             CancelButton = close;
         }
     }
