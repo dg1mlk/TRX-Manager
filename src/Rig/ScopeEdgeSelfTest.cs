@@ -83,6 +83,11 @@ namespace Ft991aBackup
                 Check(Wait(() => Sent("27 14 00 00").Length == 1) && Sent("27 16 00 02").Length == 2 && live.EdgeNumbers.Get("0269") == null, "CENT: eigene Nummer nicht zurück");
                 live.LeaveFixed(range, true);
                 Check(Wait(() => Sent("27 14 00 01").Length == 3) && Sent("27 16").Length == 3, "FIX mit eigenen Grenzen ändert die Nummer");
+                var changed = Convert.FromHexString(ScopeEdges.Raw(144300000, 144400000)); // inzwischen am Gerät selbst verstellt
+                sim.Menus[269] = changed;
+                live.ShowFixed(range, relays.LowHz, relays.HighHz);
+                Check(Wait(() => Sent("27 14 00 01").Length == 4) && live.MenuChanges.Entries[0].Before == Convert.ToHexString(changed), "am Gerät geänderte Grenzen nicht als Ausgangswert gemerkt");
+                own = changed;
                 control.SetMenu("0269", live.MenuChanges.Entries[0].Before);
                 Check(Wait(() => live.MenuChanges.Entries.Count == 0) && sim.Menus[269].SequenceEqual(own), "Grenzen nicht zurückgestellt");
 

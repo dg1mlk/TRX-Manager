@@ -4,9 +4,6 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## Unveröffentlicht
 
-### Neu
-- Band-Scope beim IC-7110: „Relais“ zeigt den ganzen Bereich der Relaisausgaben fest an, 145,560 bis 145,800 MHz oder 438,540 bis 439,450 MHz. Bei FIX stellen die Tasten daneben jetzt die Breite von 10 kHz bis 1 MHz ein, „Grenzen …“ nimmt eigene Frequenzen. Gespeicherte Kanäle stehen dann als Marken mit Namen im Scope, ein Klick auf eine Marke ruft den Kanal auf. Geändert werden am Gerät nur die festen Grenzen No.4 des jeweiligen Bereichs, „↺“ stellt sie zurück. Liegt die Empfangsfrequenz außerhalb der Grenzen, steht der Grund im Scope. Mit simuliertem Gerät geprüft, noch nicht am Funkgerät.
-
 ## [0.26] – 2027-01-02
 
 ### Hinweis
@@ -16,6 +13,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Die Aufnahme nach dem Rufton ist ab Werk aus.
 
 ### Neu
+- Band-Scope beim IC-7110: „Relais“ zeigt den ganzen Bereich der Relaisausgaben fest an, 145,560 bis 145,800 MHz oder 438,540 bis 439,450 MHz. Bei FIX stellen die Tasten daneben jetzt die Breite von 10 kHz bis 1 MHz ein, „Grenzen …“ nimmt eigene Frequenzen. Gespeicherte Kanäle stehen dann als Marken mit Namen im Scope, ein Klick auf eine Marke ruft den Kanal auf. Geändert werden am Gerät nur die festen Grenzen No.4 des jeweiligen Bereichs, „↺“ stellt sie zurück. Liegt die Empfangsfrequenz außerhalb der Grenzen, steht der Grund im Scope. Mit simuliertem Gerät geprüft, noch nicht am Funkgerät.
 - Reiter „Conteste“: Contestkalender mit über 50 Contesten von DARC, IARU und anderen Veranstaltern. Oben steht das Wochenende als Zeitstrahl in Ortszeit, darunter die Termine der nächsten zwölf Monate. Rechts stehen zum gewählten Contest Zeiten, Bänder und Austausch. Ein Klick auf ein Band stellt Betriebsart und Frequenz ein, „Ausschreibung öffnen“ führt zum Veranstalter. An gemerkte Conteste erinnert das Programm 15 Minuten vor Beginn. Die Termine rechnet es nach den Regeln der Ausschreibungen und lädt dafür nichts aus dem Internet.
 - Reiter „Satelliten“: Senden über Satelliten mit IC-7110 und IC-705. „Senden vorbereiten“ stellt den Sendeweg auf dem anderen VFO ein und schaltet Split ein, mit CTCSS für SO-50, AO-123 und ISS. Beide Frequenzen folgen dem Doppler, bei SSB/CW-Umsetzern wie RS-44 und FO-29 wandert der Sendeweg mit der Empfangsfrequenz. Gesendet wird nur mit PTT, mit dem Mikrofon am PC oder am Gerät, und nur über dem Horizont, im Umsetzer und im Amateurfunkband. Danach stellt das Programm Split und VFO zurück. Andere Geräte zeigen nur die berechnete Sendefrequenz. Mit simuliertem Gerät geprüft, noch nicht am Funkgerät.
 - SSTV: Über dem empfangenen Bild steht jetzt „Verfahren (Empfang)“. „Automatisch“ erkennt das Verfahren wie bisher am Anfang jedes Bildes. Ist ein Bild schon unterwegs, lässt sich das Verfahren von Hand wählen, dann steigt das Programm mitten im Bild ein. Ein erkannter Bildanfang hat immer Vorrang. Die Liste zum Senden heißt jetzt „Verfahren (Senden)“.

@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Linq;
 
 namespace Ft991aBackup
 {
@@ -30,7 +31,11 @@ namespace Ft991aBackup
             if (what == '1')
             {
                 if (number == 0) { log("⚠ " + L.F("{0} lässt sich nicht lesen und bleibt deshalb unverändert.", "Band-Scope EDGE")); return; }
-                if (ReadMenu(radio, key) != raw) SwitchMenu(s, radio, MenuSwitch.SetCommand(key, raw).TrimEnd(';'), MenuSwitch.Name(rig, key) + " → " + MenuSwitch.Text(rig, key, raw));
+                string now = ReadMenu(radio, key);
+                var saved = MenuChanges.Entries.FirstOrDefault(e => e.Key == key);
+                // Seit unserer letzten Änderung am Gerät verstellt: Dann ist dieser Wert der, der zurückkommt
+                if (saved != null && now != null && now != saved.Now) MenuChanges.Observe(key, saved.Before);
+                if (now != raw) SwitchMenu(s, radio, MenuSwitch.SetCommand(key, raw).TrimEnd(';'), MenuSwitch.Name(rig, key) + " → " + MenuSwitch.Text(rig, key, raw));
                 if (ReadMenu(radio, key) != raw) return; // steht schon im Protokoll; ein anderer Ausschnitt als der gewünschte wird nicht gezeigt
                 if (number != ScopeEdges.Number)
                 {
