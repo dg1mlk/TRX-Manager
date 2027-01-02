@@ -23,6 +23,7 @@ namespace Ft991aBackup
             {
                 Sequence();
                 Tones();
+                Details();
                 Settings();
                 foreach (var rig in new[] { RigProfiles.Ic7110, RigProfiles.Ic7300, RigProfiles.Ft991a, RigProfiles.Ts590s }) Radio(rig);
                 Transmit();
@@ -67,6 +68,49 @@ namespace Ft991aBackup
 
         private static string Tone(RigProfile rig, string raw, string mode = "FM") { return ChannelTones.Of(new MemoryEntry { Raw = raw, Mode = mode }, rig); }
 
+        private static string Shift(RigProfile rig, string raw, string key = "001") { return ChannelTones.ShiftOf(new MemoryEntry { Raw = raw, Mode = "FM", Channel = key }, rig); }
+
+        /// <summary>Aufteilung der Zeile (jedes Zeichen 1 breit), Hinweis je nach Stand.</summary>
+        private static void Details()
+        {
+            var m = new MemItem { Shift = "−7,6", Tone = "T 88,5" };
+            string Fit(int room, int name) => m.FitDetails(room, name, 6, x => x.Length);
+            Check(Fit(20, 0) == "−7,6 · T 88,5" && Fit(20, 7) == "−7,6 · T 88,5" && Fit(20, 8) == "T 88,5" && Fit(12, 16) == "T 88,5" && Fit(11, 16) == "", "Platz für Ablage und Ton");
+            Check(new MemItem { Shift = "−7,6", Tone = "" }.FitDetails(10, 5, 5, x => x.Length) == "−7,6" && new MemItem().Incomplete && !new MemItem { Shift = "", Tone = "" }.Incomplete, "keiner oder unbekannt");
+
+            RigProfiles.Current = RigProfiles.Ic7110;
+            var c = new MemoryChannel { Rx = new ChannelSide { Hz = 438650000, Mode = ChannelMode.Fm, Duplex = -1, OffsetHz = 7600000, Tone = ChannelTone.Tone } };
+            string with = IcomBackup.ToHex(IcomMemoryCodec.Build(c));
+            c.Rx.Tone = ChannelTone.Off;
+            var data = new BackupData
+            {
+                RadioId = "IC-7110", Created = "2027-01-02T09:00:00",
+                Memories = new List<MemoryEntry> { new MemoryEntry { Channel = "02-29", Frequency = "438.650000", Mode = "FM", Raw = with }, new MemoryEntry { Channel = "02-30", Frequency = "438.650000", Mode = "FM", Raw = IcomBackup.ToHex(IcomMemoryCodec.Build(c)) } }
+            };
+            string file = Path.Combine(Path.GetTempPath(), "trx-kanaele-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                using var page = new LivePage();
+                page.SetMemories(data.Memories.Select(MemItem.From));
+                Check(page.MemoryHint.EndsWith(L.F("{0} Kanäle, {1} mit Ton", 2, 1)), "Hinweis frisch gelesen: " + page.MemoryHint);
+                var one = MemItem.From(data.Memories[1]);
+                page.SetSkipped(one, true);
+                page.SetMemories(data.Memories.Select(MemItem.From)); // neu gelesen
+                Check(page.MemoryHint.EndsWith(L.F("⊘ {0} übersprungen", 1)), "übersprungene Kanäle gezählt, auch nach dem Neulesen: " + page.MemoryHint);
+                page.SetSkipped(one, false);
+                Check(!page.MemoryHint.Contains("⊘"), "wieder aufgenommen");
+                LastChannels.From(data, RigProfiles.Ic7110).Save(file);
+                var last = LastChannels.Load(file, RigProfiles.Ic7110);
+                Check(last.Channels[0].Details == "−7,6 · T 88,5" && last.Channels[1].Details == "−7,6", "gemerkter Stand mit Ablage und Ton");
+                // Stand einer früheren Version: ohne die Felder
+                File.WriteAllText(file, string.Join("\n", File.ReadAllLines(file).Where(x => !x.Contains("\"Tone\"") && !x.Contains("\"Shift\""))).Replace(",\n    }", "\n    }"));
+                last = LastChannels.Load(file, RigProfiles.Ic7110);
+                page.ShowRemembered(last);
+                Check(last is { Channels.Count: 2 } && page.MemoryHint.EndsWith(L.T("Ton und Ablage fehlen in diesem Stand: bitte neu lesen.")), "alter Stand: Hinweis neu zu lesen, " + page.MemoryHint);
+            }
+            finally { File.Delete(file); }
+        }
+
         private static void Tones()
         {
             foreach (var rig in new[] { RigProfiles.Ic705, RigProfiles.Ic7110 })
@@ -84,8 +128,10 @@ namespace Ft991aBackup
                 Check(Tone(rig, Raw(x => x.Tone = ChannelTone.Tsql)) == "TSQ 88,5", rig.Name + ": Tonsquelch");
                 Check(Tone(rig, Raw(x => x.Tone = ChannelTone.Dtcs)) == "DCS 023", rig.Name + ": DCS");
                 Check(Tone(rig, Raw(x => x.Tone = ChannelTone.Tone, true)) == "T 88,5", rig.Name + ": Split, Ton auf der Sendeseite");
+                Check(Shift(rig, Raw(x => { })) == "" && Shift(rig, Raw(x => { x.Duplex = -1; x.OffsetHz = 7600000; })) == "−7,6" && Shift(rig, Raw(x => { x.Duplex = 1; x.OffsetHz = 600000; })) == "+0,6"
+                    && Shift(rig, Raw(x => x.Duplex = -1)) == "DUP−" && Shift(rig, Raw(x => { }, true)) == "TX 431,0500", rig.Name + ": Ablage und Split");
                 Check(Tone(rig, Raw(x => x.Tone = ChannelTone.Tone), "USB") == "", rig.Name + ": nur in FM");
-                Check(Tone(rig, "00") == "", rig.Name + ": unlesbarer Datensatz");
+                Check(Tone(rig, "00") == null && Shift(rig, "00") == null && Tone(rig, null) == null, rig.Name + ": unlesbarer Datensatz");
             }
             var sim = new SimulatedCivRadio(0x94);
             var d = sim.MakeMemory(29600000, CivMode.Fm, "Relais");
@@ -100,6 +146,9 @@ namespace Ft991aBackup
             Check(Tone(RigProfiles.Ts590s, K('0', "08", "08")) == "" && Tone(RigProfiles.Ts590s, K('1', "08", "00")) == "T 88,5" && Tone(RigProfiles.Ts590s, K('2', "00", "41")) == "TSQ 254,1"
                 && Tone(RigProfiles.Ts590s, K('1', "42", "00")) == "T 1750" && Tone(RigProfiles.Ts590s, K('3', "12", "08")) == "T 100,0 TSQ 88,5", "TS-590S: Ton");
             Check(Tone(RigProfiles.Ft991a, "MT010145600000+0000004120000DB0XF HOLLED;") == "T" && Tone(RigProfiles.Ft991a, "MT010145600000+0000004100000DB0XF HOLLED;") == "", "FT-991A: nur die Tonart");
+            Check(Shift(RigProfiles.Ft991a, "MT010145600000+0000004120020DB0XF HOLLED;") == "DUP−" && Shift(RigProfiles.Ft991a, "MT010145600000+0000004120000DB0XF HOLLED;") == "", "FT-991A: Ablage ohne Betrag");
+            string half = SimulatedKenwoodRadio.MakeMemory(29600000, '4', false, "FM"), other = SimulatedKenwoodRadio.MakeMemory(29500000, '4', false, "FM");
+            Check(Shift(RigProfiles.Ts590s, half) == "" && Shift(RigProfiles.Ts590s, half + "|" + other) == "TX 29,5000" && Shift(RigProfiles.Ts590s, half + "|" + other, "100") == "", "TS-590S: Split");
         }
 
         private static void Settings()
@@ -237,6 +286,13 @@ namespace Ft991aBackup
                 int count = b.All.Length;
                 Thread.Sleep(600);
                 Check(b.All.Length == count && b.Status.FrequencyHz == b.Items[1].FrequencyHz, n + "danach schaltet nichts mehr weiter");
+                if (rig.Protocol == RigProtocol.YaesuCat) return; // der zählt selbst weiter (CH0/CH1)
+                b.Page.ShowStatus(b.Status);
+                b.Page.PressStep(false);
+                Check(Wait(() => b.Status.FrequencyHz == b.Items[2].FrequencyHz), n + "▼ ruft den Kanal darunter auf");
+                b.Page.ShowStatus(b.Status);
+                b.Page.PressStep(true);
+                Check(Wait(() => b.Status.FrequencyHz == b.Items[1].FrequencyHz), n + "▲ ruft den Kanal darüber auf");
             }
         }
 

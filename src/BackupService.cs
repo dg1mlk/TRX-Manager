@@ -9,6 +9,8 @@ namespace Ft991aBackup
     public sealed class BackupRequest
     {
         public bool Menus, Memories;
+        /// <summary>Nur beim Lesen, IC-705/IC-7110: nur diese Speichergruppen (und die Anrufkanäle); null = alle.</summary>
+        public IReadOnlyCollection<int>? Groups;
         /// <summary>Daten zum Schreiben (null beim Lesen).</summary>
         public BackupData? Data;
         /// <summary>Menüs, die nie geschrieben werden (FT-991A: CAT RATE/TOT/RTS); null = keine.</summary>
@@ -57,6 +59,7 @@ namespace Ft991aBackup
         {
             var b = For(radio);
             b.Feed = feed;
+            if (b is IcomBackup icom) icom.OnlyGroups = req.Groups;
             try { return new BackupResult { Data = b.Backup(req.Menus, req.Memories, progress) }; }
             finally { b.Feed = null; }
         }

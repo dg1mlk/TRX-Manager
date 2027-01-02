@@ -151,13 +151,13 @@ Im ersten Reiter bedienst du das Gerät während des Funkbetriebs vom PC aus.
 
 **Speicher (links):**
 - Ein Klick auf einen Kanal ruft ihn am Gerät auf. Im Speicher des Geräts ändert sich dabei nichts.
-- „▲ Kanal“ und „▼ Kanal“ schalten weiter, bei Icom und Kenwood durch die angezeigte Liste.
+- „▲ Kanal“ und „▼ Kanal“ wechseln zum Kanal darüber bzw. darunter, bei Icom und Kenwood in der angezeigten Liste.
 - **Suchlauf:** „▶ Suchlauf“ ruft die Kanäle der angezeigten Auswahl der Reihe nach auf und hält, sobald die Rauschsperre öffnet. Dafür muss SQL zugedreht sein, bei SQL 0 hält er auf jedem Kanal. „Bei Signal“ legt fest, wie lange: „bis Signalende“ bleibt, solange der Kanal belegt ist, und 3 Sekunden danach; „3 s“, „15 s“ und „30 s“ gehen nach dieser Zeit weiter, auch wenn noch Signal da ist.
-- „Weiter“ verlässt den gehaltenen Kanal sofort, „Überspringen“ lässt ihn ab jetzt aus. Ein Rechtsklick auf einen Kanal nimmt ihn aus dem Suchlauf oder wieder auf. Beides merkt sich das Programm je Gerät.
+- „Weiter“ verlässt den gehaltenen Kanal sofort, „Überspringen“ lässt ihn ab jetzt aus. Ein Rechtsklick auf einen Kanal nimmt ihn aus dem Suchlauf oder wieder auf. Übersprungene Kanäle sind grau und tragen das Zeichen ⊘, ihre Zahl steht unter der Liste. Beides merkt sich das Programm je Gerät.
 - Der Suchlauf endet mit „Stopp“, Esc, einem Klick auf einen Kanal, beim Drehen am Gerät und beim Senden. Hält er gerade, sendet TX auf diesem Kanal; wechselt er gerade, wird nur der Suchlauf beendet, und du drückst noch einmal.
-- Neben der Betriebsart steht bei FM der gespeicherte Ton: „T 88,5“ nur beim Senden, „TSQ 88,5“ auch als Tonsquelch, „DCS 023“ digital. Der FT-991A gibt nur die Art heraus. Fehlen die Töne nach einem Update, die Kanäle einmal neu lesen.
+- In der Mitte jeder Zeile steht, was im Kanal sonst noch gespeichert ist: die Ablage in MHz („−7,6“), bei Split die Sendefrequenz („TX 431,0500“), und bei FM der Ton: „T 88,5“ nur beim Senden, „TSQ 88,5“ auch als Tonsquelch, „DCS 023“ digital. Der FT-991A gibt nur die Art von Ton und Ablage heraus. Ist es eng, hat der Name Vorrang; alle Angaben zeigt der Mauszeiger auf der Zeile. Unter der Liste steht, wie viele Kanäle einen Ton haben. Stammt die Liste aus einer früheren Version, steht dort stattdessen, dass Ton und Ablage fehlen: Dann die Kanäle einmal neu lesen.
 - Über dem Kanal-Verzeichnis lässt sich nach Band filtern. Kanäle außerhalb von KW, 2 m und 70 cm (z. B. 6 m, Flugfunk) stehen nur unter „Alle“.
-- Die Liste stammt aus der geöffneten Sicherung oder aus „Aus Gerät lesen“ (Reiter Speicherkanäle). Beim Lesen wächst sie mit; aufrufen lassen sich die Kanäle erst danach.
+- Die Liste stammt aus der geöffneten Sicherung oder aus „Aus Gerät lesen“ (Reiter Speicherkanäle). Beim Lesen wächst sie mit; aufrufen lassen sich die Kanäle erst danach. Beim IC-7110 und IC-705 liest „Schnell lesen“ nur die Gruppen, in denen schon einmal etwas stand, dazu die Anrufkanäle. Am Gerät gelöschte Kanäle verschwinden dabei, Kanäle in einer bisher leeren Gruppe findet nur das vollständige Lesen. Speichern, Zurückschreiben und Übertragen gehen erst nach vollständigem Lesen.
 - Nach dem Programmstart zeigt die Liste die zuletzt gelesenen Kanäle des Geräts, darunter steht „Zuletzt gelesen am …“. Was seitdem am Gerät geändert wurde, fehlt darin, bis du neu liest. Die Reiter Speicherkanäle und Menü-Einstellungen bleiben bis dahin leer, ein alter Stand gelangt so nie ins Gerät.
 - IC-705 und IC-7110: „02-05“ heißt Gruppe 02, Kanal 05. Die Anrufkanäle stehen als „144 C1“ bis „430 C2“ am Ende.
 - Hervorgehoben ist der zuletzt hier aufgerufene Kanal. Icom und Kenwood melden nicht, wenn du am Gerät selbst einen anderen Kanal wählst.
@@ -442,9 +442,9 @@ Nach jeder 10-Sekunden-Sendung steht in der Spalte das Ergebnis mit Uhrzeit (UTC
 
 ## Satelliten
 
-Der Reiter zeigt, wann in den nächsten 24 Stunden Amateurfunksatelliten über deinen Standort fliegen, und stellt das Gerät auf ihren Empfang ein. Er ist nur zum Hören da: Das Programm sendet hier nichts und schaltet weder Split noch Ablage ein. Nötig ist dein Locator (oben im Reiter oder im Zahnrad unter „Eigene Station“).
+Der Reiter zeigt, wann in den nächsten 24 Stunden Amateurfunksatelliten über deinen Standort fliegen, und stellt das Gerät auf ihren Empfang ein. Gesendet wird nur, wenn du es vorbereitest und PTT drückst (siehe unten „Senden“). Nötig ist dein Locator (oben im Reiter oder im Zahnrad unter „Eigene Station“).
 
-**Liste:** Jede Zeile ist ein Überflug, in Ortszeit. Je höher der Satellit steigt (Spalte „Höhe“, Balken), desto stärker und länger ist er meist zu hören. „Verlauf“ nennt die Himmelsrichtungen von Aufgang, höchstem Punkt und Untergang. Der laufende Überflug ist grün hinterlegt. Graue Satelliten kann das gewählte Gerät nicht empfangen. Die Spalte „Sendeweg“ ist nur eine Angabe.
+**Liste:** Jede Zeile ist ein Überflug, in Ortszeit. Je höher der Satellit steigt (Spalte „Höhe“, Balken), desto stärker und länger ist er meist zu hören. „Verlauf“ nennt die Himmelsrichtungen von Aufgang, höchstem Punkt und Untergang. Der laufende Überflug ist grün hinterlegt. Graue Satelliten kann das gewählte Gerät nicht empfangen. Die Spalte „Sendeweg“ zeigt, wo der Satellit dich hört.
 
 **Oben:** „Alle“, „FM“ und „SSB/CW“ wählen die Art des Umsetzers. Ein Klick auf den Stern vor dem Namen setzt einen Satelliten auf die **Merkliste**. „Überflüge ab Höhe“ blendet flache Überflüge aus; unter 10° ist selten etwas zu hören.
 
@@ -460,6 +460,19 @@ Der Reiter zeigt, wann in den nächsten 24 Stunden Amateurfunksatelliten über d
 - **SSB/CW-Umsetzer** sind 20 bis 100 kHz breit. Die Stelle darin wählst du mit dem Regler, mit dem Mausrad auf der Frequenz im Kopf oder mit dem Abstimmknopf am Gerät. Das Programm merkt das und führt ab da nach.
 - **Ende:** Die Nachführung endet mit dem Untergang, mit „Anhalten“, auf einem Speicherkanal und sobald das Gerät mehr als 5 kHz neben dem Umsetzer steht, zum Beispiel nach einem Klick auf eine DX-Meldung. Die Betriebsart darfst du ändern.
 - Sendet das Gerät, wartet das Programm mit der Nachführung, bis es wieder empfängt.
+
+**Senden** (IC-7110 und IC-705; bisher nur mit simuliertem Gerät geprüft):
+1. Eigenes Rufzeichen eintragen und den Empfang einstellen.
+2. **„Senden vorbereiten“** drücken. Das Programm stellt den Sendeweg auf dem anderen VFO ein (Frequenz, Betriebsart, CTCSS) und schaltet **Split** ein. Gesendet wird dabei nicht. Beide Frequenzen folgen dem Doppler, und bei SSB/CW-Umsetzern wandert der Sendeweg mit, wenn du eine andere Stelle wählst.
+3. **PTT** drücken, sprechen, wieder drücken. Mit dem Zeiger auf PTT geht auch die Leertaste. Über WLAN nimmt das Programm das Mikrofon am PC, wenn du im Live-Betrieb eines gewählt hast, sonst das Mikrofon am Gerät. Auch die PTT-Taste am Gerät sendet auf dem Sendeweg; sie kann das Programm nicht sperren.
+4. **„Senden aus“** schaltet Split aus und stellt den anderen VFO zurück. Das geschieht auch beim Untergang, beim Anhalten, beim Trennen und wenn du eine andere Frequenz wählst.
+
+- PTT im Programm sendet nur, solange der Satellit über dem Horizont steht, die Frequenz im Umsetzer und im Amateurfunkband liegt und das Gerät die richtige Sendefrequenz meldet. Esc oder ein anderer Reiter beendet das Senden.
+- Beim Senden ist der Empfänger stumm, du hörst dich also nicht selbst über den Satelliten. Der Doppler wird in den Sendepausen nachgeführt, deshalb kurz sprechen.
+- **Abgleich des Sendewegs** (nur SSB/CW-Umsetzer): verschiebt nur die Sendefrequenz, falls dich die Gegenstation zu hoch oder zu tief hört. Das Programm merkt sich den Wert je Satellit.
+- **SO-50** muss eingeschaltet werden, wenn er schweigt: „Umsetzer einschalten“ sendet 2 Sekunden mit 74,4 Hz. Danach läuft er 10 Minuten.
+- Kleine Leistung genügt, meist reichen wenige Watt. Zu viel Leistung nimmt bei SSB/CW-Umsetzern den anderen die Lautstärke.
+- Bei anderen Geräten zeigt das Programm nur die berechnete Sendefrequenz. Einstellen musst du sie selbst.
 
 **Bahndaten** kommen von AMSAT (orbdata.amsat.org). Das Programm lädt sie höchstens zweimal am Tag und nur, wenn der Reiter offen ist; **⟳** holt sie früher, wenn sie älter als zwei Stunden sind. Ohne Internet rechnet es mit dem letzten Stand weiter. Nach zehn Tagen warnt es, weil die Zeiten dann ungenau werden. Übertragen wird dabei nichts über dich, auch nicht dein Locator.
 

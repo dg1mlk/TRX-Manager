@@ -736,7 +736,7 @@ namespace Ft991aBackup
             {
                 if (e.Control && e.KeyCode == Keys.S) { Save(false); e.Handled = true; }
                 else if (e.Control && e.KeyCode == Keys.O) { OpenFileDialogAndLoad(); e.Handled = true; }
-                else if (e.KeyCode == Keys.Escape && (livePage.StopScan() | digitalPage.StopTransmission() | receiverBar.StopTransmission() | (liveAudio != null && liveAudio.StopTransmission()))) { e.Handled = e.SuppressKeyPress = true; }
+                else if (e.KeyCode == Keys.Escape && (livePage.StopScan() | digitalPage.StopTransmission() | satPage.StopTransmission() | receiverBar.StopTransmission() | (liveAudio != null && liveAudio.StopTransmission()))) { e.Handled = e.SuppressKeyPress = true; }
                 else if (e.Modifiers == Keys.Control && TabForKey(e.KeyCode) is { } tab) { tab.PerformClick(); e.Handled = e.SuppressKeyPress = true; }
                 else if (e.Modifiers == Keys.Control && e.KeyCode == Keys.F && SearchField() is { } field) { field.Focus(); field.SelectAll(); e.Handled = e.SuppressKeyPress = true; }
                 else if (e.Modifiers == Keys.Control && e.KeyCode == Keys.L) { display.BeginEdit(); e.Handled = e.SuppressKeyPress = true; }
@@ -1250,7 +1250,7 @@ namespace Ft991aBackup
 
         private void LoadDocument(BackupData data, string source, string file)
         {
-            menusIncomplete = data.MenusIncomplete; memoriesIncomplete = data.MemoriesIncomplete; menuGaps = data.MenuGaps;
+            menusIncomplete = data.MenusIncomplete; memoriesIncomplete = data.MemoriesIncomplete; quickRead = data.QuickRead; menuGaps = data.MenuGaps;
             // Ohne Kanäle (nur Menüs gelesen oder geöffnet) bleibt der gemerkte Stand mit seiner Zeitangabe stehen
             if (data.Memories.Count > 0 || !livePage.ShowsRemembered) livePage.SetMemories(data.Memories.Select(MemItem.From));
             if (rigView != null)
@@ -1318,16 +1318,16 @@ namespace Ft991aBackup
         private BackupFeedUpdate feedState;
         private readonly Timer feedTimer = new Timer { Interval = 200 };
         /// <summary>Kennzeichen des angezeigten Stands: Lesen abgebrochen, Menüpunkte ohne Wert.</summary>
-        private bool menusIncomplete, memoriesIncomplete;
+        private bool menusIncomplete, memoriesIncomplete, quickRead;
         private Dictionary<string, MenuGap> menuGaps;
 
         /// <summary>Aus dem Gerät lesen und jede Zeile sofort zeigen. Bei Abbruch bleibt das Gelesene stehen, gekennzeichnet als unvollständig.</summary>
-        private void StartReading(bool menus, bool mems)
+        private void StartReading(bool menus, bool mems, List<int> groups = null)
         {
             BackupData result = null;
             var before = BuildDocument(new List<string>());
             var service = Backups();
-            var req = new BackupRequest { Menus = menus, Memories = mems };
+            var req = new BackupRequest { Menus = menus, Memories = mems, Groups = groups };
             var f = new BackupFeed();
             RunRadio("Lesen", radio =>
             {
@@ -1338,14 +1338,14 @@ namespace Ft991aBackup
                 EndFeed();
                 if (result == null) return;
                 WarnIncomplete(result);
-                if (mems && rigView != null) RememberDeviceMemories(result.NoAnswer == 0 ? result : null);
+                if (mems && rigView != null) RememberDeviceMemories(result.NoAnswer == 0 && !result.MemoriesIncomplete ? result : null);
                 if (mems) { livePage.SetMemories(new MemItem[0]); RememberChannels(result); }
                 if (!menus) result.KeepMenus(before);
                 if (!mems) result.KeepMemories(before);
                 LoadDocument(result, "Gerät", null);
                 dirty = !result.Incomplete;
                 UpdateUi();
-                Log(L.T("Daten aus dem Gerät übernommen. Mit „Speichern“ als Datei sichern."));
+                Log(mems && result.QuickRead ? L.T("Bekannte Gruppen gelesen. Kanäle in anderen Gruppen und Sicherungen: bitte vollständig lesen.") : L.T("Daten aus dem Gerät übernommen. Mit „Speichern“ als Datei sichern."));
             }, false, () =>
             {
                 EndFeed();
@@ -1355,7 +1355,7 @@ namespace Ft991aBackup
                 if (part.Memories.Count == 0) ShowLastChannels(); // abgebrochen, bevor ein Kanal gelesen war
                 dirty = !part.Incomplete;
                 UpdateUi();
-                if (part.Incomplete) Log(L.F("Lesen nicht beendet: {0} Menüpunkte und {1} Kanäle stehen in den Tabellen. Der Stand ist unvollständig und lässt sich nicht speichern oder zurückschreiben.", part.Menus.Count, part.Memories.Count));
+                if (part.Incomplete && !part.QuickRead) Log(L.F("Lesen nicht beendet: {0} Menüpunkte und {1} Kanäle stehen in den Tabellen. Der Stand ist unvollständig und lässt sich nicht speichern oder zurückschreiben.", part.Menus.Count, part.Memories.Count));
             });
         }
 
@@ -1363,11 +1363,18 @@ namespace Ft991aBackup
         private void RememberChannels(BackupData data)
         {
             var st = Stations.Loaded ? Stations.Active : null;
-            var last = st == null || chkSim.Checked || data == null ? null : LastChannels.From(data, RigProfiles.Current);
+            var last = st == null || chkSim.Checked || data == null ? null : LastChannels.From(data, RigProfiles.Current, data.QuickRead ? KnownChannels() : null);
             if (last == null) return;
             try { last.Save(LastChannels.FileFor(st.Id)); }
             catch (Exception ex) when (SafeFile.IsFileError(ex)) { Log(L.F("Die Kanäle ließen sich nicht für den nächsten Start merken: {0}", ex.Message)); return; }
             if (livePage.ShowsRemembered) livePage.ShowRemembered(last);
+        }
+
+        /// <summary>Zuletzt gelesene Kanäle des aktiven Geräts; null = keine oder Simulation.</summary>
+        private LastChannels KnownChannels()
+        {
+            var st = Stations.Loaded ? Stations.Active : null;
+            return st == null || chkSim.Checked ? null : LastChannels.Load(LastChannels.FileFor(st.Id), RigProfiles.Current);
         }
 
         /// <summary>Haltewahl und übersprungene Kanäle gehören zum Gerät.</summary>
@@ -1397,7 +1404,7 @@ namespace Ft991aBackup
             var u = feedState = feed.Take();
             bool menusBegin = !old.MenusStarted && u.MenusStarted, memsBegin = !old.MemoriesStarted && u.MemoriesStarted;
             if (menusBegin) { menuGaps = new Dictionary<string, MenuGap>(); menusIncomplete = false; }
-            if (memsBegin) memoriesIncomplete = false;
+            if (memsBegin) memoriesIncomplete = quickRead = false;
             foreach (var g in u.Gaps) menuGaps[g.Key] = g.Value;
             if (memsBegin) livePage.SetMemories(new MemItem[0]);
             if (u.Memories.Count > 0) livePage.AddMemories(u.Memories.Select(MemItem.From));
@@ -1441,7 +1448,8 @@ namespace Ft991aBackup
             string mem = memHint, menu = menuHint;
             bool warnMem = false, warnMenu = false;
             string broken = L.T("Unvollständig: Lesen abgebrochen   ·   Speichern und Zurückschreiben gesperrt, bitte neu lesen");
-            if (memoriesIncomplete) { mem = broken; warnMem = true; }
+            if (quickRead) mem = L.T("Schnell gelesen: nur die bekannten Gruppen   ·   Speichern und Zurückschreiben erst nach vollständigem Lesen");
+            else if (memoriesIncomplete) { mem = broken; warnMem = true; }
             if (menusIncomplete) { menu = broken; warnMenu = true; }
             else if (menuGaps != null)
             {
@@ -1780,7 +1788,7 @@ namespace Ft991aBackup
             if (errors.Count > 0) { ShowErrors(errors, L.T("Speichern nicht möglich")); return false; }
             if (rigView != null && data.Menus.Count == 0 && data.Memories.Count == 0) { MessageBox.Show(this, L.T("Es sind keine Daten geladen.")); return false; }
 
-            if (data.Incomplete) { ShowIncomplete(); return false; }
+            if (data.Incomplete) { ShowIncomplete(data); return false; }
 
             string file = currentFile;
             if (askName || file == null)
@@ -1838,9 +1846,9 @@ namespace Ft991aBackup
             }
         }
 
-        private void ShowIncomplete()
+        private void ShowIncomplete(BackupData data)
         {
-            MessageBox.Show(this, L.T("Das Lesen wurde abgebrochen, die Daten sind unvollständig. Bitte erst vollständig aus dem Gerät lesen."), L.T("Unvollständig gelesen"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, data.IncompleteText, L.T("Unvollständig gelesen"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         private void ShowErrors(List<string> errors, string title)
@@ -1877,9 +1885,14 @@ namespace Ft991aBackup
             if (!ConfirmDiscard()) return;
             if (!RigProfiles.Current.SupportsBackup) { Log(RigProfiles.Current.MemoriesUnavailableText); return; }
             bool menus, mems, noMenus = rigView.MenusUnavailable != null;
+            // „Schnell lesen“: Welche Gruppen belegt sind, verrät das Gerät nicht, nur der letzte Stand
+            var known = RigProfiles.Current is IcomProfile { HasMemoryGroups: true } ? KnownChannels() : null;
+            string quick = known == null || known.Groups.Count is 0 or 100 ? null
+                : L.F("Schnell lesen: nur die {0} Gruppen, in denen schon etwas stand ({1} statt 10 004 Plätze). Kanäle in neuen Gruppen fehlen dann. Für eine Sicherung ausschalten. Zuletzt vollständig: {2}",
+                    known.Groups.Count, known.Groups.Count * 100 + 4, LastChannels.Date(known.FullRead.Length > 0 ? known.FullRead : known.Read));
             if (!AskAreas(L.T("Aus Gerät lesen"), L.F("Was soll aus dem Gerät {0} gelesen werden?\nAlle Speicherkanäle zu lesen kann mehrere Minuten dauern.", RigProfiles.Current.Name),
-                          "Lesen", out menus, out mems, noMenus ? 0 : -1, -1, currentPage != 3, currentPage == 3 || noMenus)) return;
-            StartReading(menus, mems);
+                          "Lesen", out menus, out mems, noMenus ? 0 : -1, -1, currentPage != 3, currentPage == 3 || noMenus, quick)) return;
+            StartReading(menus, mems, mems && askedQuick ? known.Groups : null);
         }
 
         // ---------------------------------------------------------------- Speicherkanäle zwischen Geräten übertragen
@@ -2037,7 +2050,7 @@ namespace Ft991aBackup
             var errors = new List<string>();
             var data = BuildDocument(errors);
             if (errors.Count > 0) { ShowErrors(errors, L.T("Schreiben nicht möglich")); return; }
-            if (data.Incomplete) { ShowIncomplete(); return; }
+            if (data.Incomplete) { ShowIncomplete(data); return; }
             if (data.Menus.Count == 0 && data.Memories.Count == 0) { MessageBox.Show(this, L.T("Es sind keine Daten geladen.")); return; }
 
             bool menus, mems;
@@ -2062,30 +2075,36 @@ namespace Ft991aBackup
             RunRadio("Schreiben", radio => written = service.Write(radio, req, confirmId), () => RememberWritten(written, data));
         }
 
-        private bool AskAreas(string title, string text, string okText, out bool menus, out bool mems, int menuCount = -1, int memCount = -1, bool menusOn = true, bool memsOn = true)
+        /// <summary>Antwort auf die Wahl „Schnell lesen“ im letzten Aufruf von <see cref="AskAreas"/>.</summary>
+        private bool askedQuick;
+
+        private bool AskAreas(string title, string text, string okText, out bool menus, out bool mems, int menuCount = -1, int memCount = -1, bool menusOn = true, bool memsOn = true, string quick = null)
         {
-            menus = mems = false;
+            menus = mems = askedQuick = false;
+            int quickHeight = quick == null ? 0 : TextRenderer.MeasureText(quick, Font, new Size(Px(392), 0), TextFormatFlags.WordBreak).Height + Px(8), extra = quick == null ? 0 : quickHeight + Px(4);
             var t = Theme.Current;
             using (var f = new Form
             {
                 Text = title, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
-                StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(Px(480), Px(240)), Font = Font, ShowInTaskbar = false,
+                StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(Px(480), Px(240) + extra), Font = Font, ShowInTaskbar = false,
                 BackColor = t.Surface, ForeColor = t.Text
             })
             {
                 var lbl = new Label { Text = text, Location = new Point(Px(20), Px(18)), Size = new Size(Px(440), Px(84)) };
                 var c1 = new CheckBox { Text = L.T("Menü-Einstellungen") + (menuCount >= 0 ? " (" + menuCount + ")" : ""), Checked = menuCount != 0 && menusOn, Enabled = menuCount != 0, Location = new Point(Px(24), Px(108)), AutoSize = true, FlatStyle = FlatStyle.Flat };
                 var c2 = new CheckBox { Text = L.T("Speicherkanäle") + (memCount >= 0 ? " (" + memCount + ")" : ""), Checked = memCount != 0 && memsOn, Enabled = memCount != 0, Location = new Point(Px(24), Px(138)), AutoSize = true, FlatStyle = FlatStyle.Flat };
-                foreach (var c in new[] { c1, c2 }) { c.FlatAppearance.BorderColor = t.Border; c.FlatAppearance.CheckedBackColor = t.Accent; }
+                var c3 = new CheckBox { Text = quick, Checked = quick != null, Visible = quick != null, Enabled = c2.Checked, Location = new Point(Px(44), Px(166)), Size = new Size(Px(416), quickHeight), CheckAlign = ContentAlignment.TopLeft, TextAlign = ContentAlignment.TopLeft, FlatStyle = FlatStyle.Flat };
+                c2.CheckedChanged += (s, e) => c3.Enabled = c2.Checked;
+                foreach (var c in new[] { c1, c2, c3 }) { c.FlatAppearance.BorderColor = t.Border; c.FlatAppearance.CheckedBackColor = t.Accent; }
                 var ok = new ModernButton(L.T(okText), okText == "Schreiben" ? ButtonKind.Warn : ButtonKind.Primary) { DialogResult = DialogResult.OK };
                 var cancel = new ModernButton(L.T("Abbrechen")) { DialogResult = DialogResult.Cancel };
-                cancel.Location = new Point(f.ClientSize.Width - cancel.Width - Px(20), Px(188));
-                ok.Location = new Point(cancel.Left - ok.Width - Px(10), Px(188));
-                f.Controls.AddRange(new Control[] { lbl, c1, c2, ok, cancel });
+                cancel.Location = new Point(f.ClientSize.Width - cancel.Width - Px(20), Px(188) + extra);
+                ok.Location = new Point(cancel.Left - ok.Width - Px(10), Px(188) + extra);
+                f.Controls.AddRange(new Control[] { lbl, c1, c2, c3, ok, cancel });
                 f.AcceptButton = ok; f.CancelButton = cancel;
                 f.HandleCreated += (s, e) => Theme.ApplyTitleBar(f, t.IsDark);
                 if (f.ShowDialog(this) != DialogResult.OK) return false;
-                menus = c1.Checked; mems = c2.Checked;
+                menus = c1.Checked; mems = c2.Checked; askedQuick = quick != null && mems && c3.Checked;
                 return menus || mems;
             }
         }
@@ -2181,6 +2200,7 @@ namespace Ft991aBackup
             lc.FilterChanged += r => Ui(() => { if (IsCurrentLive(lc)) rig.OnFilter(r); });
             lc.ScanChanged += r => Ui(() => { if (IsCurrentLive(lc)) livePage.ShowScan(r); });
             lc.TxBandChanged += r => Ui(() => { if (IsCurrentLive(lc)) rig.OnTxBand(r); });
+            lc.SatTxFailed += text => Ui(() => { if (IsCurrentLive(lc)) rig.OnSatTxFailed(text); });
             live = lc;
             if (liveSubscription != null) liveSubscription.Dispose(); // Handler der abgelösten Sitzung lösen
             liveSubscription = BindLive(live, simulate);
@@ -2574,7 +2594,7 @@ namespace Ft991aBackup
             logbookPage.Demo();
             digitalPage.Demo();
             var contact = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_DIGITAL"); if (contact == "FT8" || contact == "FT4" || contact == "PSK31") digitalPage.DemoContact(contact); else if (contact == "WSPR") digitalPage.DemoReports(); else if (contact == "FT8FRAGE" || contact == "FT4FRAGE") digitalPage.DemoContact(contact.Substring(0, 3), true); else if (contact == "FT8BELEGT" || contact == "FT8WARTET") digitalPage.DemoContact("FT8", true, busy: true, waiting: contact == "FT8WARTET"); else if (contact == "FT8LAUF" || contact == "FT4LAUF") digitalPage.DemoContact(contact.Substring(0, 3), running: true); else if (contact == "JS8" || contact == "JS8TX") digitalPage.DemoJs8(contact == "JS8TX"); else if (contact == "FT8DX" || contact == "FT8DXRAPPORT") digitalPage.DemoDxpedition(contact == "FT8DXRAPPORT");
-            if (Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_SCAN") is { } demoScan) Shown += (s, e) => BeginInvoke(() => livePage.DemoScan("70 cm", 6, demoScan == "HALT")); // die Datei wird erst dann geladen
+            if (Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_SCAN") is { } demoScan) Shown += (s, e) => BeginInvoke(() => livePage.DemoScan("70 cm", 6, demoScan == "HALT", demoScan != "AUS")); // die Datei wird erst dann geladen
             receiverBar.Demo();
             tuning.Demo(145600000, MemoryFields.ModeText(demo[0]));
             filter.Demo(); filter.ShowStatus(shown);
@@ -2650,7 +2670,7 @@ namespace Ft991aBackup
             int menuRows = gridMenu.Rows.Count;
             if (rigView != null) { used = rigView.Memories.Rows.Count; menuRows = rigView.MenuCount; }
 
-            string where = currentFile != null ? Path.GetFileName(currentFile) : menusIncomplete || memoriesIncomplete ? L.T("Unvollständig gelesen") : sourceText == "Gerät" ? L.T("aus dem Gerät gelesen (noch nicht gespeichert)") : L.T("neu");
+            string where = currentFile != null ? Path.GetFileName(currentFile) : quickRead && !menusIncomplete ? L.T("schnell gelesen") : menusIncomplete || memoriesIncomplete ? L.T("Unvollständig gelesen") : sourceText == "Gerät" ? L.T("aus dem Gerät gelesen (noch nicht gespeichert)") : L.T("neu");
             if (!busy) // ohne Daten sagt es der Hinweis in der leeren Liste
                 lblStatus.Text = menuRows == 0 && used == 0 ? ""
                     : where + "   ·   " + L.F("{0} belegte Kanäle", used) + "   ·   " + L.F("{0} Menüpunkte", menuRows);

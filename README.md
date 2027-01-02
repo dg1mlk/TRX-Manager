@@ -40,7 +40,7 @@ Contestkalender mit Zeitstrahl für das Wochenende, Austausch, Erinnerung und Ba
 
 ## Satelliten
 
-Überflüge von Amateurfunksatelliten am eigenen Locator mit Himmelskarte, Empfang per Klick und Dopplerkorrektur, nur Empfang. Bahndaten und Empfangsmeldungen von AMSAT.
+Überflüge von Amateurfunksatelliten am eigenen Locator mit Himmelskarte, Empfang per Klick und Dopplerkorrektur, mit IC-7110 und IC-705 auch Senden. Bahndaten und Empfangsmeldungen von AMSAT.
 
 ## Verbindung (Knopf „Verbindung“)
 

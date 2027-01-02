@@ -82,14 +82,17 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
     (`TxGuard.WithMemoryClear`). Sonst wird nie gelöscht.
 - **Ablage und Split (`TxShift`):** Digital wird mit DUP oder Split nie gesendet, Bandgrenzen immer an der wirklichen Sendefrequenz prüfen.
   Keine oder eine unverständliche Antwort heißt „unbekannt“, nie „aus“: dann nicht tasten und VOX nicht einschalten.
-  Das Programm schaltet beides nie ein. Aus nur nach einem Klick: mit dem Knopf im Reiter Digital oder beim Einstellen einer Frequenz (`RigControl.Tune`, nur Icom,
+  Das Programm schaltet beides nie ein (einzige Ausnahme: „Senden vorbereiten“ im Reiter Satelliten, siehe dort). Aus nur nach einem Klick: mit dem Knopf im Reiter Digital oder beim Einstellen einer Frequenz (`RigControl.Tune`, nur Icom,
   nie in FM wegen der Relais), weil die Ablage eines Speicherkanals sonst eingeschaltet bleibt.
 - **Suchlauf über Speicherkanäle (`ChannelScan`):** läuft im CAT-Thread des `LiveController`, ruft nur Kanäle auf und sendet nie. Belegt = Rauschsperre offen (`BY;`, CI-V 15 01).
   Neue Befehle, die das Gerät auf eine andere Frequenz stellen, in `EndsScan` eintragen. Während er sucht, wird nicht getastet, nur beendet.
 - **Conteste (`src/Contests`):** Termine nur nach Regel rechnen (`ContestList`), jeden Eintrag gegen die Ausschreibung des Veranstalters prüfen und dorthin verlinken. Keine Kalender
   übernehmen oder abrufen (DARC nur mit Einwilligung, WA7BNM nur mit Vertrag). Einmal im Jahr nachprüfen: Abweichungen in `Moved`, Stand in `Checked`.
-- **Satelliten (`src/Satellites`):** nur Empfang. `DopplerTracker` verstellt nach „Einstellen“ die Frequenz von selbst und nur über `RigControl.SetFrequencyQuick`;
+- **Satelliten (`src/Satellites`):** `DopplerTracker` verstellt nach „Einstellen“ die Frequenz von selbst und nur über `RigControl.SetFrequencyQuick`;
   er hört auf, sobald jemand weit weg stellt. Wer außerhalb von `RigControl.Tune`/`SetFrequencyQuick` Frequenzen schickt, umgeht das Ereignis `Commanded`, daher nicht tun.
+  Senden (Entscheidung DG1MLK 2027-01-02): Erst der Klick auf „Senden vorbereiten“ stellt den anderen VFO ein und schaltet Split ein (`LiveSatellite.cs`, `TxGuard.WithSplitWrite`, nur `RigProfile.HasSplitVfo`),
+  danach immer beides zurück. Getastet wird nur mit PTT, nie von selbst, und nur nach `SatLink.Refuse` (Horizont, Umsetzer, Amateurfunkband) und mit gemeldeter, passender Sendefrequenz (1C 03).
+  Beim Senden keine Frequenz verstellen. Uplink-Frequenzen nur aus belegten Quellen.
 - **REF des Band-Scopes (`ScopeReference`):** „Auto“ verstellt REF am Gerät (CI-V 27 19), ab Werk an (Entscheidung DG1MLK 2026-12-30). Nie beim Senden; der Wert von Hand wird
   gemerkt und beim Ausschalten zurückgestellt.
 - **PTT mit dem Mikrofon am PC (`VoiceTransmitter`):** nur über `TxJob.PcVoice` und den `LiveController`. Statt des Menüpunkts DATA OFF MOD zu ändern, geht das Gerät für

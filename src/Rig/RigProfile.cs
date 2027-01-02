@@ -90,6 +90,8 @@ namespace Ft991aBackup
         public virtual string ManualKeyCommand { get { return "TX1;"; } }
 
         // ---- Pegelanzeige
+        /// <summary>Kann das Programm den Sendeweg über Satelliten einrichten (Split mit dem anderen VFO)?</summary>
+        public virtual bool HasSplitVfo { get { return false; } }
         /// <summary>Kennt das Gerät diese Stufe einer Funktion auf der Frequenz? Nur, was laut Handbuch fehlt, wird nicht angeboten (Wunsch DG1MLK 2027-01-02).</summary>
         public virtual bool Offers(string key, string value, long hz) { return true; }
         /// <summary>Kürzel des Vorverstärkers in der Anzeige.</summary>
@@ -330,6 +332,8 @@ namespace Ft991aBackup
         public bool HasScope { get { return !IsR8500 && !IsIc910; } }
         /// <summary>Speicher in Gruppen (Adresse 4 Byte: Gruppe + Kanal), Namen mit 16 Zeichen: IC-705 und IC-7110.</summary>
         public bool HasMemoryGroups { get { return IsIc705 || IsIc7110; } }
+        /// <summary>Der nicht gewählte VFO lässt sich per CI-V einstellen (25 01, 26 01) und Split einschalten: IC-705 und IC-7110 (Reference Guides).</summary>
+        public override bool HasSplitVfo { get { return IsIc705 || IsIc7110; } }
         /// <summary>Höchste Sendeleistung (IC-7300 und IC-7110: 100 W, IC-705: 10 W) – für die Leistung in Watt (14 0A, 15 11).</summary>
         public double MaxPowerWatts { get { return IsIc705 ? 10 : 100; } }
         /// <summary>
@@ -406,7 +410,7 @@ namespace Ft991aBackup
             return new CivCatBridge(new SerialCivPort(port, baud, stop), this);
         }
 
-        public override ICatTransport CreateSimulation() { return IsIc910 ? new CivCatBridge(new SimulatedIc910(Address), this) : IsR8500 ? new CivCatBridge(new SimulatedR8500(Address), this) : new CivCatBridge(new SimulatedCivRadio(Address, HasMemoryGroups ? 4 : 2, IsIc7110) { SquelchOpen = SimulatedRadio.Traffic }, this); }
+        public override ICatTransport CreateSimulation() { return IsIc910 ? new CivCatBridge(new SimulatedIc910(Address), this) : IsR8500 ? new CivCatBridge(new SimulatedR8500(Address), this) : new CivCatBridge(new SimulatedCivRadio(Address, HasMemoryGroups ? 4 : 2, IsIc7110) { SquelchOpen = SimulatedRadio.Traffic, SplitHz = HasSplitVfo ? 0 : -1 }, this); }
 
         /// <summary>Fernsteuerung über WLAN (Remote Settings / RS-BA1-Protokoll): IC-705 und IC-7110. Der IC-7300 hat kein WLAN.</summary>
         public bool SupportsNetwork { get { return IsIc705 || IsIc7110; } }
