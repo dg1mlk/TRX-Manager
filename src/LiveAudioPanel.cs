@@ -67,7 +67,7 @@ namespace Ft991aBackup
             filling = demo = true;
             Output.Items.Clear(); Output.Items.Add("Speakers (USB Audio)"); Output.SelectedIndex = 0;
             Microphone.Items.Clear(); Microphone.Items.Add(new AudioInputDevice(0, "Microphone (USB Headset)")); Microphone.SelectedIndex = 0;
-            IcomNetAudio.Selected = Visible = true;
+            IcomNetAudio.Selected = true; RefreshPort();
             UpdateState();
             rxLevel.Set(-17, null); txLevel.Set(-60, null); Key.Enabled = true;
             timer.Stop();
