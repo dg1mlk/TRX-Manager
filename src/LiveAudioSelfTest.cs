@@ -306,7 +306,7 @@ namespace Ft991aBackup
                 Check(sending.Wait(6000) && sending.Result is { WasKeyed: true, Error: null, MayStillTransmit: false }, "Rufton endet nicht von selbst: " + (sending.IsCompleted ? sending.Result.Error : "sendet noch"));
                 var tone = Take();
                 Check(tone.Length == (int)(VoiceTransmitter.CallSeconds * 48000) && Math.Abs(Hertz(tone) - 1750) < 2, $"Rufton: {tone.Length} Werte, {Hertz(tone):0} Hz");
-                Check(tone.Max(v => Math.Abs((int)v)) is > 11000 and < 12000, "Rufton: Pegel");
+                Check(tone.Max(v => Math.Abs((int)v)) is > 22800 and < 23400, "Rufton: Pegel");
                 Check(wrong == 0 && sim is { Transmitting: false, Data: false, Mode: CivMode.Fm, FrequencyHz: 145600000 } && voice.CallLeft == 0, "Rufton: nicht auf Sendung oder Betriebsart nicht zurückgestellt");
 
                 sending = voice.SendAsync(true);

@@ -19,8 +19,8 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
     /// <summary>So lange darf das Mikrofon schweigen, ohne dass ein Block kommt (abgezogen).</summary>
     internal const double StallSeconds = 1.0;
 
-    /// <summary>Rufton für Relais: Dauer, Frequenz und Pegel (−9 dBFS, unabhängig von der Verstärkung des Mikrofons).</summary>
-    internal const double CallSeconds = 1.5, CallHz = 1750, CallDb = -9;
+    /// <summary>Rufton für Relais: Dauer, Frequenz und Pegel (−3 dBFS, unabhängig von der Verstärkung des Mikrofons; den Hub begrenzt das Gerät).</summary>
+    internal const double CallSeconds = 1.5, CallHz = 1750, CallDb = -3;
 
     private readonly object gate = new();
     private readonly List<short> pending = new();
