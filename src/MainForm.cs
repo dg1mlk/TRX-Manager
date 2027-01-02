@@ -2464,7 +2464,7 @@ namespace Ft991aBackup
             string demoFilter = demo.Length > 1 ? demo.Substring(1) : RigProfiles.Current.FilterFunc?.SimDefault;
             if (demo[0] == '2') foreach (var w in new[] { ("1", 3000), ("3", 1800), ("2", 2400) }) FilterWidth.Remember(new RadioStatus { Valid = true, Mode = '2', Filter = w.Item1, FilterHz = w.Item2 });
             var shown = new RadioStatus { Valid = true, Channel = "010", MemoryKey = "010", FrequencyHz = 145600000, Mode = demo[0], State = '1', SMeter = 120, PowerW = 50, Filter = demoFilter };
-            livePage.ShowStatus(shown); rig.OnStatus(shown); tuning.ShowStatus(shown); filter.ShowStatus(shown);
+            livePage.ShowStatus(shown);
             SetConn(true, "FT-991A live  ·  COM4  ·  4800 Bd");
             ShowRadioStatus(shown);
             meter.SetValues(true, 150, 0, -1, -1, 145600000);
@@ -2479,8 +2479,8 @@ namespace Ft991aBackup
             digitalPage.Demo();
             var contact = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_DIGITAL"); if (contact == "FT8" || contact == "FT4" || contact == "PSK31") digitalPage.DemoContact(contact); else if (contact == "WSPR") digitalPage.DemoReports(); else if (contact == "FT8FRAGE" || contact == "FT4FRAGE") digitalPage.DemoContact(contact.Substring(0, 3), true); else if (contact == "FT8BELEGT" || contact == "FT8WARTET") digitalPage.DemoContact("FT8", true, busy: true, waiting: contact == "FT8WARTET"); else if (contact == "FT8LAUF" || contact == "FT4LAUF") digitalPage.DemoContact(contact.Substring(0, 3), running: true); else if (contact == "JS8" || contact == "JS8TX") digitalPage.DemoJs8(contact == "JS8TX"); else if (contact == "FT8DX" || contact == "FT8DXRAPPORT") digitalPage.DemoDxpedition(contact == "FT8DXRAPPORT");
             receiverBar.Demo();
-            tuning.Demo(145600000, "FM");
-            filter.Demo();
+            tuning.Demo(145600000, MemoryFields.ModeText(demo[0]));
+            filter.Demo(); filter.ShowStatus(shown);
             var st = new RadioStatus { Valid = true, Channel = "000", FrequencyHz = 7012500, Mode = '3', State = '0', SMeter = 90 };
             rig.OnStatus(st);
         }
