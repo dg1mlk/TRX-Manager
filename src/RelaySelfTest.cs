@@ -315,9 +315,13 @@ namespace Ft991aBackup
             int height = tuning.Height;
             tuning.Relay.Show(new RelayView(RelayView.Sign.Heard, "DB0ZU", "Zugspitze"));
             Check(tuning.Height == height && tuning.Relay.Width >= RelayPanel.MinWidth, "Breites Fenster: Relais nicht in der Zeile, Höhe " + height + " → " + tuning.Height);
+            // Ob die Bedienzeile selbst schon umbricht, hängt von Schrift und Skalierung ab: Höhe mit und ohne Relais bei gleicher Breite vergleichen
             tuning.Width = 780;
-            Check(tuning.Height == height + RelayPanel.RowHeight, "Schmales Fenster: Relais nicht darunter");
+            int shown = tuning.Height;
+            bool below = tuning.Relay.Parent is { Visible: true } row && row.Top >= RelayPanel.RowHeight && tuning.Relay.Width == row.ClientSize.Width;
             tuning.Relay.Show((RelayView?)null);
+            Check(below && shown == tuning.Height + RelayPanel.RowHeight, "Schmales Fenster: Relais nicht darunter, Höhe " + tuning.Height + " → " + shown);
+            tuning.Width = 1169;
             Check(tuning.Height == height, "Zeile für das Relais bleibt stehen");
         }
     }
