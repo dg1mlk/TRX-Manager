@@ -131,8 +131,14 @@ namespace Ft991aBackup
         {
             Check(PcMicrophone.Factor(0) == 0 && Math.Abs(PcMicrophone.Factor(50) - 1) < 1e-9 && PcMicrophone.Factor(100) is > 31 and < 32, "Verstärkung");
             var block = new short[] { 1000, -20000, 30000 };
-            var louder = PcMicrophone.Amplify(block, 2);
-            Check(louder.SequenceEqual(new short[] { 2000, short.MinValue, short.MaxValue }) && block[1] == -20000, "Verstärkung: übersteuert falsch oder ändert die Aufnahme");
+            var louder = new Limiter().Amplify(block, 2, 48000);
+            Check(louder.SequenceEqual(new short[] { 2000, -23197, 23197 }) && block[1] == -20000, "Verstärkung: übersteuert falsch oder ändert die Aufnahme");
+            Check(new Limiter().Amplify([7000, -11000, 500], 2, 48000).SequenceEqual(new short[] { 14000, -22000, 1000 }), "Begrenzer: ändert leisen Ton");
+            var tone = Enumerable.Range(0, 48000).Select(i => (short)Math.Round(3000 * Math.Sin(2 * Math.PI * 1000 * i / 48000))).ToArray(); // 1 kHz, mit 130 % weit über Vollaussteuerung
+            var held = new Limiter().Amplify(tone, PcMicrophone.Factor(PcMicrophone.MaxGain), 48000).Skip(24000).Select(v => (double)v).ToArray();
+            double Part(double hz) => 2.0 / held.Length * Math.Sqrt(Math.Pow(held.Select((v, i) => v * Math.Sin(2 * Math.PI * hz * i / 48000)).Sum(), 2) + Math.Pow(held.Select((v, i) => v * Math.Cos(2 * Math.PI * hz * i / 48000)).Sum(), 2));
+            Check(held.Max() <= Limiter.Ceiling + 1 && Part(1000) > 22500 && Part(3000) < 0.01 * Part(1000), "Begrenzer: verzerrt oder zu laut");
+            Check(PcMicrophone.Factor(PcMicrophone.MaxGain) is > 250 and < 252, "Verstärkung: Ende des Reglers");
             var meter = new PeakMeter();
             meter.Add([0, 16384, 0], 48000);
             Check(meter.Read() is > -6.1 and < -6.0, "Pegel: halbe Aussteuerung ist nicht −6 dBFS");
@@ -384,7 +390,7 @@ namespace Ft991aBackup
             var quiet = new QuietMicrophone();
             Check(quiet.Feed(true, -35, 49, 1000) == null && quiet.Feed(true, -60, 49, 4900) == null && quiet.Feed(true, -60, 49, 5000) is { } tooQuiet && tooQuiet.Contains("−35") && tooQuiet.Contains("88 %")
                 && quiet.Feed(true, -12, 88, 5100) == null && quiet.Feed(true, -60, 88, 20000) == null && quiet.Feed(false, -60, 88, 20100) == null, "Mikrofon zu leise: Hinweis");
-            Check(20 * Math.Log10(PcMicrophone.Factor(88) / PcMicrophone.Factor(49)) is > 23 and < 24 && QuietMicrophone.Text(-45, 60).Contains("Windows") && !QuietMicrophone.Text(-70, 50).Contains('('), "Mikrofon zu leise: Vorschlag");
+            Check(20 * Math.Log10(PcMicrophone.Factor(88) / PcMicrophone.Factor(49)) is > 23 and < 24 && QuietMicrophone.Text(-45, 60).Contains("115 %") && QuietMicrophone.Text(-49, 80).Contains("Windows") && !QuietMicrophone.Text(-70, 50).Contains('('), "Mikrofon zu leise: Vorschlag");
             Check(MeterCal.PoPos(5, 50) > 0.3, "Messwerte: 5 W im Balken kaum zu sehen");
         }
 

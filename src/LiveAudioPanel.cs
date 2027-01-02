@@ -29,7 +29,7 @@ namespace Ft991aBackup
         private readonly Label outputName = Titled(L.T("Ausgabe")), volumeName = Titled(L.T("Lautstärke"));
         private readonly Label microphoneName = Titled(L.T("Mikrofon")), gainName = Titled(L.T("Verstärkung")), txLevelName = Titled(L.T("Pegel"));
         internal readonly ModernCombo Output = new(), Microphone = new();
-        internal readonly MiniSlider Volume = new() { AccessibleName = L.T("Lautstärke") }, Gain = new() { AccessibleName = L.T("Verstärkung") };
+        internal readonly MiniSlider Volume = new() { AccessibleName = L.T("Lautstärke") }, Gain = new() { AccessibleName = L.T("Verstärkung"), Max = PcMicrophone.MaxGain };
         private readonly Label volumeValue = Value(), gainValue = Value();
         private readonly LevelBar rxLevel = new(), txLevel = new();
         private readonly Label txNote = Note();
@@ -115,7 +115,7 @@ namespace Ft991aBackup
             string hint = L.T("Ein und aus mit der Taste „Ton am PC“ oben. AF am Gerät bleibt unberührt.");
             foreach (var c in new Control[] { rxHead, rxLevel, Output }) tip.SetToolTip(c, hint);
             tip.SetToolTip(Volume, hint + "\n" + MiniSlider.KeyHint);
-            tip.SetToolTip(Gain, L.T("Verstärkung des Mikrofons im Programm: 50 % lässt den Ton, wie er ist. Am besten so, dass die ALC beim Sprechen gerade nicht anzeigt.") + "\n" + MiniSlider.KeyHint);
+            tip.SetToolTip(Gain, L.T("Verstärkung des Mikrofons im Programm: 50 % lässt den Ton, wie er ist. Zu laute Stellen werden zurückgeregelt. Am besten so, dass die ALC beim Sprechen gerade nicht anzeigt.") + "\n" + MiniSlider.KeyHint);
             tip.SetToolTip(Key, L.F("Senden mit dem Mikrofon am PC: Ein Klick startet, der nächste beendet. Steht der Mauszeiger auf PTT, sendet auch die Leertaste, solange sie gehalten wird. Nur mit Rufzeichen und in Amateurfunkbändern, höchstens {0:0} Minuten. Esc oder ein anderes Fenster beendet das Senden sofort.", TxJob.VoiceLimitSeconds / 60));
             Key.AccessibleName = "PTT";
             tip.SetToolTip(Call, L.F("Sendet {0:0.0} Sekunden lang 1750 Hz zum Öffnen eines Relais und geht von selbst zurück auf Empfang. Ein Mikrofon ist dafür nicht nötig. Läuft PTT schon, geht der Ton statt des Mikrofons hinaus.", VoiceTransmitter.CallSeconds));
@@ -620,12 +620,12 @@ namespace Ft991aBackup
                 var l = File.ReadAllLines(file);
                 if (l.Length < 4) return;
                 (Output, Microphone) = (l[0], l[2]);
-                (Volume, Gain) = (Percent(l[1], Volume), Percent(l[3], Gain));
+                (Volume, Gain) = (Percent(l[1], Volume), Percent(l[3], Gain, PcMicrophone.MaxGain));
             }
             catch (Exception ex) when (SafeFile.IsFileError(ex)) { }
         }
 
-        private static int Percent(string text, int otherwise) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int v) && v <= 100 ? v : otherwise;
+        private static int Percent(string text, int otherwise, int max = 100) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int v) && v <= max ? v : otherwise;
 
         internal void Save()
         {

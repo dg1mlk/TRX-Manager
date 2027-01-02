@@ -215,8 +215,10 @@ internal sealed class PcMicrophone(Action<AudioInputDevice, CancellationToken, A
     private volatile int gain = 50;
     private readonly PeakMeter meter = new();
 
-    /// <summary>Verstärkung 0–100 %: 50 % lässt den Pegel, wie er ist, 100 % = +30 dB, 0 = stumm.</summary>
-    internal int Gain { get => gain; set => gain = Math.Clamp(value, 0, 100); }
+    /// <summary>Ende des Reglers. Ein Headset erreichte erst bei 80 bis 100 % die Marke, daher Reserve (DG1MLK 2027-01-02).</summary>
+    internal const int MaxGain = 130;
+    /// <summary>Verstärkung 0–130 %: 50 % lässt den Pegel, wie er ist, 100 % = +30 dB, 130 % = +48 dB, 0 = stumm. Spitzen hält <see cref="Limiter"/> auf.</summary>
+    internal int Gain { get => gain; set => gain = Math.Clamp(value, 0, MaxGain); }
     internal AudioInputDevice? Device { get; private set; }
     /// <summary>Verstärkter Ton und Abtastrate, aus dem Aufnahme-Thread.</summary>
     internal event Action<short[], int>? Samples;
@@ -238,12 +240,13 @@ internal sealed class PcMicrophone(Action<AudioInputDevice, CancellationToken, A
         _ = Task.Factory.StartNew(() =>
         {
             int rate = 0;
+            var limiter = new Limiter();
             try
             {
                 capture(device, stop.Token, r => rate = r, block =>
                 {
                     if (stop.IsCancellationRequested) return;
-                    var louder = Amplify(block, Factor(gain));
+                    var louder = limiter.Amplify(block, Factor(gain), rate);
                     meter.Add(louder, rate);
                     Samples?.Invoke(louder, rate);
                 });
@@ -252,14 +255,28 @@ internal sealed class PcMicrophone(Action<AudioInputDevice, CancellationToken, A
         }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
-    internal static short[] Amplify(short[] block, double factor)
+    public void Dispose() => Use(null);
+}
+
+/// <summary>Verstärkt und regelt laute Stellen auf −3 dBFS zurück, statt sie abzuschneiden. Darunter bleibt der Ton unverändert.</summary>
+internal sealed class Limiter
+{
+    internal const double Ceiling = 23197; // −3 dBFS
+    private const double ReleaseSeconds = 0.15;
+    private double envelope;
+
+    internal short[] Amplify(short[] block, double factor, int rate)
     {
         var louder = new short[block.Length]; // der Block gehört allen Lesern des Eingangs: nicht ändern
-        for (int i = 0; i < block.Length; i++) louder[i] = (short)Math.Clamp(Math.Round(block[i] * factor), short.MinValue, short.MaxValue);
+        double release = Math.Exp(-1 / (ReleaseSeconds * Math.Max(1, rate)));
+        for (int i = 0; i < block.Length; i++)
+        {
+            double v = block[i] * factor;
+            envelope = Math.Max(Math.Abs(v), envelope * release);
+            louder[i] = (short)Math.Round(envelope > Ceiling ? v * Ceiling / envelope : v);
+        }
         return louder;
     }
-
-    public void Dispose() => Use(null);
 }
 
 /// <summary>Zu leises Mikrofon beim Senden erkennen. In SSB entsteht ohne lauten Ton keine Leistung (Befund DG1MLK 2027-01-02: −35 dBFS, 0 W).</summary>
@@ -288,8 +305,8 @@ internal sealed class QuietMicrophone
         if (peak < SilentDb) return L.T("Vom Mikrofon kommt fast kein Ton.");
         int better = gain + (int)Math.Ceiling((TargetDb - peak) / 0.6); // Regler: 0,6 dB je Prozent, siehe PcMicrophone.Factor
         string level = Math.Round(peak).ToString("0", CultureInfo.CurrentCulture).Replace('-', '−');
-        return better <= 100 ? L.F("Mikrofon zu leise ({0} dBFS). Verstärkung auf etwa {1} % stellen.", level, better)
-            : L.F("Mikrofon zu leise ({0} dBFS). Verstärkung auf 100 % stellen und in Windows die Eingangslautstärke erhöhen.", level);
+        return better <= PcMicrophone.MaxGain ? L.F("Mikrofon zu leise ({0} dBFS). Verstärkung auf etwa {1} % stellen.", level, better)
+            : L.F("Mikrofon zu leise ({0} dBFS). Verstärkung auf {1} % stellen und in Windows die Eingangslautstärke erhöhen.", level, PcMicrophone.MaxGain);
     }
 }
 
