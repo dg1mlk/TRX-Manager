@@ -37,6 +37,7 @@ namespace Ft991aBackup
             new(4, "Robustheit", RobustSelfTest.Run),
             new(4, "Verbindung und Senden", ConnectionSelfTest.Run),
             new(1, "Betriebsarten", ModesSelfTest.Run),
+            new(1, "Relaiskennung", RelaySelfTest.Run),
             new(3, "Zeichnen", RedrawSelfTest.Run),
             new(2, "Statuszeile digital", Digital.StatusTextSelfTest.Run),
             new(2, "Live-Reiter", LiveAudioSelfTest.Run),

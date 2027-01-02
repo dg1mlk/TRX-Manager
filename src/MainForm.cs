@@ -260,6 +260,8 @@ namespace Ft991aBackup
             digitalPage = new Digital.DigitalPage(rig);
             kwPage = new KwSchedulePage(rig) { AudioInput = () => digitalPage.CurrentInput };
             beaconPage = new BeaconPage(rig) { AudioInput = () => digitalPage.CurrentInput };
+            tuning.Relay.AudioInput = () => digitalPage.CurrentInput;
+            tuning.Relay.Real = () => !chkSim.Checked;
             satPage = new Satellites.SatellitePage(rig);
             satPage.Info += (text, problem) => { Log(text); if (problem) Refused(text); };
             logbookPage = new Logbook.LogbookPage(rig, () => chkSim.Checked);
