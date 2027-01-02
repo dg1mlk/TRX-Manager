@@ -354,9 +354,9 @@ internal sealed class WsprMapView : Control
         if (found.Count == 1)
         {
             var s = found[0];
-            string land = CountryOf(s.Best);
+            string land = CountryOf(s.Best), last = s.Last.ToString(s.Last.Date == Now().Date ? "HH:mm" : "dd.MM. HH:mm", CultureInfo.InvariantCulture);
             return s.Call + (land.Length > 0 ? " · " + land : "") + "\n" + Km(s) + " · " + s.Deg.ToString("0", CultureInfo.InvariantCulture) + "° · " + Snr(s)
-                + "\n" + (s.Count == 1 ? L.F("1 Rapport, {0:HH:mm} UTC", s.Last) : L.F("{0} Rapporte, zuletzt {1:HH:mm} UTC, bestes SNR {2}", s.Count, s.Last, Snr(s)));
+                + "\n" + (s.Count == 1 ? L.F("1 Rapport, {0} UTC", last) : L.F("{0} Rapporte, zuletzt {1} UTC, bestes SNR {2}", s.Count, last, Snr(s)));
         }
         string text = string.Join("\n", found.Take(MaxInTip).Select(s => s.Call + " · " + Km(s) + " · " + Snr(s)));
         return found.Count > MaxInTip ? text + "\n" + L.F("und {0} weitere", found.Count - MaxInTip) : text;
