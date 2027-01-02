@@ -140,10 +140,9 @@ namespace Ft991aBackup
         private readonly ModernButton wider = new ModernButton("+") { Width = 34, Height = 28 };
         private readonly Label range = new Label { AutoSize = false, Height = 18, Tag = "muted", AutoEllipsis = true, Font = new Font("Segoe UI", 8.5f) };
         private readonly Label standard = new Label { Text = L.T("Standard"), AutoSize = true, Cursor = Cursors.Hand, Font = new Font("Segoe UI", 8.5f) };
-        private readonly Label lblShift = new Label { Text = "IF-Shift", AutoSize = false, Height = 18, Tag = "muted" };
-        private readonly Label shiftText = new Label { AutoSize = false, Height = 18, TextAlign = ContentAlignment.MiddleRight, Font = new Font("Segoe UI Semibold", 9f) };
+        private readonly Label lblShift = new Label { Text = "IF-Shift", AutoSize = false, Height = 18, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI Semibold", 9f) };
+        private readonly Label shiftText = new Label { AutoSize = false, Height = 18, TextAlign = ContentAlignment.MiddleRight, Cursor = Cursors.Hand, Font = new Font("Segoe UI Semibold", 9f) };
         private readonly MiniSlider shift = new MiniSlider { Min = -1200, Max = 1200, Step = 20 };
-        private readonly Label shiftZero = new Label { Text = "0", AutoSize = false, Width = 22, Height = 22, TextAlign = ContentAlignment.MiddleCenter, Cursor = Cursors.Hand, Font = new Font("Segoe UI Semibold", 9f) };
         private readonly ToolTip tip = new ModernTip();
 
         private string widthValue, narValue, shiftValue;
@@ -152,15 +151,14 @@ namespace Ft991aBackup
 
         public FilterPanel()
         {
-            Height = showWidth ? 112 : 40;
-            Margin = new Padding(0, 0, 0, 6);
-            Controls.AddRange(new Control[] { lblWidth, narrower, width, wider, range, standard, lblShift, shiftText, shift, shiftZero });
+            Margin = new Padding(0);
+            Controls.AddRange(new Control[] { lblWidth, narrower, width, wider, range, standard, lblShift, shiftText, shift });
 
             tip.SetToolTip(narrower, L.T("Schmaler (nächste Stufe des Geräts)"));
             tip.SetToolTip(wider, L.T("Breiter (nächste Stufe des Geräts)"));
             tip.SetToolTip(standard, L.T("Grundeinstellung der Betriebsart"));
             tip.SetToolTip(shift, L.T("Durchlassbereich verschieben, ±1200 Hz in 20-Hz-Schritten") + "\n" + MiniSlider.KeyHint);
-            tip.SetToolTip(shiftZero, L.T("IF-Shift auf 0"));
+            tip.SetToolTip(shiftText, L.T("Klick: IF-Shift auf 0"));
 
             narrower.Click += (s, e) => StepWidth(-1);
             wider.Click += (s, e) => StepWidth(+1);
@@ -172,7 +170,7 @@ namespace Ft991aBackup
                 var c = LiveFuncStrip.Controller(); if (c != null && c.Running) c.SetLive(LiveFuncs.ByKey("SHIFT"), v.ToString(CultureInfo.InvariantCulture));
             };
             shift.Committed += v => Send("SHIFT", v.ToString(CultureInfo.InvariantCulture));
-            shiftZero.Click += (s, e) => { if (shiftZero.Enabled) Send("SHIFT", "0"); };
+            shiftText.Click += (s, e) => { if (shift.Enabled) Send("SHIFT", "0"); };
 
             if (!showWidth) foreach (var c in new Control[] { lblWidth, narrower, width, wider, range, standard }) c.Visible = false;
 
@@ -194,10 +192,14 @@ namespace Ft991aBackup
             standard.Location = new Point(w - standard.Width, 50);
             range.SetBounds(0, 50, Math.Max(40, w - standard.Width - 6), 18);
             int y = showWidth ? 72 : 0;
-            lblShift.SetBounds(0, y, w - 80, 18);
-            shiftText.SetBounds(w - 80, y, 80, 18);
-            shiftZero.SetBounds(w - 22, y + 18, 22, 22);
-            shift.SetBounds(0, y + 18, w - 28, 22);
+            // wie die Regler der anderen Karten (LivePage.MakeRow): eine Zeile, in schmalen Spalten zwei
+            bool narrow = w < LivePage.NarrowRow;
+            lblShift.SetBounds(0, y, narrow ? w - 80 : 88, narrow ? 22 : 32);
+            shiftText.SetBounds(w - (narrow ? 80 : LivePage.ValueWidth), y, narrow ? 80 : LivePage.ValueWidth, narrow ? 22 : 32);
+            if (narrow) shift.SetBounds(0, y + 22, w, 22);
+            else shift.SetBounds(90, y + 5, w - 90 - LivePage.ValueWidth - 4, 22);
+            int h = y + (narrow ? 46 : 32);
+            if (Height != h) Height = h;
         }
 
         private static string ShiftText(int v) { return (v > 0 ? "+" : "") + v + " Hz"; }
@@ -260,8 +262,7 @@ namespace Ft991aBackup
             if (connected && RigProfiles.Current.Filters is FixedFilters) width.Text = "–";
             range.Text = connected ? FilterWidth.CurrentRange : "";
             tip.SetToolTip(range, range.Text);
-            shift.Enabled = shiftZero.Enabled = connected && shiftValue != null;
-            shiftZero.ForeColor = shiftZero.Enabled ? t.Accent : t.Muted;
+            shift.Enabled = connected && shiftValue != null;
             int sv;
             if (shiftValue != null && int.TryParse(shiftValue, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out sv))
             {
@@ -270,7 +271,7 @@ namespace Ft991aBackup
             }
             else shiftText.Text = "–";
             width.ForeColor = connected ? t.Text : t.Muted;
-            shiftText.ForeColor = t.Accent;
+            shiftText.ForeColor = shift.Enabled ? t.Accent : t.Muted;
         }
 
         public void ApplyTheme()

@@ -64,7 +64,7 @@ internal static class TransmitSelfTest
             SpectrumTempo();
             Pairs();
             SliderSteps();
-            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); LevelSlider(); LevelPerBand(); SstvPictures(); ShiftWarning(); ShiftDisplay(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
+            if (OperatingSystem.IsWindows()) { Layout(); Numbers(); Warnings(); SendStop(); LevelSlider(); LevelPerBand(); SstvPictures(); ShiftWarning(); ShiftDisplay(); TableWidth(); BarLayout(); BarRows(); HeadButtons(); TabRow(); PreampByBand(); NothingTwice(); TxLamp(); SpectrumAfterSending(); }
             CallsignRemoved(); // ändert die gemeinsame Freigabe: allein
         });
     }
@@ -1794,10 +1794,48 @@ internal static class TransmitSelfTest
                 L.Set(lang);
                 string[] tabs = [L.T("Live-Betrieb"), "DX-Cluster", "Digital", L.T("Logbuch"), L.T("KW-Hörplan"), L.T("Baken"), L.T("Speicherkanäle  ") + "505", L.T("Menü-Einstellungen  ") + "430"];
                 var fit = MainForm.TabFit(tabs, 900 - 16 - 36); // Fensterrand, Innenabstand
+                using var bold = new System.Drawing.Font("Segoe UI Semibold", 9.5f);
+                string[] all = [.. tabs, L.T("Satelliten")];
+                foreach (var state in new[] { "● Live", "● Simulation", L.T("○ Live aus"), L.T("○ Nicht verbunden") })
+                {
+                    Check(MainForm.LiveFit(state, all, 1480, bold, out int wide) == state && wide > 0, $"Reiterzeile {lang}: „{state}“ bei breitem Fenster gekürzt");
+                    Check(MainForm.LiveFit(state, all, 848, bold, out int dot).Length == 1 && dot < 48, $"Reiterzeile {lang}: Zustand nimmt den Reitern bei schmalem Fenster {dot} Bildpunkte");
+                }
                 Check(fit.Size > 10, $"Reiterzeile {lang}: Schrift nur {fit.Size} Punkt");
             }
         }
         finally { L.Set(keep); }
+    }
+
+    /// <summary>P.AMP 2 wird auf VHF und UHF nicht angeboten, ein gemeldeter Wert aber gezeigt; die Auswahl geht beim Bandwechsel mit.</summary>
+    private static void PreampByBand()
+    {
+        var keep = RigProfiles.Current;
+        try
+        {
+            foreach (var (id, hz, steps, att) in new[] { ("IC-7110", 14074000L, 3, 2), ("IC-7110", 70200000L, 3, 2), ("IC-7110", 145600000L, 2, 2), ("IC-7110", 433500000L, 2, 2),
+                ("IC-705", 50313000L, 3, 2), ("IC-705", 145600000L, 2, 1), ("IC-7300", 50313000L, 3, 2), ("IC-910H", 145600000L, 2, 2), ("FT-991A", 145600000L, 3, 2) })
+            {
+                RigProfiles.Current = RigProfiles.All.First(r => r.Id == id);
+                LiveFunc amp = LiveFuncs.All.First(f => f.Key == "AMP"), a = LiveFuncs.All.First(f => f.Key == "ATT");
+                Check(amp.OptionsAt(hz).Length == steps && a.OptionsAt(hz).Length == att && amp.OptionsAt(0).Length == amp.Options.Length, $"{id}, {hz} Hz: P.AMP {amp.OptionsAt(hz).Length}, ATT {a.OptionsAt(hz).Length} Stufen");
+            }
+            RigProfiles.Current = RigProfiles.All.First(r => r.Id == "IC-705");
+            using var strip = new LiveFuncStrip("ATT", "AMP");
+            LiveFuncStrip.SetConnected(true);
+            ModernButton att2 = (ModernButton)strip.ControlsOf("ATT").Single(), key = (ModernButton)strip.ControlsOf("AMP").Single();
+            LiveFuncStrip.Publish("ATT", "0"); LiveFuncStrip.Publish("AMP", "1");
+            strip.SetFrequency(14074000);
+            Check(key.Text == "P.AMP1" && att2.Enabled, "Leiste KW: " + key.Text);
+            strip.SetFrequency(145600000);
+            Check(key.Text == "P.AMP" && key.Kind == ButtonKind.Primary && key.Enabled && !att2.Enabled, "Leiste 2 m: " + key.Text);
+            LiveFuncStrip.Publish("AMP", "2");
+            Check(key.Text == "P.AMP2" && key.Enabled, "Leiste 2 m: vom Gerät gemeldete Stufe 2 nicht gezeigt");
+            strip.SetFrequency(14074000);
+            Check(key.Text == "P.AMP2" && att2.Enabled, "Leiste zurück auf KW: " + key.Text);
+            LiveFuncStrip.SetConnected(false);
+        }
+        finally { RigProfiles.Current = keep; }
     }
 
     /// <summary>Tasten neben der Frequenz: je Gerät vollständig, ohne Lücke und ohne Überlappung; RF PWR endet bei der Höchstleistung des Bands.</summary>

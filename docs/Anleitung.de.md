@@ -100,7 +100,7 @@ Oben im Fenster zeigt das Programm laufend den Zustand des Geräts:
 - **PO, SWR und ALC** als Balken.
 - **NF-Spektrum mit Wasserfall** (0–3 kHz aus dem USB-Audio). Ein Klick schaltet es ein oder aus.
 - **Audio-Scope** rechts daneben: Oszilloskop, NF-Kurve, NF-Pegel mit Spitzenwert oder Equalizer (LED-Balken). In AM und FM reichen Spektrum, Kurve und Equalizer bis 5 kHz, sonst bis 3 kHz. Ein **Doppelklick** schaltet weiter, die Wahl bleibt gespeichert. Im Oszilloskop stellt das **Mausrad** die Zeitbasis ein (von wenigen bis über 100 ms, je nach Breite der Anzeige); die Zeitspanne steht in der Beschriftung.
-- **Empfängerleiste** darunter: AF GAIN, Rauschsperre (SQL), AGC, ATT, IPO/AMP, NAR, Bandbreite (BW), NOTCH, DNF, DNR und NB mit ihren Stufen – in jedem Reiter erreichbar. Schalter sind blau, wenn sie eingeschaltet sind; IPO/AMP zeigt die aktive Stufe. **AGC** zeigt den Wert (z. B. „AGC MID“), ein Klick öffnet die Auswahl.
+- **Empfängerleiste** darunter: AF GAIN, Rauschsperre (SQL), AGC, ATT, IPO/AMP, NAR, Bandbreite (BW), NOTCH, DNF, DNR und NB mit ihren Stufen – in jedem Reiter erreichbar. Schalter sind blau, wenn sie eingeschaltet sind; IPO/AMP zeigt die aktive Stufe; angeboten werden nur Stufen, die das Gerät auf dem Band kennt (IC-705 und IC-7110: P.AMP2 nicht auf 2 m und 70 cm, IC-705: ATT nur bis 50 MHz). **AGC** zeigt den Wert (z. B. „AGC MID“), ein Klick öffnet die Auswahl.
 - **− und + an jedem Regler**, auch in den anderen Reitern: Ein Klick ändert die Anzeige um einen Schritt, z. B. 1 %, 1 W oder die nächste Bandbreite, die das Gerät kennt. Gedrückt halten läuft weiter. Grau sind sie, solange der Wert vom Gerät noch nicht bekannt ist.
 - **Tasten neben der Frequenz:** oben **Stumm** (durchgestrichener Lautsprecher) und, bei Verbindung über WLAN, **Ton am PC** (Laptop mit Lautsprecher), unten **TX** und **VOX**. Beim IC-R8500 gibt es nur Stumm.
 - **Senden** (nicht beim IC-R8500), TX und VOX neben der Frequenz, RF PWR und MIC GAIN am rechten Rand der Empfängerleiste:
@@ -138,14 +138,14 @@ Im ersten Reiter bedienst du das Gerät während des Funkbetriebs vom PC aus.
 - Ein Band (160 m bis 70 cm) springt – auf die dort zuletzt benutzte Frequenz und Betriebsart, beim ersten Mal auf einen üblichen Startwert (z. B. 40 m: 7,100 MHz LSB).
 - Aktuelle Betriebsart und aktuelles Band sind blau hervorgehoben.
 
-**Filter (Leiste oben und Karte „Filter“):**
+**Filter (Leiste oben und Karte „Filter“, beim IC-7110 und IC-705 „Empfang und Filter“):**
 - **Bandbreite:** Regler **BW** in der Leiste oben. Das **Mausrad** stellt die nächste Stufe des Geräts ein, der Regler **ganz links** die Grundeinstellung der Betriebsart (FT-991A). Beliebige Werte nimmt das FT-991A nicht an, nur seine festen Stufen. Der Bereich, der gerade gilt, erscheint, wenn die Maus auf dem Regler steht.
 - **SSB:** schmal (NAR an) 200 – 1800 Hz, breit 1800 – 3200 Hz.
 - **CW, RTTY und DATA:** schmal 50 – 500 Hz, breit 500 – 3000 Hz.
 - **NAR** (Leiste oben) schaltet zwischen schmalen und breiten Stufen um.
 - **AM und FM** haben keine einstellbare Bandbreite, nur schmal (NAR, AM-N, FM-N) oder breit.
 - **FIL1, FIL2, FIL3** (IC-7110, IC-705, IC-7300; Karte „Filter“): drei Tasten nebeneinander, der gewählte Filter ist blau. Auf jeder Taste steht die Bandbreite. In FM und DV ist sie fest: 15, 10 und 7 kHz. In SSB, CW, RTTY und AM meldet das Gerät nur die Breite des gewählten Filters; die der anderen erscheint, sobald sie einmal gewählt waren.
-- **IF-Shift** (Karte „Filter“) verschiebt den Durchlassbereich um bis zu ±1200 Hz in 20-Hz-Schritten. **„0“** stellt ihn zurück.
+- **IF-Shift** (Karte „Filter“) verschiebt den Durchlassbereich um bis zu ±1200 Hz in 20-Hz-Schritten. Ein Klick auf den Wert rechts stellt ihn auf 0.
 - Feiner beschneiden lässt sich der Ton mit den Menüpunkten **LCUT/HCUT** (je Betriebsart, 50-Hz-Schritte) im Reiter Menü-Einstellungen.
 
 **Speicher (links):**
@@ -165,18 +165,17 @@ Im ersten Reiter bedienst du das Gerät während des Funkbetriebs vom PC aus.
 - **Filter:** IF-Shift (siehe oben); CONT, APF.
 - **Senden:** MONI-Pegel; PROC, MIC-EQ, MONI.
 - **FM, CW und Anzeige:** SPEED, PITCH; Ton-Modus, Tonfrequenz, Ablage, METER, Tuner, KEYER, BK-IN.
-- Andere Geräte zeigen ihre eigenen Funktionen, zum Beispiel RF GAIN unter **Empfang** und FIL unter **Filter**.
+- Andere Geräte zeigen ihre eigenen Funktionen, zum Beispiel RF GAIN unter **Empfang** und FIL unter **Filter**. Beim IC-7110 und IC-705 ist beides eine Karte.
 
 Bedienung:
 - Regler stehen oben in jeder Spalte, darunter die Schalter als Knöpfe. Ein blauer Knopf ist eingeschaltet. Knöpfe mit Wert (z. B. „METER SWR“) öffnen beim Klick eine Auswahl.
 - Pegel per Schieberegler oder Mausrad. Der Wert ändert sich am Gerät schon beim Ziehen.
-- Das Feld **„Funktion suchen“** filtert die Liste. Steht das Gesuchte im Kopf oder in der Leiste oben, sagt das die Beschriftung daneben.
 
 **Averaging im Band-Scope (IC-7110, IC-705, IC-7300):** Der Knopf **„AVG“** neben VBW schaltet die Mittelung am Gerät um: OFF, 2, 3, 4 Durchläufe. OFF zeigt die meisten Einzelheiten, 4 die ruhigste Kurve. Das ist eine Menüeinstellung des Geräts; mit **„↺“** daneben lässt sie sich zurücksetzen (siehe „Geänderte Geräteeinstellungen zurücksetzen“ bei den Menü-Einstellungen).
 
 **Referenzpegel im Band-Scope:** Mit **„Auto“** (ab Werk an) stellt das Programm REF am Gerät so nach, dass das Rauschen gerade sichtbar ist. Auch das Scope auf dem Display des Geräts ändert sich dadurch, Empfang und Ton nicht. Ausschalten bringt den vorher eingestellten Wert zurück. **−** und **+** stellen von Hand ein und schalten die Automatik aus.
 
-**Ton am PC und PTT (IC-7110 und IC-705 über WLAN):** Unter den Funktionen stehen zwei Karten.
+**Ton am PC und PTT (IC-7110 und IC-705 über WLAN):** Links unter „Empfang und Filter“ steht der Empfang, rechts daneben das Senden. Reicht die Höhe des Fensters nicht, wird zuerst das Band-Scope etwas niedriger, danach lassen sich die Karten rollen.
 - **Empfang (RX):** Ausgabegerät und Lautstärke am PC. Ein und aus geht der Ton mit der Taste **„Ton am PC“** im Kopf. AF am Gerät bleibt davon unberührt.
 - **Senden (TX):** Zuerst das Mikrofon wählen. Es läuft nur, solange dieser Reiter zu sehen und das Gerät verbunden ist. Die Verstärkung am besten so einstellen, dass die ALC beim Sprechen gerade nicht anzeigt.
 - **PTT:** Ein Klick startet das Senden, der nächste beendet es. Oder den Mauszeiger auf PTT stellen und die **Leertaste** halten; loslassen oder den Zeiger wegbewegen beendet. Steht der Zeiger woanders, schreibt die Leertaste wie gewohnt. Das Gerät schaltet in den Datenmodus derselben Betriebsart (USB wird USB-D, FM wird FM-D), nach dem Senden zurück. Das geht in SSB und FM. DATA MOD muss am Gerät auf Wi-Fi bzw. WLAN stehen (Knopf im Reiter Digital). Der Ton kommt rund 0,3 Sekunden verzögert an.
@@ -192,7 +191,7 @@ Bedienung:
 - Der Ton bleibt nur wenige Sekunden im Arbeitsspeicher, wird beim Frequenzwechsel verworfen und nie gespeichert. Gemerkt werden nur Frequenz, Rufzeichen und Standort eines gehörten Relais.
 - Erkannt werden deutsche Relaisrufzeichen (DB0…, DM0… usw.). Ein Klick auf die Anzeige schaltet die Erkennung aus und wieder ein.
 
-Der Live-Betrieb startet nach dem Programmstart von selbst, sobald die Verbindung steht. Der Knopf **„⏸ Live“** oben rechts neben ⏻ pausiert ihn und gibt den COM-Port frei, z. B. für WSJT-X; **„▶ Live“** verbindet wieder. Der Schalter ⏻ darunter zeigt bei laufendem Live-Betrieb, ob das Gerät ein- oder ausgeschaltet ist, und schaltet es um. Ohne Live-Betrieb steht dort nur das Symbol in Grau, weil der Zustand dann nicht bekannt ist. Beim Lesen und Schreiben einer Sicherung pausiert Live automatisch.
+Der Live-Betrieb startet nach dem Programmstart von selbst, sobald die Verbindung steht. Ganz rechts in der Reiterzeile steht dann „● Live“, sonst „○ Live aus“ oder „○ Nicht verbunden“; mit der Maus darauf erscheint der ganze Satz. Der Knopf **„⏸ Live“** oben rechts neben ⏻ pausiert ihn und gibt den COM-Port frei, z. B. für WSJT-X; **„▶ Live“** verbindet wieder. Der Schalter ⏻ darunter zeigt bei laufendem Live-Betrieb, ob das Gerät ein- oder ausgeschaltet ist, und schaltet es um. Ohne Live-Betrieb steht dort nur das Symbol in Grau, weil der Zustand dann nicht bekannt ist. Beim Lesen und Schreiben einer Sicherung pausiert Live automatisch.
 
 ## DX-Cluster
 Der Reiter zeigt DX-Meldungen eines Clusters (Telnet).
@@ -586,7 +585,7 @@ Für ein vollständiges Abbild gibt es die SD-Karten-Sicherung am Gerät.
 ## Tastenkürzel und Maus
 - **F1** – diese Hilfe, passend zum gerade offenen Reiter.
 - **Strg+1** bis **Strg+9** – Reiter wechseln, in der Reihenfolge der Leiste.
-- **Strg+F** – ins Suchfeld des Reiters springen.
+- **Strg+F** – ins Suchfeld des Reiters springen, falls er eines hat.
 - **Strg+L** oder **Klick auf die Frequenz** (Kopfanzeige) – Frequenz eingeben, **Enter** stellt ein.
 - **Mausrad über einer Ziffer** (Kopfanzeige) – abstimmen.
 - **Pfeiltasten ↑ ↓** im Frequenzfeld des Live-Reiters – um die Schrittweite abstimmen.

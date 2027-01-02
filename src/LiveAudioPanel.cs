@@ -21,17 +21,25 @@ namespace Ft991aBackup
     internal sealed class LiveAudioPanel : Panel
     {
         internal const int CardHeight = 162, Gap = 8;
-        private const int Edge = 10, Side = 14, Caption = 100, KeyWidth = 150, OneColumnBelow = 760, RelayTop = 121;
+        private const int Edge = 10, Side = 14, Caption = 100, KeyWidth = 150, RelayTop = 121;
+        internal const int OneColumnBelow = 760;
 
         private readonly CardPanel rx = new() { Dock = DockStyle.None }, tx = new() { Dock = DockStyle.None };
         private readonly Label rxHead = Head(L.T("Ton am PC: Empfang (RX)")), txHead = Head(L.T("Ton am PC: Senden (TX)"));
-        private readonly Label outputName = Titled(L.T("Ausgabe")), volumeName = Titled(L.T("Lautstärke")), rxLevelName = Titled(L.T("Pegel"));
+        private readonly Label outputName = Titled(L.T("Ausgabe")), volumeName = Titled(L.T("Lautstärke"));
         private readonly Label microphoneName = Titled(L.T("Mikrofon")), gainName = Titled(L.T("Verstärkung")), txLevelName = Titled(L.T("Pegel"));
         internal readonly ModernCombo Output = new(), Microphone = new();
         internal readonly MiniSlider Volume = new() { AccessibleName = L.T("Lautstärke") }, Gain = new() { AccessibleName = L.T("Verstärkung") };
         private readonly Label volumeValue = Value(), gainValue = Value();
         private readonly LevelBar rxLevel = new(), txLevel = new();
-        private readonly Label rxNote = Note(), txNote = Note();
+        private readonly Label txNote = Note();
+        private int reserved;
+
+        /// <summary>Geräte mit Ton über WLAN.</summary>
+        internal static bool Fits(RigProfile rig) => rig is IcomProfile { IsIc7110: true } or IcomProfile { IsIc705: true };
+        /// <summary>Über WLAN verbunden: Nur dann gibt es den Ton am PC. (Visible ist auch in einem anderen Reiter false.)</summary>
+        internal bool Offered { get; private set; }
+        internal event Action? OfferedChanged;
         internal readonly PttKey Key = new();
         private readonly Label relayName = Titled(L.T("Relais")), toneNote = Note();
         internal readonly MouseButton Call = new(L.T("Rufton 1750 Hz")), Ctcss = new("CTCSS");
@@ -65,7 +73,6 @@ namespace Ft991aBackup
             microphone.Samples += voice.Feed;
             microphone.Failed += text => Ui(() => { Microphone.SelectedIndex = 0; Show(text); });
 
-            Dock = DockStyle.Top;
             DoubleBuffered = true;
             Volume.Value = settings.Volume;
             Gain.Value = settings.Gain;
@@ -105,7 +112,9 @@ namespace Ft991aBackup
                 Send(RelayTone.ToneKey, RelayTone.Code(LiveFuncs.Tones[Tone.SelectedIndex]));
             };
 
-            foreach (var slider in new[] { Volume, Gain }) tip.SetToolTip(slider, MiniSlider.KeyHint);
+            string hint = L.T("Ein und aus mit der Taste „Ton am PC“ oben. AF am Gerät bleibt unberührt.");
+            foreach (var c in new Control[] { rxHead, rxLevel, Output }) tip.SetToolTip(c, hint);
+            tip.SetToolTip(Volume, hint + "\n" + MiniSlider.KeyHint);
             tip.SetToolTip(Gain, L.T("Verstärkung des Mikrofons im Programm: 50 % lässt den Ton, wie er ist. Am besten so, dass die ALC beim Sprechen gerade nicht anzeigt.") + "\n" + MiniSlider.KeyHint);
             tip.SetToolTip(Key, L.F("Senden mit dem Mikrofon am PC: Ein Klick startet, der nächste beendet. Steht der Mauszeiger auf PTT, sendet auch die Leertaste, solange sie gehalten wird. Nur mit Rufzeichen und in Amateurfunkbändern, höchstens {0:0} Minuten. Esc oder ein anderes Fenster beendet das Senden sofort.", TxJob.VoiceLimitSeconds / 60));
             Key.AccessibleName = "PTT";
@@ -113,7 +122,7 @@ namespace Ft991aBackup
             tip.SetToolTip(Ctcss, L.T("CTCSS-Ton beim Senden ein oder aus, am Gerät. Ein Speicherkanal wird dadurch nicht geändert."));
             tip.SetToolTip(Tone, L.T("CTCSS-Ton beim Senden. Ein Speicherkanal wird dadurch nicht geändert."));
 
-            rx.Controls.AddRange(new Control[] { rxHead, outputName, Output, volumeName, Volume, volumeValue, rxLevelName, rxLevel, rxNote });
+            rx.Controls.AddRange(new Control[] { rxHead, outputName, Output, volumeName, Volume, volumeValue, rxLevel });
             tx.Controls.AddRange(new Control[] { txHead, microphoneName, Microphone, gainName, Gain, gainValue, txLevelName, txLevel, txNote, Key, relayName, Call, Ctcss, Tone, toneNote });
             Controls.Add(rx);
             if (canTransmit) Controls.Add(tx); else tx.Dispose();
@@ -137,7 +146,9 @@ namespace Ft991aBackup
         public void RefreshPort()
         {
             if (!IcomNetAudio.Selected) voice.Abort();
-            Visible = IcomNetAudio.Selected;
+            bool changed = Offered != IcomNetAudio.Selected;
+            Visible = Offered = IcomNetAudio.Selected;
+            if (changed) OfferedChanged?.Invoke();
             timer.Enabled = IcomNetAudio.Selected;
             UpdateState();
         }
@@ -205,7 +216,6 @@ namespace Ft991aBackup
             bool seen = Visible && FindForm() is { WindowState: not FormWindowState.Minimized };
             if (voice.Active && !seen) voice.Abort(); // Reiter gewechselt oder Fenster minimiert
             rxLevel.Set(WlanAudioPlayer.LevelDb, WlanAudioPlayer.Muted ? L.T("stumm beim Senden") : !WlanAudioPlayer.Running ? L.T("aus") : WlanAudioPlayer.Silent ? L.T("kein Wiedergabegerät") : null);
-            rxNote.Text = L.T("Ein und aus mit der Taste „Ton am PC“ oben. AF am Gerät bleibt unberührt.");
             if (!canTransmit) return;
 
             var chosen = Microphone.SelectedItem as AudioInputDevice;
@@ -222,7 +232,7 @@ namespace Ft991aBackup
             string text = message ?? (!TxGuard.TxEnabled ? ReceiverBar.LockedText
                 : keyed ? call > 0 ? L.T("Sendet den Rufton 1750 Hz über WLAN.") : SendingText()
                 : chosen == null ? L.T("Zuerst ein Mikrofon wählen.")
-                : Fm ? "" // steht auf der Taste, der Platz gehört der Zeile „Relais“
+                : Fm ? "" // steht auf der Taste
                 : L.T("Klick auf PTT startet und beendet das Senden. Oder Zeiger auf PTT und Leertaste halten."));
             var color = message != null ? Theme.Current.Danger : Theme.Current.Muted;
             if (txNote.ForeColor != color) txNote.ForeColor = color;
@@ -283,49 +293,78 @@ namespace Ft991aBackup
 
         protected override void OnResize(EventArgs e) { base.OnResize(e); PlaceCards(); }
 
+        /// <summary>Lage in der Fläche darunter. reservedHeight: So hoch liegt links oben die Karte „Empfang“ darauf, der Ton folgt darunter, „Senden“ steht rechts daneben.</summary>
+        internal void Place(int reservedHeight, Point at, int width)
+        {
+            bool moved = reserved != reservedHeight;
+            reserved = reservedHeight;
+            if (Location != at || Width != width) { Location = at; Width = width; }
+            if (moved) PlaceCards();
+        }
+
         private void PlaceCards()
         {
             if (Key is null) return; // Aufruf aus dem Konstruktor der Basisklasse
             bool stacked = canTransmit && Width < OneColumnBelow;
-            int wanted = (stacked ? 2 : 1) * (CardHeight + Gap);
+            // Senden so hoch wie Empfang und Ton links zusammen; ohne die Karte „Empfang“ daneben knapp
+            int column = stacked ? Width : Width / 2, card = Math.Max(240, column - Gap);
+            bool flat = card >= 500; // Empfang in zwei Zeilen statt drei
+            int rxHeight = flat ? 72 : 100;
+            int high = stacked ? CardHeight : Math.Max(CardHeight, reserved + rxHeight);
+            bool roomy = high >= 212;
+            int wanted = stacked ? rxHeight + Gap + CardHeight + Gap : Math.Max(high, reserved + rxHeight) + Gap;
             if (Height != wanted) Height = wanted;
             // Raster wie die Karten darüber: gleich breit, rechts und unten 8 Abstand
-            int column = stacked ? Width : Width / 2, card = Math.Max(240, column - Gap);
-            rx.SetBounds(0, 0, card, CardHeight);
+            rx.SetBounds(0, stacked ? 0 : reserved, card, rxHeight);
             int right = card - Side;
             rxHead.Location = new Point(Edge, 8);
-            Row(outputName, Output, 32, right);
-            Row(volumeName, Volume, volumeValue, 67, right);
-            Row(rxLevelName, rxLevel, 93, right);
-            rxNote.SetBounds(Edge, 124, right - Edge, 32);
+            if (flat)
+            {
+                // Lautstärke neben der Überschrift, Pegel neben der Ausgabe
+                int x0 = rxHead.Right + 16;
+                volumeName.SetBounds(x0, 4, 76, 24);
+                Volume.SetBounds(x0 + 80, 5, right - 54 - x0 - 80, 22);
+                volumeValue.SetBounds(right - 48, 4, 48, 24);
+                int level = Math.Max(190, (right - Side - Caption) / 2 - 12);
+                Row(outputName, Output, 34, right - level - 12);
+                rxLevel.SetBounds(right - level, 38, level, 24);
+            }
+            else
+            {
+                int bar = Math.Max(rxHead.Right + 16, Side + Caption + 22); // Pegel neben der Überschrift, beginnt wie die Bahn darunter
+                rxLevel.SetBounds(bar, 4, Math.Max(0, right - bar), 24);
+                Row(outputName, Output, 32, right);
+                Row(volumeName, Volume, volumeValue, 67, right);
+            }
             if (!canTransmit) return;
-            tx.SetBounds(stacked ? 0 : column, stacked ? CardHeight + Gap : 0, card, CardHeight);
-            int key = Math.Min(KeyWidth, card / 3);
-            Key.SetBounds(right - key, 32, key, RelayTop - 8 - 32);
+            tx.SetBounds(stacked ? 0 : column, stacked ? rxHeight + Gap : 0, card, high);
+            int key = Math.Min(KeyWidth, card / 3), gainTop = roomy ? 72 : 67, levelTop = roomy ? 102 : 93, relay = roomy ? 138 : RelayTop;
+            Key.SetBounds(right - key, 32, key, roomy ? 94 : RelayTop - 8 - 32);
             int end = right;
             right -= key + Side;
             txHead.Location = new Point(Edge, 8);
             Row(microphoneName, Microphone, 32, right);
-            Row(gainName, Gain, gainValue, 67, right);
-            Row(txLevelName, txLevel, 93, right);
+            Row(gainName, Gain, gainValue, gainTop, right);
+            Row(txLevelName, txLevel, levelTop, right);
             foreach (var c in new Control[] { relayName, Call, Ctcss, Tone, toneNote }) c.Visible = relayShown;
-            txNote.TextAlign = relayShown ? ContentAlignment.MiddleRight : ContentAlignment.TopLeft;
-            if (!relayShown) { txNote.SetBounds(Edge, 124, end - Edge, 32); return; }
-            // in FM steht der Hinweis neben der Überschrift, unten ist die Zeile „Relais“
-            int noteLeft = txHead.Right + 10;
-            txNote.SetBounds(noteLeft, 1, end - noteLeft, 30);
+            bool inHead = relayShown && !roomy;
+            txNote.TextAlign = inHead ? ContentAlignment.MiddleRight : ContentAlignment.TopLeft;
+            // ohne Platz darunter steht der Hinweis in FM neben der Überschrift
+            if (inHead) txNote.SetBounds(txHead.Right + 10, 1, end - txHead.Right - 10, 30);
+            else txNote.SetBounds(Edge, !roomy ? 124 : relayShown ? 178 : relay, end - Edge, 32);
+            if (!relayShown) return;
             bool tight = end < 440;
             string call = tight ? "1750 Hz" : L.T("Rufton 1750 Hz");
             if (Call.Text != call) Call.Text = call;
-            relayName.SetBounds(Edge, RelayTop + 3, Caption - 6, 24);
+            relayName.SetBounds(Edge, relay + 3, Caption - 6, 24);
             int x = Side + Caption;
-            Call.SetBounds(x, RelayTop, tight ? 72 : 124, 30);
+            Call.SetBounds(x, relay, tight ? 72 : 124, 30);
             x += Call.Width + (tight ? 4 : 12);
-            Ctcss.SetBounds(x, RelayTop, 64, 30);
+            Ctcss.SetBounds(x, relay, 64, 30);
             x += Ctcss.Width + 4;
-            Tone.SetBounds(x, RelayTop, 88, Tone.Height);
+            Tone.SetBounds(x, relay, 88, Tone.Height);
             x += Tone.Width + 8;
-            toneNote.SetBounds(Math.Min(x, end), RelayTop + 7, Math.Max(0, end - x), 20);
+            toneNote.SetBounds(Math.Min(x, end), relay + 7, Math.Max(0, end - x), 20);
         }
 
         /// <summary>Zeile mit Regler und Wert.</summary>
@@ -353,7 +392,7 @@ namespace Ft991aBackup
                 {
                     if (c is ModernButton) { c.BackColor = t.Surface; c.Invalidate(); continue; }
                     c.BackColor = c is ModernCombo ? t.Surface2 : t.Surface;
-                    c.ForeColor = c == rxHead || c == txHead || c == rxNote || c == txNote || c == toneNote ? t.Muted : c == volumeValue || c == gainValue ? t.Accent : t.Text;
+                    c.ForeColor = c == rxHead || c == txHead || c == txNote || c == toneNote ? t.Muted : c == volumeValue || c == gainValue ? t.Accent : t.Text;
                     c.Invalidate();
                 }
                 card.Invalidate();
