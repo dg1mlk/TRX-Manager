@@ -32,7 +32,7 @@ Während des Funkbetriebs lassen sich Speicher und Funktionen direkt vom PC aus 
 
 ## Digital
 
-Empfang digitaler Betriebsarten über die USB-Soundkarte des FT-991A („USB Audio CODEC“), übernommen aus dem Shortwave Decoder: Spektrum, automatische Erkennung der Betriebsart, Decoder für CW, RTTY, PSK31, MFSK, Olivia, FT8, FT4, JS8, Wetterfax, SSTV und WSPR mit Text- und Bildanzeige. Gesendet wird in CW, RTTY, SSTV, PSK31, MFSK, Olivia, FT8, FT4, JS8 und WSPR nur auf Knopfdruck.
+Empfang digitaler Betriebsarten über die USB-Soundkarte des FT-991A („USB Audio CODEC“), übernommen aus dem Shortwave Decoder: Spektrum, automatische Erkennung der Betriebsart, Decoder für CW, RTTY, PSK31, MFSK, Olivia, FT8, FT4, JS8, Wetterfax, SSTV und WSPR mit Text- und Bildanzeige. Gesendet wird in CW, RTTY, SSTV, PSK31, MFSK, Olivia, FT8, FT4, JS8 und WSPR nur auf Knopfdruck. Für RTTY-Conteste gibt es einen Contest-Modus mit laufender Nummer, Texten auf F1 bis F8, Contest-Log und Cabrillo-Datei.
 
 ## Conteste
 

@@ -70,6 +70,7 @@ namespace Ft991aBackup.Contests
                 Exchange.Power => (report + " 100", L.T("Rapport und Sendeleistung in Watt")),
                 Exchange.SerialLocator => (report + " 001 " + Loc(6), L.T("Rapport, laufende Nummer je Band und sechsstelliger Locator")),
                 Exchange.SerialTime => (report + " 001 1749", L.T("Rapport, laufende Nummer und Uhrzeit in UTC")),
+                Exchange.SerialOnly => ("001", L.T("Nur die laufende Nummer, beginnend mit 001, kein Rapport")),
                 Exchange.ReportGrid => (report + " " + Loc(4), L.T("Gemessener Rapport und vierstelliger Locator")),
                 _ => (Loc(4), L.T("Vierstelliger Locator"))
             };
