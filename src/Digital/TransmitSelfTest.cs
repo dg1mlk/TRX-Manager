@@ -1796,6 +1796,11 @@ internal static class TransmitSelfTest
                 var fit = MainForm.TabFit(tabs, 900 - 16 - 36); // Fensterrand, Innenabstand
                 using var bold = new System.Drawing.Font("Segoe UI Semibold", 9.5f);
                 string[] all = [.. tabs, L.T("Satelliten")];
+                var wideFit = MainForm.TabFit(all, 1400);
+                using var tabFont = new System.Drawing.Font("Segoe UI", wideFit.Size);
+                int[] widths = [.. all.Select(s => System.Windows.Forms.TextRenderer.MeasureText(s, tabFont).Width + wideFit.Padding)];
+                int used = widths.Sum(w => w + 4);
+                Check(used <= 1400 && MainForm.TabPush(widths, used + 200) == 200 && MainForm.TabPush(widths, used + 23) == 0 && MainForm.TabPush(widths, used - 5) == 0, $"Reiterzeile {lang}: Lücke vor Speicherkanäle");
                 foreach (var state in new[] { "● Live", "● Simulation", L.T("○ Live aus"), L.T("○ Nicht verbunden") })
                 {
                     Check(MainForm.LiveFit(state, all, 1480, bold, out int wide) == state && wide > 0, $"Reiterzeile {lang}: „{state}“ bei breitem Fenster gekürzt");

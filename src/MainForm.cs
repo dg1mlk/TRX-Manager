@@ -1074,6 +1074,16 @@ namespace Ft991aBackup
             if (lblLive.Width != width) lblLive.Width = width;
         }
 
+        /// <summary>
+        /// Lücke vor „Speicherkanäle“: Speicher und Einstellungen stehen ganz rechts (Wunsch DG1MLK 2027-01-02).
+        /// Bleibt kaum Platz, keine: eine schmale Lücke sähe nach einem Versehen aus.
+        /// </summary>
+        internal static int TabPush(IEnumerable<int> widths, int room)
+        {
+            int spare = room - widths.Sum(w => w + TabGap);
+            return spare >= 24 ? spare : 0;
+        }
+
         private void FitTabs()
         {
             var tabs = tabBar.Controls.OfType<ModernButton>().ToList();
@@ -1083,6 +1093,8 @@ namespace Ft991aBackup
             var font = tabs[0].Font.Size == size ? tabs[0].Font : new Font("Segoe UI", size);
             tabBar.SuspendLayout();
             foreach (var b in tabs) { b.Font = font; b.Width = TextRenderer.MeasureText(b.Text, font).Width + padding; }
+            var margin = new Padding(TabPush(tabs.Select(b => b.Width), room), 0, TabGap, 0);
+            if (tabMem.Margin != margin) tabMem.Margin = margin;
             tabBar.ResumeLayout(true);
         }
 
