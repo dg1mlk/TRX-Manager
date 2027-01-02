@@ -28,6 +28,7 @@ namespace Ft991aBackup
         public int RitHz;
         public bool Transmitting;
         public bool Ai;
+        public bool FmNarrow;
         public int Fw = 500, Sh = 7, Sl = 3, Is = 800;
         public readonly Dictionary<string, string> Values = new Dictionary<string, string>
         {
@@ -144,6 +145,11 @@ namespace Ft991aBackup
                 case "SH": return Filter(c, arg, ref Sh, 13);
                 case "SL": return Filter(c, arg, ref Sl, 12);
                 case "FW":
+                    if (Mode == '4')
+                    {
+                        if (arg.Length == 0) return FmNarrow ? "FW0001;" : "FW0000;";
+                        return arg == "0000" || arg == "0001" ? Set(c, () => FmNarrow = arg == "0001") : "?;";
+                    }
                     if (Mode != '3' && Mode != '7' && Mode != '6' && Mode != '9') return "?;";
                     if (arg.Length == 0) return "FW" + Fw.ToString("0000") + ";";
                     if (arg.Length == 4 && Num(arg) >= 0) { int v = Num(arg); return Set(c, () => Fw = v); }

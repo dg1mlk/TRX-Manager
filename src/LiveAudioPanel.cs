@@ -196,8 +196,8 @@ namespace Ft991aBackup
 
         private string SendingText()
         {
-            char data = mode is '1' or '8' ? '8' : mode is '4' or 'A' ? 'A' : 'C';
-            return data == mode ? L.F("Sendet als {0} über WLAN.", MemoryFields.ModeText(mode)) : L.F("Sendet als {0} über WLAN, danach zurück auf {1}.", MemoryFields.ModeText(data), MemoryFields.ModeText(mode));
+            char data = mode is '1' or '8' ? '8' : mode is '4' or 'B' or 'A' ? 'A' : 'C';
+            return data == mode ? L.F("Sendet als {0} über WLAN.", RigProfiles.ModeName(mode)) : L.F("Sendet als {0} über WLAN, danach zurück auf {1}.", RigProfiles.ModeName(data), RigProfiles.ModeName(mode));
         }
 
         private void ShowValues()

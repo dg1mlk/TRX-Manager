@@ -206,6 +206,8 @@ namespace Ft991aBackup
             public readonly ConcurrentQueue<string> Commands = new ConcurrentQueue<string>();
             /// <summary>Neueste Reglerwerte beim Ziehen (je Funktion nur der letzte) – gehen vor der Warteschlange raus.</summary>
             public readonly Dictionary<string, string> LiveLatest = new Dictionary<string, string>();
+            /// <summary>Ein Befehl ging ans Gerät: Filter gleich neu lesen (nur CAT-Thread).</summary>
+            public bool FilterStale;
             public readonly Dictionary<string, Deadline> HoldUntil = new Dictionary<string, Deadline>();
             /// <summary>Weckt die Leseschleife, sobald etwas zu senden ist (statt bis zu 120 ms zu warten).</summary>
             public readonly AutoResetEvent Wake = new AutoResetEvent(false);
@@ -588,7 +590,7 @@ namespace Ft991aBackup
                     {
                         changed = true;
                         if (!Prepare(radio, job, plan.Mode, plan.DialHz))
-                            throw new TxMissedException(L.F("Nicht gesendet: Das Gerät hat {0} nicht übernommen.", MemoryFields.ModeText(plan.Mode) + " " + RigControl.FormatMHz(plan.DialHz) + " MHz"));
+                            throw new TxMissedException(L.F("Nicht gesendet: Das Gerät hat {0} nicht übernommen.", RigProfiles.ModeName(plan.Mode) + " " + RigControl.FormatMHz(plan.DialHz) + " MHz"));
                     }
                     reading.Restart();
                     var mod = job.Manual && !job.PcMicrophone ? null : ReadDataMod(radio);
@@ -703,7 +705,7 @@ namespace Ft991aBackup
                     try
                     {
                         if (!Prepare(radio, job, before.Mode, before.FrequencyHz) && job.PcMicrophone && result.Error == null)
-                            result.Error = L.F("Das Gerät ist nicht auf {0} zurückgegangen. Bitte die Betriebsart prüfen.", MemoryFields.ModeText(before.Mode));
+                            result.Error = L.F("Das Gerät ist nicht auf {0} zurückgegangen. Bitte die Betriebsart prüfen.", RigProfiles.ModeName(before.Mode));
                     }
                     catch (Exception ex) { if (result.Error == null) result.Error = ex.Message; }
             }
@@ -1148,6 +1150,10 @@ namespace Ft991aBackup
         /// Reglerwerte beim Ziehen und Befehle aus der Warteschlange senden. Nach Stop beginnt keine weitere Gruppe mehr;
         /// eine bereits begonnene Gruppe (z. B. MA;FA…;MD0…;) wird vollständig gesendet, damit das Gerät nicht halb umgeschaltet bleibt.
         /// </summary>
+        /// <summary>Betriebsart, Filter, Breite oder Speicherkanal: Danach kann ein anderer Filter gelten.</summary>
+        private static bool TouchesFilter(string cmd) { return FilterPrefixes.Any(p => cmd.StartsWith(p, StringComparison.Ordinal)); }
+        private static readonly string[] FilterPrefixes = { "MD", "FL", "SH", "NA", "MA", "MC", "CH" };
+
         private void Drain(Session s, Ft991a radio)
         {
             if (s.Stop) return;
@@ -1164,6 +1170,7 @@ namespace Ft991aBackup
                 {
                     if (s.Stop) break; // jeder Reglerwert ist eine eigene Operation: nach Stop keinen weiteren beginnen (Rest verfällt)
                     if (cmd != "VX1;" || VoxAllowed(s, radio)) radio.SendCommand(cmd);
+                    s.FilterStale |= TouchesFilter(cmd);
                 }
             string item;
             while (!s.Stop && s.Commands.TryDequeue(out item))
@@ -1179,6 +1186,7 @@ namespace Ft991aBackup
                 foreach (var cmd in sent)
                     if (cmd.Length == 3 && cmd.StartsWith(TxShift.Command, StringComparison.Ordinal)) ClearLeftover(radio, cmd[2] == '0');
                     else radio.SendCommand(cmd + ";");
+                s.FilterStale |= sent.Any(TouchesFilter);
                 if (parts[1].StartsWith(Quiet, StringComparison.Ordinal)) continue;
                 log("→ " + parts[1] + "   (" + parts[0] + ")");
                 Verify(s, radio, sent);
@@ -1313,6 +1321,21 @@ namespace Ft991aBackup
             catch (Exception ex) { if (!IsPortGone(ex) || ex is IcomNetException { Refused: true }) throw; return null; }
         }
 
+        /// <summary>Wert einer Funktion; "" = in dieser Betriebsart nicht verfügbar, null = keine Antwort.</summary>
+        private static string ReadValue(Ft991a radio, LiveFunc f)
+        {
+            string a = radio.QueryFast(f.ReadCmd + ";", f.Prefix);
+            return a == null ? null : a == "?;" ? "" : a.Substring(f.Prefix.Length).TrimEnd(';');
+        }
+
+        /// <summary>Einstellbare Breite des gewählten Filters in Hz; 0 = fest, nicht je Filter oder nicht gelesen.</summary>
+        private int ReadFilterWidth(Ft991a radio, char mode)
+        {
+            var f = rig.WidthPerFilter && rig.Filters.Group(mode) != null ? FuncByKey("WIDTH") : null;
+            int step;
+            return f != null && int.TryParse(ReadValue(radio, f), NumberStyles.None, CultureInfo.InvariantCulture, out step) ? Math.Max(0, rig.Filters.Hz(mode, false, step)) : 0;
+        }
+
         private void Loop(Session s)
         {
             Ft991a radio = null;
@@ -1332,6 +1355,10 @@ namespace Ft991aBackup
                     SetPower(s, false); Raise(s, false, "Gerät aus");
                     log(SilentText);
                 }
+                var filterFunc = rig.FilterFunc;
+                string lastFilter = null; int lastFilterHz = 0;
+                char filterMode = '0';
+                var nextFilter = Deadline.After(0);
                 var pcFunc = FuncByKey("PWR");
                 int lastPower = -1;
                 long powerMHz = -1;
@@ -1427,6 +1454,18 @@ namespace Ft991aBackup
                         powerMHz = st.FrequencyHz / 1000000;
                     }
                     st.PowerW = lastPower;
+                    // Filter für die Anzeige im Kopf: nach einem Wechsel der Betriebsart sofort, sonst zweimal je Sekunde
+                    if (filterFunc != null && Volatile.Read(ref s.Tx) == null && (s.FilterStale || st.Mode != filterMode || nextFilter.Passed))
+                    {
+                        s.FilterStale = false;
+                        string now = ReadValue(radio, filterFunc);
+                        int hz = now == null ? 0 : ReadFilterWidth(radio, st.Mode);
+                        // hat jemand am Gerät gerade umgeschaltet, gehört die Breite vielleicht schon zum anderen Filter
+                        if (hz > 0 && (now != lastFilter || hz != lastFilterHz) && ReadValue(radio, filterFunc) != now) hz = 0;
+                        if (now != null || st.Mode != filterMode) { lastFilter = now; lastFilterHz = hz; }
+                        filterMode = st.Mode; nextFilter = Deadline.After(500);
+                    }
+                    st.Filter = lastFilter; st.FilterHz = lastFilterHz;
                     if (s == session) { var sh = StatusChanged; if (sh != null) sh(st); }
 
                     // pro Durchlauf drei Funktionen lesen (rundum)

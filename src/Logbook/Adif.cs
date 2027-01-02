@@ -116,6 +116,7 @@ internal static class Adif
     internal static string FromRigMode(string rigMode) => rigMode switch
     {
         "LSB" or "USB" or "C4FM" => rigMode,
+        "DV" => "DSTAR",
         _ => new[] { "CW", "FM", "AM", "RTTY" }.FirstOrDefault(m => rigMode == m || rigMode.StartsWith(m + "-", StringComparison.Ordinal)) ?? ""
     };
 

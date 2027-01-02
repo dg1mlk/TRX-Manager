@@ -162,7 +162,7 @@ namespace Ft991aBackup
     {
         public const byte Lsb = 0x00, Usb = 0x01, Am = 0x02, Cw = 0x03, Rtty = 0x04, Fm = 0x05, Wfm = 0x06, CwR = 0x07, RttyR = 0x08, Dv = 0x17;
 
-        /// <summary>Interner Modecode → (CI-V-Mode, Datenmodus). false, wenn es die Betriebsart bei Icom nicht gibt (FM-N, AM-N, C4FM).</summary>
+        /// <summary>Interner Modecode → (CI-V-Mode, Datenmodus). false, wenn es die Betriebsart bei Icom nicht gibt (AM-N, C4FM). FM-N ist FM mit FIL2/FIL3.</summary>
         public static bool ToCiv(char code, out byte mode, out bool data)
         {
             data = false; mode = 0;
@@ -172,31 +172,38 @@ namespace Ft991aBackup
                 case '2': mode = Usb; return true;
                 case '3': mode = Cw; return true;
                 case '7': mode = CwR; return true;
-                case '4': mode = Fm; return true;
+                case '4': case 'B': mode = Fm; return true;
                 case '5': mode = Am; return true;
                 case '6': mode = Rtty; return true;   // RTTY (Mark unten) wie RTTY-LSB beim FT-991A
                 case '9': mode = RttyR; return true;  // RTTY-R
                 case '8': mode = Lsb; data = true; return true; // LSB-D
                 case 'C': mode = Usb; data = true; return true; // USB-D
                 case 'A': mode = Fm; data = true; return true;  // FM-D
+                case 'Z': mode = Am; data = true; return true;  // AM-D
+                case 'W': mode = Wfm; return true;              // nur IC-705/IC-7110 (und IC-R8500)
+                case 'V': mode = Dv; return true;               // D-STAR, nur IC-705/IC-7110
                 default: return false;
             }
         }
 
-        /// <summary>CI-V-Mode + Datenmodus → interner Modecode ('0' = unbekannt, z. B. DV).</summary>
-        public static char FromCiv(byte mode, bool data)
+        /// <summary>FM mit FIL2 (10 kHz) oder FIL3 (7 kHz): Dann sendet das Gerät auch mit schmalem Hub („FM narrow mode“, Handbücher IC-7110, IC-705, IC-7300).</summary>
+        public static bool IsNarrowFm(byte mode, byte filter) { return mode == Fm && (filter == 0x02 || filter == 0x03); }
+
+        /// <summary>CI-V-Mode + Datenmodus + Filter (1–3, 0 = nicht bekannt) → interner Modecode ('0' = unbekannt).</summary>
+        public static char FromCiv(byte mode, bool data, byte filter = 0)
         {
             switch (mode)
             {
                 case Lsb: return data ? '8' : '1';
                 case Usb: return data ? 'C' : '2';
-                case Am: return '5';      // AM-D gibt es beim FT-991A nicht – als AM anzeigen
+                case Am: return data ? 'Z' : '5';
                 case Cw: return '3';
                 case CwR: return '7';
                 case Rtty: return '6';
                 case RttyR: return '9';
-                case Fm: return data ? 'A' : '4';
-                case Wfm: return '4';     // nur IC-705/IC-7110; als FM anzeigen
+                case Fm: return data ? 'A' : IsNarrowFm(mode, filter) ? 'B' : '4';
+                case Wfm: return 'W';
+                case Dv: return 'V';
                 default: return '0';
             }
         }

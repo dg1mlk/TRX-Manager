@@ -238,7 +238,7 @@ internal sealed class DigitalSpectrum : Control
 
     public void SetRadio(RadioStatus state)
     {
-        string next = state.Valid ? $"{RigControl.FormatMHz(state.FrequencyHz)} MHz · {MemoryFields.ModeText(state.Mode)}" : "";
+        string next = state.Valid ? $"{RigControl.FormatMHz(state.FrequencyHz)} MHz · {RigProfiles.ModeName(state.Mode)}" : "";
         if (next == radio) return;
         radio = next;
         Invalidate();

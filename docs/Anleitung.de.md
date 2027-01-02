@@ -112,7 +112,16 @@ Oben im Fenster zeigt das Programm laufend den Zustand des Geräts:
 **Frequenz und Betriebsart direkt in der Anzeige:**
 - **Klick auf die Frequenz** öffnet ein Eingabefeld. Eingabe z. B. `7074` (kHz), `7,074` oder `145.500` (MHz), `14.230,5` (kHz) oder mit Einheit (`7074 kHz`). **Enter** stellt ein, **Esc** bricht ab.
 - **Mausrad über einer Ziffer** stimmt in deren Schritt ab – über der letzten Ziffer 10 Hz, über den kHz-Stellen 1, 10 oder 100 kHz usw. Neben den Ziffern gilt 1 kHz.
-- **Klick auf die Betriebsart** (rechts, mit ▾) öffnet die Auswahl: LSB, USB, CW-U, CW-L, FM, FM-N, AM, AM-N, RTTY-LSB, RTTY-USB, DATA-LSB, DATA-USB, DATA-FM, C4FM.
+- **Klick auf die Betriebsart** (rechts, mit ▾) öffnet die Auswahl. Angeboten wird nur, was das Gerät kann, mit den Namen vom Gerät:
+  - FT-991A: LSB, USB, CW-U, CW-L, FM, FM-N, AM, AM-N, RTTY-LSB, RTTY-USB, DATA-LSB, DATA-USB, DATA-FM, C4FM.
+  - IC-7110 und IC-705: LSB, USB, CW, CW-R, FM, FM-N, AM, WFM, DV, RTTY, RTTY-R, LSB-D, USB-D, FM-D, AM-D. WFM ist der UKW-Rundfunk (nur Empfang, 74,8 bis 108 MHz), DV ist D-STAR.
+  - IC-7300: wie IC-7110, ohne WFM und DV.
+  - TS-590S: LSB, USB, CW, CW-R, FM, FM-NAR, AM, FSK, FSK-R, LSB-DATA, USB-DATA, FM-DATA.
+  - IC-910H: LSB, USB, CW, FM. IC-R8500: LSB, USB, CW, FM, FM-N, WFM, AM, AM-N.
+  - Steht das Gerät in einer anderen Betriebsart, zeigt das Programm sie trotzdem an.
+- **Darunter steht der gewählte Filter** mit seiner Bandbreite, soweit das Gerät sie nennt, z. B. „FIL2 10k“; beim FT-991A „WIDE“ oder „NAR“. Ein Klick darauf öffnet die Auswahl.
+- **FM-N bei IC-7110, IC-705 und IC-7300** ist FM mit dem Filter FIL2 (10 kHz) oder FIL3 (7 kHz). Laut Handbuch sendet das Gerät dann auch mit schmalem Hub. FM stellt auf FIL1 (15 kHz) zurück. Wechselst du danach zu SSB oder CW, gilt dort wieder der Filter von vorher.
+- **DV (D-STAR):** Gesendet wird mit dem Mikrofon am Gerät. Das Mikrofon am PC und die digitalen Betriebsarten senden in DV nicht.
 - Steht das Gerät auf einem Speicherkanal, schaltet das Programm vorher in den VFO. Der Speicherkanal bleibt unverändert.
 - Angenommen werden nur Frequenzen im Empfangsbereich des FT-991A (0,03–56 MHz, 118–164 MHz, 420–470 MHz).
 
@@ -135,6 +144,7 @@ Im ersten Reiter bedienst du das Gerät während des Funkbetriebs vom PC aus.
 - **CW, RTTY und DATA:** schmal 50 – 500 Hz, breit 500 – 3000 Hz.
 - **NAR** (Leiste oben) schaltet zwischen schmalen und breiten Stufen um.
 - **AM und FM** haben keine einstellbare Bandbreite, nur schmal (NAR, AM-N, FM-N) oder breit.
+- **FIL1, FIL2, FIL3** (IC-7110, IC-705, IC-7300; Karte „Filter“): drei Tasten nebeneinander, der gewählte Filter ist blau. Auf jeder Taste steht die Bandbreite. In FM und DV ist sie fest: 15, 10 und 7 kHz. In SSB, CW, RTTY und AM meldet das Gerät nur die Breite des gewählten Filters; die der anderen erscheint, sobald sie einmal gewählt waren.
 - **IF-Shift** (Karte „Filter“) verschiebt den Durchlassbereich um bis zu ±1200 Hz in 20-Hz-Schritten. **„0“** stellt ihn zurück.
 - Feiner beschneiden lässt sich der Ton mit den Menüpunkten **LCUT/HCUT** (je Betriebsart, 50-Hz-Schritte) im Reiter Menü-Einstellungen.
 

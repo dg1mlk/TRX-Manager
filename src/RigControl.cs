@@ -130,9 +130,9 @@ namespace Ft991aBackup
         /// Stellt Frequenz und Betriebsart ein. Ist ein Speicherkanal aktiv, wird zuerst mit „MA“
         /// (Speicher → VFO-A) auf VFO umgeschaltet – dabei wird nichts gespeichert.
         /// mode: "LSB", "USB", "CW", "CW-U", "CW-L", "FM", "FM-N", "AM", "RTTY", "RTTY-LSB", "RTTY-USB",
-        /// "DATA", "DATA-USB", "DATA-LSB", "DATA-FM", "C4FM" oder null/"" (Betriebsart unverändert).
-        /// Icom: Die Ablage eines vorher aufgerufenen Speicherkanals bleibt sonst eingeschaltet (DG1MLK 2026-12-30), daher außerhalb von FM DUP
-        /// ausschalten, Split nur aus einem Speicherkanal heraus oder für den Digitalbetrieb (digital). In FM bleibt alles (Relais).
+        /// "DATA", "DATA-USB", "DATA-LSB", "DATA-FM", "DATA-AM", "C4FM", "WFM", "DV" oder null/"" (Betriebsart unverändert).
+        /// Icom: Die Ablage eines vorher aufgerufenen Speicherkanals bleibt sonst eingeschaltet (DG1MLK 2026-12-30), daher außerhalb von FM und DV DUP
+        /// ausschalten, Split nur aus einem Speicherkanal heraus oder für den Digitalbetrieb (digital). In FM und DV bleibt alles (Relais).
         /// </summary>
         public bool Tune(long hz, string mode, string reason = null, bool digital = false)
         {
@@ -149,13 +149,13 @@ namespace Ft991aBackup
                 return false;
             }
             char code = RigProfiles.Current.MapMode(ModeCode(mode, hz)); // FT-991A: unverändert
-            string what = FormatMHz(hz) + " MHz" + (code != '\0' ? " " + MemoryFields.ModeText(code) : "") + (string.IsNullOrEmpty(reason) ? "" : " (" + reason + ")");
+            string what = FormatMHz(hz) + " MHz" + (code != '\0' ? " " + RigProfiles.ModeName(code) : "") + (string.IsNullOrEmpty(reason) ? "" : " (" + reason + ")");
             // Als eine Einheit senden: der CAT-Thread schickt MA/MD/FA direkt hintereinander und liest danach zurück.
             // Reihenfolge wichtig: erst Betriebsart, dann Frequenz. Der FT-991A verschiebt beim Moduswechsel
             // (z. B. CW-U -> USB) die VFO-Frequenz um die CW-Ablage (~700 Hz) – mit FA zuletzt bleibt die Frequenz exakt.
             bool fromMemory = last != null && last.Valid && last.State != '0';
             char target = code != '\0' ? code : last != null && last.Valid ? last.Mode : '\0';
-            bool icom = TxShift.CanClear(RigProfiles.Current), fm = target == '\0' || "4ABE".IndexOf(target) >= 0;
+            bool icom = TxShift.CanClear(RigProfiles.Current), fm = target == '\0' || "4ABEVW".IndexOf(target) >= 0;
             // Icom immer in den VFO-Betrieb (07): Einen am Gerät aufgerufenen Speicherkanal meldet es nicht
             string cmd = (fromMemory || icom ? "MA;" : "") + (code != '\0' ? "MD0" + code + ";" : "") + "FA" + hz.ToString("D9") + ";" + (icom && !fm ? TxShift.Command + (fromMemory || digital ? "0;" : "1;") : "");
             l.Enqueue(cmd, (fromMemory ? L.F("Speicher → VFO-A (für {0})", what) : "QSY " + what));
@@ -286,7 +286,9 @@ namespace Ft991aBackup
                 case "DATA-LSB": return '8';
                 case "DATA-FM": return 'A';
                 case "C4FM": return 'E';
-                case "WFM": return 'W'; // nur IC-R8500
+                case "WFM": return 'W';     // IC-R8500, IC-705, IC-7110
+                case "DV": return 'V';      // IC-705, IC-7110
+                case "DATA-AM": return 'Z'; // IC-7300, IC-705, IC-7110
                 default: return '\0';
             }
         }
