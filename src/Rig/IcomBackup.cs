@@ -208,14 +208,23 @@ namespace Ft991aBackup
 
         public BackupFeed Feed { get; set; }
 
+        /// <summary>
+        /// „Schnell lesen“ (Wunsch DG1MLK 2027-01-02): nur diese Gruppen 00–99, dazu immer die Anrufkanäle. null = alle. Das Ergebnis ist als
+        /// unvollständig gekennzeichnet und lässt sich weder sichern noch zurückschreiben. Vorab-Sicherungen lesen immer alles.
+        /// </summary>
+        public IReadOnlyCollection<int> OnlyGroups { get; set; }
+
         public BackupData Backup(bool menus, bool memories, Action<int, int> progress)
         {
             var data = new BackupData { RadioId = profile.Id };
             data.Created = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
             var adrs = memories ? MemoryAddresses().ToList() : new List<byte[]>();
+            bool quick = memories && OnlyGroups != null && profile.HasMemoryGroups;
+            if (quick) adrs.RemoveAll(a => Bcd.FromBcd(a, 0, 2) is var g && g <= 99 && !OnlyGroups.Contains(g));
             int total = (menus ? MenuLast : 0) + adrs.Count, done = 0;
             var feed = Feed ?? new BackupFeed();
             feed.Start(data.RadioId, data.Created);
+            if (quick) { feed.Quick(); data.QuickRead = data.MemoriesIncomplete = true; }
             var silence = new SilenceGuard(() => bridge.RawQuery(new byte[] { 0x03 }, out bool refused) != null || refused);
 
             if (menus && MenuLast > 0)
@@ -245,7 +254,7 @@ namespace Ft991aBackup
 
             if (memories)
             {
-                log(L.T("Lese Speicherkanäle ..."));
+                log(quick ? L.F("Lese Speicherkanäle, nur die {0} bekannten Gruppen und die Anrufkanäle ...", OnlyGroups.Count) : L.T("Lese Speicherkanäle ..."));
                 int memDone = 0, inGroups = 0;
                 feed.StepMemories(0, adrs.Count);
                 using (ReadScope())
