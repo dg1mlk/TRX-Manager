@@ -63,7 +63,7 @@ namespace Ft991aBackup
                 var d = text.Length == 0 ? null : JsonSerializer.Deserialize<LastChannels>(text, Options);
                 if (d == null || d.Format != FormatName || d.RadioId != rig.Id || d.Channels == null) return null;
                 d.Channels.RemoveAll(m => m == null || string.IsNullOrEmpty(m.Key) || m.FrequencyHz <= 0);
-                foreach (var m in d.Channels) m.Label ??= m.Key;
+                foreach (var m in d.Channels) { m.Label ??= m.Key; m.Mode ??= ""; }
                 return d;
             }
             catch (Exception ex) when (SafeFile.IsFileError(ex) || ex is JsonException) { return null; }
