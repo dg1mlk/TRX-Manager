@@ -53,7 +53,7 @@ namespace Ft991aBackup
         private readonly ModernButton btnConn = new ModernButton(L.T("⚙  Verbindung"), ButtonKind.Ghost);
         private readonly ModernButton btnHelp = new ModernButton(L.T("❔  Hilfe"), ButtonKind.Ghost);
         private int currentPage;
-        private const int PageCount = 9;
+        private const int PageCount = 10;
         private TuningPanel tuning;
         /// <summary>Band-Scope des Geräts (nur Icom, CI-V 27 00); null bei FT-991A und Kenwood.</summary>
         private BandScopePanel bandScope;
@@ -97,6 +97,7 @@ namespace Ft991aBackup
         private readonly ModernButton tabKw = new ModernButton(L.T("KW-Hörplan"), ButtonKind.Tab);
         private readonly ModernButton tabBeacon = new ModernButton(L.T("Baken"), ButtonKind.Tab);
         private readonly ModernButton tabSat = new ModernButton(L.T("Satelliten"), ButtonKind.Tab);
+        private readonly ModernButton tabContest = new ModernButton(L.T("Conteste"), ButtonKind.Tab);
         private readonly ModernButton tabMem = new ModernButton(L.T("Speicherkanäle"), ButtonKind.Tab);
         private readonly ModernButton tabMenu = new ModernButton(L.T("Menü-Einstellungen"), ButtonKind.Tab);
 
@@ -114,6 +115,7 @@ namespace Ft991aBackup
         private readonly KwSchedulePage kwPage;
         private readonly BeaconPage beaconPage;
         private readonly Satellites.SatellitePage satPage;
+        private readonly Contests.ContestPage contestPage;
         private readonly Logbook.LogbookPage logbookPage;
         private readonly Panel memPage = new Panel { Dock = DockStyle.Fill, Visible = false };
         private readonly Panel menuPage = new Panel { Dock = DockStyle.Fill, Visible = false };
@@ -270,6 +272,9 @@ namespace Ft991aBackup
             if (liveAudio != null) liveAudio.RepeaterCall += tuning.Relay.RepeaterCall;
             satPage = new Satellites.SatellitePage(rig);
             satPage.Info += (text, problem) => { Log(text); if (problem) Refused(text); };
+            contestPage = new Contests.ContestPage(rig);
+            contestPage.Remind += text => { Log(text); Refused(text); };
+            contestPage.RunningChanged += ShowContests;
             logbookPage = new Logbook.LogbookPage(rig, () => chkSim.Checked);
             logbookPage.Info += (text, problem) => { Log(text); if (problem) Refused(text); };
             digitalPage.Contacts.Completed += logbookPage.Record;
@@ -456,18 +461,19 @@ namespace Ft991aBackup
             tabBar.Controls.Add(tabKw);
             tabBar.Controls.Add(tabBeacon);
             tabBar.Controls.Add(tabSat);
+            tabBar.Controls.Add(tabContest);
             tabBar.Controls.Add(tabMem);
             tabBar.Controls.Add(tabMenu);
             foreach (ModernButton b in tabBar.Controls)
             {
                 b.Height = TabStrip.BarHeight - Px(4);
-                powerTip.SetToolTip(b, L.F("Strg+{0}", tabBar.Controls.IndexOf(b) + 1));
+                powerTip.SetToolTip(b, L.F("Strg+{0}", (tabBar.Controls.IndexOf(b) + 1) % 10));
             }
             btnCancel.Height = btnUpdate.Height = TabStrip.BarHeight - Px(8);
             tabBar.SizeChanged += (s, e) => FitTabs();
             actionsRow.SizeChanged += (s, e) => FitLive();
             actionsRight.SizeChanged += (s, e) => FitLive();
-            tabLive.Margin = tabDx.Margin = tabDigital.Margin = tabLog.Margin = tabKw.Margin = tabBeacon.Margin = tabSat.Margin = tabMem.Margin = tabMenu.Margin = new Padding(0, 0, Px(4), 0);
+            tabLive.Margin = tabDx.Margin = tabDigital.Margin = tabLog.Margin = tabKw.Margin = tabBeacon.Margin = tabSat.Margin = tabContest.Margin = tabMem.Margin = tabMenu.Margin = new Padding(0, 0, Px(4), 0);
         }
 
         private static Control Spacer(int w = 16)
@@ -606,6 +612,7 @@ namespace Ft991aBackup
             content.Controls.Add(kwPage);
             content.Controls.Add(beaconPage);
             content.Controls.Add(satPage);
+            content.Controls.Add(contestPage);
             content.Controls.Add(logbookPage);
             content.Controls.Add(memPage);
             content.Controls.Add(menuPage);
@@ -661,6 +668,7 @@ namespace Ft991aBackup
             tabBeacon.Click += (s, e) => ShowPage(6);
             tabLog.Click += (s, e) => ShowPage(7);
             tabSat.Click += (s, e) => ShowPage(8);
+            tabContest.Click += (s, e) => ShowPage(9);
             btnConn.Click += (s, e) => ShowConnectionDialog();
             livePage.SetupPressed += ManageStations;
             livePage.SimulationPressed += () => { chkSim.Checked = true; StartLive(); };
@@ -770,10 +778,10 @@ namespace Ft991aBackup
             };
         }
 
-        /// <summary>Strg+1 bis Strg+9: Reiter in der Reihenfolge der Leiste; null = andere Taste.</summary>
+        /// <summary>Strg+1 bis Strg+9, Strg+0 für den zehnten: Reiter in der Reihenfolge der Leiste; null = andere Taste.</summary>
         private ModernButton TabForKey(Keys key)
         {
-            int i = key >= Keys.D1 && key <= Keys.D9 ? key - Keys.D1 : key >= Keys.NumPad1 && key <= Keys.NumPad9 ? key - Keys.NumPad1 : -1;
+            int i = key is Keys.D0 or Keys.NumPad0 ? 9 : key >= Keys.D1 && key <= Keys.D9 ? key - Keys.D1 : key >= Keys.NumPad1 && key <= Keys.NumPad9 ? key - Keys.NumPad1 : -1;
             return i >= 0 && i < tabBar.Controls.Count ? tabBar.Controls[i] as ModernButton : null;
         }
 
@@ -860,13 +868,13 @@ namespace Ft991aBackup
             Close();
         }
 
-        /// <summary>Reiter: 0 Live-Betrieb, 1 DX-Cluster, 2 Digital, 3 Speicherkanäle, 4 Menü-Einstellungen, 5 KW-Hörplan, 6 Baken, 7 Logbuch (steht in der Leiste hinter Digital), 8 Satelliten (hinter Baken).</summary>
+        /// <summary>Reiter: 0 Live-Betrieb, 1 DX-Cluster, 2 Digital, 3 Speicherkanäle, 4 Menü-Einstellungen, 5 KW-Hörplan, 6 Baken, 7 Logbuch (steht in der Leiste hinter Digital), 8 Satelliten (hinter Baken), 9 Conteste (hinter Satelliten).</summary>
         private void ShowPage(int i)
         {
             gridMem.EndEdit(); gridMenu.EndEdit();
             currentPage = i;
-            Control[] pages = { livePage, dxPage, digitalPage, memPage, menuPage, kwPage, beaconPage, logbookPage, satPage };
-            ModernButton[] tabs = { tabLive, tabDx, tabDigital, tabMem, tabMenu, tabKw, tabBeacon, tabLog, tabSat };
+            Control[] pages = { livePage, dxPage, digitalPage, memPage, menuPage, kwPage, beaconPage, logbookPage, satPage, contestPage };
+            ModernButton[] tabs = { tabLive, tabDx, tabDigital, tabMem, tabMenu, tabKw, tabBeacon, tabLog, tabSat, tabContest };
             // Knopfleiste (Öffnen … CSV-Export) gehört zu Speicherkanälen und Menü – oben in die gerade sichtbare der beiden Seiten
             var host = i == 3 ? memPage : i == 4 ? menuPage : null;
             if (host != null && actions.Parent != host)
@@ -948,6 +956,7 @@ namespace Ft991aBackup
             kwPage.ApplyTheme();
             beaconPage.ApplyTheme();
             satPage.ApplyTheme();
+            contestPage.ApplyTheme();
             logbookPage.ApplyTheme();
             foreach (DataGridViewRow r in gridMem.Rows) UpdateMemRowState(r);
             foreach (DataGridViewRow r in gridMenu.Rows) UpdateMenuRowState(r);
@@ -1040,7 +1049,9 @@ namespace Ft991aBackup
                     int count = texts.Count(), spare = room - texts.Sum(s => TextRenderer.MeasureText(s, f).Width + TabGap);
                     if (spare >= count * Px(8)) return (size, Math.Min(ModernButton.TabPadding, spare / count));
                 }
-            return (9.5f, Px(8));
+            using (var f = new Font("Segoe UI", 9.5f))
+                if (texts.Sum(s => TextRenderer.MeasureText(s, f).Width + Px(8) + TabGap) <= room) return (9.5f, Px(8));
+            return (9f, Px(3)); // kleinstes Fenster mit langen Wörtern (Spanisch, Italienisch): enger, statt den letzten Reiter abzuschneiden
         }
 
         private void ShowLive(string text, string sentence, bool on)
@@ -1069,7 +1080,7 @@ namespace Ft991aBackup
 
         private void FitLive()
         {
-            int width, room = actionsRow.ClientSize.Width - actionsRow.Padding.Horizontal - (actionsRight.Visible ? actionsRight.Width : 0) - tabBar.Padding.Horizontal;
+            int width, room = actionsRow.ClientSize.Width - actionsRow.Padding.Horizontal - (actionsRight.Visible ? actionsRight.Width : 0) - tabBar.Padding.Horizontal - (RunningContests > 0 ? ModernButton.BadgeWidth : 0);
             string text = LiveFit(liveText, tabBar.Controls.OfType<ModernButton>().Select(b => b.Text), room, lblLive.Font, out width);
             if (lblLive.Text != text) lblLive.Text = text;
             if (lblLive.Width != width) lblLive.Width = width;
@@ -1094,9 +1105,24 @@ namespace Ft991aBackup
             var font = tabs[0].Font.Size == size ? tabs[0].Font : new Font("Segoe UI", size);
             tabBar.SuspendLayout();
             foreach (var b in tabs) { b.Font = font; b.Width = TextRenderer.MeasureText(b.Text, font).Width + padding; }
+            // Zahl der laufenden Conteste nur, wenn danach noch alle Reiter in die Zeile passen
+            bool count = RunningContests > 0 && tabs.Sum(b => b.Width + TabGap) + ModernButton.BadgeWidth <= room;
+            tabContest.Badge = count ? RunningContests : 0;
+            if (count) tabContest.Width += ModernButton.BadgeWidth;
             var margin = new Padding(TabPush(tabs.Select(b => b.Width), room), 0, TabGap, 0);
             if (tabMem.Margin != margin) tabMem.Margin = margin;
             tabBar.ResumeLayout(true);
+        }
+
+        private int RunningContests => contestPage?.Running ?? 0; // die Zeile wird schon angeordnet, bevor es die Seite gibt
+
+        /// <summary>Zahl der laufenden Conteste am Reiter.</summary>
+        private void ShowContests()
+        {
+            FitTabs();
+            FitLive();
+            string key = L.F("Strg+{0}", (tabBar.Controls.IndexOf(tabContest) + 1) % 10);
+            powerTip.SetToolTip(tabContest, contestPage.Running == 0 ? key : key + "\n" + L.F("Gerade laufende Conteste: {0}", contestPage.Running));
         }
 
         private int gearCut;
@@ -2538,6 +2564,7 @@ namespace Ft991aBackup
             kwPage.Demo();
             beaconPage.Demo();
             satPage.Demo();
+            contestPage.Demo();
             logbookPage.Demo();
             digitalPage.Demo();
             var contact = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_DIGITAL"); if (contact == "FT8" || contact == "FT4" || contact == "PSK31") digitalPage.DemoContact(contact); else if (contact == "WSPR") digitalPage.DemoReports(); else if (contact == "FT8FRAGE" || contact == "FT4FRAGE") digitalPage.DemoContact(contact.Substring(0, 3), true); else if (contact == "FT8BELEGT" || contact == "FT8WARTET") digitalPage.DemoContact("FT8", true, busy: true, waiting: contact == "FT8WARTET"); else if (contact == "FT8LAUF" || contact == "FT4LAUF") digitalPage.DemoContact(contact.Substring(0, 3), running: true); else if (contact == "JS8" || contact == "JS8TX") digitalPage.DemoJs8(contact == "JS8TX"); else if (contact == "FT8DX" || contact == "FT8DXRAPPORT") digitalPage.DemoDxpedition(contact == "FT8DXRAPPORT");

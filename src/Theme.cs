@@ -183,6 +183,11 @@ namespace Ft991aBackup
 
         /// <summary>Platz links und rechts neben der Schrift eines Reiters, zusammen.</summary>
         public static readonly int TabPadding = Px(24);
+        /// <summary>Breite der Zahl rechts neben der Schrift eines Reiters, samt Abstand.</summary>
+        internal static readonly int BadgeWidth = Px(24);
+        /// <summary>Zahl auf grünem Grund im Reiter, 0 = keine. Den Platz dafür gibt das Hauptfenster.</summary>
+        internal int Badge { get => badge; set { if (badge != value) { badge = value; Invalidate(); } } }
+        private int badge;
         private static readonly int TabInset = Px(4);
 
         public void FitWidth()
@@ -229,6 +234,14 @@ namespace Ft991aBackup
 
             if (JoinLeft) using (var p = new Pen(BarSurface.Behind(this))) g.DrawLine(p, 0, 0, 0, Height);
             var textRect = ClientRectangle;
+            if (badge > 0)
+            {
+                textRect.Width -= BadgeWidth;
+                int size = Px(18), textWidth = TextRenderer.MeasureText(Text, Font, Size.Empty, TextFlags | TextFormatFlags.NoPadding).Width;
+                var round = new Rectangle((textRect.Width + textWidth) / 2 + Px(6), (Height - size) / 2, size, size);
+                using (var b = new SolidBrush(t.Success)) g.FillEllipse(b, round);
+                using (var f = new Font("Segoe UI Semibold", 8.25f)) TextRenderer.DrawText(g, badge.ToString(), f, round, t.IsDark ? Color.Black : Color.White, TextFlags | TextFormatFlags.NoPadding);
+            }
             TextRenderer.DrawText(g, Text, Font, textRect, fg, TextFlags);
 
             if (Focused && ShowFocusCues && Kind != ButtonKind.Tab)

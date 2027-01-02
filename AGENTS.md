@@ -86,6 +86,8 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
   nie in FM wegen der Relais), weil die Ablage eines Speicherkanals sonst eingeschaltet bleibt.
 - **Suchlauf über Speicherkanäle (`ChannelScan`):** läuft im CAT-Thread des `LiveController`, ruft nur Kanäle auf und sendet nie. Belegt = Rauschsperre offen (`BY;`, CI-V 15 01).
   Neue Befehle, die das Gerät auf eine andere Frequenz stellen, in `EndsScan` eintragen. Während er sucht, wird nicht getastet, nur beendet.
+- **Conteste (`src/Contests`):** Termine nur nach Regel rechnen (`ContestList`), jeden Eintrag gegen die Ausschreibung des Veranstalters prüfen und dorthin verlinken. Keine Kalender
+  übernehmen oder abrufen (DARC nur mit Einwilligung, WA7BNM nur mit Vertrag). Einmal im Jahr nachprüfen: Abweichungen in `Moved`, Stand in `Checked`.
 - **Satelliten (`src/Satellites`):** nur Empfang. `DopplerTracker` verstellt nach „Einstellen“ die Frequenz von selbst und nur über `RigControl.SetFrequencyQuick`;
   er hört auf, sobald jemand weit weg stellt. Wer außerhalb von `RigControl.Tune`/`SetFrequencyQuick` Frequenzen schickt, umgeht das Ereignis `Commanded`, daher nicht tun.
 - **REF des Band-Scopes (`ScopeReference`):** „Auto“ verstellt REF am Gerät (CI-V 27 19), ab Werk an (Entscheidung DG1MLK 2026-12-30). Nie beim Senden; der Wert von Hand wird

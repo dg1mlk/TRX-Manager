@@ -1829,3 +1829,59 @@ Nur die neuesten {0} geladen.¦Only the latest {0} loaded.¦Seuls les {0} plus r
 {0} Minuten¦{0} minutes¦{0} minutes¦{0} minutos¦{0} minuti
 Zeitraum für Liste und Karte, gerechnet ab dem Ende der Sendung. Die Empfänger melden erst einige Minuten später, kurze Zeiträume sind deshalb oft leer.¦Period for list and map, counted from the end of the transmission. Receivers report a few minutes later, so short periods are often empty.¦Période pour la liste et la carte, comptée à partir de la fin de l'émission. Les récepteurs signalent quelques minutes plus tard, les courtes périodes sont donc souvent vides.¦Periodo para la lista y el mapa, contado desde el final de la emisión. Los receptores informan unos minutos después, por eso los periodos cortos suelen estar vacíos.¦Periodo per elenco e mappa, calcolato dalla fine della trasmissione. I ricevitori segnalano alcuni minuti dopo, perciò i periodi brevi sono spesso vuoti.
 Die letzte gehörte Sendung begann um {0} UTC auf {1}.¦The last transmission heard started at {0} UTC on {1}.¦La dernière émission entendue a commencé à {0} UTC sur {1}.¦La última emisión escuchada empezó a las {0} UTC en {1}.¦L'ultima trasmissione ascoltata è iniziata alle {0} UTC su {1}.
+# ---------- Conteste
+Conteste¦Contests¦Contests¦Concursos¦Contest
+Contest¦Contest¦Contest¦Concurso¦Contest
+Kurzwelle¦HF¦Ondes courtes¦Onda corta¦Onde corte
+UKW¦VHF/UHF¦VHF/UHF¦VHF/UHF¦VHF/UHF
+Bänder¦Bands¦Bandes¦Bandas¦Bande
+Dieses Wochenende¦This weekend¦Ce week-end¦Este fin de semana¦Questo fine settimana
+Nächste Wochen¦Coming weeks¦Prochaines semaines¦Próximas semanas¦Prossime settimane
+An diesem Wochenende ist in dieser Auswahl kein Contest.¦No contest in this selection this weekend.¦Aucun contest dans cette sélection ce week-end.¦Ningún concurso en esta selección este fin de semana.¦Nessun contest in questa selezione questo fine settimana.
+In den nächsten zwölf Monaten ist in dieser Auswahl kein Contest.¦No contest in this selection in the next twelve months.¦Aucun contest dans cette sélection au cours des douze prochains mois.¦Ningún concurso en esta selección en los próximos doce meses.¦Nessun contest in questa selezione nei prossimi dodici mesi.
+Noch kein Contest auf der Merkliste. Ein Klick auf den Stern vor dem Namen setzt ihn darauf, das Programm erinnert dich dann 15 Minuten vor Beginn.¦No contest in your favourites yet. Click the star in front of a name to add it; the program then reminds you 15 minutes before the start.¦Aucun contest dans les favoris. Un clic sur l'étoile devant le nom l'ajoute ; le programme vous le rappelle 15 minutes avant le début.¦Aún no hay concursos en favoritos. Un clic en la estrella delante del nombre lo añade; el programa se lo recordará 15 minutos antes del inicio.¦Nessun contest nei preferiti. Un clic sulla stella davanti al nome lo aggiunge; il programma lo ricorda 15 minuti prima dell'inizio.
+Alle Conteste zeigen¦Show all contests¦Afficher tous les contests¦Mostrar todos los concursos¦Mostra tutti i contest
+Klick = Einzelheiten, Stern = Merkliste¦Click = details, star = favourites¦Clic = détails, étoile = favoris¦Clic = detalles, estrella = favoritos¦Clic = dettagli, stella = preferiti
+Maßgebend ist die Ausschreibung des Veranstalters¦The organiser's rules are authoritative¦Le règlement de l'organisateur fait foi¦Valen las bases del organizador¦Fa fede il regolamento dell'organizzatore
+Termine berechnet nach den Ausschreibungen, Stand {0}¦Dates calculated from the contest rules, as of {0}¦Dates calculées d'après les règlements, état {0}¦Fechas calculadas según las bases, a {0}¦Date calcolate dai regolamenti, stato {0}
+Ausschreibung öffnen¦Open rules¦Ouvrir le règlement¦Abrir las bases¦Apri il regolamento
+Merken und erinnern¦Save and remind me¦Mémoriser et rappeler¦Guardar y recordar¦Salva e ricorda
+gemerkt¦saved¦mémorisé¦guardado¦salvato
+{0} beginnt um {1} Uhr.¦{0} starts at {1}.¦{0} commence à {1}.¦{0} empieza a las {1}.¦{0} inizia alle {1}.
+Gerade laufende Conteste: {0}¦Contests in progress: {0}¦Contests en cours : {0}¦Concursos en curso: {0}¦Contest in corso: {0}
+Du gibst¦You send¦Vous envoyez¦Usted envía¦Tu invii
+Rapport und laufende Nummer, beginnend mit 001¦Report and serial number, starting with 001¦Report et numéro de série, à partir de 001¦Informe y número de serie, desde 001¦Rapporto e numero progressivo, da 001
+Rapport und DOK, ohne Mitgliedschaft „NM“. Außerhalb von DL: laufende Nummer¦Report and DOK, non-members “NM”. Outside DL: serial number¦Report et DOK, « NM » pour les non-membres. Hors DL : numéro de série¦Informe y DOK, «NM» si no es socio. Fuera de DL: número de serie¦Rapporto e DOK, «NM» per i non soci. Fuori DL: numero progressivo
+Rapport und CQ-Zone, in Deutschland 14¦Report and CQ zone, 14 in Germany¦Report et zone CQ, 14 en Allemagne¦Informe y zona CQ, 14 en Alemania¦Rapporto e zona CQ, 14 in Germania
+Rapport und ITU-Zone, in Deutschland 28¦Report and ITU zone, 28 in Germany¦Report et zone UIT, 28 en Allemagne¦Informe y zona UIT, 28 en Alemania¦Rapporto e zona ITU, 28 in Germania
+Rapport und Sendeleistung in Watt¦Report and transmit power in watts¦Report et puissance d'émission en watts¦Informe y potencia de emisión en vatios¦Rapporto e potenza di trasmissione in watt
+Rapport, laufende Nummer je Band und sechsstelliger Locator¦Report, serial number per band and six-character locator¦Report, numéro de série par bande et locator à six caractères¦Informe, número de serie por banda y locator de seis caracteres¦Rapporto, numero progressivo per banda e locatore a sei caratteri
+Rapport, laufende Nummer und Uhrzeit in UTC¦Report, serial number and time in UTC¦Report, numéro de série et heure UTC¦Informe, número de serie y hora UTC¦Rapporto, numero progressivo e ora UTC
+Gemessener Rapport und vierstelliger Locator¦Measured report and four-character locator¦Report mesuré et locator à quatre caractères¦Informe medido y locator de cuatro caracteres¦Rapporto misurato e locatore a quattro caratteri
+Vierstelliger Locator¦Four-character locator¦Locator à quatre caractères¦Locator de cuatro caracteres¦Locatore a quattro caratteri
+Band am {0} einstellen¦Set band on the {0}¦Régler la bande sur le {0}¦Ajustar la banda en el {0}¦Imposta la banda sull'{0}
+{0} empfängt diese Bänder nicht.¦{0} does not receive these bands.¦{0} ne reçoit pas ces bandes.¦{0} no recibe estas bandas.¦{0} non riceve queste bande.
+{0}: {1} auf {2} MHz¦{0}: {1} on {2} MHz¦{0} : {1} sur {2} MHz¦{0}: {1} en {2} MHz¦{0}: {1} su {2} MHz
+{0}: {1} üblich von {2} bis {3} MHz¦{0}: {1} usually from {2} to {3} MHz¦{0} : {1} habituellement de {2} à {3} MHz¦{0}: {1} normalmente de {2} a {3} MHz¦{0}: {1} di solito da {2} a {3} MHz
+Auch wenn du nicht mitmachst¦Even if you are not taking part¦Même si vous ne participez pas¦Aunque no participe¦Anche se non partecipi
+{0}-Stationen belegen dann viel Platz auf {1}. Contestfrei sind immer 30, 17 und 12 m.¦{0} stations then take up much of {1}. 30, 17 and 12 m are always contest-free.¦Les stations {0} occupent alors une grande partie de {1}. 30, 17 et 12 m sont toujours sans contest.¦Las estaciones de {0} ocupan entonces gran parte de {1}. 30, 17 y 12 m están siempre libres de concursos.¦Le stazioni {0} occupano allora gran parte di {1}. 30, 17 e 12 m sono sempre liberi da contest.
+Beginnt in¦Starts in¦Commence dans¦Empieza en¦Inizia tra
+Noch¦Remaining¦Reste¦Queda¦Ancora
+Höchstens¦At most¦Au plus¦Máximo¦Al massimo
+{0} Stunden Betrieb als Einmannstation¦{0} hours of operation as single operator¦{0} heures de trafic en mono-opérateur¦{0} horas de operación como monooperador¦{0} ore di attività come singolo operatore
+{0} Tage¦{0} days¦{0} jours¦{0} días¦{0} giorni
+{0} Uhr¦{0} local¦{0} locale¦{0} local¦{0} locale
+{0} h {1} min¦{0} h {1} min¦{0} h {1} min¦{0} h {1} min¦{0} h {1} min
+in {0} min¦in {0} min¦dans {0} min¦en {0} min¦tra {0} min
+heute¦today¦aujourd'hui¦hoy¦oggi
+morgen¦tomorrow¦demain¦mañana¦domani
+Pause¦Break¦Pause¦Pausa¦Pausa
+ab 2 m¦2 m and up¦2 m et plus¦2 m y superiores¦dai 2 m in su
+ab 70 cm¦70 cm and up¦70 cm et plus¦70 cm y superiores¦dai 70 cm in su
+ab 23 cm¦23 cm and up¦23 cm et plus¦23 cm y superiores¦dai 23 cm in su
+2 m bis 6 cm¦2 m to 6 cm¦2 m à 6 cm¦2 m a 6 cm¦da 2 m a 6 cm
+Tempo 12 bis 22 WpM.¦Speed 12 to 22 WPM.¦Vitesse de 12 à 22 mots/min.¦Velocidad de 12 a 22 ppm.¦Velocità da 12 a 22 parole/min.
+Höchstens 100 W.¦100 W maximum.¦100 W au maximum.¦100 W como máximo.¦Al massimo 100 W.
+Stationen in Europa arbeiten nur Stationen außerhalb Europas.¦Stations in Europe work only stations outside Europe.¦Les stations d'Europe ne contactent que des stations hors d'Europe.¦Las estaciones de Europa solo trabajan estaciones de fuera de Europa.¦Le stazioni in Europa collegano solo stazioni fuori dall'Europa.
+Gewertet werden nur Verbindungen mit den USA und Kanada.¦Only contacts with the USA and Canada count.¦Seules les liaisons avec les États-Unis et le Canada comptent.¦Solo cuentan los contactos con EE. UU. y Canadá.¦Contano solo i collegamenti con USA e Canada.
+Gewertet werden Portabelstationen in Deutschland, höchstens 15 W, ohne Strom aus dem Netz.¦Scoring is for portable stations in Germany, 15 W maximum, without mains power.¦Classement pour les stations portables en Allemagne, 15 W au maximum, sans courant du secteur.¦Puntúan las estaciones portátiles en Alemania, 15 W como máximo, sin corriente de red.¦In classifica le stazioni portatili in Germania, al massimo 15 W, senza corrente di rete.

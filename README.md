@@ -34,6 +34,10 @@ Während des Funkbetriebs lassen sich Speicher und Funktionen direkt vom PC aus 
 
 Empfang digitaler Betriebsarten über die USB-Soundkarte des FT-991A („USB Audio CODEC“), übernommen aus dem Shortwave Decoder: Spektrum, automatische Erkennung der Betriebsart, Decoder für CW, RTTY, PSK31, MFSK, Olivia, FT8, FT4, JS8, Wetterfax, SSTV und WSPR mit Text- und Bildanzeige. Gesendet wird in CW, RTTY, SSTV, PSK31, MFSK, Olivia, FT8, FT4, JS8 und WSPR nur auf Knopfdruck.
 
+## Conteste
+
+Contestkalender mit Zeitstrahl für das Wochenende, Austausch, Erinnerung und Bandwahl per Klick. Die Termine rechnet das Programm nach den Ausschreibungen der Veranstalter, geladen wird nichts.
+
 ## Satelliten
 
 Überflüge von Amateurfunksatelliten am eigenen Locator mit Himmelskarte, Empfang per Klick und Dopplerkorrektur, nur Empfang. Bahndaten und Empfangsmeldungen von AMSAT.
