@@ -342,7 +342,7 @@ namespace Ft991aBackup
         }
 
         public override string OutOfRangeText { get { return L.F("Frequenz außerhalb des Bereichs des {0}: ", Name); } }
-        public override List<LiveFunc> LiveFuncs { get { return funcs ?? (funcs = IsR8500 ? IcomLiveFuncs.CreateR8500() : IsIc910 ? IcomLiveFuncs.CreateIc910() : IcomLiveFuncs.Create((int)MaxPowerWatts, AveragingMenu, Menus)); } }
+        public override List<LiveFunc> LiveFuncs { get { return funcs ?? (funcs = IsR8500 ? IcomLiveFuncs.CreateR8500() : IsIc910 ? IcomLiveFuncs.CreateIc910() : IcomLiveFuncs.Create((int)MaxPowerWatts, AveragingMenu, Menus, IsIc705 || IsIc7110)); } }
 
         /// <summary>Menünummer der Mittelung im Band-Scope („Averaging“); null = nicht belegt.</summary>
         public string AveragingMenu { get { return IsIc7110 ? "0196" : IsIc705 ? "0178" : id == "IC-7300" ? "0102" : null; } }
@@ -646,7 +646,7 @@ namespace Ft991aBackup
             };
         }
 
-        public static List<LiveFunc> Create(int maxWatts, string averagingMenu, RigMenuCatalog menus)
+        public static List<LiveFunc> Create(int maxWatts, string averagingMenu, RigMenuCatalog menus, bool relayTone)
         {
             string rx = LiveFuncs.GRx, fm = LiveFuncs.GFm, tx = LiveFuncs.GSend;
             var list = new List<LiveFunc>
@@ -686,6 +686,14 @@ namespace Ft991aBackup
                 new LiveFunc { Group = fm, Key = "SHLD", Label = "HOLD", Hint = L.T("Band-Scope anhalten"), ReadCmd = "ZH", Prefix = "ZH", Kind = LiveKind.Choice,
                     Options = OnOff("0", "1"), SimDefault = "0", Hidden = true },
             };
+            // CTCSS beim Senden: Zeile „Relais“ in der Karte „Ton am PC: Senden“ (LiveAudioPanel). Der IC-7300 kennt 16 5D nicht
+            if (relayTone)
+            {
+                list.Add(new LiveFunc { Group = fm, Key = RelayTone.KindKey, Label = "CTCSS", Hint = "CTCSS", ReadCmd = "CT0", Prefix = "CT0", Kind = LiveKind.Choice,
+                    Options = RelayTone.Names.Select((n, i) => new[] { i.ToString(CultureInfo.InvariantCulture), n }).ToArray(), SimDefault = "0", Hidden = true });
+                list.Add(new LiveFunc { Group = fm, Key = RelayTone.ToneKey, Label = L.T("CTCSS-Ton"), Hint = L.T("CTCSS-Ton"), ReadCmd = "CN0", Prefix = "CN0", Kind = LiveKind.Choice,
+                    Options = LiveFuncs.Tones.Select(t => new[] { RelayTone.Code(t), t + " Hz" }).ToArray(), SimDefault = "0885", Hidden = true });
+            }
             // Averaging ist eine Menüeinstellung (1A 05 nnnn): Knopf im Band-Scope, rücksetzbar über MenuChanges
             var avg = averagingMenu != null ? menus.Find(averagingMenu) : null;
             if (avg != null)

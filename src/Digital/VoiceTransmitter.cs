@@ -19,11 +19,16 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
     /// <summary>So lange darf das Mikrofon schweigen, ohne dass ein Block kommt (abgezogen).</summary>
     internal const double StallSeconds = 1.0;
 
+    /// <summary>Rufton für Relais: Dauer, Frequenz und Pegel (−9 dBFS, unabhängig von der Verstärkung des Mikrofons).</summary>
+    internal const double CallSeconds = 1.5, CallHz = 1750, CallDb = -9;
+
     private readonly object gate = new();
     private readonly List<short> pending = new();
     private TxJob? job;
     private Action<short[]>? link;
     private bool keyed, ending;
+    /// <summary>Werte des Ruftons, die noch zu senden sind.</summary>
+    private int call;
     private string? error;
     private long lastBlock;
     private RateConverter? converter;
@@ -33,8 +38,23 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
     /// <summary>Das Gerät sendet.</summary>
     internal bool Keyed { get { lock (gate) return job is not null && keyed; } }
 
+    /// <summary>So lange geht noch der Rufton hinaus, 0 = keiner.</summary>
+    internal double CallLeft { get { lock (gate) return job is null || ending ? 0 : call / (double)IcomNetAudio.SampleRate; } }
+
+    /// <summary>Rufton 1750 Hz: Läuft PTT schon, ersetzt er so lange das Mikrofon, sonst ein eigener kurzer Durchgang ohne Mikrofon.</summary>
+    internal bool CallWhileTalking()
+    {
+        lock (gate)
+        {
+            if (job is null || ending || job.ToneBurst) return false;
+            call = (int)(CallSeconds * IcomNetAudio.SampleRate);
+            return true;
+        }
+    }
+
     /// <summary>Senden bis Stop. Der Task endet immer mit einem Ergebnis, nie mit einer Ausnahme.</summary>
-    internal async Task<TxResult> SendAsync()
+    /// <param name="repeaterCall">nur der Rufton, danach von selbst zurück auf Empfang</param>
+    internal async Task<TxResult> SendAsync(bool repeaterCall = false)
     {
         TxJob mine;
         lock (gate)
@@ -43,10 +63,11 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
             if (!TxGuard.TxEnabled) return new TxResult { Error = L.T("Senden gesperrt – kein gültiges Rufzeichen eingegeben.") };
             try { link = openLink(); }
             catch (Exception ex) { return new TxResult { Error = ex.Message }; }
-            job = mine = TxJob.PcVoice();
+            job = mine = repeaterCall ? TxJob.RepeaterCall() : TxJob.PcVoice();
+            call = repeaterCall ? (int)(CallSeconds * IcomNetAudio.SampleRate) : 0;
             (keyed, ending, error, converter) = (false, false, null, null);
             pending.Clear();
-            mine.Keyed = () => { lock (gate) { if (job != mine) return; keyed = true; lastBlock = Environment.TickCount64; } };
+            mine.Keyed = () => { lock (gate) { if (job != mine) return; keyed = true; lastBlock = Environment.TickCount64; } if (repeaterCall) _ = Task.Run(() => PlayCall(mine)); };
         }
         try
         {
@@ -59,7 +80,7 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
             return result;
         }
         catch (Exception ex) { mine.Release(); return new TxResult { Error = ex.Message, WasKeyed = Keyed }; }
-        finally { lock (gate) { job = null; link = null; keyed = false; pending.Clear(); } }
+        finally { lock (gate) { job = null; link = null; keyed = false; call = 0; pending.Clear(); } }
     }
 
     /// <summary>Taste losgelassen: das letzte Wort noch hinausgehen lassen. Wurde noch nicht getastet, wird gar nicht gesendet.</summary>
@@ -94,12 +115,45 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
     {
         lock (gate)
         {
-            if (job is null || !keyed || ending) return;
+            if (job is null || !keyed || ending || job.ToneBurst) return;
             lastBlock = Environment.TickCount64;
             if (converter is null || converter.From != rate) converter = new RateConverter(rate, IcomNetAudio.SampleRate);
+            int from = pending.Count;
             converter.Convert(samples, pending);
+            for (int i = from; i < pending.Count && call > 0; i++) pending[i] = NextCall();
             Flush();
         }
+    }
+
+    /// <summary>Den Rufton im Takt der PC-Uhr hinausgeben, 80 ms im Voraus wie bei den digitalen Betriebsarten.</summary>
+    private void PlayCall(TxJob mine)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (int at = 0; ; at += IcomNetCivPort.TxBlock)
+        {
+            double wait = at / (double)IcomNetAudio.SampleRate - 0.08 - clock.Elapsed.TotalSeconds;
+            if (wait > 0) Thread.Sleep((int)Math.Ceiling(wait * 1000));
+            lock (gate)
+            {
+                if (job != mine || !keyed || ending) return;
+                if (call <= 0) break;
+                lastBlock = Environment.TickCount64;
+                for (int i = 0; i < IcomNetCivPort.TxBlock; i++) pending.Add(NextCall());
+                Flush();
+            }
+        }
+        Thread.Sleep(80); // den Vorlauf abwarten, sonst fehlt er am Ende
+        lock (gate) if (job != mine) return;
+        Finish();
+    }
+
+    /// <summary>Nächster Wert des Ruftons, Anfang und Ende 5 ms weich.</summary>
+    private short NextCall()
+    {
+        if (call <= 0) return 0;
+        int total = (int)(CallSeconds * IcomNetAudio.SampleRate), at = total - call--;
+        double edge = Math.Min(1, Math.Min(at, total - 1 - at) / (0.005 * IcomNetAudio.SampleRate));
+        return (short)(32767 * Math.Pow(10, CallDb / 20) * edge * Math.Sin(2 * Math.PI * CallHz * at / IcomNetAudio.SampleRate));
     }
 
     private void Flush()

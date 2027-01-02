@@ -27,6 +27,8 @@ namespace Ft991aBackup
         /// Betriebsart (USB → USB-D), denn nur dort hört es auf DATA MOD. Das Gerätemenü bleibt unverändert, das Handmikrofon auch.
         /// </summary>
         public bool PcMicrophone;
+        /// <summary>Rufton 1750 Hz für Relais: nur in FM.</summary>
+        public bool ToneBurst;
         /// <summary>SSTV-Bild: etwas längere Zeitgrenze.</summary>
         public bool Picture;
         internal double MaxSeconds { get { return Manual ? VoiceLimitSeconds : Picture ? PictureLimitSeconds : HardLimitSeconds; } }
@@ -36,6 +38,9 @@ namespace Ft991aBackup
 
         /// <summary>Durchgang für die Taste „PTT“ im Live-Reiter.</summary>
         public static TxJob PcVoice() { return new TxJob { Name = "PTT", Manual = true, PcMicrophone = true, NetworkAudio = true, Prepare = _ => VoiceLimitSeconds }; }
+
+        /// <summary>Durchgang für den Knopf „Rufton 1750 Hz“: derselbe Weg wie PTT, endet von selbst; die Grenze greift nur, falls der Ton hängt.</summary>
+        public static TxJob RepeaterCall() { var job = PcVoice(); job.Name = "1750 Hz"; job.ToneBurst = true; job.Prepare = _ => 5; return job; }
 
         /// <summary>Kurzname für das Protokoll, z. B. „FT8“.</summary>
         public string Name = "";
@@ -165,6 +170,7 @@ namespace Ft991aBackup
             if (job.Manual)
             {
                 var manual = ForManual(st, shift);
+                if (job.ToneBurst && manual.Error == null && manual.Mode != '4' && manual.Mode != 'A') manual.Error = L.F("Nicht gesendet: Den Rufton gibt es nur in FM, nicht in {0}.", MemoryFields.ModeText(manual.Mode));
                 return job.PcMicrophone && manual.Error == null ? WithDataMode(manual) : manual;
             }
             var p = new TxPlan { DialHz = st.FrequencyHz };

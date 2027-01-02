@@ -167,6 +167,7 @@ namespace Ft991aBackup
                     if (sub == 0x00) return len == 4 || len == 6 || restoreDepth > 0 ? null : "unbekannt"; // Speicher lesen (2 bzw. 4 Byte Adresse)
                     if (sub == 0x01 || sub == 0x02 || sub == 0x05) return null; // nur lesen (Länge oben geprüft)
                     return "unbekannt";
+                case 0x1B: return (sub == 0x00 || sub == 0x01) && (len == 2 || len == 5) ? null : "unbekannt"; // CTCSS-Tonfrequenz lesen/setzen (Sendeton, Tonsquelch)
                 case 0x1C: return len <= 3 ? null : "unbekannt";                  // 1C 00 lesen/00, 1C 01 Tuner aus/ein/lesen
                 case 0x21: return len == 2 && (sub == 0x00 || sub == 0x01) ? null : "unbekannt"; // RIT nur lesen
                 case 0x27:                                                          // Spektrum-Scope (nur Anzeige)

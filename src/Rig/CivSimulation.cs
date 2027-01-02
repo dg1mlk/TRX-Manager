@@ -108,6 +108,11 @@ namespace Ft991aBackup
             values["16 46"] = new byte[] { 0x00 };
             values["16 48"] = new byte[] { 0x00 };
             values["11"] = new byte[] { 0x00 };
+            if (MemoryAddressBytes == 4)
+            {
+                values["16 5D"] = new byte[] { 0x00 };
+                values["1B 00"] = values["1B 01"] = Bcd.ToBcd(885, 3);
+            }
         }
 
         public bool IsSimulation { get { return true; } }
@@ -204,6 +209,12 @@ namespace Ft991aBackup
                         if (Memories.TryGetValue(groups ? IcomBackup.ToHex(Bcd.ToBcd(MemoryGroup, 2)) + IcomBackup.ToHex(Bcd.ToBcd(ch, 2)) : IcomBackup.ToHex(Bcd.ToBcd(ch, 2)), out mem))
                         {
                             MemoryMode = true; FrequencyHz = Bcd.BcdToFrequency(mem, 1, 5); Mode = mem[6]; Filter = mem[7]; Data = mem[8] != 0;
+                            if (groups && mem.Length >= 17 && (mem[9] & 0x0F) <= 3) // aus, TONE, TSQL, DTCS: im Kanal und bei 16 5D gleich
+                            {
+                                values["16 5D"] = new[] { (byte)(mem[9] & 0x0F) };
+                                values["1B 00"] = mem.Skip(11).Take(3).ToArray();
+                                values["1B 01"] = mem.Skip(14).Take(3).ToArray();
+                            }
                             return Done(p);
                         }
                         MemoryMode = true; FrequencyHz = 7000000 + ch * 1000; Mode = CivMode.Lsb; Data = false;
@@ -271,6 +282,7 @@ namespace Ft991aBackup
                 case 0x11:
                 case 0x14:
                 case 0x16:
+                case 0x1B:
                     {
                         string key = cmd == 0x11 ? "11" : len >= 2 ? CivFrame.Hex(new[] { p[0], p[1] }) : null;
                         int head = cmd == 0x11 ? 1 : 2;

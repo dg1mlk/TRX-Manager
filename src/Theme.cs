@@ -157,7 +157,7 @@ namespace Ft991aBackup
         public override Color SeparatorLight { get { return T.Border; } }
     }
 
-    public enum ButtonKind { Normal, Primary, Warn, Tab, Ghost, Segment }
+    public enum ButtonKind { Normal, Primary, Warn, Tab, Ghost, Segment, Danger }
 
     /// <summary>Flache Schaltfläche mit abgerundeten Ecken.</summary>
     public class ModernButton : Button
@@ -214,6 +214,7 @@ namespace Ft991aBackup
             {
                 case ButtonKind.Primary: bg = hover ? t.AccentHover : t.Accent; fg = Color.White; break;
                 case ButtonKind.Warn: bg = hover ? t.WarnHover : t.Warn; fg = Color.White; break;
+                case ButtonKind.Danger: bg = t.Danger; fg = Color.White; break;
                 case ButtonKind.Tab: bg = Checked ? t.Selection : hover ? t.Surface2 : Color.Transparent; fg = Checked ? (t.IsDark ? Theme.Mix(t.Accent, Color.White, 0.55f) : t.Accent) : hover ? t.Text : t.Muted; break;
                 case ButtonKind.Ghost: bg = hover ? t.Surface2 : Color.Transparent; fg = Tag is Color tagColor ? tagColor : t.Text; break; // Tag = eigene Schriftfarbe (z. B. ⏻)
                 case ButtonKind.Segment: bg = Checked ? (hover ? t.AccentHover : t.Accent) : hover ? t.Surface2 : Color.Transparent; fg = Checked ? Color.White : Theme.Mix(t.Muted, t.Text, 0.75f); break;
@@ -261,6 +262,21 @@ namespace Ft991aBackup
             ItemHeight = 24;
             Font = new Font("Segoe UI", 9.5f);
             Margin = new Padding(0, 4, 14, 0);
+        }
+
+        /// <summary>Gesperrt malt Windows innen einen hellen Rahmen in der Systemfarbe; der passt nicht zum dunklen Thema.</summary>
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg != 0x000F || Enabled) return; // WM_PAINT
+            using (var g = Graphics.FromHwnd(Handle))
+            using (var p = new Pen(BackColor))
+            {
+                var inner = new Rectangle(1, 1, Width - 3 - SystemInformation.HorizontalScrollBarArrowWidth, Height - 3);
+                g.DrawRectangle(p, inner);
+                inner.Inflate(-1, -1);
+                g.DrawRectangle(p, inner);
+            }
         }
 
         /// <summary>Lautsprecher vor dem gewählten Eintrag, statt einer Beschriftung daneben.</summary>

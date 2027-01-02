@@ -2,6 +2,11 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … bis 0.0.18, ab dann zweistellig: 0.19, 0.20, …
 
+## [Unveröffentlicht]
+
+### Neu
+- Live-Betrieb, Karte „Ton am PC: Senden“ (IC-7110 und IC-705 über WLAN): In FM gibt es die Zeile „Relais“. „Rufton 1750 Hz“ sendet den Ton 1,5 Sekunden lang und geht von selbst zurück auf Empfang, ohne Mikrofon. „CTCSS“ schaltet den Ton beim Senden am Gerät ein und aus, daneben wählt man die Frequenz. Speicherkanäle werden nicht geändert. Es gelten dieselben Sendegrenzen wie bei PTT. Die Taste PTT ist dafür etwas niedriger. Mit simuliertem Gerät geprüft, noch nicht am Funkgerät.
+
 ## [0.25] – 2027-01-02
 
 ### Hinweis
