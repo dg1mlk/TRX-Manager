@@ -84,6 +84,8 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
   Keine oder eine unverständliche Antwort heißt „unbekannt“, nie „aus“: dann nicht tasten und VOX nicht einschalten.
   Das Programm schaltet beides nie ein. Aus nur nach einem Klick: mit dem Knopf im Reiter Digital oder beim Einstellen einer Frequenz (`RigControl.Tune`, nur Icom,
   nie in FM wegen der Relais), weil die Ablage eines Speicherkanals sonst eingeschaltet bleibt.
+- **Suchlauf über Speicherkanäle (`ChannelScan`):** läuft im CAT-Thread des `LiveController`, ruft nur Kanäle auf und sendet nie. Belegt = Rauschsperre offen (`BY;`, CI-V 15 01).
+  Neue Befehle, die das Gerät auf eine andere Frequenz stellen, in `EndsScan` eintragen. Während er sucht, wird nicht getastet, nur beendet.
 - **Satelliten (`src/Satellites`):** nur Empfang. `DopplerTracker` verstellt nach „Einstellen“ die Frequenz von selbst und nur über `RigControl.SetFrequencyQuick`;
   er hört auf, sobald jemand weit weg stellt. Wer außerhalb von `RigControl.Tune`/`SetFrequencyQuick` Frequenzen schickt, umgeht das Ereignis `Commanded`, daher nicht tun.
 - **REF des Band-Scopes (`ScopeReference`):** „Auto“ verstellt REF am Gerät (CI-V 27 19), ab Werk an (Entscheidung DG1MLK 2026-12-30). Nie beim Senden; der Wert von Hand wird

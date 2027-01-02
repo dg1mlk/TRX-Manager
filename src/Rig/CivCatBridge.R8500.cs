@@ -49,6 +49,7 @@ namespace Ft991aBackup
                 case "FA": { long hz = ReadR8500Frequency(); return hz > 0 ? "FA" + hz.ToString("D9") + ";" : hz == 0 ? "?;" : null; }
                 case "IF": return ReadR8500If();
                 case "MD0": { var m = ReadModeRaw(); return m == null ? null : m.Length < 2 ? "?;" : "MD0" + R8500Mode(m[0], m[1]) + ";"; }
+                case "BY": return ReadSquelch();
                 case "SM0": return Meter("SM0", 0x02, IcomMeter.SRaw); // Skala wie IC-7300 angenommen, im Handbuch nicht angegeben
                 case "MA": memoryMode = false; return null; // kein VFO-Befehl: eine neue Frequenz (05) verlässt den Speicherinhalt, ohne ihn zu ändern
                 case "CH0": return StepR8500Channel(1) ? null : "?;";

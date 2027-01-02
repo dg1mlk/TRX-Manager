@@ -70,6 +70,10 @@ namespace Ft991aBackup
             d.AddRange(Encoding.ASCII.GetBytes((name ?? "").PadRight(nameLen).Substring(0, nameLen)));
             return d.ToArray();
         }
+        /// <summary>Rauschsperre offen auf dieser Frequenz; null = immer zu.</summary>
+        public Func<long, bool> SquelchOpen;
+        /// <summary>Gerät kennt die Abfrage 15 01 nicht.</summary>
+        public bool NoSquelch;
         private readonly Queue<byte> output = new Queue<byte>();
         private readonly Random rnd = new Random();
 
@@ -225,6 +229,7 @@ namespace Ft991aBackup
                     }
                 case 0x15:
                     if (len != 2) return Ng;
+                    if (p[1] == 0x01) return NoSquelch ? Ng : Join(p, SquelchOpen != null && SquelchOpen(FrequencyHz) ? (byte)1 : (byte)0);
                     if (p[1] == 0x02) return Join(p, Bcd.ToBcd(rnd.Next(0, 242), 2));
                     if (p[1] == 0x11 || p[1] == 0x12 || p[1] == 0x13) return Join(p, Bcd.ToBcd(Transmitting ? TxMeter != null ? TxMeter(p[1]) : p[1] == 0x11 ? PoMeter : 30 : 0, 2));
                     return Ng;

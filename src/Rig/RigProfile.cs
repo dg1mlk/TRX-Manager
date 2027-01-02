@@ -395,7 +395,7 @@ namespace Ft991aBackup
             return new CivCatBridge(new SerialCivPort(port, baud, stop), this);
         }
 
-        public override ICatTransport CreateSimulation() { return IsIc910 ? new CivCatBridge(new SimulatedIc910(Address), this) : IsR8500 ? new CivCatBridge(new SimulatedR8500(Address), this) : new CivCatBridge(new SimulatedCivRadio(Address, HasMemoryGroups ? 4 : 2, IsIc7110), this); }
+        public override ICatTransport CreateSimulation() { return IsIc910 ? new CivCatBridge(new SimulatedIc910(Address), this) : IsR8500 ? new CivCatBridge(new SimulatedR8500(Address), this) : new CivCatBridge(new SimulatedCivRadio(Address, HasMemoryGroups ? 4 : 2, IsIc7110) { SquelchOpen = SimulatedRadio.Traffic }, this); }
 
         /// <summary>Fernsteuerung über WLAN (Remote Settings / RS-BA1-Protokoll): IC-705 und IC-7110. Der IC-7300 hat kein WLAN.</summary>
         public bool SupportsNetwork { get { return IsIc705 || IsIc7110; } }
@@ -809,7 +809,7 @@ namespace Ft991aBackup
             return new KenwoodCatBridge(new SerialKenwoodPort(port, baud, stop), this);
         }
 
-        public override ICatTransport CreateSimulation() { return new KenwoodCatBridge(new SimulatedKenwoodRadio(), this); }
+        public override ICatTransport CreateSimulation() { return new KenwoodCatBridge(new SimulatedKenwoodRadio { SquelchOpen = SimulatedRadio.Traffic }, this); }
 
         private static readonly string[] modes = { "LSB", "USB", "CW-U", "CW-L", "FM", "FM-N", "AM", "RTTY-LSB", "RTTY-USB", "DATA-LSB", "DATA-USB", "DATA-FM" };
         public override string[] ModeChoices { get { return modes; } }

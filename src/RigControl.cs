@@ -175,6 +175,9 @@ namespace Ft991aBackup
         /// <summary>Das Programm hat eine Frequenz eingestellt (Tune, SetFrequencyQuick), egal aus welchem Reiter. Kommt vor der Rückmeldung des Geräts.</summary>
         internal event Action<long> Commanded;
 
+        /// <summary>Der Suchlauf über die Speicherkanäle beginnt: Abläufe, die selbst abstimmen (Satelliten), geben das Gerät ab.</summary>
+        internal void ScanStarting(long hz) { pendingHz = 0; Commanded?.Invoke(hz); }
+
         /// <summary>Angezeigte Frequenz: beim schnellen Abstimmen das Ziel, sonst der Gerätestand.</summary>
         public long DisplayFrequencyHz
         {
