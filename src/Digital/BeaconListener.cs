@@ -19,6 +19,10 @@ internal sealed class BeaconHearing
     public double SnrDb;             // Ton über Rauschen, dB
     public double ToneHz;
     public DateTime SlotUtc;
+    public int Band;                 // Index der Bakenfrequenz, auf der gehört wurde
+    public bool Expected;            // die Bake des Sendeplans wurde erkannt
+    public bool Partial;             // nur ein Teil ihres Rufzeichens, aber ein Leistungsstrich an der richtigen Stelle
+    public bool NoAudio;             // nur Stille vom Gerät (z. B. Rauschsperre zu), also keine Aussage
     public bool Heard => Dashes > 0 || Decoded.Length > 0;
 }
 
@@ -110,6 +114,162 @@ internal static class BeaconAnalyzer
         return result;
     }
 
+    // ------------------------------------------------------------------ Suche nach der Bake des Sendeplans
+
+    /// <summary>Mindestgüte; damit gab es in 500 erzeugten Schlitzen nur mit Rauschen keinen Fehlalarm.</summary>
+    internal const double Detection = 7;
+    private static readonly double[] Tempi = [21.5, 22, 22.5];
+
+    /// <summary>
+    /// Der Sendeplan sagt, welches Rufzeichen kommen muss. Gesucht wird daher das ganze Tastmuster (Rufzeichen und 100-W-Strich) auf einmal:
+    /// Ton, Beginn und Tempo mit dem größten Unterschied zwischen „Taste gedrückt“ und „Pause“. So werden auch Baken gefunden,
+    /// deren einzelne Zeichen im Rauschen untergehen. Nachbarn und Dauerträger fallen heraus, weil ihr Muster nicht passt.
+    /// </summary>
+    /// <param name="samples">Audio, das lead Sekunden vor dem Schlitz beginnt.</param>
+    public static BeaconHearing Find(IReadOnlyList<short> samples, int sampleRate, string call, double lead, IEnumerable<string> others)
+    {
+        var x = Decimate(samples, sampleRate);
+        var result = new BeaconHearing();
+        int n = (x.Length - 160) / Hop;
+        if (n < 800) return result;
+        if (x.All(v => Math.Abs(v) < 1e-4f)) { result.NoAudio = true; return result; }
+
+        // Beginn: bis 0,5 s zu früh (Uhr der Bake oder des PCs), bis 1,5 s zu spät (Ton über WLAN)
+        int first = Math.Max(0, (int)((lead - .5) * 100)), last = (int)((lead + 1.5) * 100);
+        var patterns = Tempi.Select(w => Pattern(call, w)).ToArray();
+        double best = 0, bestNoise = 1;
+        int bestStart = 0;
+        double[]? bestSum = null;
+        var bestPattern = patterns[0];
+        for (double f = 300; f <= 1200; f += 20)
+        {
+            var p = new double[n];
+            for (int k = 0; k < n; k++) p[k] = Goertzel(x, k * Hop, 160, f);
+            var sorted = (double[])p.Clone(); Array.Sort(sorted);
+            double noise = Math.Max(1e-12, sorted[n / 5] / .223);
+            // Logarithmisch gewichtet: Knackstörungen zählen kaum mehr als ein kräftiger Ton
+            var sum = new double[n + 1];
+            for (int k = 0; k < n; k++) sum[k + 1] = sum[k] + Math.Log(1 + p[k] / noise);
+            foreach (var pattern in patterns)
+                for (int start = first; start <= last; start += 2)
+                {
+                    double q = Quality(sum, pattern, start);
+                    if (q <= best) continue;
+                    (best, bestStart, bestPattern, bestSum, bestNoise, result.ToneHz) = (q, start, pattern, sum, noise, f);
+                }
+        }
+        if (bestSum == null || best < Detection) return result;
+        double own = Contrast(bestSum, bestPattern, bestStart);
+        if (own < (best > 20 ? .8 : .7)) return result;                  // fremdes CW: auch in den Pausen ist etwas zu hören
+        // Ein anderes CW-Signal passt zufällig auch einmal ein wenig. Dann passt es aber nicht gerade zu dieser Bake am besten.
+        foreach (var other in others)
+        {
+            if (other == call) continue;
+            foreach (double w in Tempi)
+            {
+                var pattern = Pattern(other, w);
+                for (int start = first; start <= last; start += 2) if (Quality(bestSum, pattern, start) >= best && Contrast(bestSum, pattern, start) >= own) return result;
+            }
+        }
+        result.Expected = true;
+        result.Decoded = call;
+        int dash = Means(bestSum, bestPattern, bestStart).Dash;
+        double Level(int from, int length)
+        {
+            int to = Math.Min(n, from + length);
+            return to - from < length / 2 ? 0 : Math.Exp((bestSum[to] - bestSum[from]) / (to - from)) - 1;
+        }
+        result.SnrDb = 10 * Math.Log10(Math.Max(1, Level(dash + 10, 75)));
+        // Leistungsstufen: Die Striche folgen im Abstand von gut einer Sekunde. Reines Rauschen ergibt hier etwa 0,8.
+        result.Dashes = 1;
+        int pos = dash;
+        for (int d = 1; d < 4; d++)
+        {
+            double top = 0; int at = pos + 100;
+            for (int s = pos + 98; s <= pos + 125; s += 3) { double v = Level(s + 5, 85); if (v > top) { top = v; at = s; } }
+            if (top < 1.5) break;
+            result.Dashes++;
+            pos = at;
+        }
+        return result;
+    }
+
+    /// <summary>Steckt ein Stück des Rufzeichens im Text („6 E 3B“ von CS3B)? Es muss die Hälfte sein und zu keiner anderen Bake besser passen.</summary>
+    internal static bool PartOf(string decoded, string call)
+    {
+        string text = decoded.Replace(" ", "");
+        int Common(string other)
+        {
+            for (int length = other.Length; length > 0; length--)
+                for (int i = 0; i + length <= other.Length; i++)
+                    if (text.Contains(other.Substring(i, length), StringComparison.Ordinal)) return length;
+            return 0;
+        }
+        int own = Common(call);
+        return own >= 2 && own * 2 >= call.Length && BeaconSchedule.All.All(b => b.Call == call || Common(b.Call) < own);
+    }
+
+    private sealed record Keying(List<(int Start, int End)> On, List<(int Start, int End)> Off, int Dash);
+
+    /// <summary>Tastmuster in 10-ms-Schritten ab Beginn des Rufzeichens, ohne die Flanken (das Messfenster ist 20 ms lang).</summary>
+    private static Keying Pattern(string call, double wpm)
+    {
+        double unit = 120 / wpm, t = 0;
+        var on = new List<(int, int)>(); var off = new List<(int, int)>();
+        void Add(List<(int, int)> list, double length)
+        {
+            int a = (int)Math.Round(t), b = (int)Math.Round(t + length) - 1;
+            if (b > a) list.Add((a, b));
+            t += length;
+        }
+        foreach (string letter in CwEncoder.Morse(call).Split(' '))
+        {
+            for (int i = 0; i < letter.Length; i++)
+            {
+                Add(on, letter[i] == '-' ? 3 * unit : unit);
+                Add(off, i + 1 < letter.Length ? unit : 3 * unit);
+            }
+        }
+        return new Keying(on, off, (int)Math.Round(t));
+    }
+
+    /// <summary>1 = in allen Pausen nur Rauschen, 0 = kein Unterschied zwischen „an“ und „aus“. Hängt nicht von der Länge des Rufzeichens ab.</summary>
+    private static double Contrast(double[] sum, Keying pattern, int start)
+    {
+        var (on, off, _, _) = Means(sum, pattern, start);
+        return on < .8 ? 0 : (on - off) / (on - .6);  // .6 = Mittelwert von ln(1 + P) bei Rauschen
+    }
+
+    /// <summary>Unterschied der Mittelwerte von „an“ und „aus“ in Standardabweichungen.</summary>
+    private static double Quality(double[] sum, Keying pattern, int start)
+    {
+        var (on, off, scale, _) = Means(sum, pattern, start);
+        return (on - off) * scale;
+    }
+
+    /// <summary>Mittelwerte für „an“ (mit dem 100-W-Strich) und „aus“, dazu der Beginn des Strichs. Ohne passenden Strich lauter Nullen.</summary>
+    private static (double On, double Off, double Scale, int Dash) Means(double[] sum, Keying pattern, int start)
+    {
+        const int length = 80;
+        int n = sum.Length - 1;
+        if (start + pattern.Dash + length + 10 > n) return default;
+        double on = 0, off = 0; int nOn = 0, nOff = 0;
+        foreach (var (a, b) in pattern.On) { on += sum[start + b] - sum[start + a]; nOn += b - a; }
+        foreach (var (a, b) in pattern.Off) { off += sum[start + b] - sum[start + a]; nOff += b - a; }
+        // Die Pause vor dem ersten Strich ist nicht genau festgelegt: bis 0,7 s länger als zwischen zwei Zeichen
+        double dash = 0; int at = 0;
+        for (int s = start + pattern.Dash; s <= start + pattern.Dash + 70 && s + length + 10 <= n; s += 10)
+        {
+            double v = sum[s + 10 + length] - sum[s + 10];
+            if (v > dash) { dash = v; at = s; }
+        }
+        // Auch der Strich muss da sein, sonst ist es etwas anderes
+        if (dash / length - off / nOff < .6 * (on / nOn - off / nOff)) return default;
+        on += dash; nOn += length;
+        // ln(1 + P) streut bei Rauschen um 0,55; benachbarte 10-ms-Werte hängen zusammen, daher zählt jeder nur zu zwei Dritteln
+        return (on / nOn, off / nOff, 1 / (.55 * Math.Sqrt(1.5 / nOn + 1.5 / nOff)), at);
+    }
+
     private static void Flush(StringBuilder text, ref string code)
     {
         if (code.Length == 0) return;
@@ -160,23 +320,76 @@ internal static class BeaconAnalyzer
 }
 
 /// <summary>
-/// Hört bei eingestellter Bakenfrequenz mit: sammelt das USB-Audio je 10-s-Schlitz und meldet das Ergebnis
-/// (Schlitzbeginn UTC, Ergebnis). Läuft nur, solange Start() aktiv ist.
+/// Teilt den laufenden Ton in die 10-s-Schlitze des Sendeplans. Ausgewertet wird mit je gut 1 s davor und danach,
+/// damit verspäteter Ton (WLAN) und eine etwas falsche Uhr nichts abschneiden.
 /// </summary>
+internal sealed class BeaconSlots(int rate)
+{
+    internal const double Lead = 1, Tail = 1.5;
+    private readonly short[] ring = new short[(int)(rate * (Lead + 10 + Tail))];
+    private long count;
+    private long slot = long.MinValue;
+    private int lastBand = -1;
+    private DateTime bandSince, lastNow;
+
+    /// <summary>Tonblock, der um now ankam; band = eingestellte Bakenfrequenz (-1 = keine). Liefert am Ende eines Schlitzes das Ergebnis.</summary>
+    public BeaconHearing? Feed(short[] samples, DateTime now, int band)
+    {
+        // Lücke im Ton oder Sprung der Uhr: Die Lage der Töne stimmt nicht mehr, neu sammeln
+        if (Math.Abs((now - lastNow).TotalSeconds) > 1) { count = 0; slot = long.MinValue; }
+        lastNow = now;
+        if (band != lastBand) { lastBand = band; bandSince = now; }
+        foreach (short v in samples) ring[count++ % ring.Length] = v;
+        long ready = (long)Math.Floor((now - DateTime.UnixEpoch).TotalSeconds - Tail) / BeaconSchedule.SlotSeconds - 1; // zuletzt vollständig angekommen
+        if (slot == long.MinValue) slot = ready;
+        if (ready == slot) return null;
+        slot = ready;
+        var start = DateTime.UnixEpoch.AddSeconds(ready * BeaconSchedule.SlotSeconds);
+        // Erst werten, wenn die Frequenz höchstens 1 s nach Beginn eingestellt war und der Ton den ganzen Schlitz umfasst
+        if (band < 0 || bandSince > start.AddSeconds(1) || count < rate * (10 + Tail - 1)) return null;
+        int length = (int)Math.Min(count, ring.Length);
+        var window = new short[ring.Length];          // fehlt vorn noch etwas, steht dort Stille
+        for (int i = 0; i < length; i++) window[ring.Length - length + i] = ring[(count - length + i) % ring.Length];
+        // Das Ende des Puffers ist jetzt, nicht genau die Grenze: um den Rest verschieben
+        double lead = Lead - (now - start).TotalSeconds + 10 + Tail;
+        string call = BeaconSchedule.OnAir(band, start.AddSeconds(1)).Call;
+        var result = BeaconAnalyzer.Find(window, rate, call, lead, BeaconSchedule.All.Select(b => b.Call));
+        if (!result.Expected && !result.NoAudio)
+        {
+            int from = (int)(Lead * rate);
+            result = BeaconAnalyzer.Analyze(new ArraySegment<short>(window, from, 10 * rate), rate);
+            result.Partial = result.Dashes > 0 && BeaconAnalyzer.PartOf(result.Decoded, call);
+        }
+        result.SlotUtc = start;
+        result.Band = band;
+        return result;
+    }
+}
+
+/// <summary>Hört bei eingestellter Bakenfrequenz mit und meldet jeden ausgewerteten 10-s-Schlitz. Läuft nur, solange Start() aktiv ist.</summary>
 internal sealed class BeaconListener
 {
+    /// <summary>So lange ohne Ton: „kein Ton“.</summary>
+    private const int SilenceMs = 3000;
     private CancellationTokenSource? cts;
-    public event Action<DateTime, BeaconHearing>? Heard;
+    private long lastSamples;
+    private volatile int band = -1;
+    public event Action<BeaconHearing>? Heard;
     public bool Running => cts != null;
+    /// <summary>Läuft, aber vom Gerät kommt kein Ton an.</summary>
+    public bool Silent => Running && Environment.TickCount64 - Interlocked.Read(ref lastSamples) > SilenceMs;
     public string? Problem { get; private set; }
     public AudioInputDevice? Device { get; private set; }
+    /// <summary>Eingestellte Bakenfrequenz (Index), -1 = gerade keine.</summary>
+    public int Band { get => band; set => band = value; }
 
     public void Start(AudioInputDevice? dev)
     {
         if (cts != null) return;
-        if (dev == null) { Problem = L.T("kein USB-Audio"); return; }
-        Problem = null;
         Device = dev;
+        Problem = null;
+        if (dev == null) return;
+        Interlocked.Exchange(ref lastSamples, Environment.TickCount64);
         var c = cts = new CancellationTokenSource();
         new Thread(() => Guarded(dev, c)) { IsBackground = true, Name = "Baken-Auswertung" }.Start();
     }
@@ -198,27 +411,11 @@ internal sealed class BeaconListener
 
     private void Run(AudioInputDevice dev, CancellationToken token)
     {
-        int rate = 48000;
-        var buf = new List<short>(48000 * 11);
-        long slot = -1;
-        SharedAudioInput.Read(dev, token, r => rate = r, samples =>
+        BeaconSlots slots = null!;
+        SharedAudioInput.Read(dev, token, rate => slots = new BeaconSlots(rate), samples =>
         {
-            var now = TimeSync.UtcNow;
-            long s = (long)(now - DateTime.UnixEpoch).TotalSeconds / 10;
-            if (slot < 0) { slot = s; return; } // erst ab dem nächsten vollen Schlitz sammeln
-            if (s != slot)
-            {
-                if (buf.Count > rate * 8)
-                {
-                    var res = BeaconAnalyzer.Analyze(buf, rate);
-                    var start = DateTime.UnixEpoch.AddSeconds(slot * 10);
-                    res.SlotUtc = start;
-                    Heard?.Invoke(start, res);
-                }
-                buf.Clear();
-                slot = s;
-            }
-            buf.AddRange(samples);
+            Interlocked.Exchange(ref lastSamples, Environment.TickCount64);
+            if (slots.Feed(samples, TimeSync.UtcNow.UtcDateTime, band) is { } result) Heard?.Invoke(result);
         });
     }
 }
