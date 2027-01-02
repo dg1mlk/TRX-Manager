@@ -13,7 +13,7 @@ namespace Ft991aBackup
     /// </summary>
     public sealed class MenuGroupBar : Panel
     {
-        private const int Gap = 8;
+        private static readonly int Gap = Px(8);
         private readonly SegmentBar bar = new() { AccessibleName = L.T("Gruppen der Menü-Einstellungen") };
         private readonly List<(RigMenuGroup? Group, ModernButton Tab)> tabs = new();
         private RigMenuGroup? current, beforeSearch;
@@ -31,7 +31,7 @@ namespace Ft991aBackup
             if (groups.Count == 0) return;
             foreach (var g in new RigMenuGroup?[] { null }.Concat(groups))
             {
-                var tab = new ModernButton(Title(g), ButtonKind.Segment) { Margin = Padding.Empty, Height = FieldPanel.FieldHeight - 6, Checked = g == null };
+                var tab = new ModernButton(Title(g), ButtonKind.Segment) { Margin = Padding.Empty, Height = FieldPanel.FieldHeight - Px(6), Checked = g == null };
                 tab.Click += (s, e) => Choose(g);
                 tabs.Add((g, tab));
                 bar.Controls.Add(tab);

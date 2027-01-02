@@ -52,10 +52,10 @@ namespace Ft991aBackup
     public sealed class MiniSlider : Control
     {
         /// <summary>Breite einer Taste und Abstand zur Bahn.</summary>
-        public const int KeyGap = 2;
+        public static readonly int KeyGap = Px(2);
         /// <summary>Tasten − und + an den Enden (Wunsch DG1MLK 2026-12-29: an jedem Regler).</summary>
         public int KeyWidth { get { return keyWidth; } set { if (keyWidth == value) return; keyWidth = value; Invalidate(); } }
-        private int keyWidth = 20;
+        private int keyWidth = Px(20);
         /// <summary>Nächster Wert der Tasten: (Wert, Richtung ±1) → Wert. Ohne Angabe eine Stufe (<see cref="Step"/>).</summary>
         public Func<int, int, int> NextValue;
         /// <summary>false = Wert am Gerät noch unbekannt: Die Tasten tun nichts, sonst spränge der Wert vom Anfang des Reglers los.</summary>
@@ -76,7 +76,7 @@ namespace Ft991aBackup
         public MiniSlider()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
-            Height = 22; Cursor = Cursors.Hand;
+            Height = Px(22); Cursor = Cursors.Hand;
             wheelTimer.Tick += (s, e) => { wheelTimer.Stop(); var h = Committed; if (h != null) h(value); };
             repeat.Tick += (s, e) => { repeat.Interval = RepeatDelay; StepKey(pressed); };
             Disposed += (s, e) => { wheelTimer.Dispose(); repeat.Dispose(); };
@@ -117,7 +117,7 @@ namespace Ft991aBackup
 
         private void SetFromX(int x)
         {
-            double f = Math.Max(0, Math.Min(1, (x - TrackLeft - 6) / (double)Math.Max(1, TrackRight - TrackLeft - 12)));
+            double f = Math.Max(0, Math.Min(1, (x - TrackLeft - Px(6)) / (double)Math.Max(1, TrackRight - TrackLeft - Px(12))));
             int v = Min + (int)Math.Round(f * (Max - Min) / Step) * Step;
             if (v != value) { Value = v; var h = Changing; if (h != null) h(v); }
         }
@@ -160,12 +160,12 @@ namespace Ft991aBackup
             BarSurface.PaintBehind(g, this);
             float y = Height / 2f;
             float f = Max > Min ? (value - Min) / (float)(Max - Min) : 0;
-            float left = TrackLeft + 6, right = TrackRight - 6, x = left + f * (right - left);
+            float left = TrackLeft + Px(6), right = TrackRight - Px(6), x = left + f * (right - left);
             PaintKey(g, t, -1);
             PaintKey(g, t, 1);
-            using (var p = new Pen(BarSurface.On(this) ? BarSurface.Line : t.Surface2, 4) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(p, left, y, right, y);
-            using (var p = new Pen(showsLive ? t.Danger : Enabled ? t.Accent : t.Muted, 4) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(p, left, y, x, y);
-            using (var b = new SolidBrush(Enabled || showsLive ? t.Text : t.Muted)) g.FillEllipse(b, x - 6, y - 6, 12, 12);
+            using (var p = new Pen(BarSurface.On(this) ? BarSurface.Line : t.Surface2, Px(4)) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(p, left, y, right, y);
+            using (var p = new Pen(showsLive ? t.Danger : Enabled ? t.Accent : t.Muted, Px(4)) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawLine(p, left, y, x, y);
+            using (var b = new SolidBrush(Enabled || showsLive ? t.Text : t.Muted)) g.FillEllipse(b, x - Px(6), y - Px(6), Px(12), Px(12));
         }
 
         private void PaintKey(Graphics g, Theme t, int key)
@@ -176,14 +176,14 @@ namespace Ft991aBackup
             Color back = BarSurface.Behind(this), face = BarSurface.On(this) ? BarSurface.Face(lit) : lit ? t.Hover : t.Surface2;
             if (!usable) face = Theme.Mix(face, back, 0.55f);
             else if (pressed == key) face = Theme.Mix(face, Color.Black, 0.15f);
-            ModernButton.PaintFace(g, r, face, 5);
+            ModernButton.PaintFace(g, r, face, Px(5));
             int cx = r.Left + (r.Width - 1) / 2, cy = r.Top + (r.Height - 1) / 2;
             var keep = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.None; // scharfe Striche
             using (var b = new SolidBrush(usable ? t.Text : t.Muted))
             {
-                g.FillRectangle(b, cx - 3, cy, 7, 1);
-                if (key > 0) g.FillRectangle(b, cx, cy - 3, 1, 7);
+                g.FillRectangle(b, cx - Px(3), cy, Px(7), 1);
+                if (key > 0) g.FillRectangle(b, cx, cy - Px(3), 1, Px(7));
             }
             g.SmoothingMode = keep;
         }
@@ -217,29 +217,29 @@ namespace Ft991aBackup
 
         // oben
         /// <summary>Nur ohne laufendes Gerät: was los ist und der nächste Schritt. Sonst steht der Zustand kurz rechts in der Reiterzeile (<see cref="StateChanged"/>).</summary>
-        private readonly Panel top = new Panel { Dock = DockStyle.Top, Height = 36, Visible = false };
+        private readonly Panel top = new Panel { Dock = DockStyle.Top, Height = Px(36), Visible = false };
         private bool showSetup, showSim;
         /// <summary>Zustand des Live-Betriebs: kurz, als ganzer Satz (Kurzhilfe) und ob das Gerät läuft.</summary>
         internal event Action<string, string, bool> StateChanged;
         public readonly ModernButton BtnLive = new ModernButton(L.T("▶  Live starten"), ButtonKind.Primary);
         private readonly Label lblState = new Label { Text = L.T("Noch kein Gerät verbunden."), AutoEllipsis = true };
         /// <summary>Neben der Statuszeile, solange kein Gerät läuft: der nächste Schritt.</summary>
-        private readonly ModernButton btnSetup = new ModernButton(L.T("Gerät einrichten …")) { Height = 30 }, btnSim = new ModernButton(L.T("Simulation ausprobieren")) { Height = 30 };
+        private readonly ModernButton btnSetup = new ModernButton(L.T("Gerät einrichten …")) { Height = Px(30) }, btnSim = new ModernButton(L.T("Simulation ausprobieren")) { Height = Px(30) };
         private readonly EmptyHint noMemories;
         private bool wasLive, busy;
 
         // links: Speicher
-        private readonly Panel left = new Panel { Dock = DockStyle.Left, Width = 330, Padding = new Padding(10) };
-        private readonly Label lblMem = new Label { Text = L.T("Speicher"), Dock = DockStyle.Top, Height = 26, Font = new Font("Segoe UI Semibold", 11f) };
-        private readonly FlowLayoutPanel bandBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, WrapContents = false };
-        private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 28, BorderStyle = BorderStyle.None, IntegralHeight = false };
-        private readonly FlowLayoutPanel memButtons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 42, WrapContents = false, Padding = new Padding(0, 8, 0, 0) };
+        private readonly Panel left = new Panel { Dock = DockStyle.Left, Width = Px(330), Padding = new Padding(Px(10)) };
+        private readonly Label lblMem = new Label { Text = L.T("Speicher"), Dock = DockStyle.Top, Height = Px(26), Font = new Font("Segoe UI Semibold", 11f) };
+        private readonly FlowLayoutPanel bandBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Px(34), WrapContents = false };
+        private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = Px(28), BorderStyle = BorderStyle.None, IntegralHeight = false };
+        private readonly FlowLayoutPanel memButtons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = Px(42), WrapContents = false, Padding = new Padding(0, Px(8), 0, 0) };
         private readonly ModernButton btnUp = new ModernButton(L.T("▲  Kanal"));
         private readonly ModernButton btnDown = new ModernButton(L.T("▼  Kanal"));
-        private readonly Label lblMemHint = new Label { Dock = DockStyle.Bottom, Height = 34, Text = L.T("Klick = Kanal am Gerät aufrufen"), TextAlign = ContentAlignment.MiddleLeft };
-        private readonly CardPanel leftCard = new CardPanel { Dock = DockStyle.Left, Width = 366 };
+        private readonly Label lblMemHint = new Label { Dock = DockStyle.Bottom, Height = Px(34), Text = L.T("Klick = Kanal am Gerät aufrufen"), TextAlign = ContentAlignment.MiddleLeft };
+        private readonly CardPanel leftCard = new CardPanel { Dock = DockStyle.Left, Width = Px(366) };
         /// <summary>Verschiebbare Trennlinie zwischen Speicher und rechter Seite; die Breite wird gemerkt.</summary>
-        private readonly Splitter gap = new Splitter { Dock = DockStyle.Left, Width = 12, MinSize = 240, MinExtra = 500, Cursor = Cursors.VSplit };
+        private readonly Splitter gap = new Splitter { Dock = DockStyle.Left, Width = Px(12), MinSize = Px(240), MinExtra = Px(500), Cursor = Cursors.VSplit };
         /// <summary>Rechte Spalte: oben das Band-Scope (falls vorhanden), darunter die Funktionen.</summary>
         private readonly Panel rightCol = new Panel { Dock = DockStyle.Fill };
         private static string MemWidthFile { get { return AppPaths.WindowFile("live-speicherbreite.txt"); } }
@@ -251,7 +251,8 @@ namespace Ft991aBackup
         private readonly List<FlowLayoutPanel> chipFlows = new List<FlowLayoutPanel>();
         /// <summary>Platz für den Filter-Block (Bandbreite, IF-Shift) in der Spalte „Filter“.</summary>
         /// <summary>Zeilen mit Regler: Breite des Werts rechts; schmaler als NarrowRow steht der Regler unter dem Namen.</summary>
-        internal const int ValueWidth = 62, NarrowRow = 250;
+        internal static readonly int NarrowRow = Px(250);
+        internal static readonly int ValueWidth = Px(62);
         private readonly Panel filterHost = new Panel { Height = 0, Margin = new Padding(0) };
 
         /// <summary>Spalten des Live-Reiters: Überschrift, dann Funktionen – Regler werden Zeilen, Schalter/Auswahl Knöpfe.
@@ -293,7 +294,7 @@ namespace Ft991aBackup
             // links
             foreach (var b in new[] { "Alle", "KW", "2 m", "70 cm" })
             {
-                var btn = new ModernButton(L.T(b), ButtonKind.Tab) { Height = 30, Checked = b == "Alle", Margin = new Padding(0, 0, 2, 0) };
+                var btn = new ModernButton(L.T(b), ButtonKind.Tab) { Height = Px(30), Checked = b == "Alle", Margin = new Padding(0, 0, Px(2), 0) };
                 string band = b;
                 btn.Click += (s, e) =>
                 {
@@ -343,14 +344,14 @@ namespace Ft991aBackup
                 bool withFilter = def[0] == "Filter" || def[0] == FilterWithReceive;
                 var keys = def.Skip(1).Concat(col == layout.Length - 1 ? rest : new string[0]).Select(LiveFuncs.ByKey).Where(x => x != null && !x.Hidden && !ReceiverBar.Shows(x.Key)).ToList();
                 if (keys.Count == 0 && !withFilter) continue; // alles schon in der Leiste oben
-                var card = new CardPanel { AutoSize = true, Padding = new Padding(10, 6, 10, withFilter && layout != ColumnLayout ? 2 : 8), Margin = new Padding(0, 0, 8, 8) };
+                var card = new CardPanel { AutoSize = true, Padding = new Padding(Px(10), Px(6), Px(10), withFilter && layout != ColumnLayout ? Px(2) : Px(8)), Margin = new Padding(0, 0, Px(8), Px(8)) };
                 var inner = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true };
-                var head = new Label { Text = L.T(def[0]), AutoSize = true, Font = new Font("Segoe UI Semibold", 9f), Margin = new Padding(0, 2, 0, 4) };
+                var head = new Label { Text = L.T(def[0]), AutoSize = true, Font = new Font("Segoe UI Semibold", 9f), Margin = new Padding(0, Px(2), 0, Px(4)) };
                 heads.Add(head);
                 inner.Controls.Add(head);
                 foreach (var f in keys.Where(x => x.Kind == LiveKind.Level)) inner.Controls.Add(MakeRow(f));
                 if (withFilter) inner.Controls.Add(filterHost);
-                var chips = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 6, 0, 0) };
+                var chips = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, Px(6), 0, 0) };
                 foreach (var f in keys.Where(x => x.Kind != LiveKind.Level)) chips.Controls.Add(f.Key == "FIL" ? MakeFilterKeys(f) : MakeChip(f));
                 chipFlows.Add(chips);
                 inner.Controls.Add(chips);
@@ -396,7 +397,7 @@ namespace Ft991aBackup
         {
             // Spaltenbreite minus Außenabstand (8) und Innenabstand (2 × 10) der Gruppenkarte
             int room = audio == null ? right.ClientSize.Width - SystemInformation.VerticalScrollBarWidth : BesideAudio ? area.Width / 2 : area.Width;
-            int columns = Math.Max(1, Math.Min(cards.Count, room / (150 + 8 + 20 + 4))); // im schmalen Fenster Karten untereinander, statt sie abzuschneiden
+            int columns = Math.Max(1, Math.Min(cards.Count, room / (Px(150) + Px(8) + Px(20) + Px(4)))); // im schmalen Fenster Karten untereinander, statt sie abzuschneiden
             if (groups.ColumnCount != columns)
             {
                 groups.SuspendLayout();
@@ -407,7 +408,7 @@ namespace Ft991aBackup
                 groups.RowCount = (cards.Count + columns - 1) / columns;
                 groups.ResumeLayout(true);
             }
-            int w = Math.Max(150, room / columns - 8 - 20 - (audio == null ? 4 : 0));
+            int w = Math.Max(Px(150), room / columns - Px(8) - Px(20) - (audio == null ? Px(4) : 0));
             foreach (var r in rows)
                 if (r.Name != null) r.Panel.Width = w;
                 else if (r.Choices != null) r.Panel.MaximumSize = new Size(w, 0);
@@ -438,14 +439,14 @@ namespace Ft991aBackup
             if (area.Height != height) area.Height = height;
         }
 
-        /// <summary>Höhe des Band-Scopes: normal, oder etwas weniger, wenn sonst unten etwas fehlte. Was dann noch fehlt, erreicht man mit dem Bildlauf.</summary>
-        internal const int ScopeHeight = 250, ScopeLeast = 178;
+        /// <summary>Kleinste Höhe des Band-Scopes. Sonst füllt es den Platz, den die Karten darunter frei lassen; was bei der kleinsten Höhe noch fehlt, erreicht man mit dem Bildlauf.</summary>
+        internal static readonly int ScopeLeast = Px(178);
         private Control scope;
         private void FitScope()
         {
             if (scope == null || rightCol.Height <= 0) return;
             int content = right.Controls.Cast<Control>().Where(c => c.Dock == DockStyle.Top).Sum(c => c.Height);
-            int height = Math.Max(ScopeLeast, Math.Min(ScopeHeight, rightCol.Height - 10 - content));
+            int height = Math.Max(ScopeLeast, rightCol.Height - Px(10) - content);
             if (scope.Height == height) return;
             scope.Height = height;
             // Mitten im Andocken geändert (Inhalt wurde dabei höher oder niedriger): danach noch einmal anordnen, sonst bleibt eine Lücke
@@ -471,21 +472,21 @@ namespace Ft991aBackup
         private Control MakeRow(LiveFunc f)
         {
             var r = new Row { Func = f };
-            r.Panel = new Panel { Height = 32, Width = 260, Margin = new Padding(0) };
-            r.Name = new Label { Text = f.Label, AutoSize = false, Location = new Point(0, 0), Size = new Size(f.Kind == LiveKind.Level ? 88 : 120, 32), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Font = new Font("Segoe UI Semibold", 9f) };
+            r.Panel = new Panel { Height = Px(32), Width = Px(260), Margin = new Padding(0) };
+            r.Name = new Label { Text = f.Label, AutoSize = false, Location = new Point(0, 0), Size = new Size(f.Kind == LiveKind.Level ? Px(88) : Px(120), Px(32)), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, Font = new Font("Segoe UI Semibold", 9f) };
             tip.SetToolTip(r.Name, f.Hint + (f.ReadCmd != null ? L.T("   (CAT ") + f.ReadCmd + ")" : ""));
             r.Panel.Controls.Add(r.Name);
             if (f.Kind == LiveKind.Choice)
             {
-                r.Button = new ModernButton("…") { Height = 26, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+                r.Button = new ModernButton("…") { Height = Px(26), Anchor = AnchorStyles.Top | AnchorStyles.Right };
                 r.Button.Click += (s, e) => ChoiceClicked(f, r.Button);
                 r.Panel.Controls.Add(r.Button);
-                r.Panel.Resize += (s, e) => { r.Button.Left = r.Panel.Width - r.Button.Width; r.Button.Top = 3; };
+                r.Panel.Resize += (s, e) => { r.Button.Left = r.Panel.Width - r.Button.Width; r.Button.Top = Px(3); };
             }
             else if (f.Kind == LiveKind.Level)
             {
-                r.Slider = new MiniSlider { Min = f.Min, Max = f.Max, Step = f.Step, NextValue = f.Next, Known = false, AccessibleName = f.Label, Width = 100, Anchor = AnchorStyles.Top | AnchorStyles.Right };
-                r.Value = new Label { AutoSize = false, Width = ValueWidth, Height = 32, TextAlign = ContentAlignment.MiddleRight, Text = "…", Font = new Font("Segoe UI Semibold", 9f) };
+                r.Slider = new MiniSlider { Min = f.Min, Max = f.Max, Step = f.Step, NextValue = f.Next, Known = false, AccessibleName = f.Label, Width = Px(100), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+                r.Value = new Label { AutoSize = false, Width = ValueWidth, Height = Px(32), TextAlign = ContentAlignment.MiddleRight, Text = "…", Font = new Font("Segoe UI Semibold", 9f) };
                 r.Slider.Changing += v =>
                 {
                     r.Value.Text = f.Display(v.ToString(CultureInfo.InvariantCulture));
@@ -501,23 +502,23 @@ namespace Ft991aBackup
                     if (w < NarrowRow)
                     {
                         // schmale Spalte: Name und Wert oben, Regler darunter über die ganze Breite
-                        if (r.Panel.Height != 46) r.Panel.Height = 46;
-                        r.Name.SetBounds(0, 0, w - 60, 22);
-                        r.Value.SetBounds(w - 58, 0, 58, 22);
-                        r.Slider.SetBounds(0, 22, w, 22);
+                        if (r.Panel.Height != 46) r.Panel.Height = Px(46);
+                        r.Name.SetBounds(0, 0, w - Px(60), Px(22));
+                        r.Value.SetBounds(w - Px(58), 0, Px(58), Px(22));
+                        r.Slider.SetBounds(0, Px(22), w, Px(22));
                     }
                     else
                     {
-                        if (r.Panel.Height != 32) r.Panel.Height = 32;
-                        r.Name.SetBounds(0, 0, 88, 32);
-                        r.Value.SetBounds(w - ValueWidth, 0, ValueWidth, 32);
-                        r.Slider.SetBounds(90, 5, Math.Max(60, w - 90 - ValueWidth - 4), 22);
+                        if (r.Panel.Height != 32) r.Panel.Height = Px(32);
+                        r.Name.SetBounds(0, 0, Px(88), Px(32));
+                        r.Value.SetBounds(w - ValueWidth, 0, ValueWidth, Px(32));
+                        r.Slider.SetBounds(Px(90), Px(5), Math.Max(Px(60), w - Px(90) - ValueWidth - Px(4)), Px(22));
                     }
                 };
             }
             else
             {
-                r.Value = new Label { AutoSize = false, Width = 140, Height = 32, TextAlign = ContentAlignment.MiddleRight, Text = L.T("🔒 gesperrt"), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+                r.Value = new Label { AutoSize = false, Width = Px(140), Height = Px(32), TextAlign = ContentAlignment.MiddleRight, Text = L.T("🔒 gesperrt"), Anchor = AnchorStyles.Top | AnchorStyles.Right };
                 r.Panel.Controls.Add(r.Value);
                 r.Panel.Resize += (s, e) => r.Value.Left = r.Panel.Width - r.Value.Width;
             }
@@ -532,7 +533,7 @@ namespace Ft991aBackup
         private Control MakeChip(LiveFunc f)
         {
             var r = new Row { Func = f };
-            r.Button = new ModernButton(ChipText(f, null)) { Height = 28, Margin = new Padding(0, 0, 6, 6), AutoSize = false };
+            r.Button = new ModernButton(ChipText(f, null)) { Height = Px(28), Margin = new Padding(0, 0, Px(6), Px(6)), AutoSize = false };
             r.Button.Width = ChipWidth(r.Button);
             r.Panel = r.Button;
             tip.SetToolTip(r.Button, f.Hint + (f.ReadCmd != null ? L.T("   (CAT ") + f.ReadCmd + ")" : ""));
@@ -570,7 +571,7 @@ namespace Ft991aBackup
             var r = new Row { Func = f, Panel = box };
             r.Choices = f.Options.Select(o =>
             {
-                var b = new ModernButton(RigProfiles.Current.FilterName(o[0])) { Tag = o[0], Height = 28, Margin = new Padding(0, 0, 6, 6) };
+                var b = new ModernButton(RigProfiles.Current.FilterName(o[0])) { Tag = o[0], Height = Px(28), Margin = new Padding(0, 0, Px(6), Px(6)) };
                 b.Width = ChipWidth(b);
                 b.Click += (s, e) => SetValue(f, o[0]);
                 tip.SetToolTip(b, f.Hint + (f.ReadCmd != null ? L.T("   (CAT ") + f.ReadCmd + ")" : ""));
@@ -608,7 +609,7 @@ namespace Ft991aBackup
 
         private static int ChipWidth(ModernButton b)
         {
-            return Math.Max(44, TextRenderer.MeasureText(b.Text, b.Font).Width + 18);
+            return Math.Max(Px(44), TextRenderer.MeasureText(b.Text, b.Font).Width + Px(18));
         }
 
         private void ChoiceClicked(LiveFunc f, Control anchor)
@@ -630,7 +631,7 @@ namespace Ft991aBackup
                 choiceMenu.Items.Add(item);
             }
             choiceMenu.BackColor = Theme.Current.Surface;
-            choiceMenu.MaximumSize = new Size(300, 420);
+            choiceMenu.MaximumSize = new Size(Px(300), Px(420));
             choiceMenu.Show(anchor, new Point(0, anchor.Height));
         }
 
@@ -804,20 +805,20 @@ namespace Ft991aBackup
             Color bg = busyChannel ? Theme.Mix(t.Surface, t.Success, 0.22f) : cur ? t.Selection : sel ? t.Hover : list.BackColor;
             using (var b = new SolidBrush(bg)) e.Graphics.FillRectangle(b, e.Bounds);
             var r = e.Bounds;
-            TextRenderer.DrawText(e.Graphics, m.Label, ChannelFont, new Rectangle(r.X + 8, r.Y, 50, r.Height), busyChannel ? t.Success : skips ? t.Muted : t.Accent, TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(e.Graphics, m.Label, ChannelFont, new Rectangle(r.X + Px(8), r.Y, Px(50), r.Height), busyChannel ? t.Success : skips ? t.Muted : t.Accent, TextFormatFlags.VerticalCenter);
             string freq = (m.FrequencyHz / 1e6).ToString("0.0000", CultureInfo.GetCultureInfo("de-DE"));
-            TextRenderer.DrawText(e.Graphics, freq, skips ? SkippedFont : list.Font, new Rectangle(r.X + 52, r.Y, 86, r.Height), skips ? t.Muted : t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
+            TextRenderer.DrawText(e.Graphics, freq, skips ? SkippedFont : list.Font, new Rectangle(r.X + Px(52), r.Y, Px(86), r.Height), skips ? t.Muted : t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
             // Betriebsart rechts, links davon der Ton, der Rest gehört dem Namen
-            int right = r.Right - 8 - Math.Max(28, TextRenderer.MeasureText(RigProfiles.ModeName(m.Mode), ModeFont).Width);
+            int right = r.Right - Px(8) - Math.Max(Px(28), TextRenderer.MeasureText(RigProfiles.ModeName(m.Mode), ModeFont).Width);
             if (!string.IsNullOrEmpty(m.Tone))
             {
-                int w = Math.Min(TextRenderer.MeasureText(m.Tone, ModeFont).Width, Math.Max(0, right - r.X - 146));
+                int w = Math.Min(TextRenderer.MeasureText(m.Tone, ModeFont).Width, Math.Max(0, right - r.X - Px(146)));
                 TextRenderer.DrawText(e.Graphics, m.Tone, ModeFont, new Rectangle(right - w, r.Y, w, r.Height), t.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Right | TextFormatFlags.EndEllipsis);
                 right -= w;
             }
             string name = busyChannel ? "● " + (string.IsNullOrEmpty(m.Name) ? L.T("belegt") : m.Name) : skips ? L.T("übersprungen") : m.Name ?? "";
-            TextRenderer.DrawText(e.Graphics, name, list.Font, new Rectangle(r.X + 146, r.Y, Math.Max(0, right - r.X - 150), r.Height), busyChannel ? t.Success : skips ? t.Muted : t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-            TextRenderer.DrawText(e.Graphics, RigProfiles.ModeName(m.Mode), ModeFont, new Rectangle(r.Right - 72, r.Y, 68, r.Height), t.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
+            TextRenderer.DrawText(e.Graphics, name, list.Font, new Rectangle(r.X + Px(146), r.Y, Math.Max(0, right - r.X - Px(150)), r.Height), busyChannel ? t.Success : skips ? t.Muted : t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(e.Graphics, RigProfiles.ModeName(m.Mode), ModeFont, new Rectangle(r.Right - Px(72), r.Y, Px(68), r.Height), t.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
         }
 
         /// <summary>Aktueller Gerätezustand: Kanal in der Liste hervorheben.</summary>
@@ -888,11 +889,11 @@ namespace Ft991aBackup
             bool setup = showSetup, sim = showSim;
             top.Visible = setup || sim; // getrennt mit Grund: bleibt mit dem Grund stehen
             btnSetup.Visible = setup; btnSim.Visible = sim;
-            int room = top.Width - 8, buttons = (setup ? btnSetup.Width + 8 : 0) + (sim ? btnSim.Width + 8 : 0);
-            int width = Math.Max(60, Math.Min(TextRenderer.MeasureText(lblState.Text, lblState.Font).Width + 6, room - buttons - 8));
-            lblState.SetBounds(0, 7, width, 22);
-            btnSetup.Location = new Point(width + 8, 2);
-            btnSim.Location = new Point(btnSetup.Right + 8, 2);
+            int room = top.Width - Px(8), buttons = (setup ? btnSetup.Width + Px(8) : 0) + (sim ? btnSim.Width + Px(8) : 0);
+            int width = Math.Max(Px(60), Math.Min(TextRenderer.MeasureText(lblState.Text, lblState.Font).Width + Px(6), room - buttons - Px(8)));
+            lblState.SetBounds(0, Px(7), width, Px(22));
+            btnSetup.Location = new Point(width + Px(8), Px(2));
+            btnSim.Location = new Point(btnSetup.Right + Px(8), Px(2));
         }
 
         /// <summary>Band-Scope rechts neben dem Speicher über den Funktionen (scrollt nicht mit den Funktionen).
@@ -901,7 +902,7 @@ namespace Ft991aBackup
         {
             this.scope = scope;
             scope.Dock = DockStyle.Top;
-            var spacer = new Panel { Dock = DockStyle.Top, Height = 10, Tag = "gap" };
+            var spacer = new Panel { Dock = DockStyle.Top, Height = Px(10), Tag = "gap" };
             rightCol.Controls.Add(spacer);
             rightCol.Controls.Add(scope);
             // Andocken in umgekehrter Reihenfolge: Scope oben, dann Abstand, dann die Funktionen (Fill)
@@ -916,14 +917,14 @@ namespace Ft991aBackup
             {
                 int w;
                 if (System.IO.File.Exists(MemWidthFile) && int.TryParse(System.IO.File.ReadAllText(MemWidthFile).Trim(), out w))
-                    leftCard.Width = Math.Max(240, Math.Min(900, w));
+                    leftCard.Width = Math.Max(Px(240), Math.Min(Px(900), Px(w)));
             }
             catch { /* ohne gemerkte Breite gilt der Standard */ }
         }
 
         private void SaveMemWidth()
         {
-            try { SafeFile.WriteAllLines(MemWidthFile, new[] { leftCard.Width.ToString(CultureInfo.InvariantCulture) }); }
+            try { SafeFile.WriteAllLines(MemWidthFile, new[] { Unscale(leftCard.Width).ToString(CultureInfo.InvariantCulture) }); }
             catch { /* Breite ist nur Komfort */ }
         }
 
@@ -948,7 +949,7 @@ namespace Ft991aBackup
         /// <summary>Block „Frequenz und Betriebsart“ oben rechts über den Funktionen einsetzen.</summary>
         public void AddTuning(Control tuning)
         {
-            right.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 10, Tag = "gap" });
+            right.Controls.Add(new Panel { Dock = DockStyle.Top, Height = Px(10), Tag = "gap" });
             right.Controls.Add(tuning);
         }
 

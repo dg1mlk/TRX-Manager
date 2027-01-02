@@ -13,8 +13,8 @@ namespace Ft991aBackup
     public sealed class MainForm : Form
     {
         // ================================================================ Steuerelemente
-        private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = 84, Padding = new Padding(20, 10, 20, 0) };
-        private readonly Label lblTitle = new Label { Text = RigProfiles.Brand("FT-991A"), AutoSize = true, Font = new Font("Segoe UI Semibold", 17f), Location = new Point(18, 22) };
+        private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = Px(84), Padding = new Padding(Px(20), Px(10), Px(20), 0) };
+        private readonly Label lblTitle = new Label { Text = RigProfiles.Brand("FT-991A"), AutoSize = true, Font = new Font("Segoe UI Semibold", 17f), Location = new Point(Px(18), Px(22)) };
         private readonly Label lblSubtitle = new Label { Text = "Manager", UseMnemonic = false, AutoSize = true, Padding = Padding.Empty, Margin = Padding.Empty };
         /// <summary>Herkunft unter „Manager“, Klick öffnet die Programmseite auf dg1mlk.de.</summary>
         private readonly Label lblBy = new Label { Text = "by dg1mlk.de", UseMnemonic = false, AutoSize = true, Cursor = Cursors.Hand, Padding = Padding.Empty, Margin = Padding.Empty };
@@ -48,8 +48,8 @@ namespace Ft991aBackup
         private readonly ReceiverBar receiverBar = new ReceiverBar();
         private readonly Panel actionsRow = new Panel { Dock = DockStyle.Top, Height = TabStrip.BarHeight };
         // Datei- und Geräteknöpfe: nur in den Reitern Speicherkanäle und Menü-Einstellungen (wandert beim Reiterwechsel mit)
-        private readonly FlowLayoutPanel actions = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 50, Padding = new Padding(0, 2, 0, 10), WrapContents = false };
-        private readonly TabStrip actionsRight = new TabStrip { Dock = DockStyle.Right, AutoSize = true, Padding = new Padding(0, 4, 12, 0) };
+        private readonly FlowLayoutPanel actions = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Px(50), Padding = new Padding(0, Px(2), 0, Px(10)), WrapContents = false };
+        private readonly TabStrip actionsRight = new TabStrip { Dock = DockStyle.Right, AutoSize = true, Padding = new Padding(0, Px(4), Px(12), 0) };
         private readonly ModernButton btnConn = new ModernButton(L.T("⚙  Verbindung"), ButtonKind.Ghost);
         private readonly ModernButton btnHelp = new ModernButton(L.T("❔  Hilfe"), ButtonKind.Ghost);
         private int currentPage;
@@ -73,23 +73,23 @@ namespace Ft991aBackup
         private readonly ModernButton btnCsv = new ModernButton(L.T("CSV-Export …"));
         private readonly ModernButton btnCancel = new ModernButton(L.T("✕  Abbrechen")) { Visible = false };
 
-        private readonly FlowLayoutPanel connBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 46, Padding = new Padding(20, 6, 20, 6), WrapContents = false };
-        private readonly ModernCombo cbRig = new ModernCombo { Width = 96 };
-        private readonly TextBox txtCiv = new TextBox { Width = 38, Margin = new Padding(0, 9, 12, 0), BorderStyle = BorderStyle.FixedSingle, MaxLength = 3 };
-        private readonly Label lblCiv = new Label { Text = "CI-V", AutoSize = true, Margin = new Padding(0, 11, 6, 0) };
-        private readonly ModernCombo cbPort = new ModernCombo { Width = 250 };
-        private readonly ModernCombo cbBaud = new ModernCombo { Width = 80 };
-        private readonly ModernCombo cbStop = new ModernCombo { Width = 50 };
-        private readonly ModernButton btnRefresh = new ModernButton("↻", ButtonKind.Ghost) { Width = 34 };
+        private readonly FlowLayoutPanel connBar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Px(46), Padding = new Padding(Px(20), Px(6), Px(20), Px(6)), WrapContents = false };
+        private readonly ModernCombo cbRig = new ModernCombo { Width = Px(96) };
+        private readonly TextBox txtCiv = new TextBox { Width = Px(38), Margin = new Padding(0, Px(9), Px(12), 0), BorderStyle = BorderStyle.FixedSingle, MaxLength = 3 };
+        private readonly Label lblCiv = new Label { Text = "CI-V", AutoSize = true, Margin = new Padding(0, Px(11), Px(6), 0) };
+        private readonly ModernCombo cbPort = new ModernCombo { Width = Px(250) };
+        private readonly ModernCombo cbBaud = new ModernCombo { Width = Px(80) };
+        private readonly ModernCombo cbStop = new ModernCombo { Width = Px(50) };
+        private readonly ModernButton btnRefresh = new ModernButton("↻", ButtonKind.Ghost) { Width = Px(34) };
         /// <summary>WLAN-Zugang (IC-705/IC-7110) einrichten.</summary>
-        private readonly ModernButton btnNet = new ModernButton(L.T("WLAN …"), ButtonKind.Ghost) { Width = 76 };
-        private readonly CheckBox chkSim = new CheckBox { Text = "Simulation", AutoSize = true, Margin = new Padding(4, 9, 14, 0), FlatStyle = FlatStyle.Flat };
+        private readonly ModernButton btnNet = new ModernButton(L.T("WLAN …"), ButtonKind.Ghost) { Width = Px(76) };
+        private readonly CheckBox chkSim = new CheckBox { Text = "Simulation", AutoSize = true, Margin = new Padding(Px(4), Px(9), Px(14), 0), FlatStyle = FlatStyle.Flat };
         private readonly ModernButton btnTest = new ModernButton(L.T("Verbindung prüfen"));
-        private readonly Label lblConn = new Label { AutoSize = true, Margin = new Padding(10, 9, 0, 0), Text = L.T("○  nicht geprüft") };
+        private readonly Label lblConn = new Label { AutoSize = true, Margin = new Padding(Px(10), Px(9), 0, 0), Text = L.T("○  nicht geprüft") };
 
-        private readonly TabStrip tabBar = new TabStrip { Dock = DockStyle.Fill, Padding = new Padding(16, 2, 20, 0) };
+        private readonly TabStrip tabBar = new TabStrip { Dock = DockStyle.Fill, Padding = new Padding(Px(16), Px(2), Px(20), 0) };
         /// <summary>Ganz rechts in der Reiterzeile: „● Live“, der ganze Satz als Kurzhilfe (Wunsch DG1MLK 2027-01-02). Ist es eng, bleibt nur der Punkt.</summary>
-        private readonly Label lblLive = new Label { Dock = DockStyle.Right, AutoSize = false, Width = 0, TextAlign = ContentAlignment.MiddleRight, Font = new Font("Segoe UI Semibold", 9.5f), Padding = new Padding(0, 0, 14, 0) };
+        private readonly Label lblLive = new Label { Dock = DockStyle.Right, AutoSize = false, Width = 0, TextAlign = ContentAlignment.MiddleRight, Font = new Font("Segoe UI Semibold", 9.5f), Padding = new Padding(0, 0, Px(14), 0) };
         private string liveText = "";
         private readonly ModernButton tabLive = new ModernButton(L.T("Live-Betrieb"), ButtonKind.Tab) { Checked = true };
         private readonly ModernButton tabDx = new ModernButton("DX-Cluster", ButtonKind.Tab);
@@ -102,7 +102,7 @@ namespace Ft991aBackup
 
         private readonly Panel content = new Panel { Dock = DockStyle.Fill, Padding = PagePadding };
         private PageWithLog body;
-        private static readonly Padding PagePadding = new Padding(Areas.Side, 8, Areas.Side, 8);
+        private static readonly Padding PagePadding = new Padding(Areas.Side, Px(8), Areas.Side, Px(8));
         private readonly LivePage livePage = new LivePage();
         private LiveController live;
         /// <summary>Gemeinsame Gerätesteuerung für DX-Cluster und Digital (Befehle laufen über den LiveController).</summary>
@@ -123,21 +123,21 @@ namespace Ft991aBackup
         private readonly RigDataView rigView = RigProfiles.Current.Protocol == RigProtocol.YaesuCat ? null : new RigDataView(RigProfiles.Current, NewGrid(), NewGrid());
         private readonly TextBox txtMemSearch = NewSearchBox();
         /// <summary>Speicherkanäle zwischen Geräten übertragen (nur bei IC-705 und IC-7110 sichtbar).</summary>
-        private readonly ModernButton btnTransfer = new ModernButton("") { Height = 30, Margin = new Padding(20, 1, 0, 0) };
-        private readonly CheckBox chkOnlyUsed = new CheckBox { Text = L.T("Nur belegte Kanäle"), AutoSize = true, Margin = new Padding(16, 6, 3, 3), FlatStyle = FlatStyle.Flat };
+        private readonly ModernButton btnTransfer = new ModernButton("") { Height = Px(30), Margin = new Padding(Px(20), 1, 0, 0) };
+        private readonly CheckBox chkOnlyUsed = new CheckBox { Text = L.T("Nur belegte Kanäle"), AutoSize = true, Margin = new Padding(Px(16), Px(6), Px(3), Px(3)), FlatStyle = FlatStyle.Flat };
         private readonly TextBox txtMenuSearch = NewSearchBox();
-        private readonly CheckBox chkOnlyChanged = new CheckBox { Text = L.T("Nur geänderte"), AutoSize = true, Margin = new Padding(16, 6, 3, 3), FlatStyle = FlatStyle.Flat };
+        private readonly CheckBox chkOnlyChanged = new CheckBox { Text = L.T("Nur geänderte"), AutoSize = true, Margin = new Padding(Px(16), Px(6), Px(3), Px(3)), FlatStyle = FlatStyle.Flat };
 
-        private readonly LogHeader logHeader = new LogHeader { Dock = DockStyle.Top, Height = 26 };
+        private readonly LogHeader logHeader = new LogHeader { Dock = DockStyle.Top, Height = Px(26) };
         private readonly TextBox txtLog = new TextBox
         {
             Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, WordWrap = false,
             BorderStyle = BorderStyle.None, Font = new Font("Cascadia Mono", 9f)
         };
 
-        private readonly Panel statusBar = new Panel { Dock = DockStyle.Bottom, Height = 30, Padding = new Padding(20, 0, 20, 0) };
+        private readonly Panel statusBar = new Panel { Dock = DockStyle.Bottom, Height = Px(30), Padding = new Padding(Px(20), 0, Px(20), 0) };
         private readonly Label lblStatus = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
-        private readonly Label lblChanges = new Label { Dock = DockStyle.Right, AutoSize = true, TextAlign = ContentAlignment.MiddleRight, Padding = new Padding(0, 7, 0, 0) };
+        private readonly Label lblChanges = new Label { Dock = DockStyle.Right, AutoSize = true, TextAlign = ContentAlignment.MiddleRight, Padding = new Padding(0, Px(7), 0, 0) };
         private readonly ProgressLine progress = new ProgressLine { Dock = DockStyle.Bottom };
 
         private readonly ContextMenuStrip memMenu = new ContextMenuStrip();
@@ -195,7 +195,7 @@ namespace Ft991aBackup
         {
             ui = new UiDispatcher(this);
             Text = RigProfiles.Brand(L.T("FT-991A Backup & Editor"));
-            Width = 1180; Height = 820; MinimumSize = new Size(900, 600);
+            Width = Px(1180); Height = Px(820); MinimumSize = new Size(Px(900), Px(600));
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 9.5f);
             KeyPreview = true;
@@ -337,15 +337,15 @@ namespace Ft991aBackup
                 RowHeadersVisible = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect, MultiSelect = true,
                 BorderStyle = BorderStyle.None, AutoGenerateColumns = false,
                 EditMode = DataGridViewEditMode.EditOnKeystrokeOrF2,
-                ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing, ColumnHeadersHeight = 38,
+                ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing, ColumnHeadersHeight = Px(38),
                 CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
                 ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None,
                 EnableHeadersVisualStyles = false
             };
-            g.RowTemplate.Height = 30;
+            g.RowTemplate.Height = Px(30);
             g.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI Semibold", 9f);
-            g.ColumnHeadersDefaultCellStyle.Padding = new Padding(6, 0, 6, 0);
-            g.DefaultCellStyle.Padding = new Padding(6, 0, 6, 0);
+            g.ColumnHeadersDefaultCellStyle.Padding = new Padding(Px(6), 0, Px(6), 0);
+            g.DefaultCellStyle.Padding = new Padding(Px(6), 0, Px(6), 0);
             g.DataError += (s, e) => { e.ThrowException = false; };
             typeof(DataGridView).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
                 .SetValue(g, true, null);
@@ -354,7 +354,7 @@ namespace Ft991aBackup
 
         private static TextBox NewSearchBox()
         {
-            return new TextBox { Width = 220, BorderStyle = BorderStyle.FixedSingle, Margin = new Padding(0, 3, 3, 3), Font = new Font("Segoe UI", 10f) };
+            return new TextBox { Width = Px(220), BorderStyle = BorderStyle.FixedSingle, Margin = new Padding(0, Px(3), Px(3), Px(3)), Font = new Font("Segoe UI", 10f) };
         }
 
         private Label Muted(string text, Padding margin)
@@ -381,12 +381,12 @@ namespace Ft991aBackup
             header.Controls.Add(btnGear);
             header.Controls.Add(btnStation);
             header.Controls.Add(btnLive);
-            btnLive.Height = 28;
+            btnLive.Height = Px(28);
             btnLive.Font = new Font("Segoe UI Semibold", 9f);
             btnLive.Text = L.T("▶  Live"); btnLive.Kind = ButtonKind.Primary;
-            btnLive.Width = TextRenderer.MeasureText(btnLive.Text, btnLive.Font).Width + 28;
+            btnLive.Width = TextRenderer.MeasureText(btnLive.Text, btnLive.Font).Width + Px(28);
             btnLive.Click += async (s, e) => { if (liveStopping) return; if (live != null && live.Running) await StopLiveAsync(); else StartLive(); };
-            btnStation.Height = 34;
+            btnStation.Height = Px(34);
             btnStation.Font = new Font("Segoe UI Semibold", 9.5f);
             btnStation.Click += (s, e) => ShowStationMenu();
             header.Controls.Add(btnNewWindow);
@@ -394,7 +394,7 @@ namespace Ft991aBackup
             powerTip.SetToolTip(btnNewWindow, L.T("Weiteres Gerät in neuem Fenster öffnen"));
             UpdateStationButton();
             btnGear.Font = new Font("Segoe UI Symbol", 18f);
-            btnGear.Size = new Size(44, 32); // so hoch wie das Symbol, damit es unten bündig wirkt
+            btnGear.Size = new Size(Px(44), Px(32)); // so hoch wie das Symbol, damit es unten bündig wirkt
             powerTip.SetToolTip(btnGear, L.T("Geräte und Verbindungen verwalten"));
             header.Controls.Add(display);
             header.Controls.Add(receiverBar.HeadButtons);
@@ -420,7 +420,7 @@ namespace Ft991aBackup
             actionsRight.Controls.Add(btnUpdate);
 
             // Sprache, Info, Hilfe: klein oben rechts im Kopfbereich, über Gerät und Verbindungsanzeige
-            foreach (var b in new[] { btnLang, btnInfo, btnHelp }) { b.Font = new Font("Segoe UI", 9f); b.Height = 20; header.Controls.Add(b); }
+            foreach (var b in new[] { btnLang, btnInfo, btnHelp }) { b.Font = new Font("Segoe UI", 9f); b.Height = Px(20); header.Controls.Add(b); }
             btnTheme.Kind = ButtonKind.Ghost;
             actionsRow.Controls.Add(tabBar);       // füllt den Rest
             actionsRow.Controls.Add(lblLive);
@@ -435,19 +435,19 @@ namespace Ft991aBackup
             lblCiv.Visible = txtCiv.Visible = icomNow != null;
             connBar.Controls.AddRange(new Control[]
             {
-                Muted(L.T("Gerät"), new Padding(0, 9, 8, 0)), cbRig, lblCiv, txtCiv, Spacer(10),
-                Muted("Port", new Padding(0, 9, 8, 0)), cbPort, btnRefresh, btnNet, Spacer(10),
-                Muted("Baud", new Padding(0, 9, 8, 0)), cbBaud,
-                Muted(L.T("Stoppbits"), new Padding(0, 9, 8, 0)), cbStop, chkSim, btnTest
+                Muted(L.T("Gerät"), new Padding(0, Px(9), Px(8), 0)), cbRig, lblCiv, txtCiv, Spacer(10),
+                Muted("Port", new Padding(0, Px(9), Px(8), 0)), cbPort, btnRefresh, btnNet, Spacer(10),
+                Muted("Baud", new Padding(0, Px(9), Px(8), 0)), cbBaud,
+                Muted(L.T("Stoppbits"), new Padding(0, Px(9), Px(8), 0)), cbStop, chkSim, btnTest
             });
-            btnRefresh.Margin = new Padding(0, 2, 0, 0);
-            btnRefresh.Height = 30;
-            btnNet.Margin = new Padding(4, 2, 0, 0);
-            btnNet.Height = 30;
+            btnRefresh.Margin = new Padding(0, Px(2), 0, 0);
+            btnRefresh.Height = Px(30);
+            btnNet.Margin = new Padding(Px(4), Px(2), 0, 0);
+            btnNet.Height = Px(30);
             var icomNet = RigProfiles.Current as IcomProfile;
             btnNet.Visible = icomNet != null && icomNet.SupportsNetwork;
             btnTest.Margin = new Padding(0, 1, 0, 0);
-            btnTest.Height = 32;
+            btnTest.Height = Px(32);
 
             tabBar.Controls.Add(tabLive);
             tabBar.Controls.Add(tabDx);
@@ -460,43 +460,43 @@ namespace Ft991aBackup
             tabBar.Controls.Add(tabMenu);
             foreach (ModernButton b in tabBar.Controls)
             {
-                b.Height = TabStrip.BarHeight - 4;
+                b.Height = TabStrip.BarHeight - Px(4);
                 powerTip.SetToolTip(b, L.F("Strg+{0}", tabBar.Controls.IndexOf(b) + 1));
             }
-            btnCancel.Height = btnUpdate.Height = TabStrip.BarHeight - 8;
+            btnCancel.Height = btnUpdate.Height = TabStrip.BarHeight - Px(8);
             tabBar.SizeChanged += (s, e) => FitTabs();
             actionsRow.SizeChanged += (s, e) => FitLive();
             actionsRight.SizeChanged += (s, e) => FitLive();
-            tabLive.Margin = tabDx.Margin = tabDigital.Margin = tabLog.Margin = tabKw.Margin = tabBeacon.Margin = tabSat.Margin = tabMem.Margin = tabMenu.Margin = new Padding(0, 0, 4, 0);
+            tabLive.Margin = tabDx.Margin = tabDigital.Margin = tabLog.Margin = tabKw.Margin = tabBeacon.Margin = tabSat.Margin = tabMem.Margin = tabMenu.Margin = new Padding(0, 0, Px(4), 0);
         }
 
         private static Control Spacer(int w = 16)
         {
-            return new Panel { Width = w, Height = 10, Margin = new Padding(0) };
+            return new Panel { Width = Px(w), Height = Px(10), Margin = new Padding(0) };
         }
 
         private void BuildMemoryGrid()
         {
-            cCh = new DataGridViewTextBoxColumn { HeaderText = L.T("KANAL"), ReadOnly = true, Width = 70 };
+            cCh = new DataGridViewTextBoxColumn { HeaderText = L.T("KANAL"), ReadOnly = true, Width = Px(70) };
             cCh.DefaultCellStyle.Font = new Font("Segoe UI Semibold", 9.5f);
-            cFreq = new DataGridViewTextBoxColumn { HeaderText = L.T("FREQUENZ (MHz)"), Width = 140, ToolTipText = L.T("z. B. 145,500 oder 7.074") };
+            cFreq = new DataGridViewTextBoxColumn { HeaderText = L.T("FREQUENZ (MHz)"), Width = Px(140), ToolTipText = L.T("z. B. 145,500 oder 7.074") };
             cFreq.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             cFreq.DefaultCellStyle.Font = new Font("Cascadia Mono", 10f);
-            cMode = new DataGridViewComboBoxColumn { HeaderText = "MODE", Width = 110, FlatStyle = FlatStyle.Flat, DisplayStyle = DataGridViewComboBoxDisplayStyle.Nothing };
+            cMode = new DataGridViewComboBoxColumn { HeaderText = "MODE", Width = Px(110), FlatStyle = FlatStyle.Flat, DisplayStyle = DataGridViewComboBoxDisplayStyle.Nothing };
             cMode.Items.AddRange(MemoryFields.ModeTexts);
-            cName = new DataGridViewTextBoxColumn { HeaderText = L.T("NAME (MAX. 12)"), Width = 160, MaxInputLength = 12 };
+            cName = new DataGridViewTextBoxColumn { HeaderText = L.T("NAME (MAX. 12)"), Width = Px(160), MaxInputLength = 12 };
             cName.DefaultCellStyle.Font = new Font("Cascadia Mono", 10f);
-            cShift = new DataGridViewComboBoxColumn { HeaderText = L.T("RELAIS-ABLAGE"), Width = 130, FlatStyle = FlatStyle.Flat, DisplayStyle = DataGridViewComboBoxDisplayStyle.Nothing };
+            cShift = new DataGridViewComboBoxColumn { HeaderText = L.T("RELAIS-ABLAGE"), Width = Px(130), FlatStyle = FlatStyle.Flat, DisplayStyle = DataGridViewComboBoxDisplayStyle.Nothing };
             cShift.Items.AddRange(MemoryFields.ShiftTexts);
-            cTone = new DataGridViewComboBoxColumn { HeaderText = L.T("TON-MODUS"), Width = 170, FlatStyle = FlatStyle.Flat, DisplayStyle = DataGridViewComboBoxDisplayStyle.Nothing };
+            cTone = new DataGridViewComboBoxColumn { HeaderText = L.T("TON-MODUS"), Width = Px(170), FlatStyle = FlatStyle.Flat, DisplayStyle = DataGridViewComboBoxDisplayStyle.Nothing };
             cTone.Items.AddRange(MemoryFields.ToneTexts);
-            cClar = new DataGridViewTextBoxColumn { HeaderText = "CLARIFIER (Hz)", Width = 115, ToolTipText = "−9999 … +9999" };
+            cClar = new DataGridViewTextBoxColumn { HeaderText = "CLARIFIER (Hz)", Width = Px(115), ToolTipText = "−9999 … +9999" };
             cClar.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
-            cRxClar = new DataGridViewCheckBoxColumn { HeaderText = "RX-CLAR", Width = 75, FlatStyle = FlatStyle.Flat };
-            cTxClar = new DataGridViewCheckBoxColumn { HeaderText = "TX-CLAR", Width = 75, FlatStyle = FlatStyle.Flat };
+            cRxClar = new DataGridViewCheckBoxColumn { HeaderText = "RX-CLAR", Width = Px(75), FlatStyle = FlatStyle.Flat };
+            cTxClar = new DataGridViewCheckBoxColumn { HeaderText = "TX-CLAR", Width = Px(75), FlatStyle = FlatStyle.Flat };
             gridMem.Columns.AddRange(new DataGridViewColumn[] { cCh, cFreq, cMode, cName, cShift, cTone, cClar, cRxClar, cTxClar });
             cName.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
-            cName.MinimumWidth = 140;
+            cName.MinimumWidth = Px(140);
 
             memMenu.Renderer = new ToolStripProfessionalRenderer(new ThemedColorTable());
             memMenu.Items.Add(L.T("Kanal kopieren"), null, (s, e) => CopyChannel());
@@ -509,16 +509,16 @@ namespace Ft991aBackup
 
         private void BuildMenuGrid()
         {
-            mNr = new DataGridViewTextBoxColumn { HeaderText = L.T("NR."), ReadOnly = true, Width = 65 };
+            mNr = new DataGridViewTextBoxColumn { HeaderText = L.T("NR."), ReadOnly = true, Width = Px(65) };
             mNr.DefaultCellStyle.Font = new Font("Segoe UI Semibold", 9.5f);
             mName = MenuDetailPanel.Column(L.T("MENÜPUNKT"), 250);
             mName.DefaultCellStyle.Font = new Font("Segoe UI Semibold", 9.5f);
             mHelp = MenuDetailPanel.Column(L.T("BESCHREIBUNG"), 400, true);
-            mValue = new DataGridViewTextBoxColumn { HeaderText = L.T("WERT"), Width = 100 };
+            mValue = new DataGridViewTextBoxColumn { HeaderText = L.T("WERT"), Width = Px(100) };
             mValue.DefaultCellStyle.Font = new Font("Cascadia Mono", 10f);
             mMeaning = MenuDetailPanel.Column(L.T("BEDEUTUNG"), 140);
             mFactory = MenuDetailPanel.Column(L.T("WERKSEINSTELLUNG"), 150);
-            mOrig = new DataGridViewTextBoxColumn { HeaderText = L.T("URSPRÜNGLICH"), ReadOnly = true, Width = 120 };
+            mOrig = new DataGridViewTextBoxColumn { HeaderText = L.T("URSPRÜNGLICH"), ReadOnly = true, Width = Px(120) };
             mOrig.DefaultCellStyle.Font = new Font("Cascadia Mono", 10f);
             gridMenu.Columns.AddRange(new DataGridViewColumn[] { mNr, mName, mHelp, mValue, mMeaning, mFactory, mOrig });
             menuPanel = new MenuDetailPanel(gridMenu);
@@ -554,12 +554,12 @@ namespace Ft991aBackup
         private void BuildLayout()
         {
             // Seite Speicherkanäle
-            var memTop = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, MinimumSize = new Size(0, 42), Padding = new Padding(0, 2, 0, 6) };
-            memTop.Controls.Add(Muted(L.T("Suchen"), new Padding(0, 7, 8, 0)));
+            var memTop = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, MinimumSize = new Size(0, Px(42)), Padding = new Padding(0, Px(2), 0, Px(6)) };
+            memTop.Controls.Add(Muted(L.T("Suchen"), new Padding(0, Px(7), Px(8), 0)));
             memTop.Controls.Add(txtMemSearch);
             if (rigView == null) memTop.Controls.Add(chkOnlyUsed);
             lblMemHint = Muted(rigView != null ? L.T("Nur Anzeige   ·   Zurückschreiben über eine gespeicherte Sicherung") : L.T("Gelb = geändert   ·   Rot = ungültig   ·   Rechtsklick für Kopieren/Einfügen/Leeren"),
-                new Padding(20, 7, 0, 0));
+                new Padding(Px(20), Px(7), 0, 0));
             memTop.Controls.Add(lblMemHint);
             if (MemoryTransfer.IsTarget(RigProfiles.Current) || MemoryTransfer.IsSource(RigProfiles.Current))
             {
@@ -574,18 +574,18 @@ namespace Ft991aBackup
             if (rigView != null && !noMemories) emptyHints.Add(ReadHint(L.T("Hier stehen die Speicherkanäle des Geräts."), rigView.Memories)); // FT-991A: leere Zeilen zum Ausfüllen
 
             // Seite Menü
-            var menuTop = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, MinimumSize = new Size(0, 42), Padding = new Padding(0, 2, 0, 6) };
-            menuTop.Controls.Add(Muted(L.T("Suchen"), new Padding(0, 7, 8, 0)));
+            var menuTop = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, MinimumSize = new Size(0, Px(42)), Padding = new Padding(0, Px(2), 0, Px(6)) };
+            menuTop.Controls.Add(Muted(L.T("Suchen"), new Padding(0, Px(7), Px(8), 0)));
             menuTop.Controls.Add(txtMenuSearch);
             if (rigView != null) chkOnlyChanged.Text = L.T("Nur vom Werk abweichende");
             menuTop.Controls.Add(chkOnlyChanged);
             lblMenuHint = Muted(rigView != null ? L.T("Nur Anzeige   ·   Zurückschreiben über eine gespeicherte Sicherung") : L.T("Werte im CAT-Format (Befehl EX)   ·   Länge bleibt gleich   ·   031–033 werden nie geschrieben"),
-                new Padding(20, 7, 0, 0));
+                new Padding(Px(20), Px(7), 0, 0));
             menuTop.Controls.Add(lblMenuHint);
             memHint = lblMemHint.Text; menuHint = lblMenuHint.Text;
             if (RigProfiles.Current.MenuSwitches.Count > 0)
             {
-                var reset = new ModernButton(L.T("Änderungen zurücksetzen …")) { Height = 30, Margin = new Padding(20, 1, 0, 0) };
+                var reset = new ModernButton(L.T("Änderungen zurücksetzen …")) { Height = Px(30), Margin = new Padding(Px(20), 1, 0, 0) };
                 reset.Click += (s, e) => MenuChangesDialog.Open(this, rig);
                 menuTop.Controls.Add(reset);
             }
@@ -792,7 +792,7 @@ namespace Ft991aBackup
             else
             {
                 Bounds = WindowPlacement.First(Screen.FromControl(this).WorkingArea, MinimumSize);
-                if (AppPaths.WindowId != null) Location = new Point(Left + 48, Top + 48); // weiteres Fenster nicht genau über das erste legen
+                if (AppPaths.WindowId != null) Location = new Point(Left + Px(48), Top + Px(48)); // weiteres Fenster nicht genau über das erste legen
             }
             if (last == null) return;
             if (last.Maximized) WindowState = FormWindowState.Maximized;
@@ -1012,7 +1012,7 @@ namespace Ft991aBackup
             int titleH = TextRenderer.MeasureText(lblTitle.Text, lblTitle.Font, Size.Empty, TextFormatFlags.NoPadding).Height;
             int subH = lblSubtitle.PreferredSize.Height;
             int top = Math.Max(0, (header.Height - titleH - subH) / 2);
-            int left = 20;
+            int left = Px(20);
             // Labels zeichnen mit etwas Innenabstand: Position so verschieben, dass die Schrift selbst bündig sitzt
             int padT = (lblTitle.PreferredSize.Width - Ink(lblTitle)) / 2, padS = (lblSubtitle.PreferredSize.Width - Ink(lblSubtitle)) / 2;
             int padB = (lblBy.PreferredSize.Width - Ink(lblBy)) / 2;
@@ -1026,7 +1026,7 @@ namespace Ft991aBackup
             return TextRenderer.MeasureText(l.Text, l.Font, Size.Empty, TextFormatFlags.NoPadding).Width;
         }
 
-        private const int TabGap = 4;
+        private static readonly int TabGap = Px(4);
 
         /// <summary>
         /// Schriftgröße der Reiter (10,25 bis 9,5 Punkt, Wunsch DG1MLK 2026-12-29) und Platz neben der Schrift, sodass alle in eine Zeile passen.
@@ -1038,9 +1038,9 @@ namespace Ft991aBackup
                 using (var f = new Font("Segoe UI", size))
                 {
                     int count = texts.Count(), spare = room - texts.Sum(s => TextRenderer.MeasureText(s, f).Width + TabGap);
-                    if (spare >= count * 8) return (size, Math.Min(ModernButton.TabPadding, spare / count));
+                    if (spare >= count * Px(8)) return (size, Math.Min(ModernButton.TabPadding, spare / count));
                 }
-            return (9.5f, 8);
+            return (9.5f, Px(8));
         }
 
         private void ShowLive(string text, string sentence, bool on)
@@ -1058,11 +1058,11 @@ namespace Ft991aBackup
         {
             using (var small = new Font("Segoe UI", 9.5f))
             {
-                int spare = room - tabs.Sum(s => TextRenderer.MeasureText(s, small).Width + TabGap + 8);
-                width = text.Length == 0 ? 0 : TextRenderer.MeasureText(text, font).Width + 18;
+                int spare = room - tabs.Sum(s => TextRenderer.MeasureText(s, small).Width + TabGap + Px(8));
+                width = text.Length == 0 ? 0 : TextRenderer.MeasureText(text, font).Width + Px(18);
                 if (text.Length == 0 || width <= spare) return text;
                 text = text.Substring(0, 1);
-                width = TextRenderer.MeasureText(text, font).Width + 18;
+                width = TextRenderer.MeasureText(text, font).Width + Px(18);
                 return text;
             }
         }
@@ -1082,7 +1082,7 @@ namespace Ft991aBackup
         internal static int TabPush(IEnumerable<int> widths, int room)
         {
             int spare = room - widths.Sum(w => w + TabGap);
-            return spare >= 24 ? spare : 0;
+            return spare >= Px(24) ? spare : 0;
         }
 
         private void FitTabs()
@@ -1118,24 +1118,24 @@ namespace Ft991aBackup
             int upperMid = top + btnH / 2, lowerMid = top + btnH + ReceiverBar.HeadRowGap + btnH / 2;
             PlaceTitle();
             // rechts oben, mittig zur oberen Tastenreihe: Sprache · Info · Hilfe
-            int topX = header.Width - 12;
+            int topX = header.Width - Px(12);
             foreach (var b in new[] { btnHelp, btnInfo, btnLang })
             {
-                b.Width = TextRenderer.MeasureText(b.Text, b.Font).Width + 18;
+                b.Width = TextRenderer.MeasureText(b.Text, b.Font).Width + Px(18);
                 topX -= b.Width;
                 b.Location = new Point(topX, upperMid - b.Height / 2);
-                topX -= 2;
+                topX -= Px(2);
             }
             // ⚙ etwas größer, unten rechts (auf Höhe der Verbindungszeile)
-            btnGear.Location = new Point(header.Width - btnGear.Width - 12, lowerMid - btnGear.Height / 2);
-            int connRight = btnGear.Left - 8;
+            btnGear.Location = new Point(header.Width - btnGear.Width - Px(12), lowerMid - btnGear.Height / 2);
+            int connRight = btnGear.Left - Px(8);
             int connLeft;
             if (btnStation.Visible)
             {
                 // Drei Zeilen als Block: links beginnen Sprache, Gerät und Verbindung an derselben Kante, rechts enden Hilfe, Fensterknopf und ⚙ gemeinsam.
                 // Es zählt der sichtbare Rand der Zeichen, nicht der des Knopfs. Die breiteste Zeile bestimmt die linke Kante.
-                btnStation.Height = 20;
-                btnNewWindow.Height = WindowButton.IconHeight + 3; // niedrig, damit er das ⚙ darunter nicht verdeckt
+                btnStation.Height = Px(20);
+                btnNewWindow.Height = WindowButton.IconHeight + Px(3); // niedrig, damit er das ⚙ darunter nicht verdeckt
                 int right = btnGear.Left + btnGear.Ink.Right;
                 btnHelp.Left = right - btnHelp.Ink.Right;
                 btnNewWindow.Left = right - btnNewWindow.Ink.Right;
@@ -1157,40 +1157,40 @@ namespace Ft991aBackup
                 connLeft = lblConn.Left;
             }
             // ▶/⏸ Live und ⏻ übereinander links neben dem Geräteknopf, im Raster der Tasten daneben (Stumm, Ton am PC, TX, VOX)
-            const int colW = 66;
+            int colW = Px(66);
             btnLive.Size = new Size(colW, btnH);
             btnPower.Size = new Size(colW, btnH);
-            int colX = Math.Min(connLeft - 14, topX - 4) - colW; // Live reicht bis in die Höhe der oberen Zeile: links davon bleiben
+            int colX = Math.Min(connLeft - Px(14), topX - Px(4)) - colW; // Live reicht bis in die Höhe der oberen Zeile: links davon bleiben
             // Lage und Größe bleiben immer gleich (auch ohne Live-Betrieb), ⏻ ist dann nur ausgegraut
             btnLive.Location = new Point(colX, top);
             btnPower.Location = new Point(colX, top + btnH + ReceiverBar.HeadRowGap);
             // links daneben Stumm, Ton am PC, TX und VOX, dann die Frequenz
             var keys = receiverBar.HeadButtons;
             keys.Location = new Point(colX - keys.Width - ReceiverBar.HeadGap, top);
-            display.Location = new Point(keys.Left - display.Width - 8, top);
+            display.Location = new Point(keys.Left - display.Width - Px(8), top);
             // S-Meter zwischen Titel und Display, nur wenn genug Platz ist
-            meter.Location = new Point(Math.Max(lblSubtitle.Right, lblBy.Right) + 14, (header.Height - meter.Height) / 2);
-            int room = display.Left - 12;
+            meter.Location = new Point(Math.Max(lblSubtitle.Right, lblBy.Right) + Px(14), (header.Height - meter.Height) / 2);
+            int room = display.Left - Px(12);
             bool showMeter = meter.Right <= room;
             meter.Visible = showMeter;
-            int x = meter.Right + 12;
+            int x = meter.Right + Px(12);
             meterBars.Location = new Point(x, meter.Top);
-            meterBars.Width = Math.Max(120, Math.Min(170, room - x)); // schmales Fenster: lieber schmalere Balken als keine
+            meterBars.Width = Math.Max(Px(120), Math.Min(Px(170), room - x)); // schmales Fenster: lieber schmalere Balken als keine
             bool showBars = showMeter && meter.MeterStyle != SMeterControl.BarStyle && meterBars.Right <= room;
             meterBars.Visible = showBars;
-            if (showBars) x = meterBars.Right + 12;
+            if (showBars) x = meterBars.Right + Px(12);
             waterfall.Location = new Point(x, meter.Top);
             // Wasserfall und Audio-Scope teilen den Platz 3 : 1 (zusammen höchstens 640 px); zu eng: nur der Wasserfall
-            int avail = Math.Min(640, room - x);
-            int scw = (avail - 12) / 4;
-            bool showScope = showMeter && scw >= 70 && avail - 12 - scw >= 150;
+            int avail = Math.Min(Px(640), room - x);
+            int scw = (avail - Px(12)) / 4;
+            bool showScope = showMeter && scw >= Px(70) && avail - Px(12) - scw >= Px(150);
             if (showScope) scope.Width = scw;
             scope.Visible = showScope;
-            int scopeRoom = showScope ? scope.Width + 12 : 0;
-            int wfw = showScope ? avail - scopeRoom : Math.Min(480, avail);
-            if (wfw >= 150) waterfall.Width = wfw;
-            waterfall.Visible = showMeter && wfw >= 150;
-            if (showScope) scope.Location = new Point(waterfall.Right + 12, meter.Top);
+            int scopeRoom = showScope ? scope.Width + Px(12) : 0;
+            int wfw = showScope ? avail - scopeRoom : Math.Min(Px(480), avail);
+            if (wfw >= Px(150)) waterfall.Width = wfw;
+            waterfall.Visible = showMeter && wfw >= Px(150);
+            if (showScope) scope.Location = new Point(waterfall.Right + Px(12), meter.Top);
         }
 
         /// <summary>Zustand des Geräts in der Display-Anzeige zeigen; im FT-991A-Design die Display-Farbe übernehmen.</summary>
@@ -2081,18 +2081,18 @@ namespace Ft991aBackup
             using (var f = new Form
             {
                 Text = title, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
-                StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(480, 240), Font = Font, ShowInTaskbar = false,
+                StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(Px(480), Px(240)), Font = Font, ShowInTaskbar = false,
                 BackColor = t.Surface, ForeColor = t.Text
             })
             {
-                var lbl = new Label { Text = text, Location = new Point(20, 18), Size = new Size(440, 84) };
-                var c1 = new CheckBox { Text = L.T("Menü-Einstellungen") + (menuCount >= 0 ? " (" + menuCount + ")" : ""), Checked = menuCount != 0 && menusOn, Enabled = menuCount != 0, Location = new Point(24, 108), AutoSize = true, FlatStyle = FlatStyle.Flat };
-                var c2 = new CheckBox { Text = L.T("Speicherkanäle") + (memCount >= 0 ? " (" + memCount + ")" : ""), Checked = memCount != 0 && memsOn, Enabled = memCount != 0, Location = new Point(24, 138), AutoSize = true, FlatStyle = FlatStyle.Flat };
+                var lbl = new Label { Text = text, Location = new Point(Px(20), Px(18)), Size = new Size(Px(440), Px(84)) };
+                var c1 = new CheckBox { Text = L.T("Menü-Einstellungen") + (menuCount >= 0 ? " (" + menuCount + ")" : ""), Checked = menuCount != 0 && menusOn, Enabled = menuCount != 0, Location = new Point(Px(24), Px(108)), AutoSize = true, FlatStyle = FlatStyle.Flat };
+                var c2 = new CheckBox { Text = L.T("Speicherkanäle") + (memCount >= 0 ? " (" + memCount + ")" : ""), Checked = memCount != 0 && memsOn, Enabled = memCount != 0, Location = new Point(Px(24), Px(138)), AutoSize = true, FlatStyle = FlatStyle.Flat };
                 foreach (var c in new[] { c1, c2 }) { c.FlatAppearance.BorderColor = t.Border; c.FlatAppearance.CheckedBackColor = t.Accent; }
                 var ok = new ModernButton(L.T(okText), okText == "Schreiben" ? ButtonKind.Warn : ButtonKind.Primary) { DialogResult = DialogResult.OK };
                 var cancel = new ModernButton(L.T("Abbrechen")) { DialogResult = DialogResult.Cancel };
-                cancel.Location = new Point(f.ClientSize.Width - cancel.Width - 20, 188);
-                ok.Location = new Point(cancel.Left - ok.Width - 10, 188);
+                cancel.Location = new Point(f.ClientSize.Width - cancel.Width - Px(20), Px(188));
+                ok.Location = new Point(cancel.Left - ok.Width - Px(10), Px(188));
                 f.Controls.AddRange(new Control[] { lbl, c1, c2, ok, cancel });
                 f.AcceptButton = ok; f.CancelButton = cancel;
                 f.HandleCreated += (s, e) => Theme.ApplyTitleBar(f, t.IsDark);
@@ -2334,18 +2334,18 @@ namespace Ft991aBackup
             using (var f = new Form
             {
                 Text = RigProfiles.Brand(L.T("Verbindung zum FT-991A")), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
-                StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(820, 150), BackColor = t.Surface, ForeColor = t.Text, Font = Font,
+                StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(Px(820), Px(150)), BackColor = t.Surface, ForeColor = t.Text, Font = Font,
                 ShowInTaskbar = false
             })
             {
                 f.HandleCreated += (s, e) => Theme.ApplyTitleBar(f, t.IsDark);
                 var hint = new Label
                 {
-                    Dock = DockStyle.Top, Height = 50, Padding = new Padding(20, 14, 20, 0), ForeColor = t.Muted,
+                    Dock = DockStyle.Top, Height = Px(50), Padding = new Padding(Px(20), Px(14), Px(20), 0), ForeColor = t.Muted,
                     Text = L.T("Der „Enhanced COM Port“ und die Baudrate werden automatisch erkannt. Hier nur eingreifen, wenn das nicht klappt.")
                 };
                 var close = new ModernButton(L.T("Schließen"), ButtonKind.Primary);
-                var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 52, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(16, 8, 16, 8), BackColor = t.Surface };
+                var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = Px(52), FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(Px(16), Px(8), Px(16), Px(8)), BackColor = t.Surface };
                 bottom.Controls.Add(close);
                 close.Click += (s, e) => f.Close();
                 connBar.Dock = DockStyle.Top;
@@ -2353,7 +2353,7 @@ namespace Ft991aBackup
                 f.Controls.Add(hint);
                 f.Controls.Add(bottom);
                 // so breit, dass „Verbindung prüfen“ ganz sichtbar ist (abhängig von Sprache und Bildschirmskalierung)
-                f.ClientSize = new Size(Math.Max(f.ClientSize.Width, connBar.GetPreferredSize(Size.Empty).Width + 24), f.ClientSize.Height);
+                f.ClientSize = new Size(Math.Max(f.ClientSize.Width, connBar.GetPreferredSize(Size.Empty).Width + Px(24)), f.ClientSize.Height);
                 f.FormClosing += (s, e) => f.Controls.Remove(connBar); // Steuerelemente nicht mit dem Dialog entsorgen
                 f.ShowDialog(this);
             }
@@ -2526,7 +2526,7 @@ namespace Ft991aBackup
             string demo = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_MODUS") ?? "4"; // interner Modecode und Filter, z. B. „B2“ = FM-N mit FIL2, „22“ = USB mit FIL2
             string demoFilter = demo.Length > 1 ? demo.Substring(1) : RigProfiles.Current.FilterFunc?.SimDefault;
             if (demo[0] == '2') foreach (var w in new[] { ("1", 3000), ("3", 1800), ("2", 2400) }) FilterWidth.Remember(new RadioStatus { Valid = true, Mode = '2', Filter = w.Item1, FilterHz = w.Item2 });
-            var shown = new RadioStatus { Valid = true, Channel = "010", MemoryKey = "010", FrequencyHz = 145600000, Mode = demo[0], State = '1', SMeter = 120, PowerW = 50, Filter = demoFilter };
+            var shown = new RadioStatus { Valid = true, Channel = "010", MemoryKey = "010", FrequencyHz = 145600000, Mode = demo[0], State = '1', SMeter = 120, PowerW = Px(50), Filter = demoFilter };
             livePage.ShowStatus(shown);
             SetConn(true, "FT-991A live  ·  COM4  ·  4800 Bd");
             ShowRadioStatus(shown);
@@ -2861,7 +2861,7 @@ namespace Ft991aBackup
             UpdateTitle();
             if (st == null) return;
             btnStation.Text = st.Title + "  ▾";
-            btnStation.Width = TextRenderer.MeasureText(btnStation.Text, btnStation.Font).Width + 24;
+            btnStation.Width = TextRenderer.MeasureText(btnStation.Text, btnStation.Font).Width + Px(24);
             if (lblConn.IsHandleCreated) SetConn(lastConnOk, lastConnText); // Verbindungszeile des neuen Geräts
             powerTip.SetToolTip(btnStation, st.Rig.Name + "  ·  " + st.ConnectionText + "\n" + L.T("Klick: anderes Gerät wählen"));
             if (header.IsHandleCreated) PlaceHeader();

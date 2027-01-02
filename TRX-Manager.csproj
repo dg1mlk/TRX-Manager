@@ -14,8 +14,8 @@
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <ApplicationManifest>src\app.manifest</ApplicationManifest>
-    <!-- Das Fenster ist in festen Pixeln gestaltet: Windows skaliert es wie bisher als Ganzes -->
-    <ApplicationHighDpiMode>DpiUnaware</ApplicationHighDpiMode>
+    <!-- Scharfe Schrift: Das Programm zeichnet selbst in der eingestellten Skalierung, alle Maße gehen durch src\Dpi.cs -->
+    <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
     <ApplicationDefaultFont>Segoe UI, 9pt</ApplicationDefaultFont>
     <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>

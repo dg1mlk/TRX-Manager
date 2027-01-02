@@ -13,10 +13,10 @@ namespace Ft991aBackup
         private readonly Control log;
         private readonly LogHeader header;
         private readonly Panel panel = new Panel { Dock = DockStyle.Bottom };
-        private readonly Splitter splitter = new Splitter { Dock = DockStyle.Bottom, Height = 5, MinSize = 70 };
+        private readonly Splitter splitter = new Splitter { Dock = DockStyle.Bottom, Height = Px(5), MinSize = Px(70) };
 
         /// <summary>Höhe des aufgeklappten Protokolls (mit der Trennlinie verstellbar).</summary>
-        private int openHeight = 130;
+        private int openHeight = Px(130);
 
         public PageWithLog(Control page, LogHeader header, Control log)
         {
@@ -50,7 +50,7 @@ namespace Ft991aBackup
             panel.SuspendLayout();
             header.Open = open;
             log.Visible = splitter.Visible = open;
-            panel.Padding = new Padding(Areas.Side, 0, Areas.Side, open ? 8 : 0);
+            panel.Padding = new Padding(Areas.Side, 0, Areas.Side, open ? Px(8) : 0);
             panel.Height = open ? openHeight : header.Height;
             panel.ResumeLayout(true);
             ResumeLayout(true);

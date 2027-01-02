@@ -12,8 +12,8 @@ namespace Ft991aBackup
     public class FieldPanel : Panel, IBarField
     {
         /// <summary>Einheitliche Höhe der Bedienelemente auf der Zeile.</summary>
-        public const int FieldHeight = 34;
-        internal const int Radius = 6;
+        public static readonly int FieldHeight = Px(34);
+        internal static readonly int Radius = Px(6);
 
         public FieldPanel()
         {
@@ -71,13 +71,13 @@ namespace Ft991aBackup
 
         /// <summary>Kurze Angabe rechts im Feld vor dem Knopf, z. B. „4 Teile · 1:00“.</summary>
         public string Note { get => note; set { if (note == value) return; note = value; PerformLayout(); Invalidate(); } }
-        private int NoteWidth => note.Length == 0 ? 0 : TextRenderer.MeasureText(note, NoteFont, Size.Empty, TextFormatFlags.NoPadding).Width + 14;
+        private int NoteWidth => note.Length == 0 ? 0 : TextRenderer.MeasureText(note, NoteFont, Size.Empty, TextFormatFlags.NoPadding).Width + Px(14);
         private static readonly Font NoteFont = new("Segoe UI", 9f);
 
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            if (note.Length > 0) TextRenderer.DrawText(e.Graphics, note, NoteFont, new Rectangle(End - NoteWidth, 0, NoteWidth - 7, Height), BarSurface.Caption,
+            if (note.Length > 0) TextRenderer.DrawText(e.Graphics, note, NoteFont, new Rectangle(End - NoteWidth, 0, NoteWidth - Px(7), Height), BarSurface.Caption,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Right | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
         }
 
@@ -101,8 +101,8 @@ namespace Ft991aBackup
         {
             base.OnLayout(e);
             if (box is null) return;
-            button?.SetBounds(Math.Max(0, Width - button.Width - 4), 4, button.Width, Height - 8);
-            box.SetBounds(9, (Height - box.Height) / 2, Math.Max(10, End - 15 - NoteWidth), box.Height);
+            button?.SetBounds(Math.Max(0, Width - button.Width - Px(4)), Px(4), button.Width, Height - Px(8));
+            box.SetBounds(Px(9), (Height - box.Height) / 2, Math.Max(Px(10), End - Px(15) - NoteWidth), box.Height);
         }
 
         public override void ApplyTheme()
@@ -116,7 +116,8 @@ namespace Ft991aBackup
     /// <summary>Zahlenfeld mit den Tasten − und + an den Enden, statt des hellen Windows-Zahlenfelds.</summary>
     internal sealed class NumberBox : FieldPanel
     {
-        private const int KeyWidth = 24, FirstDelay = 400, RepeatDelay = 80;
+        private const int FirstDelay = 400, RepeatDelay = 80;
+        private static readonly int KeyWidth = Px(24);
         private readonly TextBox box = new() { BorderStyle = BorderStyle.None, TextAlign = HorizontalAlignment.Right, MaxLength = 6, Font = new Font("Segoe UI", 9.5f) };
         private readonly Timer repeat = new();
         private decimal value;
@@ -130,9 +131,9 @@ namespace Ft991aBackup
         public event EventHandler? ValueChanged;
 
         private int DigitsWidth => TextRenderer.MeasureText(Maximum.ToString("0", CultureInfo.InvariantCulture), box.Font).Width;
-        private int UnitWidth => Unit.Length == 0 ? 0 : TextRenderer.MeasureText(Unit, box.Font, Size.Empty, TextFormatFlags.NoPadding).Width + 3;
+        private int UnitWidth => Unit.Length == 0 ? 0 : TextRenderer.MeasureText(Unit, box.Font, Size.Empty, TextFormatFlags.NoPadding).Width + Px(3);
         /// <summary>Breite, bei der Zahl und Einheit zwischen die Tasten passen.</summary>
-        public void FitWidth() => Width = 2 * KeyWidth + DigitsWidth + UnitWidth + 10;
+        public void FitWidth() => Width = 2 * KeyWidth + DigitsWidth + UnitWidth + Px(10);
 
         public NumberBox()
         {
@@ -238,14 +239,14 @@ namespace Ft991aBackup
                     int cx = r.Left + r.Width / 2, cy = Height / 2;
                     using (var b = new SolidBrush(Enabled ? t.Text : t.Muted))
                     {
-                        g.FillRectangle(b, cx - 4, cy, 9, 1);
-                        if (key > 0) g.FillRectangle(b, cx, cy - 4, 1, 9);
+                        g.FillRectangle(b, cx - Px(4), cy, Px(9), 1);
+                        if (key > 0) g.FillRectangle(b, cx, cy - Px(4), 1, Px(9));
                     }
                 }
             }
             g.Restore(keep);
             if (Unit.Length > 0)
-                TextRenderer.DrawText(g, Unit, box.Font, new Rectangle(box.Right + 3, 0, Width - KeyWidth - box.Right - 3, Height), Enabled ? BarSurface.Caption : t.Muted,
+                TextRenderer.DrawText(g, Unit, box.Font, new Rectangle(box.Right + Px(3), 0, Width - KeyWidth - box.Right - Px(3), Height), Enabled ? BarSurface.Caption : t.Muted,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
             Border(g, Size, Active);
         }
@@ -261,7 +262,7 @@ namespace Ft991aBackup
             DoubleBuffered = true;
             ResizeRedraw = true;
             WrapContents = true;
-            Padding = new Padding(3);
+            Padding = new Padding(Px(3));
             Margin = Padding.Empty;
         }
 
@@ -278,9 +279,9 @@ namespace Ft991aBackup
     /// <summary>Obere Zeile: Umschaltleiste links, daneben wahlweise ein Zusatz, eine Gruppe rechts; passt beides nicht nebeneinander, steht die Gruppe darunter.</summary>
     internal sealed class ModeRow : Panel, IBarSurface
     {
-        private const int PadX = Digital.DigitalPage.BarSide, PadY = 6, Gap = 16;
+        private static readonly int PadX = Digital.DigitalPage.BarSide, PadY = Px(6), Gap = Px(16);
         /// <summary>Abstand zur nächsten Fläche.</summary>
-        private const int Below = 8;
+        private static readonly int Below = Px(8);
         private readonly SegmentBar left;
         private readonly Control right;
         /// <summary>Zusätze direkt neben der Umschaltleiste (FT8: „DXpedition“, JS8: Geschwindigkeit), höchstens einer ist zu sehen.</summary>
@@ -299,7 +300,7 @@ namespace Ft991aBackup
         }
 
         public int BarSize => Height;
-        private const int ExtraGap = 10;
+        private static readonly int ExtraGap = Px(10);
         /// <summary>Gezeigter Zusatz, null = keiner. Gilt auch, bevor das Fenster zu sehen ist (Visible wäre dann noch falsch).</summary>
         internal Control? Extra
         {
@@ -356,7 +357,7 @@ namespace Ft991aBackup
     /// <summary>Haken im Programmdesign.</summary>
     internal sealed class ModernCheck : CheckBox
     {
-        private const int BoxSize = 17;
+        private static readonly int BoxSize = Px(17);
         private bool hover;
 
         public ModernCheck()
@@ -368,7 +369,7 @@ namespace Ft991aBackup
         }
 
         public override Size GetPreferredSize(Size proposed) =>
-            new(BoxSize + 7 + TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width + 3, FieldPanel.FieldHeight);
+            new(BoxSize + Px(7) + TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width + Px(3), FieldPanel.FieldHeight);
 
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
@@ -381,17 +382,17 @@ namespace Ft991aBackup
             g.SmoothingMode = SmoothingMode.AntiAlias;
             var r = new RectangleF(0.5f, (Height - BoxSize) / 2 + 0.5f, BoxSize - 1, BoxSize - 1);
             var fill = !Checked ? BarSurface.Field : !Enabled ? t.Muted : hover ? t.AccentHover : t.Accent;
-            using (var path = Theme.RoundRect(r, 4))
+            using (var path = Theme.RoundRect(r, Px(4)))
             {
                 using (var b = new SolidBrush(fill)) g.FillPath(b, path);
                 using (var p = new Pen(Checked ? fill : hover && Enabled || Focused && ShowFocusCues ? t.Accent : BarSurface.Line)) g.DrawPath(p, path);
             }
             if (Checked)
-                using (var p = new Pen(Color.White, 1.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
-                    g.DrawLines(p, new[] { new PointF(r.X + 4, r.Y + 8.2f), new PointF(r.X + 7, r.Y + 11.2f), new PointF(r.X + 12, r.Y + 5) });
+                using (var p = new Pen(Color.White, Px(1.8f)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                    g.DrawLines(p, new[] { new PointF(r.X + Px(4), r.Y + Px(8.2f)), new PointF(r.X + Px(7), r.Y + Px(11.2f)), new PointF(r.X + Px(12), r.Y + Px(5)) });
             if (Focused && ShowFocusCues)
-                using (var p = new Pen(t.Accent) { DashStyle = DashStyle.Dot }) g.DrawRectangle(p, BoxSize + 4, 5, Width - BoxSize - 6, Height - 11);
-            TextRenderer.DrawText(g, Text, Font, new Rectangle(BoxSize + 7, 0, Width - BoxSize - 7, Height), Enabled ? t.Text : t.Muted,
+                using (var p = new Pen(t.Accent) { DashStyle = DashStyle.Dot }) g.DrawRectangle(p, BoxSize + Px(4), Px(5), Width - BoxSize - Px(6), Height - Px(11));
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(BoxSize + Px(7), 0, Width - BoxSize - Px(7), Height), Enabled ? t.Text : t.Muted,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
         }
     }
@@ -399,7 +400,7 @@ namespace Ft991aBackup
     /// <summary>Hinweis beim Darüberfahren in den Farben des Programms statt weiß; lange Texte brechen um.</summary>
     public sealed class ModernTip : ToolTip
     {
-        private const int MaxWidth = 460, PadX = 10, PadY = 7;
+        private static readonly int MaxWidth = Px(460), PadX = Px(10), PadY = Px(7);
         private const TextFormatFlags Flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.Left;
         private static readonly Font Shown = new Font("Segoe UI", 9f);
 

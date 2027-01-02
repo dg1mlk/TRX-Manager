@@ -227,7 +227,7 @@ internal sealed class Js8List : Panel
 {
     private readonly Js8Log log;
     private readonly ListBox list = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = FtxLook.ListRow, BorderStyle = BorderStyle.None, IntegralHeight = false, Cursor = Cursors.Hand };
-    private readonly Panel head = new() { Dock = DockStyle.Top, Height = 22 };
+    private readonly Panel head = new() { Dock = DockStyle.Top, Height = Px(22) };
     private bool heartbeats = true;
 
     internal event Action<string>? CallClicked;
@@ -294,19 +294,19 @@ internal sealed class Js8List : Panel
     internal Js8Message[] Items => list.Items.OfType<Js8Message>().ToArray();
 
     private int Room => head.Width - SystemInformation.VerticalScrollBarWidth;
-    private const int FromAt = 160, TextAt = 262, LandWidth = 130;
-    private bool ShowsLand => Room >= 640;
+    private static readonly int FromAt = Px(160), TextAt = Px(262), LandWidth = Px(130);
+    private bool ShowsLand => Room >= Px(640);
 
     private void DrawHead(Graphics g)
     {
         var t = Theme.Current;
         g.Clear(Areas.Field);
-        Head("UTC", 14, 60, FtxLook.Small, t.Muted);
-        Head("dB", 58, 40, FtxLook.Small, t.Muted, TextFormatFlags.Right);
-        Head("Hz", 112, 44, FtxLook.Small, t.Muted);
+        Head("UTC", Px(14), Px(60), FtxLook.Small, t.Muted);
+        Head("dB", Px(58), Px(40), FtxLook.Small, t.Muted, TextFormatFlags.Right);
+        Head("Hz", Px(112), Px(44), FtxLook.Small, t.Muted);
         Head(L.T("Von"), FromAt, TextAt - FromAt, FtxLook.Small, t.Muted);
-        Head(L.T("Meldung"), TextAt, 200, FtxLook.ListBold, t.Text);
-        if (ShowsLand) Head(L.T("Land"), Room - LandWidth - 6, LandWidth, FtxLook.Small, t.Muted, TextFormatFlags.Right);
+        Head(L.T("Meldung"), TextAt, Px(200), FtxLook.ListBold, t.Text);
+        if (ShowsLand) Head(L.T("Land"), Room - LandWidth - Px(6), LandWidth, FtxLook.Small, t.Muted, TextFormatFlags.Right);
 
         void Head(string text, int x, int width, Font font, Color color, TextFormatFlags align = TextFormatFlags.Left) => FtxLook.Text(g, text, font, new Rectangle(x, 0, width, head.Height), color, align);
     }
@@ -329,14 +329,14 @@ internal sealed class Js8List : Panel
         var back = mark is { } tint ? FtxLook.Tint(tint, mine ? 0.35f : 0.12f) : Areas.Field;
         if ((e.State & DrawItemState.Selected) != 0) back = Theme.Mix(back, t.Selection, mine ? 0.3f : 0.8f);
         using (var brush = new SolidBrush(back)) g.FillRectangle(brush, e.Bounds);
-        if (mark is { } color) using (var brush = new SolidBrush(color)) g.FillRectangle(brush, e.Bounds.X, e.Bounds.Y, 4, e.Bounds.Height);
-        Cell(m.Time.UtcDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture), 14, 54, FtxLook.List, t.Muted);
-        Cell(m.Own ? "TX" : m.Snr.ToString("+0;-0;0", CultureInfo.InvariantCulture), 66, 32, FtxLook.List, m.Own ? FtxLook.Own : t.Text, TextFormatFlags.Right);
-        Cell(m.AudioHz.ToString("0", CultureInfo.InvariantCulture), 112, 44, FtxLook.List, t.Muted);
-        Cell(m.From.Length > 0 ? m.From : "…", FromAt, TextAt - FromAt - 6, FtxLook.ListBold, m.Own ? FtxLook.Own : m.IsCq ? t.Success : t.Text);
-        int right = ShowsLand ? Room - LandWidth - 12 : Room - 6;
+        if (mark is { } color) using (var brush = new SolidBrush(color)) g.FillRectangle(brush, e.Bounds.X, e.Bounds.Y, Px(4), e.Bounds.Height);
+        Cell(m.Time.UtcDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture), Px(14), Px(54), FtxLook.List, t.Muted);
+        Cell(m.Own ? "TX" : m.Snr.ToString("+0;-0;0", CultureInfo.InvariantCulture), Px(66), Px(32), FtxLook.List, m.Own ? FtxLook.Own : t.Text, TextFormatFlags.Right);
+        Cell(m.AudioHz.ToString("0", CultureInfo.InvariantCulture), Px(112), Px(44), FtxLook.List, t.Muted);
+        Cell(m.From.Length > 0 ? m.From : "…", FromAt, TextAt - FromAt - Px(6), FtxLook.ListBold, m.Own ? FtxLook.Own : m.IsCq ? t.Success : t.Text);
+        int right = ShowsLand ? Room - LandWidth - Px(12) : Room - Px(6);
         Cell(m.Line, TextAt, right - TextAt, FtxLook.List, m.Own ? FtxLook.Own : m.IsCq ? t.Success : t.Text);
-        if (ShowsLand && !m.Own && m.From.Length > 0) Cell(Land(m.From), Room - LandWidth - 6, LandWidth, FtxLook.List, t.Muted, TextFormatFlags.Right);
+        if (ShowsLand && !m.Own && m.From.Length > 0) Cell(Land(m.From), Room - LandWidth - Px(6), LandWidth, FtxLook.List, t.Muted, TextFormatFlags.Right);
 
         void Cell(string value, int x, int width, Font font, Color c, TextFormatFlags align = TextFormatFlags.Left) => FtxLook.Text(g, value, font, new Rectangle(e.Bounds.X + x, e.Bounds.Y, Math.Max(0, width), e.Bounds.Height), c, align);
     }
@@ -357,7 +357,7 @@ internal sealed class Js8List : Panel
 /// </summary>
 internal sealed class Js8Stations : Control
 {
-    private const int MinTileWidth = 196, MinTile = 46, MaxTile = 72, ThreeLines = 62, Gap = 6, Inset = 6, HeadHeight = 25, Start = HeadHeight + 4;
+    private static readonly int MinTileWidth = Px(196), MinTile = Px(46), MaxTile = Px(72), ThreeLines = Px(62), Gap = Px(6), Inset = Px(6), HeadHeight = Px(25), Start = HeadHeight + Px(4);
     private readonly Js8Log log;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 5000 };
     private Js8Station[] order = [];
@@ -389,9 +389,9 @@ internal sealed class Js8Stations : Control
     private int TileHeight => Math.Clamp((Height - Start - Inset + Gap) / Rows - Gap, MinTile, MaxTile);
     private int PerPage => Columns * Rows;
     private int Pages => Math.Max(1, (order.Length + PerPage - 1) / PerPage);
-    private int Pitch => Math.Max(80, (Width - 2 * Inset + Gap) / Columns);
+    private int Pitch => Math.Max(Px(80), (Width - 2 * Inset + Gap) / Columns);
     private Rectangle Tile(int i) => new(Inset + i % Columns * Pitch, Start + i / Columns * (TileHeight + Gap), Pitch - Gap, TileHeight);
-    private Rectangle More => new(Width - Inset - 130, 0, 130, HeadHeight);
+    private Rectangle More => new(Width - Inset - Px(130), 0, Px(130), HeadHeight);
     private Js8Station? Shown(int i) => i < PerPage && page * PerPage + i < order.Length ? order[page * PerPage + i] : null;
 
     /// <summary>Für den Selbsttest: Reihenfolge der Kacheln.</summary>
@@ -413,13 +413,13 @@ internal sealed class Js8Stations : Control
         tip.Show(at, L.T("Klick wählt die Station für das Gespräch. Das Mausrad blättert."), at >= 0 ? FtxLook.LandAt(Shown(at)!.Land, TileFlag(Tile(at)), mouse!.Value) : null);
     }
 
-    private static Point TileFlag(Rectangle tile) => new(tile.X + 14, tile.Y + 8);
+    private static Point TileFlag(Rectangle tile) => new(tile.X + Px(14), tile.Y + Px(8));
 
     /// <summary>Für den Selbsttest: Maus auf die Flagge oder rechts davon auf die Kachel stellen; liefert den Hinweis.</summary>
     internal string TestTip(int i, bool flag)
     {
         var p = TileFlag(Tile(i));
-        OnMouseMove(new MouseEventArgs(MouseButtons.None, 0, p.X + (flag ? 5 : 60), p.Y + 5, 0));
+        OnMouseMove(new MouseEventArgs(MouseButtons.None, 0, p.X + (flag ? Px(5) : Px(60)), p.Y + Px(5), 0));
         return tip.Text;
     }
 
@@ -466,11 +466,11 @@ internal sealed class Js8Stations : Control
         var t = Theme.Current;
         var g = e.Graphics;
         g.Clear(Areas.Field);
-        FtxLook.Text(g, L.T("Gehörte Stationen"), FtxLook.Bold, new Rectangle(2 + Inset, 0, Width - 8, HeadHeight - 2), t.Text);
+        FtxLook.Text(g, L.T("Gehörte Stationen"), FtxLook.Bold, new Rectangle(Px(2) + Inset, 0, Width - Px(8), HeadHeight - Px(2)), t.Text);
         if (Pages > 1)
             FtxLook.Text(g, (page > 0 ? L.F("Seite {0} von {1}", page + 1, Pages) : L.F("+{0} weitere", order.Length - PerPage)) + "  ›", FtxLook.Small,
-                new Rectangle(More.X, 0, More.Width - 4, HeadHeight - 2), overMore ? t.Text : t.Accent, TextFormatFlags.Right);
-        if (order.Length == 0) FtxLook.Text(g, L.T("Noch keine Station gehört."), FtxLook.Small, new Rectangle(2 + Inset, Start + 4, Width - 8, 20), t.Muted);
+                new Rectangle(More.X, 0, More.Width - Px(4), HeadHeight - Px(2)), overMore ? t.Text : t.Accent, TextFormatFlags.Right);
+        if (order.Length == 0) FtxLook.Text(g, L.T("Noch keine Station gehört."), FtxLook.Small, new Rectangle(Px(2) + Inset, Start + Px(4), Width - Px(8), Px(20)), t.Muted);
         for (int i = 0; i < PerPage; i++) if (Shown(i) is { } s) Draw(g, s, Tile(i), i == hover);
     }
 
@@ -479,16 +479,16 @@ internal sealed class Js8Stations : Control
         var t = Theme.Current;
         bool talk = s.Call == log.Partner;
         var color = talk ? FtxLook.Own : s.CallsCq ? t.Success : t.Text;
-        Areas.Fill(g, r, 8, talk ? FtxLook.Tint(color, 0.22f) : hot ? t.Surface2 : Areas.Tile);
+        Areas.Fill(g, r, Px(8), talk ? FtxLook.Tint(color, 0.22f) : hot ? t.Surface2 : Areas.Tile);
         string snr = s.Snr.ToString("+0;-0;0", CultureInfo.InvariantCulture);
-        int right = r.Right - 12, snrWidth = FtxLook.Width(g, snr, FtxLook.Bold), left = r.X + 14;
-        FtxLook.Text(g, snr, FtxLook.Bold, new Rectangle(right - snrWidth, r.Y + 5, snrWidth + 1, 22), t.Text);
-        if (FtxLook.FlagAt(s.Land) is { } flag) { FtxLook.Flag(g, flag, TileFlag(r)); left += FtxLook.FlagSize.Width + 7; }
-        FtxLook.Text(g, s.Call, FtxLook.Title, new Rectangle(left, r.Y + 3, right - snrWidth - 6 - left, 26), color);
+        int right = r.Right - Px(12), snrWidth = FtxLook.Width(g, snr, FtxLook.Bold), left = r.X + Px(14);
+        FtxLook.Text(g, snr, FtxLook.Bold, new Rectangle(right - snrWidth, r.Y + Px(5), snrWidth + 1, Px(22)), t.Text);
+        if (FtxLook.FlagAt(s.Land) is { } flag) { FtxLook.Flag(g, flag, TileFlag(r)); left += FtxLook.FlagSize.Width + Px(7); }
+        FtxLook.Text(g, s.Call, FtxLook.Title, new Rectangle(left, r.Y + Px(3), right - snrWidth - Px(6) - left, Px(26)), color);
         string when = Age(TimeSync.UtcNow - s.Last), what = talk ? L.T("im Gespräch") : s.CallsCq ? L.T("ruft CQ") + (s.Grid.Length > 0 ? " · " + s.Grid : "") : s.Land?.Name ?? s.Grid;
-        int y = r.Y + 27 + (r.Height - MinTile) / (r.Height >= ThreeLines ? 2 : 3), whenWidth = FtxLook.Width(g, when, FtxLook.Small);
-        FtxLook.Text(g, when, FtxLook.Small, new Rectangle(right - whenWidth, y, whenWidth + 1, 17), t.Muted);
-        FtxLook.Text(g, what, FtxLook.Small, new Rectangle(r.X + 14, y, right - whenWidth - 6 - r.X - 14, 17), talk ? color : t.Muted);
+        int y = r.Y + Px(27) + (r.Height - MinTile) / (r.Height >= ThreeLines ? Px(2) : Px(3)), whenWidth = FtxLook.Width(g, when, FtxLook.Small);
+        FtxLook.Text(g, when, FtxLook.Small, new Rectangle(right - whenWidth, y, whenWidth + 1, Px(17)), t.Muted);
+        FtxLook.Text(g, what, FtxLook.Small, new Rectangle(r.X + Px(14), y, right - whenWidth - Px(6) - r.X - Px(14), Px(17)), talk ? color : t.Muted);
     }
 
     internal static string Age(TimeSpan age) => age.TotalSeconds < 60 ? L.T("jetzt") : L.F("vor {0} min", (int)age.TotalMinutes);
@@ -502,8 +502,8 @@ internal sealed class Js8Talk : Panel
     private const int MaxEntries = 300;
     private const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
     private readonly Js8Log log;
-    private readonly Panel head = new() { Dock = DockStyle.Top, Height = 34 };
-    private readonly FlowLayoutPanel buttons = new() { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(6, 0, 0, 4) };
+    private readonly Panel head = new() { Dock = DockStyle.Top, Height = Px(34) };
+    private readonly FlowLayoutPanel buttons = new() { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(Px(6), 0, 0, Px(4)) };
     private readonly List<(ModernButton Button, Func<string> Text)> texts = [];
     private readonly ModernButton report;
     private readonly ListBox list = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawVariable, BorderStyle = BorderStyle.None, IntegralHeight = false };
@@ -537,8 +537,8 @@ internal sealed class Js8Talk : Panel
 
         ModernButton Add(string name, Func<string> text, string hint)
         {
-            var b = new ModernButton(name) { Height = 28, Margin = new Padding(0, 0, 6, 4) };
-            b.Width = TextRenderer.MeasureText(name, b.Font).Width + 18;
+            var b = new ModernButton(name) { Height = Px(28), Margin = new Padding(0, 0, Px(6), Px(4)) };
+            b.Width = TextRenderer.MeasureText(name, b.Font).Width + Px(18);
             tip.SetToolTip(b, hint + "\n" + L.T("Setzt den Text in das Sendefeld. Gesendet wird erst mit „Senden“."));
             b.Click += (_, _) => { if (log.Partner.Length > 0 && text() is { Length: > 0 } chosen) TextChosen?.Invoke(log.Partner + " " + chosen); };
             buttons.Controls.Add(b);
@@ -553,7 +553,7 @@ internal sealed class Js8Talk : Panel
         set
         {
             var around = Areas.Around;
-            Padding = new Padding(around.Left + (value ? 0 : 4), value ? 6 : around.Top, around.Right, around.Bottom);
+            Padding = new Padding(around.Left + (value ? 0 : Px(4)), value ? Px(6) : around.Top, around.Right, around.Bottom);
         }
     }
 
@@ -569,7 +569,7 @@ internal sealed class Js8Talk : Panel
         if (log.PartnerStation is { } s)
         {
             string name = L.T("Rapport") + " " + Js8Log.Report(s.Snr);
-            if (report.Text != name) { report.Text = name; report.Width = TextRenderer.MeasureText(name, report.Font).Width + 18; }
+            if (report.Text != name) { report.Text = name; report.Width = TextRenderer.MeasureText(name, report.Font).Width + Px(18); }
         }
         foreach (var (button, text) in texts) button.Enabled = log.Partner.Length > 0 && text().Length > 0;
         report.Enabled = log.PartnerStation is not null;
@@ -624,15 +624,15 @@ internal sealed class Js8Talk : Panel
         g.Clear(Areas.Field);
         if (log.Partner.Length == 0)
         {
-            FtxLook.Text(g, L.T("Für ein Gespräch eine Station oder eine Meldung anklicken."), FtxLook.Normal, new Rectangle(8, 0, head.Width - 12, head.Height), t.Muted);
+            FtxLook.Text(g, L.T("Für ein Gespräch eine Station oder eine Meldung anklicken."), FtxLook.Normal, new Rectangle(Px(8), 0, head.Width - Px(12), head.Height), t.Muted);
             return;
         }
         var s = log.PartnerStation;
-        FtxLook.Text(g, log.Partner, FtxLook.Title, new Rectangle(8, 0, head.Width - 12, head.Height), t.Text);
-        int left = 8 + FtxLook.Width(g, log.Partner, FtxLook.Title) + 16;
+        FtxLook.Text(g, log.Partner, FtxLook.Title, new Rectangle(Px(8), 0, head.Width - Px(12), head.Height), t.Text);
+        int left = Px(8) + FtxLook.Width(g, log.Partner, FtxLook.Title) + Px(16);
         string right = log.IsSending ? L.T("du sendest") : s?.HearsMe.Length > 0 ? L.F("hört dich mit {0}", s.HearsMe) : "";
         int width = FtxLook.Width(g, right, FtxLook.Normal);
-        FtxLook.Text(g, right, FtxLook.Normal, new Rectangle(head.Width - 12 - width, 0, width + 2, head.Height), log.IsSending ? FtxLook.Own : t.Success);
+        FtxLook.Text(g, right, FtxLook.Normal, new Rectangle(head.Width - Px(12) - width, 0, width + Px(2), head.Height), log.IsSending ? FtxLook.Own : t.Success);
         var parts = new List<string>();
         if (s?.Land is { } land) parts.Add(land.Name);
         if (s?.Grid is { Length: > 0 } grid)
@@ -640,7 +640,7 @@ internal sealed class Js8Talk : Panel
             parts.Add(grid);
             if (DigitalPage.Distance(grid, out var km, out var bearing)) { parts.Add(km); parts.Add(bearing); }
         }
-        FtxLook.Text(g, string.Join(" · ", parts), FtxLook.List, new Rectangle(left, 1, Math.Max(0, head.Width - 24 - width - left), head.Height), t.Muted);
+        FtxLook.Text(g, string.Join(" · ", parts), FtxLook.List, new Rectangle(left, 1, Math.Max(0, head.Width - Px(24) - width - left), head.Height), t.Muted);
     }
 
     // ---------------------------------------------------------------- Sprechblasen
@@ -655,14 +655,14 @@ internal sealed class Js8Talk : Panel
         return head + " · " + L.T("wird gesendet") + (m.Parts > 1 ? " · " + L.F("Teil {0} von {1}", m.Part, m.Parts) : "");
     }
 
-    private int MaxBubble => Math.Max(120, (list.ClientSize.Width - 16) * 4 / 5);
+    private int MaxBubble => Math.Max(Px(120), (list.ClientSize.Width - Px(16)) * 4 / 5);
 
-    private Size BodySize(Graphics g, Js8Message m) => TextRenderer.MeasureText(g, Body(m), FtxLook.Bold, new Size(MaxBubble - 28, int.MaxValue), Wrap);
+    private Size BodySize(Graphics g, Js8Message m) => TextRenderer.MeasureText(g, Body(m), FtxLook.Bold, new Size(MaxBubble - Px(28), int.MaxValue), Wrap);
 
     private void Measure(object? sender, MeasureItemEventArgs e)
     {
         if (e.Index < 0 || e.Index >= list.Items.Count || list.Items[e.Index] is not Js8Message m) return;
-        e.ItemHeight = Math.Min(255, BodySize(e.Graphics, m).Height + 34); // mehr als 255 kann Windows hier nicht
+        e.ItemHeight = Math.Min(Px(255), BodySize(e.Graphics, m).Height + Px(34)); // mehr als 255 kann Windows hier nicht
     }
 
     private void Draw(object? sender, DrawItemEventArgs e)
@@ -673,11 +673,11 @@ internal sealed class Js8Talk : Panel
         var g = e.Graphics;
         string head = Head(m), body = Body(m);
         var size = BodySize(g, m);
-        int width = Math.Min(MaxBubble, 28 + Math.Max(size.Width, FtxLook.Width(g, head, FtxLook.Small)));
-        var r = new Rectangle(m.Own ? e.Bounds.Right - 8 - width : e.Bounds.X + 8, e.Bounds.Y + 3, width, e.Bounds.Height - 6);
+        int width = Math.Min(MaxBubble, Px(28) + Math.Max(size.Width, FtxLook.Width(g, head, FtxLook.Small)));
+        var r = new Rectangle(m.Own ? e.Bounds.Right - Px(8) - width : e.Bounds.X + Px(8), e.Bounds.Y + Px(3), width, e.Bounds.Height - Px(6));
         FtxLook.Box(g, r, m.Own ? FtxLook.Tint(FtxLook.Own, 0.2f) : t.Surface2, m.Own ? FtxLook.Tint(FtxLook.Own, 0.2f) : t.Surface2, 8);
-        FtxLook.Text(g, head, FtxLook.Small, new Rectangle(r.X + 13, r.Y + 4, r.Width - 18, 16), t.Muted);
-        var at = new Rectangle(r.X + 13, r.Y + 21, MaxBubble - 28, Math.Max(0, r.Height - 23));
+        FtxLook.Text(g, head, FtxLook.Small, new Rectangle(r.X + Px(13), r.Y + Px(4), r.Width - Px(18), Px(16)), t.Muted);
+        var at = new Rectangle(r.X + Px(13), r.Y + Px(21), MaxBubble - Px(28), Math.Max(0, r.Height - Px(23)));
         // Was noch nicht hinausging, steht blass; der gesendete Anfang wird darüber gezeichnet und bricht gleich um
         bool partly = m.Own && m.Share < 1;
         TextRenderer.DrawText(g, body, FtxLook.Bold, at, partly ? Theme.Mix(t.Muted, Areas.Field, 0.25f) : t.Text, Wrap);

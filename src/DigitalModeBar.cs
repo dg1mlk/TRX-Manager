@@ -20,25 +20,25 @@ namespace Ft991aBackup
         private readonly SegmentBar modes = new SegmentBar { AccessibleName = L.T("Betriebsart") };
         /// <summary>FT8: Knopf „DXpedition“.</summary>
         private readonly SegmentBar dxBar = new SegmentBar { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Visible = false };
-        private readonly ModernButton dxChip = new ModernButton(L.T("DXpedition"), ButtonKind.Segment) { Margin = Padding.Empty, Height = FieldPanel.FieldHeight - 6 };
+        private readonly ModernButton dxChip = new ModernButton(L.T("DXpedition"), ButtonKind.Segment) { Margin = Padding.Empty, Height = FieldPanel.FieldHeight - Px(6) };
         /// <summary>JS8: Geschwindigkeit der eigenen Sendungen; empfangen werden immer alle.</summary>
         private readonly SegmentBar speeds = new SegmentBar { AccessibleName = L.T("Geschwindigkeit") , Visible = false };
         internal event Action<FtxProtocol> Js8SpeedChanged;
         private readonly ModeRow topRow;
         private readonly FlowLayoutPanel bandGroup = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
-        private readonly ModernCombo bandFilter = new ModernCombo { Width = 118, ItemHeight = DigitalTransmitPanel.FieldItemHeight };
-        private readonly CheckBox autoFilter = new ModernCheck { Text = L.T("Filter automatisch"), Checked = true, Margin = new Padding(14, 0, 0, 0) };
+        private readonly ModernCombo bandFilter = new ModernCombo { Width = Px(118), ItemHeight = DigitalTransmitPanel.FieldItemHeight };
+        private readonly CheckBox autoFilter = new ModernCheck { Text = L.T("Filter automatisch"), Checked = true, Margin = new Padding(Px(14), 0, 0, 0) };
         private bool syncing;
         private readonly CheckBox switchDecoder = new ModernCheck { Text = L.T("Decoder mitschalten"), Checked = true, Margin = Padding.Empty };
         private readonly ToolTip tips = new ModernTip();
-        private readonly Label badge = new Label { AutoSize = true, Location = new Point(0, 6), Padding = new Padding(8, 3, 8, 3) };
+        private readonly Label badge = new Label { AutoSize = true, Location = new Point(0, Px(6)), Padding = new Padding(Px(8), Px(3), Px(8), Px(3)) };
         // zweizeilig; was dann noch zu lang ist, zeigt Windows beim Darüberfahren
         private readonly Label info = new Label { AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
-        private readonly Panel infoRow = new Panel { Dock = DockStyle.Top, Height = 34 };
-        private readonly Label bandNote = new Label { Dock = DockStyle.Top, Height = 22, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(6, 0, 0, 0), Visible = false };
+        private readonly Panel infoRow = new Panel { Dock = DockStyle.Top, Height = Px(34) };
+        private readonly Label bandNote = new Label { Dock = DockStyle.Top, Height = Px(22), AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(Px(6), 0, 0, 0), Visible = false };
         private bool bandWarn;
-        private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 26, BorderStyle = BorderStyle.None, IntegralHeight = false, Font = TableFont };
-        private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = 24 };
+        private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = Px(26), BorderStyle = BorderStyle.None, IntegralHeight = false, Font = TableFont };
+        private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = Px(24) };
         private readonly Panel card = new Panel { Dock = DockStyle.Fill };
 
         /// <summary>
@@ -52,7 +52,7 @@ namespace Ft991aBackup
         /// <summary>Höhe ohne Listenzeilen und Höhe einer Zeile (für das Layout des Digital-Reiters).</summary>
         /// <summary>Schrift der Frequenztabelle; die Meldungen bei FT8/FT4 benutzen dieselbe (Wunsch DG1MLK 2026-12-29).</summary>
         internal static readonly Font TableFont = new Font("Segoe UI", 9.5f);
-        public const int FixedHeight = 34 + 24 + 2 + 8, RowHeight = 26;
+        public static readonly int FixedHeight = Px(34) + Px(24) + Px(2) + Px(8), RowHeight = Px(26);
 
         /// <summary>So breit, dass Hinweise und Erklärung der gewählten Betriebsart vollständig zu lesen sind (auch mit senkrechtem Rollbalken).</summary>
         public int ContentWidth { get; private set; }
@@ -107,20 +107,20 @@ namespace Ft991aBackup
         }
 
         // Spalten: Band, Dial, Mode, Hinweis, Knopf
-        private static readonly int[] ColX = { 10, 68, 156, 234 };
-        private const int ButtonWidth = 92;
+        private static readonly int[] ColX = { Px(10), Px(68), Px(156), Px(234) };
+        private static readonly int ButtonWidth = Px(92);
 
         public DigitalModeBar(RigControl rigControl)
         {
             rig = rigControl;
             Dock = DockStyle.Top;
             Height = FixedHeight + RowHeight * 5;
-            Padding = new Padding(0, 0, 0, 8);
+            Padding = new Padding(0, 0, 0, Px(8));
 
             foreach (var m in DigitalPresets.Modes)
             {
-                var b = new ModernButton(L.T(m[1]), ButtonKind.Segment) { Margin = Padding.Empty, Height = FieldPanel.FieldHeight - 6, Tag = m[0] };
-                b.Width = Math.Max(50, TextRenderer.MeasureText(b.Text, b.Font).Width + 18);
+                var b = new ModernButton(L.T(m[1]), ButtonKind.Segment) { Margin = Padding.Empty, Height = FieldPanel.FieldHeight - Px(6), Tag = m[0] };
+                b.Width = Math.Max(Px(50), TextRenderer.MeasureText(b.Text, b.Font).Width + Px(18));
                 b.Click += (s, e) => { mode = (string)b.Tag; Refresh(true); };
                 chips.Add(b);
                 modes.Controls.Add(b);
@@ -128,8 +128,8 @@ namespace Ft991aBackup
 
             foreach (var (speed, name) in new[] { (FtxProtocol.Js8Normal, L.T("Normal")), (FtxProtocol.Js8Fast, L.T("Schnell")), (FtxProtocol.Js8Slow, L.T("Langsam")) })
             {
-                var b = new ModernButton(name, ButtonKind.Segment) { Margin = Padding.Empty, Height = FieldPanel.FieldHeight - 6, Tag = speed, Checked = speed == FtxProtocol.Js8Normal };
-                b.Width = Math.Max(50, TextRenderer.MeasureText(b.Text, b.Font).Width + 18);
+                var b = new ModernButton(name, ButtonKind.Segment) { Margin = Padding.Empty, Height = FieldPanel.FieldHeight - Px(6), Tag = speed, Checked = speed == FtxProtocol.Js8Normal };
+                b.Width = Math.Max(Px(50), TextRenderer.MeasureText(b.Text, b.Font).Width + Px(18));
                 b.Click += (s, e) => { SetJs8Speed(speed); Js8SpeedChanged?.Invoke(speed); };
                 tips.SetToolTip(b, L.F("Eigene Sendungen: ein Teil dauert {0} s. Langsam reicht am weitesten, Schnell braucht ein stärkeres Signal. Empfangen werden immer alle Geschwindigkeiten.", speed.SlotSeconds));
                 speeds.Controls.Add(b);
@@ -139,9 +139,9 @@ namespace Ft991aBackup
             foreach (var band in HamBand.All.Where(b => RigControl.InRxRange(b.DefaultHz))) bandFilter.Items.Add(band.Name);
             if (DigitalPresets.For("FAX").Count > 0) bandFilter.Items.Add("DWD");
             bandFilter.SelectedIndex = 0;
-            bandFilter.Margin = new Padding(0, 0, 16, 0);
+            bandFilter.Margin = new Padding(0, 0, Px(16), 0);
             var bandLabel = Muted(L.T("Band"));
-            bandLabel.Margin = new Padding(0, 9, 8, 0);
+            bandLabel.Margin = new Padding(0, Px(9), Px(8), 0);
             bandLabel.Font = new Font("Segoe UI", 9f);
             // bricht nur gemeinsam um, damit „Band“ nicht allein am Zeilenende steht
             bandGroup.Controls.Add(bandLabel);
@@ -161,7 +161,7 @@ namespace Ft991aBackup
             }
             tips.SetToolTip(autoFilter, L.T("Stellt die Filterbandbreite am Gerät beim Wechsel der digitalen Betriebsart und bei „Einstellen“ einmal passend ein. Danach kannst du sie von Hand ändern.")
                 + "\n" + L.T("Haken entfernen: Die vorherige Bandbreite wird wieder eingestellt."));
-            dxChip.Width = TextRenderer.MeasureText(dxChip.Text, dxChip.Font).Width + 26;
+            dxChip.Width = TextRenderer.MeasureText(dxChip.Text, dxChip.Font).Width + Px(26);
             dxChip.Click += (s, e) => Dxpedition = !dxpedition;
             tips.SetToolTip(dxChip, L.T("DXpedition mit Fox/Hound anrufen. Das Programm ruft oberhalb von 1000 Hz, wechselt für den Rapport auf die Frequenz der DXpedition und ist mit deren RR73 fertig. SuperFox geht damit nicht."));
             dxBar.Controls.Add(dxChip);
@@ -206,9 +206,9 @@ namespace Ft991aBackup
 
         private void FitInfo()
         {
-            badge.Left = 6;
-            int x = badge.Right + 10;
-            info.SetBounds(x, 0, Math.Max(0, infoRow.Width - x), infoRow.Height - 2);
+            badge.Left = Px(6);
+            int x = badge.Right + Px(10);
+            info.SetBounds(x, 0, Math.Max(0, infoRow.Width - x), infoRow.Height - Px(2));
         }
 
         /// <summary>Zeile über der Tabelle: Sendebandbreite des Geräts im DXpedition-Modus; leer = keine.</summary>
@@ -239,8 +239,8 @@ namespace Ft991aBackup
         /// <summary>Kleinste Breite, bei der der Text in zwei Zeilen passt.</summary>
         private int WidthForTwoLines(string text)
         {
-            int line = TextRenderer.MeasureText("X", info.Font).Height, width = 120;
-            while (width < 700 && TextRenderer.MeasureText(text, info.Font, new Size(width, 0), TextFormatFlags.WordBreak).Height > 2 * line) width += 10;
+            int line = TextRenderer.MeasureText("X", info.Font).Height, width = Px(120);
+            while (width < Px(700) && TextRenderer.MeasureText(text, info.Font, new Size(width, 0), TextFormatFlags.WordBreak).Height > 2 * line) width += Px(10);
             return width;
         }
 
@@ -251,20 +251,20 @@ namespace Ft991aBackup
             var alike = mode == "FT8" || mode == "FT4" ? new[] { "FT8", "FT4" } : new[] { mode };
             int note = alike.SelectMany(m => DigitalPresets.For(m)).Concat(DigitalPresets.For(mode, dxpedition)).Select(p => p.NoteText).Append(L.T("Hinweis"))
                 .Max(text => TextRenderer.MeasureText(text, list.Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width);
-            int width = ColX[ColX.Length - 1] + note + 12 + ButtonWidth + SystemInformation.VerticalScrollBarWidth + card.Padding.Horizontal + Padding.Horizontal;
+            int width = ColX[ColX.Length - 1] + note + Px(12) + ButtonWidth + SystemInformation.VerticalScrollBarWidth + card.Padding.Horizontal + Padding.Horizontal;
             // Erklärung neben dem grünen Feld: höchstens zwei Zeilen, Umbruch nach dem ersten Satz (Wunsch DG1MLK 2026-12-29).
             // Würde die Tabelle dadurch breiter, bricht der Text wie gewohnt um.
             int line = TextRenderer.MeasureText("X", info.Font).Height;
-            int left = badge.PreferredSize.Width + 10 + 6 + Padding.Horizontal;
+            int left = badge.PreferredSize.Width + Px(10) + Px(6) + Padding.Horizontal;
             foreach (string m in alike)
             {
                 string text = L.T(m == mode && dxpedition ? DigitalPresets.DxpeditionInfo : DigitalPresets.Info(m)), flowing = text.Replace('\n', ' ');
-                int narrow = left + WidthForTwoLines(flowing) + 12, broken = left + WidthForTwoLines(text) + 12;
+                int narrow = left + WidthForTwoLines(flowing) + Px(12), broken = left + WidthForTwoLines(text) + Px(12);
                 bool keep = broken <= Math.Max(width, narrow);
                 if (m == mode) info.Text = keep ? text : flowing;
                 width = Math.Max(width, keep ? broken : narrow);
             }
-            infoRow.Height = Math.Max(34, 2 * line + 6); // je nach Schrift, sonst fehlt die zweite Zeile
+            infoRow.Height = Math.Max(Px(34), 2 * line + Px(6)); // je nach Schrift, sonst fehlt die zweite Zeile
             if (width == ContentWidth) return;
             ContentWidth = width;
             var h = ContentWidthChanged; if (h != null) h();
@@ -347,7 +347,7 @@ namespace Ft991aBackup
             string[] titles = { "Band", L.T("Dial (kHz)"), "Mode", L.T("Hinweis") };
             using (var f = new Font("Segoe UI Semibold", 8.5f))
                 for (int i = 0; i < titles.Length; i++)
-                    TextRenderer.DrawText(e.Graphics, titles[i], f, new Rectangle(ColX[i], 0, (i + 1 < ColX.Length ? ColX[i + 1] : header.Width) - ColX[i], 24), t.Muted,
+                    TextRenderer.DrawText(e.Graphics, titles[i], f, new Rectangle(ColX[i], 0, (i + 1 < ColX.Length ? ColX[i + 1] : header.Width) - ColX[i], Px(24)), t.Muted,
                         TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding);
         }
 
@@ -361,22 +361,22 @@ namespace Ft991aBackup
             bool onFreq = rf > 0 && Math.Abs(p.DialHz - rf) < 300;
             var bg = sel ? t.Selection : onFreq ? Theme.Mix(Areas.Field, t.Accent, 0.18f) : Areas.Field;
             using (var b = new SolidBrush(bg)) e.Graphics.FillRectangle(b, e.Bounds);
-            if (p.Key == tunedKey) using (var b = new SolidBrush(t.Accent)) e.Graphics.FillRectangle(b, e.Bounds.X, e.Bounds.Y + 3, 3, e.Bounds.Height - 6);
+            if (p.Key == tunedKey) using (var b = new SolidBrush(t.Accent)) e.Graphics.FillRectangle(b, e.Bounds.X, e.Bounds.Y + Px(3), Px(3), e.Bounds.Height - Px(6));
             var r = e.Bounds;
             var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
-            const int btnW = ButtonWidth;
+            int btnW = ButtonWidth;
             Action<int, string, Color, Font> cell = (i, text, color, font) =>
                 TextRenderer.DrawText(e.Graphics, text, font ?? list.Font,
-                    new Rectangle(r.X + ColX[i], r.Y, (i + 1 < ColX.Length ? ColX[i + 1] : r.Width - btnW) - ColX[i] - 8, r.Height), color, flags);
+                    new Rectangle(r.X + ColX[i], r.Y, (i + 1 < ColX.Length ? ColX[i + 1] : r.Width - btnW) - ColX[i] - Px(8), r.Height), color, flags);
             cell(0, p.Band, t.Muted, null);
             using (var mono = new Font("Bahnschrift", 10f))
                 cell(1, (p.DialHz / 1000.0).ToString("#,##0.0", CultureInfo.GetCultureInfo("de-DE")), onFreq ? t.Accent : t.Text, mono);
             cell(2, RigProfiles.ModeName(p.RigMode), t.Muted, null);
             cell(3, p.NoteText, t.Text, null);
             // „Einstellen“ als kleine Schaltfläche rechts (die ganze Zeile ist anklickbar)
-            var br = new Rectangle(r.Right - btnW + 4, r.Y + 3, btnW - 12, r.Height - 6);
+            var br = new Rectangle(r.Right - btnW + Px(4), r.Y + Px(3), btnW - Px(12), r.Height - Px(6));
             e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            using (var path = Theme.RoundRect(br, 4))
+            using (var path = Theme.RoundRect(br, Px(4)))
             using (var b = new SolidBrush(onFreq ? Theme.Mix(t.Surface2, t.Accent, 0.5f) : t.Surface2))
                 e.Graphics.FillPath(b, path);
             using (var f = new Font("Segoe UI", 8.5f))
@@ -386,7 +386,7 @@ namespace Ft991aBackup
 
         private static Label Muted(string text)
         {
-            return new Label { Text = text, AutoSize = true, Margin = new Padding(0, 10, 10, 0), Tag = "muted" };
+            return new Label { Text = text, AutoSize = true, Margin = new Padding(0, Px(10), Px(10), 0), Tag = "muted" };
         }
 
         protected override void Dispose(bool disposing)
@@ -399,7 +399,7 @@ namespace Ft991aBackup
         {
             var t = Theme.Current;
             BackColor = Areas.Ground;
-            Padding = new Padding(Areas.Edge, Areas.Edge, Areas.Edge, 8);
+            Padding = new Padding(Areas.Edge, Areas.Edge, Areas.Edge, Px(8));
             topRow.BackColor = Areas.Field;
             modes.BackColor = dxBar.BackColor = speeds.BackColor = BarSurface.Field;
             bandGroup.BackColor = Color.Transparent;

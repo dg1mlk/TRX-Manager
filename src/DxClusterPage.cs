@@ -25,26 +25,26 @@ namespace Ft991aBackup
         private readonly DxClusterClient client = new DxClusterClient();
         private readonly List<DxSpot> spots = new List<DxSpot>();
 
-        private readonly ComboBox address = new ComboBox { Width = 230, DropDownStyle = ComboBoxStyle.DropDown, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 9.5f) };
-        private readonly TextBox callsign = new TextBox { Width = 100, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 9.5f), CharacterCasing = CharacterCasing.Upper };
+        private readonly ComboBox address = new ComboBox { Width = Px(230), DropDownStyle = ComboBoxStyle.DropDown, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 9.5f) };
+        private readonly TextBox callsign = new TextBox { Width = Px(100), BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 9.5f), CharacterCasing = CharacterCasing.Upper };
         private readonly ModernButton connect = new ModernButton(L.T("▶  Verbinden"), ButtonKind.Primary);
-        private readonly Label state = new Label { AutoSize = true, Margin = new Padding(10, 9, 0, 0) };
-        private readonly ModernCombo bandFilter = new ModernCombo { Width = 118 };
-        private readonly ModernCombo modeFilter = new ModernCombo { Width = 106 };
-        private readonly TextBox search = new TextBox { Width = 120, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 9.5f), CharacterCasing = CharacterCasing.Upper };
-        private readonly CheckBox recentOnly = new CheckBox { Text = L.T("nur letzte 30 min"), AutoSize = true, Checked = true, Margin = new Padding(8, 8, 0, 0), FlatStyle = FlatStyle.Flat };
-        private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 26, BorderStyle = BorderStyle.None, IntegralHeight = false, Font = new Font("Segoe UI", 9.5f) };
-        private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = 26 };
+        private readonly Label state = new Label { AutoSize = true, Margin = new Padding(Px(10), Px(9), 0, 0) };
+        private readonly ModernCombo bandFilter = new ModernCombo { Width = Px(118) };
+        private readonly ModernCombo modeFilter = new ModernCombo { Width = Px(106) };
+        private readonly TextBox search = new TextBox { Width = Px(120), BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 9.5f), CharacterCasing = CharacterCasing.Upper };
+        private readonly CheckBox recentOnly = new CheckBox { Text = L.T("nur letzte 30 min"), AutoSize = true, Checked = true, Margin = new Padding(Px(8), Px(8), 0, 0), FlatStyle = FlatStyle.Flat };
+        private readonly ListBox list = new ListBox { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = Px(26), BorderStyle = BorderStyle.None, IntegralHeight = false, Font = new Font("Segoe UI", 9.5f) };
+        private readonly Panel header = new Panel { Dock = DockStyle.Top, Height = Px(26) };
         /// <summary>Steht über der Liste, wenn Meldungen da sind, die Filter aber alle ausblenden.</summary>
-        private readonly FlowLayoutPanel filteredNotice = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, WrapContents = false, Visible = false };
-        private readonly Label filteredText = new Label { AutoSize = true, Margin = new Padding(8, 8, 6, 0), Font = new Font("Segoe UI", 9.5f) };
+        private readonly FlowLayoutPanel filteredNotice = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Px(34), WrapContents = false, Visible = false };
+        private readonly Label filteredText = new Label { AutoSize = true, Margin = new Padding(Px(8), Px(8), Px(6), 0), Font = new Font("Segoe UI", 9.5f) };
         /// <summary>Solange noch keine Meldung da ist: was hier erscheint und wie man anfängt.</summary>
         private readonly EmptyHint noSpots;
-        private readonly LinkLabel resetFilters = new LinkLabel { AutoSize = true, Margin = new Padding(0, 8, 0, 0), Font = new Font("Segoe UI", 9.5f), Text = L.T("Filter zurücksetzen") };
+        private readonly LinkLabel resetFilters = new LinkLabel { AutoSize = true, Margin = new Padding(0, Px(8), 0, 0), Font = new Font("Segoe UI", 9.5f), Text = L.T("Filter zurücksetzen") };
         private readonly HintLabel hint = new HintLabel();
         private readonly TextBox console = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, Font = new Font("Consolas", 9f), WordWrap = false };
         private readonly TextBox command = new TextBox { Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Consolas", 9.5f) };
-        private readonly CardPanel consoleCard = new CardPanel { Dock = DockStyle.Right, Width = 380 };
+        private readonly CardPanel consoleCard = new CardPanel { Dock = DockStyle.Right, Width = Px(380) };
         private readonly Timer refreshTimer = new Timer { Interval = 30000 };
         private readonly Timer spotTimer = new Timer { Interval = 400 };
         private long shownFrequency = -1;
@@ -52,7 +52,7 @@ namespace Ft991aBackup
         private string tunedKey = "";
 
         // Spaltenpositionen der Liste
-        private static readonly int[] ColX = { 10, 64, 166, 278, 336, 392, 0 };
+        private static readonly int[] ColX = { Px(10), Px(64), Px(166), Px(278), Px(336), Px(392), 0 };
 
         public DxClusterPage(RigControl rigControl)
         {
@@ -67,22 +67,22 @@ namespace Ft991aBackup
             bandFilter.SelectedIndex = 0; modeFilter.SelectedIndex = 0;
 
             // obere Zeile: Verbindung
-            var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, WrapContents = false };
+            var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Px(40), WrapContents = false };
             top.Controls.Add(MutedLabel("Cluster"));
-            address.Margin = new Padding(0, 5, 12, 0); top.Controls.Add(address);
+            address.Margin = new Padding(0, Px(5), Px(12), 0); top.Controls.Add(address);
             top.Controls.Add(MutedLabel(L.T("Rufzeichen")));
-            callsign.Margin = new Padding(0, 5, 12, 0); top.Controls.Add(callsign);
+            callsign.Margin = new Padding(0, Px(5), Px(12), 0); top.Controls.Add(callsign);
             connect.Margin = new Padding(0, 1, 0, 0); top.Controls.Add(connect);
             top.Controls.Add(state);
 
             // zweite Zeile: Filter
-            var filters = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, WrapContents = false };
+            var filters = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Px(40), WrapContents = false };
             filters.Controls.Add(MutedLabel("Band"));
-            bandFilter.Margin = new Padding(0, 4, 12, 0); filters.Controls.Add(bandFilter);
+            bandFilter.Margin = new Padding(0, Px(4), Px(12), 0); filters.Controls.Add(bandFilter);
             filters.Controls.Add(MutedLabel(L.T("Betriebsart")));
-            modeFilter.Margin = new Padding(0, 4, 12, 0); filters.Controls.Add(modeFilter);
+            modeFilter.Margin = new Padding(0, Px(4), Px(12), 0); filters.Controls.Add(modeFilter);
             filters.Controls.Add(MutedLabel(L.T("Rufzeichen suchen")));
-            search.Margin = new Padding(0, 6, 8, 0); filters.Controls.Add(search);
+            search.Margin = new Padding(0, Px(6), Px(8), 0); filters.Controls.Add(search);
             filters.Controls.Add(recentOnly);
 
             // Liste der Meldungen
@@ -101,22 +101,22 @@ namespace Ft991aBackup
             header.Paint += PaintHeader;
 
             // Konsole rechts
-            var consoleInner = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8) };
-            var consoleTitle = new Label { Text = L.T("Cluster-Konsole"), Dock = DockStyle.Top, Height = 24, Font = new Font("Segoe UI Semibold", 9.5f) };
-            var cmdRow = new Panel { Dock = DockStyle.Bottom, Height = 30, Padding = new Padding(0, 6, 0, 0) };
+            var consoleInner = new Panel { Dock = DockStyle.Fill, Padding = new Padding(Px(8)) };
+            var consoleTitle = new Label { Text = L.T("Cluster-Konsole"), Dock = DockStyle.Top, Height = Px(24), Font = new Font("Segoe UI Semibold", 9.5f) };
+            var cmdRow = new Panel { Dock = DockStyle.Bottom, Height = Px(30), Padding = new Padding(0, Px(6), 0, 0) };
             cmdRow.Controls.Add(command);
             consoleInner.Controls.Add(console);
             consoleInner.Controls.Add(cmdRow);
             consoleInner.Controls.Add(consoleTitle);
             consoleCard.Controls.Add(consoleInner);
             cards.Add(consoleCard);
-            var gap = new Panel { Dock = DockStyle.Right, Width = 12 };
+            var gap = new Panel { Dock = DockStyle.Right, Width = Px(12) };
 
-            var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 6, 0, 0) };
+            var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, Px(6), 0, 0) };
             body.Controls.Add(listCard);
             body.Controls.Add(gap);
             body.Controls.Add(consoleCard);
-            body.SizeChanged += (s, e) => consoleCard.Width = Math.Clamp(body.ClientSize.Width - 660, 200, 380); // schmales Fenster: Die Meldungen gehen vor
+            body.SizeChanged += (s, e) => consoleCard.Width = Math.Clamp(body.ClientSize.Width - Px(660), Px(200), Px(380)); // schmales Fenster: Die Meldungen gehen vor
 
             Controls.Add(body);
             Controls.Add(filters);
@@ -177,7 +177,7 @@ namespace Ft991aBackup
 
         private Label MutedLabel(string text)
         {
-            return new Label { Text = text, AutoSize = true, Margin = new Padding(0, 9, 6, 0), Tag = "muted" };
+            return new Label { Text = text, AutoSize = true, Margin = new Padding(0, Px(9), Px(6), 0), Tag = "muted" };
         }
 
         // ------------------------------------------------------------ Verbindung
@@ -316,14 +316,14 @@ namespace Ft991aBackup
             var x = Columns(w);
             using (var f = new Font("Segoe UI Semibold", 8.5f))
                 for (int i = 0; i < titles.Length; i++)
-                    TextRenderer.DrawText(e.Graphics, L.T(titles[i]), f, new Rectangle(x[i], 0, (i + 1 < x.Length ? x[i + 1] : w) - x[i], 26), t.Muted,
+                    TextRenderer.DrawText(e.Graphics, L.T(titles[i]), f, new Rectangle(x[i], 0, (i + 1 < x.Length ? x[i + 1] : w) - x[i], Px(26)), t.Muted,
                         TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding);
         }
 
         private static int[] Columns(int width)
         {
             var x = (int[])ColX.Clone();
-            x[6] = Math.Max(x[5] + 120, width - 110);
+            x[6] = Math.Max(x[5] + Px(120), width - Px(110));
             return x;
         }
 
@@ -340,7 +340,7 @@ namespace Ft991aBackup
             bool onFreq = rf > 0 && Math.Abs(BandPlan.Plan(s).DialHz - rf) < 600;
             var bg = sel ? t.Selection : onFreq ? Theme.Mix(t.Surface, t.Accent, 0.18f) : (e.Index % 2 == 0 ? t.Surface : Theme.Mix(t.Surface, t.Surface2, 0.5f));
             using (var b = new SolidBrush(bg)) e.Graphics.FillRectangle(b, e.Bounds);
-            if (tuned) using (var b = new SolidBrush(t.Accent)) e.Graphics.FillRectangle(b, e.Bounds.X, e.Bounds.Y + 3, 3, e.Bounds.Height - 6);
+            if (tuned) using (var b = new SolidBrush(t.Accent)) e.Graphics.FillRectangle(b, e.Bounds.X, e.Bounds.Y + Px(3), Px(3), e.Bounds.Height - Px(6));
 
             double age = (DateTime.UtcNow - s.TimeUtc).TotalMinutes;
             var timeColor = age < 5 ? t.Success : age < 15 ? t.Text : t.Muted;
@@ -348,14 +348,14 @@ namespace Ft991aBackup
             var r = e.Bounds;
             var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
             Action<int, string, Color, Font> cell = (i, text, color, font) =>
-                TextRenderer.DrawText(e.Graphics, text, font ?? list.Font, new Rectangle(r.X + x[i], r.Y, (i + 1 < x.Length ? x[i + 1] : r.Width) - x[i] - 8, r.Height), color, flags);
+                TextRenderer.DrawText(e.Graphics, text, font ?? list.Font, new Rectangle(r.X + x[i], r.Y, (i + 1 < x.Length ? x[i + 1] : r.Width) - x[i] - Px(8), r.Height), color, flags);
 
             cell(0, s.TimeUtc.ToString("HH:mm", CultureInfo.InvariantCulture), timeColor, null);
             cell(1, (s.FrequencyHz / 1000.0).ToString("#,##0.0", CultureInfo.GetCultureInfo("de-DE")), t.Text, FrequencyFont);
             cell(2, s.Call, t.Accent, CallFont);
             // Mode als kleine Marke
-            var modeRect = new Rectangle(r.X + x[3], r.Y + 5, 46, r.Height - 10);
-            using (var path = Theme.RoundRect(modeRect, 4))
+            var modeRect = new Rectangle(r.X + x[3], r.Y + Px(5), Px(46), r.Height - Px(10));
+            using (var path = Theme.RoundRect(modeRect, Px(4)))
             using (var b = new SolidBrush(Theme.Mix(t.Surface2, ModeColor(s.Mode, t), 0.35f)))
             {
                 e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
