@@ -9,6 +9,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ### Neu
 - SSTV: Über dem empfangenen Bild steht jetzt „Verfahren (Empfang)“. „Automatisch“ erkennt das Verfahren wie bisher am Anfang jedes Bildes. Ist ein Bild schon unterwegs, lässt sich das Verfahren von Hand wählen, dann steigt das Programm mitten im Bild ein. Ein erkannter Bildanfang hat immer Vorrang. Die Liste zum Senden heißt jetzt „Verfahren (Senden)“.
+- WSPR, „Rapporte: Wer hat mich gehört?“: Filter für Zeitraum (5, 15, 30 Minuten, 1, 3, 6, 12, 24 Stunden) und Band. Sie gelten für Liste, Zusammenfassung, kleine Karte und Großansicht gemeinsam und bleiben gemerkt.
 - WSPR, „Rapporte: Wer hat mich gehört?“: Weltkarte neben der Liste, mit Linien vom eigenen Standort zu den Stationen, Farbe nach SNR und Nachtseite. „Karte vergrößern“ öffnet sie in einem eigenen Fenster mit Rufzeichen, Zoom und Verschieben. Station auf der Karte und Zeile in der Liste heben sich gegenseitig hervor. Zusätzlich abgefragt wird nichts.
 - FT8/FT4: Die Karte des laufenden Kontakts zeigt beide Rapporte, „gegeben“ und „erhalten“, sobald einer bekannt ist. Nach dem Ende stehen sie auch in der Statuszeile.
 - FT8/FT4: Neuer Filter neben „CQ only“. Er trägt das Rufzeichen der Station, zum Beispiel „nur K1ABC“, und zeigt alle Meldungen von ihr und an sie, auch während das Programm wartet, bis sie wieder frei ist. Meldungen an dich bleiben immer sichtbar. Nach dem Ende des Kontakts zeigt die Liste wieder alles.
