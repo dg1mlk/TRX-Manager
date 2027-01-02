@@ -21,6 +21,10 @@ namespace Ft991aBackup
         private readonly Label title = new Label { Text = L.T("Band-Scope"), AutoSize = true, Font = new Font("Segoe UI Semibold", 9.5f), Margin = new Padding(Px(4), Px(8), Px(12), 0) };
         private readonly ModernButton btnOn = new ModernButton(L.T("Scope")) { Width = Px(74), Height = Px(28), Margin = new Padding(0, Px(2), Px(12), 0) };
         private readonly ModernButton btnMode = new ModernButton("CENT") { Width = Px(64), Height = Px(28), Margin = new Padding(0, Px(2), Px(12), 0) };
+        /// <summary>Ganzer Bereich der Relaisausgaben auf 2 m bzw. 70 cm, feststehend (siehe <see cref="RelayRange"/>).</summary>
+        private readonly ModernButton btnRelay = new ModernButton(L.T("Relais")) { Width = Px(66), Height = Px(28), Margin = new Padding(0, Px(2), Px(12), 0) };
+        /// <summary>FIX: eigene Grenzen von/bis.</summary>
+        private readonly ModernButton btnEdges = new ModernButton(L.T("Grenzen …")) { Width = Px(92), Height = Px(28), Margin = new Padding(0, Px(2), Px(4), 0) };
         private readonly ModernButton[] spanButtons = new ModernButton[IcomScope.Spans.Length];
         private readonly Label info = new Label { AutoSize = true, Margin = new Padding(Px(8), Px(8), 0, 0) };
         // Darstellung wie am Gerät: Referenzpegel, Geschwindigkeit, VBW, HOLD (werden vom Gerät gelesen)
@@ -49,6 +53,9 @@ namespace Ft991aBackup
         private readonly Timer repaint = new Timer { Interval = 30 };
         private int span = 25000;
         private bool fixedMode;
+        private bool relay;
+        /// <summary>Breite des vom Programm gesetzten festen Ausschnitts in Hz; 0 = eigene Grenzen des Geräts.</summary>
+        private int fixedWidth;
 
         /// <summary>Der Nutzer möchte das Scope sehen (wird beim Live-Start eingeschaltet).</summary>
         public bool UserOn = true;
@@ -71,6 +78,7 @@ namespace Ft991aBackup
             bar.Controls.Add(title);
             bar.Controls.Add(btnOn);
             bar.Controls.Add(btnMode);
+            bar.Controls.Add(btnRelay);
             for (int i = 0; i < spanButtons.Length; i++)
             {
                 int s = IcomScope.Spans[i];
@@ -81,6 +89,7 @@ namespace Ft991aBackup
             }
             bar.Controls.AddRange(new Control[] { refLabel, btnRefAuto, btnRefDown, btnRefUp, btnSpeed, btnVbw, btnAvg, btnReset, btnHold });
             btnAvg.Visible = btnReset.Visible = LiveFuncs.ByKey("SAVG") != null;
+            bar.Controls.Add(btnEdges);
             bar.Controls.Add(info);
             btnRefAuto.Click += (o, e) => SetAuto(!store.Auto);
             btnRefDown.Click += (o, e) => StepReference(-1);
@@ -123,6 +132,8 @@ namespace Ft991aBackup
         }
 
         private static string SpanText(int hz) { return hz >= 1000 ? (hz / 1000.0).ToString("0.#", CultureInfo.CurrentCulture) + "k" : hz.ToString(); }
+
+        private static string WidthText(int hz) { return hz >= 1000000 ? hz / 1000000 + "M" : hz / 1000 + "k"; }
 
         /// <summary>Aus dem Empfangs-Thread: Zeile merken, gezeichnet wird im Takt des Timers – jede Zeile, damit der Wasserfall gleichmäßig läuft.</summary>
         private void OnLine(ScopeLine l)
@@ -286,10 +297,17 @@ namespace Ft991aBackup
             btnMode.Text = fixedMode ? "FIX" : "CENT";
             for (int i = 0; i < spanButtons.Length; i++)
             {
-                spanButtons[i].Kind = !fixedMode && IcomScope.Spans[i] == span ? ButtonKind.Primary : ButtonKind.Normal;
+                // FIX: ganze Breite des feststehenden Ausschnitts statt ± um die Empfangsfrequenz
+                spanButtons[i].Visible = !fixedMode || i < RelayRange.Widths.Length;
+                if (fixedMode && i < RelayRange.Widths.Length) spanButtons[i].Text = WidthText(RelayRange.Widths[i]);
+                else if (!fixedMode) spanButtons[i].Text = "±" + SpanText(IcomScope.Spans[i]);
+                spanButtons[i].Kind = (fixedMode ? i < RelayRange.Widths.Length && !relay && RelayRange.Widths[i] == fixedWidth : IcomScope.Spans[i] == span) ? ButtonKind.Primary : ButtonKind.Normal;
                 spanButtons[i].Invalidate();
             }
-            btnOn.Invalidate(); btnMode.Invalidate();
+            btnRelay.Kind = relay ? ButtonKind.Primary : ButtonKind.Normal;
+            btnEdges.Visible = fixedMode;
+            btnRelay.Visible = RelayRange.At(MarkerHz) != null;
+            btnOn.Invalidate(); btnMode.Invalidate(); btnRelay.Invalidate();
         }
 
         protected override void OnPaintBackground(PaintEventArgs e)
@@ -325,6 +343,8 @@ namespace Ft991aBackup
             private int hoverX = -1;
             private readonly Font f9 = new Font("Segoe UI", 8.5f);
             public long MarkerHz;
+            /// <summary>Gespeicherte Kanäle im gezeigten Bereich: Frequenz und Name.</summary>
+            public System.Collections.Generic.IReadOnlyList<(long Hz, string Name)> Marks = Array.Empty<(long, string)>();
             public string Message = "";
             public event Action<long> Clicked;
             public event Action<bool> Wheel;
@@ -349,9 +369,9 @@ namespace Ft991aBackup
             public void AddLine(ScopeLine l)
             {
                 line = l;
+                if (l.HighHz > l.LowHz) { lowHz = l.LowHz; highHz = l.HighHz; } // auch ohne Pegel: Beschriftung passt zu den Grenzen
                 if (l.Data == null || l.Data.Length < 2) return;
                 // Neuer Bereich (Span/Frequenz gewechselt): Wasserfall läuft trotzdem weiter, wie am Gerät
-                lowHz = l.LowHz; highHz = l.HighHz;
                 int w = Math.Max(1, Width - 2), h = Math.Max(1, Height - SpecH - LabelH - 2);
                 if (fall == null || fall.Width != w || fall.Height != h)
                 {
@@ -424,6 +444,24 @@ namespace Ft991aBackup
                 if (f != null && !(f.ActiveControl is TextBoxBase)) Focus(); // Mausrad fürs Scope, ohne eine Eingabe zu unterbrechen
             }
 
+            /// <summary>Kanäle als kurze Striche mit Namen; Namen, die sich überdecken würden, entfallen.</summary>
+            private void PaintMarks(Graphics g, int specH)
+            {
+                float free = 0;
+                using (var p = new Pen(Color.FromArgb(150, 130, 180, 235), 1f))
+                using (var b = new SolidBrush(Color.FromArgb(190, 210, 235)))
+                    foreach (var m in Marks)
+                    {
+                        if (m.Hz < lowHz || m.Hz > highHz) continue;
+                        float x = XOf(m.Hz), w = g.MeasureString(m.Name, f9).Width;
+                        g.DrawLine(p, x, Px(18), x, specH);
+                        float left = Math.Max(Px(2), Math.Min(Width - w - Px(2), x - w / 2));
+                        if (left < free) continue;
+                        g.DrawString(m.Name, f9, b, left, Px(2));
+                        free = left + w + Px(4);
+                    }
+            }
+
             protected override void OnPaint(PaintEventArgs e)
             {
                 var g = e.Graphics;
@@ -452,6 +490,7 @@ namespace Ft991aBackup
                     for (int x = 0; x < w; x++) pts[x] = new PointF(x + 1, (float)(specH - Level(d, x, w) / 160.0 * (specH - Px(3))));
                     using (var p = new Pen(SpectrumColors.Line, Px(1.2f))) g.DrawLines(p, pts);
                 }
+                if (highHz > lowHz) PaintMarks(g, specH);
                 if (highHz > lowHz && MarkerHz >= lowHz && MarkerHz <= highHz)
                 {
                     float x = XOf(MarkerHz);
@@ -469,7 +508,9 @@ namespace Ft991aBackup
                 bool noData = line == null || line.Data == null;
                 if (noData)
                 {
-                    string m = line != null && line.OutOfRange ? L.T("außerhalb des Scope-Bereichs") : Message;
+                    string m = line != null && line.OutOfRange ? (line.Mode == 1 || line.Mode == 3) && MarkerHz > 0
+                        ? L.F("{0} MHz liegt außerhalb der festen Grenzen {1} – {2} MHz.\nMit „Relais“, einer Breite oder „Grenzen …“ einen anderen Ausschnitt wählen.", Mhz(MarkerHz), Mhz(line.LowHz), Mhz(line.HighHz))
+                        : L.T("außerhalb des Scope-Bereichs") : Message;
                     using (var t = new SolidBrush(Color.FromArgb(174, 182, 194)))
                     using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
                         g.DrawString(m ?? "", f9, t, Width / 2f, (Height - LabelH) / 2f, sf);
