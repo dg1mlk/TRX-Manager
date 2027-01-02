@@ -46,6 +46,7 @@ namespace Ft991aBackup
                         char m = ReadIc910Mode();
                         return "IF" + memoryChannel + hz.ToString("D9") + "+000000" + (m == '\0' ? '0' : m) + (memoryMode ? "1" : "0") + "0000;";
                     }
+                case "BY": return ReadSquelch();
                 case "SM0": return Meter("SM0", 0x02, IcomMeter.SRaw); // Skala wie IC-7300 angenommen, im Handbuch nicht angegeben
                 case "TX":
                     {

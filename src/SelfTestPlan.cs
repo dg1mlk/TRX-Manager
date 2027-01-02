@@ -48,6 +48,7 @@ namespace Ft991aBackup
             new(2, "Rufe beantworten", Digital.QsoSelfTest.Run),
             new(1, "Sonderrufzeichen", Digital.SpecialCallSelfTest.Run),
             new(2, "DXpedition", Digital.DxpeditionSelfTest.Run),
+            new(5, "Suchlauf", ChannelScanSelfTest.Run),
             new(5, "JS8", Digital.Js8SelfTest.Run),
             new(1, "WSPR-Rapporte", Digital.WsprReportsSelfTest.Run),
             new(1, "Logbuch", Logbook.LogbookSelfTest.Run),

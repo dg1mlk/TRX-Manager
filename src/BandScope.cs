@@ -174,7 +174,7 @@ namespace Ft991aBackup
         {
             double now = clock.Elapsed.TotalSeconds;
             var c = live();
-            if (!store.Auto || transmitting || hold == 1 || refHalfDb == int.MinValue || refRefused >= 3 || c == null || !c.AcceptsCommands || c.Transmitting) { reference.Restart(now); return; }
+            if (!store.Auto || transmitting || hold == 1 || refHalfDb == int.MinValue || refRefused >= 3 || c == null || c.Seeking || !c.AcceptsCommands || c.Transmitting) { reference.Restart(now); return; }
             int? next = reference.Next(line, refHalfDb, now);
             var f = LiveFuncs.ByKey("SREF");
             if (next == null || f == null) return;

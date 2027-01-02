@@ -182,6 +182,7 @@ namespace Ft991aBackup
                 int d = Dots(Query("SM0", "SM0"), 3);
                 return d >= 0 ? "SM0" + KenwoodMeter.SRaw(d).ToString("000", CultureInfo.InvariantCulture) + ";" : null;
             }
+            if (c == "BY") return Query("BY", "BY"); // Rauschsperre: BY1x = offen (PC Control Command Reference)
             if (c == "RM5")
             {
                 if (!transmitting) return "RM5000;";

@@ -27,6 +27,8 @@ namespace Ft991aBackup
         /// <summary>RIT-Ablage, 0 = aus.</summary>
         public int RitHz;
         public bool Transmitting;
+        /// <summary>Rauschsperre offen auf dieser Frequenz; null = immer zu.</summary>
+        public Func<long, bool> SquelchOpen;
         public bool Ai;
         public bool FmNarrow;
         public int Fw = 500, Sh = 7, Sl = 3, Is = 800;
@@ -136,6 +138,7 @@ namespace Ft991aBackup
                     if (arg.Length != 0) return "?;";
                     return "IF" + FrequencyHz.ToString("D11") + "     " + (RitHz < 0 ? "-" : "+") + Math.Abs(RitHz).ToString("0000") + (RitHz != 0 ? "1" : "0") + "0" + (Function == 2 ? Channel.ToString("000") : "000").Substring(0, 3)
                            + (Transmitting ? "1" : "0") + Mode + Function + "0" + (SplitUnreadable ? " " : SplitHz > 0 ? "1" : "0") + "0" + "00" + "0;";
+                case "BY": return arg.Length == 0 ? (SquelchOpen != null && SquelchOpen(FrequencyHz) ? "BY10;" : "BY00;") : "?;";
                 case "SM": return arg == "0" ? "SM0" + (Transmitting ? 18 : rnd.Next(0, 31)).ToString("0000") + ";" : "?;";
                 case "RM":
                     if (arg.Length == 0) return "RM1" + (Transmitting ? 4 : 0).ToString("0000") + ";RM2" + "0000;RM3" + (Transmitting ? 9 : 0).ToString("0000") + ";";

@@ -195,7 +195,7 @@ namespace Ft991aBackup
     /// Jeder Lauf ist eine eigene Sitzung mit eigenem Abbruchsignal, eigener Warteschlange und eigenem Abschluss; eine neue Sitzung
     /// startet erst, wenn die vorige wirklich beendet ist und ihre Verbindung freigegeben hat.
     /// </summary>
-    public sealed class LiveController
+    public sealed partial class LiveController
     {
         /// <summary>Ein Live-Lauf. Befehle, Reglerwerte und Ein-/Ausschaltwünsche gehören zur Sitzung und gehen mit ihr verloren.</summary>
         private sealed class Session
@@ -225,6 +225,8 @@ namespace Ft991aBackup
             public volatile bool ExclusiveActive;
             /// <summary>Sendedurchgang (höchstens einer), ausgeführt vom Thread der Sitzung.</summary>
             public TxJob Tx;
+            /// <summary>Suchlauf über die Speicherkanäle, null = keiner.</summary>
+            public volatile ChannelScan Scan;
             /// <summary>Sitzung nur für eine exklusive Operation (ohne Live-Betrieb): danach Verbindung schließen.</summary>
             public Exclusive OneShot;
             public Thread Thread;
@@ -358,6 +360,7 @@ namespace Ft991aBackup
         {
             var s = session;
             if (s == null || s.Ended || s.Stop || s.OneShot != null) return Task.FromException(new InvalidOperationException(L.T("Live-Betrieb läuft nicht.")));
+            EndScan(s, L.T("Das Gerät wird gelesen oder beschrieben."));
             var x = new Exclusive { Work = work, Log = opLog };
             currentOp = x;
             s.Exclusives.Enqueue(x);
@@ -475,6 +478,7 @@ namespace Ft991aBackup
             string error = s == null ? L.T("Gerät nicht verbunden – bitte oben rechts „Live“ drücken.")
                 : !rig.CanTransmit ? L.T("Dieses Gerät ist ein reiner Empfänger.")
                 : !TxGuard.TxEnabled ? L.T("Senden gesperrt – kein gültiges Rufzeichen eingegeben.")
+                : !EndScan(s, L.T("Senden")) ? L.T("Nicht gesendet: Der Suchlauf war gerade zwischen zwei Kanälen. Er ist jetzt beendet, zum Senden noch einmal drücken.")
                 : Interlocked.CompareExchange(ref s.Tx, job, null) != null ? L.T("Es wird bereits gesendet.") : null;
             if (error != null) { job.Complete(new TxResult { Error = error }); return job.Completion; }
             s.Wake.Set();
@@ -1079,6 +1083,7 @@ namespace Ft991aBackup
         {
             var s = Active;
             if (s == null) return; // nichts für eine spätere Sitzung aufheben
+            if (s.Scan != null && EndsScan(command)) EndScan(s, L.T("Das Gerät wurde verstellt."));
             s.Commands.Enqueue(command + "\u0001" + text);
             s.Wake.Set();
         }
@@ -1374,6 +1379,7 @@ namespace Ft991aBackup
                         FailPending(s, () => new RadioSilentException(SilentText));
                     if (radio == null)
                     {
+                        EndScan(s, L.T("Die Verbindung ist unterbrochen."));
                         DropTransmit(s); ClearQueue(s);
                         // anfangs alle 1,5 s, nach einer halben Minute seltener
                         if ((radio = Reopen(s, ++reopens <= 20 ? 1500 : 5000)) == null) continue;
@@ -1403,6 +1409,7 @@ namespace Ft991aBackup
                     {
                         // ausgeschaltet oder stumm: Befehle verwerfen, ab und zu nachsehen, ob es wieder antwortet
                         ClearQueue(s);
+                        EndScan(s, L.T("Das Gerät antwortet nicht."));
                         if (s.VoxAfterTx) RefuseVox(s, L.T("Das Gerät antwortet gerade nicht."));
                         connected = TryConnect(radio);
                         if (!connected) { s.Wake.WaitOne(1500); continue; }
@@ -1412,6 +1419,7 @@ namespace Ft991aBackup
                     }
                     SettleRelease(s, radio, 2);
                     Drain(s, radio);
+                    if (!ScanStep(s, radio, lastPower)) continue;
 
                     var st = radio.ReadIf();
                     if (!st.Valid)
@@ -1471,6 +1479,7 @@ namespace Ft991aBackup
                     }
                     st.Filter = lastFilter; st.FilterHz = lastFilterHz;
                     if (s == session) { var sh = StatusChanged; if (sh != null) sh(st); }
+                    ScanHeld(s, radio, st);
 
                     object here = (st.State, st.Channel, st.MemoryKey, st.Mode, st.FrequencyHz / 1000000);
                     if (!here.Equals(toneAt)) { toneAt = here; toneNext = toneFuncs.Length; }
@@ -1522,6 +1531,7 @@ namespace Ft991aBackup
             finally
             {
                 if (radio != null) try { radio.Dispose(); } catch { }
+                EndScan(s, null);
                 ClearQueue(s); // Befehle dieser Sitzung verfallen mit ihr
                 if (s.Stop) Raise(s, false, "pausiert");
                 FailPending(s);
