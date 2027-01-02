@@ -21,6 +21,38 @@ namespace Ft991aBackup
         public static char Mode = '0';
         public static bool? Narrow;
 
+        /// <summary>Gewählter Filter laut Gerät (RigProfile.FilterFunc), null = unbekannt.</summary>
+        public static string Filter;
+
+        /// <summary>Zuletzt gelesene Breite je Betriebsart und Filter. Das Gerät meldet nur die des gewählten Filters.</summary>
+        private static readonly Dictionary<string, int> seen = new Dictionary<string, int>();
+
+        /// <summary>LSB/USB, CW/CW-R und RTTY/RTTY-R teilen sich die Filter, der Datenmodus hat eigene (Handbücher, Tabelle der IF-Filter).</summary>
+        private static string SeenKey(char mode, string filter)
+        {
+            return RigProfiles.Current.Id + "|" + (mode == '2' ? '1' : mode == '7' ? '3' : mode == '9' ? '6' : mode == 'C' ? '8' : mode) + "|" + filter;
+        }
+
+        /// <summary>Gelesene Breite merken (UI-Thread).</summary>
+        public static void Remember(RadioStatus st) { if (st != null && st.Valid && st.FilterHz > 0 && !string.IsNullOrEmpty(st.Filter)) seen[SeenKey(st.Mode, st.Filter)] = st.FilterHz; }
+
+        /// <summary>Breite eines Filters in Hz: fest laut Handbuch oder zuletzt gelesen; 0 = nicht bekannt.</summary>
+        public static int FilterHz(char mode, string filter)
+        {
+            int hz = RigProfiles.Current.FixedFilterHz(mode, filter);
+            return hz > 0 || filter == null ? hz : seen.TryGetValue(SeenKey(mode, filter), out hz) ? hz : 0;
+        }
+
+        /// <summary>„10 kHz“, „2,4 kHz“, „500 Hz“; "" = nicht bekannt.</summary>
+        public static string HzText(int hz) { return hz <= 0 ? "" : hz < 1000 ? hz + " Hz" : (hz / 1000.0).ToString("0.##", CultureInfo.CurrentCulture) + " kHz"; }
+
+        /// <summary>„FIL2 · 10 kHz“, ohne bekannte Breite nur „FIL2“.</summary>
+        public static string FilterText(char mode, string filter)
+        {
+            string name = RigProfiles.Current.FilterName(filter), width = HzText(FilterHz(mode, filter));
+            return name.Length > 0 && width.Length > 0 ? name + " · " + width : name;
+        }
+
         /// <summary>Breitenstufen sind bekannt: beim FT-991A erst, wenn NAR gelesen ist; Geräte ohne NAR sofort.</summary>
         public static bool NarrowKnown { get { return Narrow != null || !T.UsesNarrow; } }
         public static bool NarrowValue { get { return Narrow ?? false; } }
@@ -40,7 +72,7 @@ namespace Ft991aBackup
         /// <summary>Anzeige für den gelesenen Wert, z. B. "2400 Hz".</summary>
         public static string Text(int index)
         {
-            if (Mode != '0' && Group(Mode) == null) return L.T("fest"); // AM/FM: keine einstellbare Bandbreite
+            if (Mode != '0' && Group(Mode) == null) { int fix = RigProfiles.Current.FixedFilterHz(Mode, Filter); return fix > 0 ? HzText(fix) : L.T("fest"); } // AM/FM: keine einstellbare Bandbreite
             if (Group(Mode) == null || !NarrowKnown) return index == 0 && HasDefault ? L.T("Standard") : L.F("Stufe {0}", index);
             int hz = Hz(Mode, NarrowValue, index);
             return hz > 0 ? hz.ToString(CultureInfo.InvariantCulture) + " Hz" : L.F("Stufe {0}", index);
@@ -88,7 +120,7 @@ namespace Ft991aBackup
             {
                 if (T is FixedFilters) return RigProfiles.Current.LiveFuncs.Any(f => f.Key == "FIL") ? L.T("fest – schmal/breit über FIL") : L.T("fest – am Gerät wählen");
                 if (Mode == '0') return "";
-                if (Group(Mode) == null) return L.T("AM/FM: nur NAR");
+                if (Group(Mode) == null) return UsesNarrow ? L.T("AM/FM: nur NAR") : RigProfiles.Current.LiveFuncs.Any(f => f.Key == "FIL") ? L.T("fest – schmal/breit über FIL") : L.T("fest – am Gerät wählen");
                 if (!UsesNarrow) return RangeText(Mode, false);
                 return Narrow == null ? "" : (Narrow.Value ? L.T("schmal") : L.T("breit")) + " " + RangeText(Mode, Narrow.Value);
             }
@@ -203,7 +235,10 @@ namespace Ft991aBackup
         public void ShowStatus(RadioStatus st)
         {
             char m = st != null && st.Valid ? st.Mode : '0';
-            if (m == FilterWidth.Mode) return;
+            string fil = m == '0' ? null : st.Filter ?? (m == FilterWidth.Mode ? FilterWidth.Filter : null);
+            bool other = fil != FilterWidth.Filter;
+            FilterWidth.Filter = fil;
+            if (m == FilterWidth.Mode) { if (other) { LiveFuncStrip.Redisplay("WIDTH"); Refresh2(); } return; }
             if (FilterWidth.Mode != '0') widthValue = null; // neue Betriebsart: Breite wird neu gelesen
             FilterWidth.Mode = m;
             LiveFuncStrip.Redisplay("WIDTH"); // Stufe jetzt in Hz umrechnen
@@ -220,7 +255,7 @@ namespace Ft991aBackup
             standard.ForeColor = standard.Enabled ? t.Accent : t.Muted;
             int idx;
             if (!connected) width.Text = "–";
-            else if (!adjustable) width.Text = FilterWidth.Mode == '0' ? "–" : (narValue == "1" ? L.T("schmal") : L.T("breit"));
+            else if (!adjustable) width.Text = FilterWidth.Mode == '0' ? "–" : !FilterWidth.UsesNarrow ? FilterWidth.Text(0) : (narValue == "1" ? L.T("schmal") : L.T("breit"));
             else width.Text = widthValue != null && int.TryParse(widthValue, out idx) ? FilterWidth.Text(idx) : "…";
             if (connected && RigProfiles.Current.Filters is FixedFilters) width.Text = "–";
             range.Text = connected ? FilterWidth.CurrentRange : "";

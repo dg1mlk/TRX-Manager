@@ -38,7 +38,7 @@ namespace Ft991aBackup
     /// </summary>
     public sealed class TuningPanel : Panel
     {
-        private readonly string[] Modes = RigProfiles.Current.ModeChoices ?? new[] { "LSB", "USB", "CW-U", "CW-L", "AM", "FM", "FM-N", "DATA-USB", "DATA-LSB", "RTTY-LSB", "RTTY-USB", "C4FM" };
+        private readonly string[] Modes = RigProfiles.Current.ModeChoices;
         private static readonly long[] Steps = { 10, 100, 500, 1000, 2500, 5000, 9000, 10000, 12500, 25000, 100000 };
 
         private readonly RigControl rig;
@@ -81,7 +81,7 @@ namespace Ft991aBackup
             foreach (var s in Steps) step.Items.Add(StepText(s));
             step.SelectedIndex = Array.IndexOf(Steps, 1000L);
             foreach (var band in HamBand.All) bandPick.Items.Add(band.Name);
-            foreach (var m in Modes) modePick.Items.Add(m);
+            foreach (var m in Modes) modePick.Items.Add(RigProfiles.ModeName(m));
             rowFreq.Controls.AddRange(new Control[] { freq, unit, apply, down, step, up, bandPick, modePick, more });
             tip.SetToolTip(bandPick, L.T("Band wählen – letzte Frequenz und Betriebsart dort"));
             tip.SetToolTip(modePick, L.T("Betriebsart wählen"));
@@ -94,7 +94,7 @@ namespace Ft991aBackup
 
             foreach (var m in Modes)
             {
-                var b = new ModernButton(m.Replace("DATA-USB", "DATA-U").Replace("DATA-LSB", "DATA-L").Replace("RTTY-LSB", "RTTY-L").Replace("RTTY-USB", "RTTY-U")) { Tag = m, Margin = new Padding(0, 4, 4, 0), Height = 28 };
+                var b = new ModernButton(RigProfiles.ModeName(m).Replace("DATA-USB", "DATA-U").Replace("DATA-LSB", "DATA-L").Replace("RTTY-LSB", "RTTY-L").Replace("RTTY-USB", "RTTY-U")) { Tag = m, Margin = new Padding(0, 4, 4, 0), Height = 28 };
                 b.Width = Math.Max(46, TextRenderer.MeasureText(b.Text, b.Font).Width + 16);
                 b.Click += (s, e) => { if (rig.SetMode((string)b.Tag)) { currentMode = (string)b.Tag; Mark(); } };
                 modeButtons.Add(b); rowMode.Controls.Add(b);

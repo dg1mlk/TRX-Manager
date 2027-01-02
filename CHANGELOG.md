@@ -2,6 +2,22 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … bis 0.0.18, ab dann zweistellig: 0.19, 0.20, …
 
+## Unveröffentlicht
+
+### Hinweis
+- Bisher nur mit simulierten Geräten geprüft, nicht am Funkgerät.
+
+### Neu
+- Betriebsarten DV (D-STAR) und WFM (UKW-Rundfunk, nur Empfang) beim IC-7110 und IC-705, AM-D beim IC-7110, IC-705 und IC-7300.
+- Der gewählte Filter steht mit seiner Bandbreite oben unter der Betriebsart und lässt sich dort anklicken. In der Karte „Filter“ im Live-Betrieb gibt es bei Icom und Kenwood eine Taste je Filter, bei IC-7110, IC-705 und IC-7300 mit Bandbreite, z. B. „FIL2 · 10 kHz“.
+
+### Geändert
+- Zur Auswahl stehen nur noch Betriebsarten, die das Gerät kann: bei Icom und Kenwood zum Beispiel kein C4FM und (außer beim IC-R8500) kein AM-N. Die Namen sind die vom Gerät, etwa CW-R und USB-D bei Icom oder FSK beim TS-590S.
+
+### Behoben
+- FM-N sprang bei IC-7110, IC-705, IC-7300 und TS-590S sofort auf FM zurück. Jetzt stellt FM-N bei Icom FM mit FIL2 (10 kHz) ein, beim TS-590S FM-NAR, und wird so angezeigt.
+- Icom: Der Wechsel der Betriebsart konnte den Filter verstellen. Nach FM gilt in SSB und CW wieder der Filter von vorher.
+
 ## [0.25] – 2027-01-02
 
 ### Hinweis

@@ -322,7 +322,14 @@ namespace Ft991aBackup
                 if (d == null && !LastRefused) return '\0';
                 data = d != null && d.Length >= 4 && d[2] == '1';
             }
-            mode = KenwoodMode.FromKenwood(md, data);
+            bool narrow = false;
+            if (md == '4' && !data) // FM schmal (am Gerät FM-NAR) steht nur in FW // ungeprüft am Gerät
+            {
+                string w = Query("FW", "FW");
+                if (w == null && !LastRefused) return '\0';
+                narrow = w != null && w.Length >= 6 && Num(w.Substring(2, 4)) == 1;
+            }
+            mode = KenwoodMode.FromKenwood(md, data, narrow);
             modeValid = Deadline.After(1000);
             return mode;
         }
@@ -334,14 +341,15 @@ namespace Ft991aBackup
             return ReadMode();
         }
 
-        /// <summary>Betriebsart setzen: MD, danach in LSB/USB/FM den Datenmodus mit DA0/DA1.</summary>
+        /// <summary>Betriebsart setzen: MD, danach in LSB/USB/FM den Datenmodus mit DA0/DA1, in FM schmal/normal mit FW0001/FW0000.</summary>
         private bool SetMode(char code)
         {
             char md; bool data;
             if (!KenwoodMode.ToKenwood(code, out md, out data)) return false;
             if (!Set("MD" + md)) return false;
             if (KenwoodMode.HasDataMode(md) && !Set(data ? "DA1" : "DA0")) return false;
-            mode = KenwoodMode.FromKenwood(md, data);
+            if ((code == '4' || code == 'B') && !Set(code == 'B' ? "FW0001" : "FW0000")) return false;
+            mode = KenwoodMode.FromKenwood(md, data, code == 'B');
             modeValid = Deadline.After(1000);
             return true;
         }

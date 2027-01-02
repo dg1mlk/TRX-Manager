@@ -348,7 +348,7 @@ namespace Ft991aBackup
             cell(0, p.Band, t.Muted, null);
             using (var mono = new Font("Bahnschrift", 10f))
                 cell(1, (p.DialHz / 1000.0).ToString("#,##0.0", CultureInfo.GetCultureInfo("de-DE")), onFreq ? t.Accent : t.Text, mono);
-            cell(2, p.RigMode, t.Muted, null);
+            cell(2, RigProfiles.ModeName(p.RigMode), t.Muted, null);
             cell(3, p.NoteText, t.Text, null);
             // „Einstellen“ als kleine Schaltfläche rechts (die ganze Zeile ist anklickbar)
             var br = new Rectangle(r.Right - btnW + 4, r.Y + 3, btnW - 12, r.Height - 6);

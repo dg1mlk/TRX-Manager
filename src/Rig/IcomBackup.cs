@@ -180,8 +180,8 @@ namespace Ft991aBackup
             if (d == null || d.Length < 9 || d[0] == 0xFF) return null; // FF = leerer Kanal
             long hz = Bcd.BcdToFrequency(d, 1, 5);
             if (hz <= 0) return null;
-            char m = CivMode.FromCiv(d[6], d[8] == 0x01);
-            string mode = m != '0' ? MemoryFields.ModeText(m) : (d[6] == CivMode.Dv ? "DV" : d[6].ToString("X2"));
+            char m = CivMode.FromCiv(d[6], d[8] == 0x01, d[7]);
+            string mode = m != '0' ? MemoryFields.ModeText(m) : d[6].ToString("X2");
             string name = "";
             if (d.Length >= 9 + NameLength)
                 name = new string(d.Skip(d.Length - NameLength).Select(x => x >= 0x20 && x < 0x7F ? (char)x : ' ').ToArray()).TrimEnd();

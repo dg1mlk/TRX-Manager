@@ -231,6 +231,13 @@ namespace Ft991aBackup
             display.FrequencyEntered += hz => rig.Tune(hz, null, L.T("Eingabe"));
             display.FrequencyStepped += hz => rig.SetFrequencyQuick(hz);
             display.ModeSelected += m => rig.SetMode(m);
+            display.FilterSelected += v =>
+            {
+                var f = RigProfiles.Current.FilterFunc;
+                if (f == null || live == null || !live.Running) return;
+                live.Set(f, v);
+                LiveFuncStrip.Publish(f.Key, v);
+            };
             display.Info += s => Log(s);
             rig.Info += s => Log(s);
             receiverBar.Info += s => Log(s);
@@ -1133,11 +1140,12 @@ namespace Ft991aBackup
         private void ShowRadioStatus(RadioStatus s)
         {
             string modeText = s != null && s.Valid ? MemoryFields.ModeText(s.Mode) : "";
+            FilterWidth.Remember(s);
             display.SetStatus(s, modeText);
             if (s != null && s.Valid) receiverBar.SetFrequency(s.FrequencyHz);
             // AM und FM haben mehr NF-Bandbreite: Spektrum, Kurve und Equalizer bis 5 kHz
             waterfall.Transmitting = s != null && s.Transmitting;
-            waterfall.MaxHz = modeText.StartsWith("AM") || modeText.StartsWith("FM") || modeText.Contains("C4FM") || modeText == "WFM" ? 5000 : 3000;
+            waterfall.MaxHz = modeText.StartsWith("AM") || modeText.StartsWith("FM") || modeText.Contains("C4FM") || modeText == "WFM" || modeText == "DV" || modeText == "DATA-AM" ? 5000 : 3000;
             if (s != null && s.DisplayColor >= 0 && s.DisplayColor != displayColor)
             {
                 displayColor = s.DisplayColor;
@@ -2452,9 +2460,13 @@ namespace Ft991aBackup
             foreach (var f in LiveFuncs.All) if (f.SimDefault != null) livePage.ShowValue(f.Key, f.SimDefault);
             livePage.ShowValue("PWR", "050");
             livePage.SetLive(true, null);
-            livePage.ShowStatus(new RadioStatus { Valid = true, Channel = "010", MemoryKey = "010", State = '1' });
+            string demo = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_MODUS") ?? "4"; // interner Modecode und Filter, z. B. „B2“ = FM-N mit FIL2, „22“ = USB mit FIL2
+            string demoFilter = demo.Length > 1 ? demo.Substring(1) : RigProfiles.Current.FilterFunc?.SimDefault;
+            if (demo[0] == '2') foreach (var w in new[] { ("1", 3000), ("3", 1800), ("2", 2400) }) FilterWidth.Remember(new RadioStatus { Valid = true, Mode = '2', Filter = w.Item1, FilterHz = w.Item2 });
+            var shown = new RadioStatus { Valid = true, Channel = "010", MemoryKey = "010", FrequencyHz = 145600000, Mode = demo[0], State = '1', SMeter = 120, PowerW = 50, Filter = demoFilter };
+            livePage.ShowStatus(shown);
             SetConn(true, "FT-991A live  ·  COM4  ·  4800 Bd");
-            ShowRadioStatus(new RadioStatus { Valid = true, Channel = "010", FrequencyHz = 145600000, Mode = '4', State = '1', SMeter = 120, PowerW = 50 });
+            ShowRadioStatus(shown);
             meter.SetValues(true, 150, 0, -1, -1, 145600000);
             meterBars.SetValues(true, 0, -1, -1);
             waterfall.Demo();
@@ -2467,8 +2479,8 @@ namespace Ft991aBackup
             digitalPage.Demo();
             var contact = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_DIGITAL"); if (contact == "FT8" || contact == "FT4" || contact == "PSK31") digitalPage.DemoContact(contact); else if (contact == "WSPR") digitalPage.DemoReports(); else if (contact == "FT8FRAGE" || contact == "FT4FRAGE") digitalPage.DemoContact(contact.Substring(0, 3), true); else if (contact == "FT8BELEGT" || contact == "FT8WARTET") digitalPage.DemoContact("FT8", true, busy: true, waiting: contact == "FT8WARTET"); else if (contact == "FT8LAUF" || contact == "FT4LAUF") digitalPage.DemoContact(contact.Substring(0, 3), running: true); else if (contact == "JS8" || contact == "JS8TX") digitalPage.DemoJs8(contact == "JS8TX"); else if (contact == "FT8DX" || contact == "FT8DXRAPPORT") digitalPage.DemoDxpedition(contact == "FT8DXRAPPORT");
             receiverBar.Demo();
-            tuning.Demo(145600000, "FM");
-            filter.Demo();
+            tuning.Demo(145600000, MemoryFields.ModeText(demo[0]));
+            filter.Demo(); filter.ShowStatus(shown);
             var st = new RadioStatus { Valid = true, Channel = "000", FrequencyHz = 7012500, Mode = '3', State = '0', SMeter = 90 };
             rig.OnStatus(st);
         }

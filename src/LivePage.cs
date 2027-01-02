@@ -197,6 +197,8 @@ namespace Ft991aBackup
             public Label Name, Value;
             public ModernButton Button;
             public MiniSlider Slider;
+            /// <summary>Filter FIL: für jede Möglichkeit eine eigene Taste (Tag = Wert).</summary>
+            public ModernButton[] Choices;
         }
 
         private readonly Dictionary<string, string> values = new Dictionary<string, string>();
@@ -337,7 +339,7 @@ namespace Ft991aBackup
                 foreach (var f in keys.Where(x => x.Kind == LiveKind.Level)) inner.Controls.Add(MakeRow(f));
                 if (def[0] == "Filter") inner.Controls.Add(filterHost);
                 var chips = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 6, 0, 0) };
-                foreach (var f in keys.Where(x => x.Kind != LiveKind.Level)) chips.Controls.Add(MakeChip(f));
+                foreach (var f in keys.Where(x => x.Kind != LiveKind.Level)) chips.Controls.Add(f.Key == "FIL" ? MakeFilterKeys(f) : MakeChip(f));
                 chipFlows.Add(chips);
                 inner.Controls.Add(chips);
                 card.Controls.Add(inner);
@@ -368,7 +370,9 @@ namespace Ft991aBackup
         {
             // Spaltenbreite minus Außenabstand (8) und Innenabstand (2 × 10) der Gruppenkarte
             int w = Math.Max(150, (right.ClientSize.Width - SystemInformation.VerticalScrollBarWidth) / cards.Count - 8 - 20 - 4);
-            foreach (var r in rows) if (r.Name != null) r.Panel.Width = w;
+            foreach (var r in rows)
+                if (r.Name != null) r.Panel.Width = w;
+                else if (r.Choices != null) r.Panel.MaximumSize = new Size(w, 0);
             foreach (var c in chipFlows) { c.MaximumSize = new Size(w, 0); c.MinimumSize = new Size(w, 0); }
             filterHost.Width = w;
             foreach (Control c in filterHost.Controls) c.Width = w;
@@ -477,6 +481,51 @@ namespace Ft991aBackup
             return f.Key == "TFREQ" || ((f.Key == "AMP" || f.Key == "RFIN") && shown != "OFF") ? shown : f.Label + "  " + shown; // „67,0 Hz“ bzw. „IPO“/„AMP1“ sagt genug
         }
 
+        /// <summary>
+        /// Filter nebeneinander, jeder mit seiner Breite („FIL2 · 10 kHz“), der gewählte blau (Wunsch DG1MLK 2027-01-02). Die Breite fehlt,
+        /// solange sie nicht bekannt ist: Einstellbare meldet das Gerät nur für den gewählten Filter.
+        /// </summary>
+        private Control MakeFilterKeys(LiveFunc f)
+        {
+            var box = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, Margin = new Padding(0) };
+            var r = new Row { Func = f, Panel = box };
+            r.Choices = f.Options.Select(o =>
+            {
+                var b = new ModernButton(RigProfiles.Current.FilterName(o[0])) { Tag = o[0], Height = 28, Margin = new Padding(0, 0, 6, 6) };
+                b.Width = ChipWidth(b);
+                b.Click += (s, e) => SetValue(f, o[0]);
+                tip.SetToolTip(b, f.Hint + (f.ReadCmd != null ? L.T("   (CAT ") + f.ReadCmd + ")" : ""));
+                box.Controls.Add(b);
+                return b;
+            }).ToArray();
+            rows.Add(r);
+            return box;
+        }
+
+        private char statusMode = '0';
+        private string statusFilter;
+
+        private void ShowFilterKeys(Row r, string value)
+        {
+            var possible = RigProfiles.Current.FilterChoices(statusMode);
+            foreach (var b in r.Choices)
+            {
+                var v = (string)b.Tag;
+                string text = FilterWidth.FilterText(statusMode, v);
+                if (b.Text != text) { b.Text = text; b.Width = ChipWidth(b); b.Invalidate(); }
+                var kind = v == value ? ButtonKind.Primary : ButtonKind.Normal;
+                if (b.Kind != kind) { b.Kind = kind; b.Invalidate(); }
+                bool on = value != "?" && (statusMode == '0' || possible.Contains(v));
+                if (b.Enabled != on) b.Enabled = on;
+            }
+        }
+
+        /// <summary>Tasten der Filterwahl: Text, gewählt, wählbar (für den Selbsttest).</summary>
+        internal (string Text, bool On, bool Enabled)[] FilterKeys()
+        {
+            return rows.Where(r => r.Choices != null).SelectMany(r => r.Choices).Select(b => (b.Text, b.Kind == ButtonKind.Primary, b.Enabled)).ToArray();
+        }
+
         private static int ChipWidth(ModernButton b)
         {
             return Math.Max(44, TextRenderer.MeasureText(b.Text, b.Font).Width + 18);
@@ -564,7 +613,8 @@ namespace Ft991aBackup
             var t = Theme.Current;
             foreach (var r in rows.Where(x => x.Func.Key == key))
             {
-                if (r.Button != null && r.Name == null)
+                if (r.Choices != null) ShowFilterKeys(r, value);
+                else if (r.Button != null && r.Name == null)
                 {
                     // Knopf im Raster
                     if (r.Func.Kind == LiveKind.Fixed) continue;
@@ -673,7 +723,7 @@ namespace Ft991aBackup
             string freq = (m.FrequencyHz / 1e6).ToString("0.0000", CultureInfo.GetCultureInfo("de-DE"));
             TextRenderer.DrawText(e.Graphics, freq, list.Font, new Rectangle(r.X + 52, r.Y, 86, r.Height), t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
             TextRenderer.DrawText(e.Graphics, m.Name ?? "", list.Font, new Rectangle(r.X + 146, r.Y, r.Width - 218, r.Height), t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-            TextRenderer.DrawText(e.Graphics, m.Mode, ModeFont, new Rectangle(r.Right - 72, r.Y, 68, r.Height), t.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
+            TextRenderer.DrawText(e.Graphics, RigProfiles.ModeName(m.Mode), ModeFont, new Rectangle(r.Right - 72, r.Y, 68, r.Height), t.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
         }
 
         /// <summary>Aktueller Gerätezustand: Kanal in der Liste hervorheben.</summary>
@@ -683,6 +733,13 @@ namespace Ft991aBackup
             // Icom/Kenwood melden den Kanal nicht: Weicht die Frequenz ab, wurde am Gerät inzwischen etwas anderes gewählt
             if (key != null && RigProfiles.Current.Protocol != RigProtocol.YaesuCat && !memories.Any(m => m.Key == key && m.FrequencyHz == s.FrequencyHz)) key = null;
             Highlight(key);
+            if (s == null || !s.Valid) return;
+            statusMode = s.Mode;
+            if (RigProfiles.Current.FilterFunc is not { Key: "FIL" } fil) return;
+            if (s.Filter != null && s.Filter != statusFilter) values[fil.Key] = s.Filter.Length > 0 ? s.Filter : "?";
+            statusFilter = s.Filter ?? statusFilter;
+            values.TryGetValue(fil.Key, out var chosen);
+            ShowValue(fil.Key, chosen); // Breite und mögliche Filter hängen von der Betriebsart ab
         }
 
         private void Highlight(string key)
@@ -818,6 +875,7 @@ namespace Ft991aBackup
             foreach (var h in heads) { h.ForeColor = t.Muted; h.BackColor = t.Surface; }
             foreach (var r in rows)
             {
+                if (r.Choices != null) { r.Panel.BackColor = t.Surface; foreach (var b in r.Choices) b.Invalidate(); continue; }
                 if (r.Name == null) { r.Button.Invalidate(); continue; } // Knopf im Raster zeichnet sich selbst
                 r.Panel.BackColor = t.Surface;
                 r.Name.ForeColor = t.Text;

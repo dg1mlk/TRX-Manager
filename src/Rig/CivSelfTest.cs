@@ -130,7 +130,7 @@ namespace Ft991aBackup
 
         private static void Modes()
         {
-            foreach (char c in "12374569" + "8CA")
+            foreach (char c in "12374569" + "8CAZWV")
             {
                 byte m; bool d;
                 Check(CivMode.ToCiv(c, out m, out d) && CivMode.FromCiv(m, d) == c, "Betriebsart " + c);
@@ -138,10 +138,10 @@ namespace Ft991aBackup
             byte mm; bool dd;
             Check(CivMode.ToCiv('C', out mm, out dd) && mm == 0x01 && dd, "DATA-USB = USB + Datenmodus");
             Check(CivMode.ToCiv('6', out mm, out dd) && mm == 0x04 && !dd && CivMode.ToCiv('9', out mm, out dd) && mm == 0x08, "RTTY/RTTY-R");
-            Check(!CivMode.ToCiv('B', out mm, out dd) && !CivMode.ToCiv('E', out mm, out dd), "FM-N/C4FM gibt es nicht");
-            Check(CivMode.FromCiv(0x17, false) == '0' && CivMode.FromCiv(0x06, false) == '4', "DV/WFM (IC-705)");
+            Check(!CivMode.ToCiv('E', out mm, out dd), "C4FM gibt es nicht");
+            Check(CivMode.FromCiv(CivMode.Fm, false, 1) == '4' && CivMode.FromCiv(CivMode.Fm, false, 2) == 'B' && CivMode.FromCiv(CivMode.Fm, false, 3) == 'B' && CivMode.FromCiv(CivMode.Fm, true, 2) == 'A', "FM-N = FM mit FIL2 oder FIL3");
             var ic = RigProfiles.Ic7300;
-            Check(ic.MapMode('B') == '4' && ic.MapMode('D') == '5' && ic.MapMode('E') == '\0' && ic.MapMode('C') == 'C', "Icom: Betriebsarten angepasst");
+            Check(ic.MapMode('B') == 'B' && ic.MapMode('W') == '\0' && ic.MapMode('V') == '\0' && ic.MapMode('D') == '5' && ic.MapMode('E') == '\0' && ic.MapMode('C') == 'C', "Icom: Betriebsarten angepasst");
             Check("12374569BCADE".All(c => RigProfiles.Ft991a.MapMode(c) == c), "FT-991A: Betriebsarten unverändert");
         }
 

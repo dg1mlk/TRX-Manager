@@ -28,7 +28,11 @@ namespace Ft991aBackup
         public int SMeter = -1;
         /// <summary>Sendeleistung in W (PC), -1 = unbekannt.</summary>
         public int PowerW = -1;
-        /// <summary>Sendeleistungs-Messwert 0–255 (RM5) und SWR-Messwert 0–255 (RM6), -1 = unbekannt. PO         public int PowerW = -1;gt; 0 heißt: Gerät sendet.</summary>
+        /// <summary>Gewählter Filter (Wert von RigProfile.FilterFunc), "" = in dieser Betriebsart keiner, null = nicht gelesen.</summary>
+        public string Filter;
+        /// <summary>Breite dieses Filters in Hz (nur Geräte mit RigProfile.WidthPerFilter), 0 = nicht gelesen.</summary>
+        public int FilterHz;
+        /// <summary>Sendeleistungs-Messwert 0–255 (RM5) und SWR-Messwert 0–255 (RM6), -1 = unbekannt. PO &gt; 0 heißt: Gerät sendet.</summary>
         public int PoRaw = -1, SwrRaw = -1, AlcRaw = -1;
         /// <summary>Icom: Modulationseingang für den Datenmodus, null = unbekannt.</summary>
         public DataMod DataMod;
@@ -141,7 +145,12 @@ namespace Ft991aBackup
 
         public static string ModeText(char code)
         {
-            if (code == 'W') return "WFM"; // nur IC-R8500, nicht in der Liste des FT-991A
+            switch (code) // nicht in der Liste des FT-991A
+            {
+                case 'W': return "WFM";     // IC-R8500, IC-705, IC-7110
+                case 'V': return "DV";      // D-STAR: IC-705, IC-7110
+                case 'Z': return "DATA-AM"; // IC-7300, IC-705, IC-7110
+            }
             int i = Array.IndexOf(ModeCodes, code.ToString());
             return i < 0 ? "?" + code : ModeTexts[i];
         }
