@@ -595,6 +595,14 @@ namespace Ft991aBackup
                         changed = true;
                         if (!Prepare(radio, job, plan.Mode, plan.DialHz))
                             throw new TxMissedException(L.F("Nicht gesendet: Das Gerät hat {0} nicht übernommen.", RigProfiles.ModeName(plan.Mode) + " " + RigControl.FormatMHz(plan.DialHz) + " MHz"));
+                        // PTT und Rufton gehen mit Ablage hinaus (Relais): Hat das Gerät sie mit dem Datenmodus verstellt, nicht auf der falschen Frequenz senden
+                        if (job.PcMicrophone && txShift != null)
+                        {
+                            var kept = ReadShift(radio, 3);
+                            if (kept == null || kept.State == TxShift.Kind.Unknown) throw new TxMissedException(L.F("Nicht gesendet: {0}", TxShift.NoAnswer.Problem));
+                            if (TxShift.Key(kept) != TxShift.Key(txShift))
+                                throw new InvalidOperationException(L.F("Nicht gesendet: Beim Umschalten auf {0} hat das Gerät die Ablage geändert, vorher {1}, jetzt {2}.", RigProfiles.ModeName(plan.Mode), ShiftInWords(txShift), ShiftInWords(kept)));
+                        }
                     }
                     reading.Restart();
                     var mod = job.Manual && !job.PcMicrophone ? null : ReadDataMod(radio);
@@ -651,8 +659,12 @@ namespace Ft991aBackup
                         }
                         if (keyState == false) throw new InvalidOperationException(L.T("Das Gerät hat nicht auf Senden geschaltet (Sendesperre am Gerät?)."));
                         if (!job.Manual && rig.Protocol == RigProtocol.IcomCiv) CheckSentFrequency(radio, plan.DialHz);
+                        bool confirmed = false;
+                        if (job.Manual && rig.Protocol == RigProtocol.IcomCiv && txShift is { Active: true, TxHz: > 0 } && !Ending(s, job)
+                            && TxShift.WrongSent(radio, txShift.TxHz, out confirmed) is var sentHz && sentHz > 0)
+                            throw new InvalidOperationException(L.F("Abgebrochen: Das Gerät sendet auf {0} MHz, mit {1} müssten es {2} MHz sein. Bitte am Gerät prüfen.", RigControl.FormatMHz(sentHz), txShift.Name, RigControl.FormatMHz(txShift.TxHz)));
                         keyingMs = clock.ElapsedMilliseconds;
-                        log("▲ " + L.F("Senden: {0}", job.Name + "  " + RigControl.FormatMHz(plan.DialHz) + " MHz" + (txShift is { Active: true } ? "  ·  " + txShift.Name + " " + RigControl.FormatMHz(txShift.TxHz) + " MHz" : "")) + (mod == null ? "" : "  ·  " + mod.Text));
+                        log("▲ " + L.F("Senden: {0}", job.Name + "  " + RigControl.FormatMHz(plan.DialHz) + " MHz" + (txShift is { Active: true } ? "  ·  " + txShift.Name + " " + RigControl.FormatMHz(txShift.TxHz) + " MHz" + (confirmed ? " (" + L.T("vom Gerät bestätigt") + ")" : "") : "")) + (mod == null ? "" : "  ·  " + mod.Text));
                         if (job.Keyed != null) job.Keyed();
                         report(true, false);
                         int released = 0;
@@ -777,6 +789,8 @@ namespace Ft991aBackup
             keyingMs = 0; // ein einzelner Ausreißer soll nicht jede weitere Sendung sperren: nächstes Mal neu messen
             throw new TxMissedException(TxJob.TooLateText);
         }
+
+        private static string ShiftInWords(TxShift shift) => shift.Active ? shift.Name + (shift.TxHz > 0 ? " " + RigControl.FormatMHz(shift.TxHz) + " MHz" : "") : L.T("keine");
 
         /// <summary>
         /// Zweites Netz gleich nach dem Tasten, noch ohne Ton: Icom zeigt beim Senden die Sendefrequenz an. Weicht sie ab (DUP, Split oder ∂TX

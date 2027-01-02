@@ -33,6 +33,7 @@ namespace Ft991aBackup
                 Speak();
                 Ends();
                 Burst();
+                Repeater();
                 Tones();
                 if (OperatingSystem.IsWindows()) { ScopePanel(); AudioPanel(); }
                 output.WriteLine("Live-Reiter: Referenz-Automatik, Ton am PC, PTT (Datenmodus, Nachlauf, Abbruch, Sperren), Rufton, CTCSS OK");
@@ -305,7 +306,7 @@ namespace Ft991aBackup
                 Check(sending.Wait(6000) && sending.Result is { WasKeyed: true, Error: null, MayStillTransmit: false }, "Rufton endet nicht von selbst: " + (sending.IsCompleted ? sending.Result.Error : "sendet noch"));
                 var tone = Take();
                 Check(tone.Length == (int)(VoiceTransmitter.CallSeconds * 48000) && Math.Abs(Hertz(tone) - 1750) < 2, $"Rufton: {tone.Length} Werte, {Hertz(tone):0} Hz");
-                Check(tone.Max(v => Math.Abs((int)v)) is > 11000 and < 12000, "Rufton: Pegel");
+                Check(tone.Max(v => Math.Abs((int)v)) is > 22800 and < 23400, "Rufton: Pegel");
                 Check(wrong == 0 && sim is { Transmitting: false, Data: false, Mode: CivMode.Fm, FrequencyHz: 145600000 } && voice.CallLeft == 0, "Rufton: nicht auf Sendung oder Betriebsart nicht zurückgestellt");
 
                 sending = voice.SendAsync(true);
@@ -344,6 +345,42 @@ namespace Ft991aBackup
             finally { live.Stop(); }
             TxPlan Plan(char mode) => TxPlan.For(new RadioStatus { Valid = true, Mode = mode, FrequencyHz = 145600000, State = '1' }, TxJob.RepeaterCall());
             Check("4AB".All(m => Plan(m) is { Error: null, Mode: 'A' }) && "12357".All(m => Plan(m).Error != null), "Rufton: Betriebsarten");
+        }
+
+        /// <summary>Relais mit Ablage aus einem Speicherkanal: Gesendet wird auf der Eingabe, oder gar nicht.</summary>
+        private static void Repeater()
+        {
+            var sim = Radio(CivMode.Fm, false, 145687500);
+            sim.MemoryMode = true; sim.Shift = 0x11;
+            var live = Live(sim);
+            try
+            {
+                int blocks = 0;
+                var voice = new VoiceTransmitter(live.TransmitAsync, () => _ => Interlocked.Increment(ref blocks));
+                int Keyed() => sim.Written.ToArray().Count(w => w == "1C 00 01");
+                bool Untouched() => sim is { Transmitting: false, Data: false, Mode: CivMode.Fm, FrequencyHz: 145687500, MemoryMode: true } && !sim.Written.ToArray().Any(w => w.StartsWith("0F ", StringComparison.Ordinal) || w.StartsWith("05 ", StringComparison.Ordinal));
+
+                Check(voice.SendAsync(true).GetAwaiter().GetResult() is { WasKeyed: true, Error: null } && blocks > 70 && Untouched() && sim.Shift == 0x11, "Relais: Rufton mit Ablage");
+
+                int before = Keyed(); blocks = 0;
+                sim.DataDropsShift = true;
+                var lost = voice.SendAsync(true).GetAwaiter().GetResult();
+                Check(lost is { WasKeyed: false, Error: { } why } && why.Contains("145,0875") && Keyed() == before && blocks == 0 && Untouched(), "Relais: Datenmodus schaltet die Ablage aus: " + lost.Error);
+                sim.DataDropsShift = false; sim.Shift = 0x11;
+
+                sim.IgnoresShift = true;
+                foreach (var send in new Func<Task<TxResult>>[] { () => voice.SendAsync(true), () => live.TransmitAsync(TxJob.Voice()) }) // Rufton, Knopf TX
+                {
+                    var wrong = send().GetAwaiter().GetResult();
+                    Check(wrong is { WasKeyed: true, Error: { } text, MayStillTransmit: false } && text.Contains("145,6875") && blocks == 0 && Untouched(), "Relais: sendet auf der Ausgabe: " + wrong.Error);
+                }
+                sim.IgnoresShift = false;
+                var manual = live.TransmitAsync(TxJob.Voice());
+                Check(!manual.Wait(1500) && sim.Transmitting, "Relais: Knopf TX bricht mit richtiger Ablage ab");
+                live.Stop();
+                Check(manual.Wait(4000) && !sim.Transmitting, "Relais: Knopf TX endet nicht");
+            }
+            finally { live.Stop(); }
         }
 
         private static void Tones()

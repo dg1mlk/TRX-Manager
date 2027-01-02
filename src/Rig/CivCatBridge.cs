@@ -233,6 +233,12 @@ namespace Ft991aBackup
             if (c == "ZQ") return ReadDataMod();
             if (c == Rit.Command) return ReadRit();
             if (c == TxShift.Command) return ReadShift();
+            if (c == TxShift.SentCommand)
+            {
+                var d = QueryTwice(0x1C, 0x03);
+                long hz = d != null && d.Length >= 5 ? Bcd.BcdToFrequency(d, 0, 5) : -1;
+                return hz > 0 ? TxShift.SentCommand + hz.ToString("D9", CultureInfo.InvariantCulture) + ";" : "?;";
+            }
             if (c == TxShift.Command + "0")
             {
                 var d = Query(0x0F);

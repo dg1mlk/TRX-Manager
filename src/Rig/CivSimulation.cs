@@ -39,7 +39,9 @@ namespace Ft991aBackup
         public int RecallShift;
         /// <summary>Ablage bzw. Sendefrequenz bei Split; SplitHz -1 = 1C 03 nicht bekannt.</summary>
         public long OffsetHz = 600000, SplitHz = -1;
-        private long SentHz { get { return Shift == 0x11 ? FrequencyHz - OffsetHz : Shift == 0x12 ? FrequencyHz + OffsetHz : Shift == 0x01 && SplitHz > 0 ? SplitHz : FrequencyHz; } }
+        /// <summary>Für Tests: Der Datenmodus schaltet die Ablage aus, bzw. das Gerät sendet trotz Ablage auf der angezeigten Frequenz.</summary>
+        public bool DataDropsShift, IgnoresShift;
+        private long SentHz { get { return IgnoresShift ? FrequencyHz : Shift == 0x11 ? FrequencyHz - OffsetHz : Shift == 0x12 ? FrequencyHz + OffsetHz : Shift == 0x01 && SplitHz > 0 ? SplitHz : FrequencyHz; } }
         /// <summary>Eingestellte Speichergruppe (IC-705/IC-7110).</summary>
         public int MemoryGroup;
 
@@ -271,6 +273,7 @@ namespace Ft991aBackup
                         if (len == 2) return Join(p, Data ? (byte)0x01 : (byte)0x00, Data ? Filter : (byte)0x00);
                         if (len != 4 || !CivMode.HasDataMode(Mode) || p[2] > 0x01) return Ng;
                         Data = p[2] == 0x01;
+                        if (Data && DataDropsShift) Shift = 0;
                         if (Data && p[3] >= 1 && p[3] <= 3) Filter = p[3];
                         return Done(p);
                     }

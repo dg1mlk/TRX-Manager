@@ -573,7 +573,7 @@ namespace Ft991aBackup
             }
 
             // Mitte: Frequenz im Gerätestil 145.600.00
-            string f = on ? FormatFreq(ShownHz) : "---.---.--";
+            string f = on ? FormatFreq(SendsShifted ? status.Shift.TxHz : ShownHz) : "---.---.--";
             var sz = TextRenderer.MeasureText(g, f, big, Size.Empty, TextFormatFlags.NoPadding);
             int fx = Width - RightPart - sz.Width;
             shownFreq = on ? f : ""; freqX = fx; freqY = (Height - sz.Height) / 2;
@@ -613,11 +613,16 @@ namespace Ft991aBackup
 
         /// <summary>Gezeigter Hinweis über der Frequenz, z. B. „DUP− TX 6.574.00“; "" = keiner.</summary>
         internal string ShiftText { get; private set; } = "";
+        /// <summary>Gezeigte Frequenz als Text, für den Selbsttest.</summary>
+        internal string FrequencyText { get { return shownFreq; } }
+
+        /// <summary>Gerade wird mit Ablage oder Split gesendet: Groß steht dann wie im Display des Geräts die Sendefrequenz.</summary>
+        private bool SendsShifted { get { return TxLit && PreviewHz == 0 && status.Shift is { Active: true, TxHz: > 0 }; } }
 
         private string ShiftLine()
         {
             var s = On ? status.Shift : null;
-            return s == null || !s.Active ? "" : s.TxHz > 0 && PreviewHz == 0 ? s.Sign + " TX " + FormatFreq(s.TxHz) : s.Sign;
+            return s == null || !s.Active ? "" : s.TxHz > 0 && PreviewHz == 0 && !SendsShifted ? s.Sign + " TX " + FormatFreq(s.TxHz) : s.Sign;
         }
 
         private static string FormatFreq(long hz)
