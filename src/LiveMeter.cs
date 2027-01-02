@@ -175,7 +175,7 @@ namespace Ft991aBackup
                     case 3: PaintEdge(g); break;
                     case BarStyle:
                         string rx = RxText();
-                        MeterBars.PaintRows(g, f11, 200, active, true, sRaw, poRaw, swrRaw, alcRaw, shownS, rx != null && rx.Contains(" · ") ? rx.Substring(rx.IndexOf(" · ") + 3) : null, Transmitting);
+                        MeterBars.PaintRows(g, f11, 200, active, true, sRaw, poRaw, swrRaw, alcRaw, shownS, rx != null && rx.Contains(" · ") ? rx.Substring(rx.IndexOf(" · ") + 3) : null, Transmitting, MaxWatts);
                         break;
                     default: PaintDark(g); break;
                 }
@@ -341,7 +341,7 @@ namespace Ft991aBackup
             Green = Color.FromArgb(63, 185, 80), Amber = Color.FromArgb(210, 153, 34), Dim = Color.FromArgb(93, 100, 112);
 
         /// <param name="dbmText">„≈ −95 dBm“ unter dem S-Wert (statt der Skalenzahl „+60“), null = ohne.</param>
-        public static void PaintRows(Graphics g, Font f, float w, bool active, bool withS, int sRaw, int poRaw, int swrRaw, int alcRaw, double sPos, string dbmText = null, bool? transmitting = null)
+        public static void PaintRows(Graphics g, Font f, float w, bool active, bool withS, int sRaw, int poRaw, int swrRaw, int alcRaw, double sPos, string dbmText = null, bool? transmitting = null, double maxWatts = 100)
         {
             g.Clear(Face);
             bool tx = active && (transmitting ?? poRaw > 8);
@@ -382,7 +382,7 @@ namespace Ft991aBackup
                 else y = 8;
                 float step = withS ? 15 : 23;
                 double watts = tx && poRaw >= 0 ? MeterCal.PoWatts(poRaw) : 0;
-                row("PO", y, watts / 100, Blue, tx && poRaw >= 0 ? MeterCal.WattsText(poRaw) : "–");
+                row("PO", y, MeterCal.PoPos(watts, maxWatts), Blue, tx && poRaw >= 0 ? MeterCal.WattsText(poRaw) : "–");
                 bool swrOk = tx && poRaw > 0 && swrRaw >= 0; // ohne Leistung gibt es kein SWR
                 double swr = swrOk ? MeterCal.SwrValue(swrRaw) : 1;
                 row("SWR", y + step, swrOk ? (swr - 1) / 2 : 0, swr < 1.5 ? Green : swr < 3 ? Amber : Red, swrOk ? swr.ToString("0.0") : "–");
@@ -404,10 +404,14 @@ namespace Ft991aBackup
             Size = new Size(Px(170), RadioDisplay.HeaderBoxHeight);
         }
 
-        public void SetValues(bool live, int po, int swr, int alc, bool? tx = null)
+        /// <summary>Ende des PO-Balkens: Höchstleistung des Geräts auf dem Band. Geteilt wie die Watt-Skala des Zeigers, sonst wären 5 W kaum zu sehen.</summary>
+        private double maxWatts = 100;
+
+        public void SetValues(bool live, int po, int swr, int alc, bool? tx = null, long frequencyHz = 0)
         {
-            if (live == active && tx == sending && po == poRaw && swr == swrRaw && alc == alcRaw) return;
-            active = live; sending = tx; poRaw = po; swrRaw = swr; alcRaw = alc; Invalidate();
+            double max = frequencyHz > 0 ? RigProfiles.Current.MaxPowerWattsAt(frequencyHz) : maxWatts;
+            if (max == maxWatts && live == active && tx == sending && po == poRaw && swr == swrRaw && alc == alcRaw) return;
+            maxWatts = max; active = live; sending = tx; poRaw = po; swrRaw = swr; alcRaw = alc; Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -423,7 +427,7 @@ namespace Ft991aBackup
                 face.AddArc(0, 0, 12, 12, 180, 90); face.AddArc(w - 12, 0, 12, 12, 270, 90);
                 face.AddArc(w - 12, 68, 12, 12, 0, 90); face.AddArc(0, 68, 12, 12, 90, 90); face.CloseFigure();
                 g.SetClip(face);
-                MeterBars.PaintRows(g, f11, w, active, false, -1, poRaw, swrRaw, alcRaw, 0, null, sending);
+                MeterBars.PaintRows(g, f11, w, active, false, -1, poRaw, swrRaw, alcRaw, 0, null, sending, maxWatts);
                 g.ResetClip();
             }
         }
