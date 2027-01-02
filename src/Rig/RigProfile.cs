@@ -46,9 +46,27 @@ namespace Ft991aBackup
         public virtual bool PrefersEnhancedPort { get { return false; } }
 
         /// <summary>Betriebsart (interner Modecode) an das Gerät anpassen; '\0' = Betriebsart nicht ändern.</summary>
-        public virtual char MapMode(char code) { return code == 'W' ? '\0' : code; } // WFM kennt nur der IC-R8500
-        /// <summary>Betriebsarten zur Auswahl (Texte wie MemoryFields.ModeTexts); null = Standardliste.</summary>
-        public virtual string[] ModeChoices { get { return null; } }
+        public virtual char MapMode(char code) { return code == 'W' || code == 'V' ? '\0' : code == 'Z' ? '5' : code; } // WFM, DV und AM-D gibt es nur bei Icom
+        /// <summary>Betriebsarten zur Auswahl (interne Texte, siehe RigControl.ModeCode): nur, was das Gerät laut Handbuch kann und das Programm einstellt.</summary>
+        public virtual string[] ModeChoices { get { return MemoryFields.ModeTexts; } }
+        /// <summary>
+        /// Name der Betriebsart, wie er am Gerät steht (nur für die Anzeige). Gespeichert und verglichen wird immer der interne Text („CW-U“, „DATA-USB“ …).
+        /// </summary>
+        public virtual string ModeName(string mode) { return mode; }
+        /// <summary>Filterwahl für die Anzeige im Kopf: FIL, beim FT-991A NAR; null = das Gerät meldet keinen Filter.</summary>
+        public LiveFunc FilterFunc { get { return LiveFuncs.Find(f => f.Key == "FIL") ?? LiveFuncs.Find(f => f.Key == "NAR"); } }
+        /// <summary>Wählbare Filter (Werte von FilterFunc) in dieser Betriebsart.</summary>
+        public virtual string[] FilterChoices(char mode) { var f = FilterFunc; return f == null ? new string[0] : f.Options.Select(o => o[0]).ToArray(); }
+        /// <summary>Kurzname eines Filters, z. B. „FIL2“.</summary>
+        public virtual string FilterName(string value)
+        {
+            var f = FilterFunc; var o = f == null ? null : f.Options.FirstOrDefault(x => x[0] == value);
+            return o == null ? "" : f.Key == "NAR" ? (value == "1" ? "NAR" : "WIDE") : o[1];
+        }
+        /// <summary>Feste Breite des Filters in Hz, wenn sie im Handbuch steht und sich nicht verstellen lässt (Icom: FM, DV, WFM); sonst 0.</summary>
+        public virtual int FixedFilterHz(char mode, string filter) { return 0; }
+        /// <summary>Jeder Filter hat eine eigene einstellbare Breite, die das Gerät für den gewählten meldet (Icom: 1A 03 = Funktion WIDTH).</summary>
+        public virtual bool WidthPerFilter { get { return false; } }
 
         /// <summary>Geräte-ID aus „ID;“ (ohne ID und ;) passt zu diesem Gerät.</summary>
         public abstract bool IsExpectedId(string id);
@@ -186,6 +204,10 @@ namespace Ft991aBackup
             return text.Replace("FT-991A", Current.Name);
         }
 
+        /// <summary>Anzeigename der Betriebsart beim aktiven Gerät, z. B. „USB-D“ statt „DATA-USB“ bei Icom.</summary>
+        public static string ModeName(string mode) { return Current.ModeName(mode ?? ""); }
+        public static string ModeName(char code) { return ModeName(MemoryFields.ModeText(code)); }
+
         public static RigProfile ById(string id)
         {
             return All.FirstOrDefault(p => string.Equals(p.Id, (id ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
@@ -275,6 +297,8 @@ namespace Ft991aBackup
         private static readonly string[] baudsR8500 = { "1200", "4800", "9600", "19200" };
         /// <summary>IC-910H: Auto, 300, 1200, 4800, 9600 und 19200 (Handbuch Seite 59).</summary>
         private static readonly string[] bauds910 = { "1200", "4800", "9600", "19200" };
+        private static readonly string[] modes7300 = { "LSB", "USB", "CW-U", "CW-L", "FM", "FM-N", "AM", "RTTY-LSB", "RTTY-USB", "DATA-LSB", "DATA-USB", "DATA-FM", "DATA-AM" };
+        private static readonly string[] modesDv = { "LSB", "USB", "CW-U", "CW-L", "FM", "FM-N", "AM", "WFM", "DV", "RTTY-LSB", "RTTY-USB", "DATA-LSB", "DATA-USB", "DATA-FM", "DATA-AM" };
         private static readonly string[] modes910 = { "LSB", "USB", "CW-U", "FM" };
         private static readonly string[] modesR8500 = { "LSB", "USB", "CW-U", "FM", "FM-N", "WFM", "AM", "AM-N" };
         private readonly string id;
@@ -393,9 +417,49 @@ namespace Ft991aBackup
             return new CivCatBridge(new TcpCivPort(host, port, cancel), this);
         }
 
-        public override string[] ModeChoices { get { return IsR8500 ? modesR8500 : IsIc910 ? modes910 : null; } }
+        /// <summary>D-STAR (DV) und UKW-Rundfunk (WFM, nur Empfang): IC-705 und IC-7110.</summary>
+        public bool HasDvAndWfm { get { return IsIc705 || IsIc7110; } }
 
-        /// <summary>FM-N/AM-N gibt es als eigene Betriebsart nicht (Filter FIL1–3), C4FM gar nicht.</summary>
+        /// <summary>
+        /// Nach den Handbüchern (Operating mode): IC-7300 Full Manual, IC-705 und IC-7110 Basic Manual und CI-V Reference Guide, IC-910H und IC-R8500.
+        /// </summary>
+        public override string[] ModeChoices { get { return IsR8500 ? modesR8500 : IsIc910 ? modes910 : HasDvAndWfm ? modesDv : modes7300; } }
+
+        public override bool WidthPerFilter { get { return !IsR8500 && !IsIc910; } }
+
+        /// <summary>IC-R8500: in SSB und WFM keine Wahl, „breit“ nur in AM. WFM der anderen Geräte hat nur FIL1.</summary>
+        public override string[] FilterChoices(char mode)
+        {
+            if (IsR8500) return mode == '5' || mode == 'D' ? new[] { "1", "2", "3" } : mode == '3' || mode == '4' || mode == 'B' ? new[] { "1", "2" } : new string[0];
+            return mode == 'W' ? new[] { "1" } : base.FilterChoices(mode);
+        }
+
+        /// <summary>FM, FM-D und DV: FIL1 15 kHz, FIL2 10 kHz, FIL3 7 kHz; WFM: FIL1 200 kHz (Handbücher, Selecting the IF filter).</summary>
+        public override int FixedFilterHz(char mode, string filter)
+        {
+            if (IsR8500 || IsIc910) return 0;
+            if (mode == 'W') return filter == "1" ? 200000 : 0;
+            if (mode != '4' && mode != 'B' && mode != 'A' && mode != 'V') return 0;
+            return filter == "1" ? 15000 : filter == "2" ? 10000 : filter == "3" ? 7000 : 0;
+        }
+
+        public override string ModeName(string mode)
+        {
+            switch (mode)
+            {
+                case "CW-U": return "CW";
+                case "CW-L": return "CW-R";
+                case "RTTY-LSB": return "RTTY";
+                case "RTTY-USB": return "RTTY-R";
+                case "DATA-LSB": return "LSB-D";
+                case "DATA-USB": return "USB-D";
+                case "DATA-FM": return "FM-D";
+                case "DATA-AM": return "AM-D";
+                default: return mode;
+            }
+        }
+
+        /// <summary>FM-N ist FM mit FIL2 (IC-7300, IC-705, IC-7110). AM-N gibt es nur beim IC-R8500, C4FM gar nicht.</summary>
         public override char MapMode(char code)
         {
             if (IsIc910)
@@ -414,12 +478,12 @@ namespace Ft991aBackup
                     case '8': case '6': return '1'; // DATA-LSB, RTTY-LSB → LSB
                     case '7': return '3';           // CW-R gibt es nicht
                     case 'A': return '4';
-                    case 'E': return '\0';
+                    case 'E': case 'V': return '\0';
+                    case 'Z': return '5';
                     default: return code;           // LSB, USB, CW, FM, FM-N, AM, AM-N, WFM
                 }
-            if (code == 'B') return '4';
             if (code == 'D') return '5';
-            if (code == 'E' || code == 'W') return '\0';
+            if (code == 'E' || (code == 'W' || code == 'V') && !HasDvAndWfm) return '\0';
             return code;
         }
 
@@ -537,7 +601,7 @@ namespace Ft991aBackup
                 case '1': case '2': case '8': case 'C': return "SSB";
                 case '3': case '7': return "CW";
                 case '6': case '9': return "RTTY";
-                case '5': return "AM";
+                case '5': case 'Z': return "AM";
                 default: return null;
             }
         }
@@ -747,12 +811,33 @@ namespace Ft991aBackup
 
         public override ICatTransport CreateSimulation() { return new KenwoodCatBridge(new SimulatedKenwoodRadio(), this); }
 
-        /// <summary>FM-N und AM-N gibt es nicht als Betriebsart, C4FM gar nicht.</summary>
+        private static readonly string[] modes = { "LSB", "USB", "CW-U", "CW-L", "FM", "FM-N", "AM", "RTTY-LSB", "RTTY-USB", "DATA-LSB", "DATA-USB", "DATA-FM" };
+        public override string[] ModeChoices { get { return modes; } }
+
+        public override string FilterName(string value) { string n = base.FilterName(value); return n.Length > 0 ? "FIL " + n : n; }
+
+        /// <summary>Namen wie im Instruction Manual des TS-590S (Selecting a Mode).</summary>
+        public override string ModeName(string mode)
+        {
+            switch (mode)
+            {
+                case "CW-U": return "CW";
+                case "CW-L": return "CW-R";
+                case "FM-N": return "FM-NAR";
+                case "RTTY-LSB": return "FSK";
+                case "RTTY-USB": return "FSK-R";
+                case "DATA-LSB": return "LSB-DATA";
+                case "DATA-USB": return "USB-DATA";
+                case "DATA-FM": return "FM-DATA";
+                default: return mode;
+            }
+        }
+
+        /// <summary>AM-N, AM-D, C4FM, WFM und DV gibt es nicht.</summary>
         public override char MapMode(char code)
         {
-            if (code == 'B') return '4';
-            if (code == 'D') return '5';
-            if (code == 'E' || code == 'W') return '\0';
+            if (code == 'D' || code == 'Z') return '5';
+            if (code == 'E' || code == 'W' || code == 'V') return '\0';
             return code;
         }
 

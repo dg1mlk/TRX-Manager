@@ -24,6 +24,8 @@ namespace Ft991aBackup
         public bool Data = true;
         public int Width = 34;
         public bool Transmitting;
+        /// <summary>WFM nur im UKW-Bereich annehmen (ob das Gerät das so macht, ist nicht geprüft).</summary>
+        public bool WfmBandOnly;
         /// <summary>Po-Messwert beim Senden (15 11): 143 = 50 %, 0 = keine Leistung.</summary>
         public int PoMeter = 143;
         /// <summary>Messwerte beim Senden je Unterbefehl (0x11 Po, 0x12 SWR, 0x13 ALC) selbst bestimmen; null = feste Werte.</summary>
@@ -185,6 +187,7 @@ namespace Ft991aBackup
                         if (len < 2 || len > 3) return Ng;
                         byte m = p[1];
                         if (m > 0x08 && m != CivMode.Dv) return Ng;
+                        if (WfmBandOnly && m == CivMode.Wfm && (FrequencyHz < 74800000 || FrequencyHz > 107999999)) return Ng;
                         Mode = m;
                         Filter = len == 3 ? p[2] : (byte)1; // ohne Filterbyte: FIL1
                         if (!CivMode.HasDataMode(m)) Data = false;
@@ -254,7 +257,7 @@ namespace Ft991aBackup
                         if (len == 2) return Join(p, Bcd.ToBcd(Width, 1));
                         int w = Bcd.FromBcd(p, 2, 1);
                         int max = Mode == CivMode.Rtty || Mode == CivMode.RttyR ? 31 : Mode == CivMode.Am ? 49 : 40;
-                        if (len != 3 || w < 0 || w > max || Mode == CivMode.Fm) return Ng;
+                        if (len != 3 || w < 0 || w > max || Mode == CivMode.Fm || Mode == CivMode.Wfm || Mode == CivMode.Dv) return Ng;
                         if (w != Width) { values["14 07"] = Bcd.ToBcd(128, 2); values["14 08"] = Bcd.ToBcd(128, 2); } // neue Breite stellt Twin PBT auf Mitte (Handbuch IC-9700, S. 34)
                         Width = w; return Done(p);
                     }

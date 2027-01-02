@@ -315,7 +315,7 @@ namespace Ft991aBackup
         /// <summary>Platz für VFO/MEM und Kanal links, für Betriebsart und Leistung rechts.</summary>
         private const int LeftPart = 62, RightPart = 62;
         private RadioStatus status;
-        private string modeText = "";
+        private string modeText = "", filter = "";
         private readonly Font big = new Font("Bahnschrift SemiBold", 22f);
         private readonly Font small = new Font("Bahnschrift", 9f);
         private readonly Font tag = new Font("Bahnschrift SemiBold", 8.5f);
@@ -335,7 +335,10 @@ namespace Ft991aBackup
 
         public void SetStatus(RadioStatus s, string mode)
         {
+            // Beim Senden wird der Filter nicht gelesen: In derselben Betriebsart gilt der letzte weiter
+            string keep = s != null && s.Valid && status != null && status.Mode == s.Mode ? filter : "";
             status = s; modeText = mode ?? "";
+            filter = s != null && s.Valid ? s.Filter ?? keep : "";
             staleTx.Stop();
             TxLit = s != null && s.Valid && s.Transmitting;
             txUnconfirmed = TxLit && s.TxUnconfirmed;
@@ -372,6 +375,8 @@ namespace Ft991aBackup
         public event Action<long> FrequencyStepped;
         /// <summary>Betriebsart aus dem Menü gewählt (z. B. "USB", "DATA-USB").</summary>
         public event Action<string> ModeSelected;
+        /// <summary>Filter aus dem Menü gewählt (Wert von RigProfile.FilterFunc).</summary>
+        public event Action<string> FilterSelected;
         /// <summary>Ungültige Eingabe oder Hinweis für das Protokoll.</summary>
         public event Action<string> Info;
 
@@ -384,6 +389,19 @@ namespace Ft991aBackup
         private bool On { get { return status != null && status.Valid; } }
         private long ShownHz { get { return PreviewHz > 0 ? PreviewHz : On ? status.FrequencyHz : 0; } }
         private Rectangle ModeRect { get { return new Rectangle(Width - 58, 0, 58, Height); } }
+        /// <summary>Zeile mit dem Filter unter der Betriebsart (eigenes Menü); leer = kein Filter gemeldet.</summary>
+        private Rectangle FilterRect { get { return FilterText.Length > 0 ? new Rectangle(Width - 60, 25, 60, 18) : Rectangle.Empty; } }
+        /// <summary>Gezeigter Filter, z. B. „FIL2 10k“; "" = keiner.</summary>
+        internal string FilterText
+        {
+            get
+            {
+                if (!On || filter.Length == 0) return "";
+                string name = RigProfiles.Current.FilterName(filter);
+                int hz = FilterWidth.FilterHz(status.Mode, filter);
+                return name.Length == 0 || hz <= 0 ? name : name + " " + (hz < 1000 ? hz.ToString(System.Globalization.CultureInfo.InvariantCulture) : (hz / 1000.0).ToString("0.#", System.Globalization.CultureInfo.CurrentCulture) + "k");
+            }
+        }
         private Rectangle FreqRect { get { return new Rectangle(60, 0, Width - 60 - 58, Height); } }
 
         /// <summary>Schrittweite (Hz) der Ziffer unter x im Frequenztext „145.600.00“; 0 = keine Ziffer.</summary>
@@ -414,7 +432,7 @@ namespace Ft991aBackup
         protected override void OnMouseEnter(EventArgs e)
         {
             base.OnMouseEnter(e);
-            tip.SetToolTip(this, L.T("Klick auf die Frequenz: eingeben  ·  Mausrad über einer Ziffer: abstimmen  ·  Klick auf die Betriebsart: wählen"));
+            tip.SetToolTip(this, L.T("Klick auf die Frequenz: eingeben  ·  Mausrad über einer Ziffer: abstimmen  ·  Klick auf die Betriebsart: wählen") + (FilterText.Length > 0 ? "  ·  " + L.T("Klick auf den Filter: wählen") : ""));
         }
 
         protected override void OnMouseWheel(MouseEventArgs e)
@@ -433,8 +451,27 @@ namespace Ft991aBackup
         {
             base.OnMouseClick(e);
             if (!On || e.Button != MouseButtons.Left) return;
-            if (ModeRect.Contains(e.Location)) ShowModeMenu();
+            if (FilterRect.Contains(e.Location)) ShowFilterMenu();
+            else if (ModeRect.Contains(e.Location)) ShowModeMenu();
             else if (FreqRect.Contains(e.Location)) BeginEdit();
+        }
+
+        private void ShowFilterMenu()
+        {
+            var rig = RigProfiles.Current;
+            modeMenu.Renderer = new ToolStripProfessionalRenderer(new ThemedColorTable());
+            modeMenu.Items.Clear();
+            modeMenu.BackColor = Theme.Current.Surface;
+            foreach (var v in rig.FilterChoices(status.Mode))
+            {
+                bool cur = v == filter;
+                string value = v;
+                var it = new ToolStripMenuItem(FilterWidth.FilterText(status.Mode, v)) { Checked = cur, ForeColor = cur ? Theme.Current.Accent : Theme.Current.Text };
+                if (cur) it.Font = new Font(modeMenu.Font, FontStyle.Bold);
+                it.Click += (s, e) => FilterSelected?.Invoke(value);
+                modeMenu.Items.Add(it);
+            }
+            if (modeMenu.Items.Count > 0) modeMenu.Show(this, new Point(Width - 58, Height));
         }
 
         private void ShowModeMenu()
@@ -442,10 +479,10 @@ namespace Ft991aBackup
             modeMenu.Renderer = new ToolStripProfessionalRenderer(new ThemedColorTable());
             modeMenu.Items.Clear();
             modeMenu.BackColor = Theme.Current.Surface;
-            foreach (var m in RigProfiles.Current.ModeChoices ?? MemoryFields.ModeTexts)
+            foreach (var m in RigProfiles.Current.ModeChoices)
             {
                 bool cur = m == modeText;
-                var it = new ToolStripMenuItem(m) { Checked = cur, ForeColor = cur ? Theme.Current.Accent : Theme.Current.Text };
+                var it = new ToolStripMenuItem(RigProfiles.ModeName(m)) { Checked = cur, ForeColor = cur ? Theme.Current.Accent : Theme.Current.Text };
                 if (cur) it.Font = new Font(modeMenu.Font, FontStyle.Bold);
                 string mode = m;
                 it.Click += (s, e) => { var h = ModeSelected; if (h != null) h(mode); };
@@ -556,13 +593,21 @@ namespace Ft991aBackup
 
             // rechts: Mode
             bool meter = on && status.SMeter >= 0;
-            string modeShown = on ? modeText + " ▾" : "";
+            string filterShown = FilterText;
+            bool three = filterShown.Length > 0; // Betriebsart, Filter, Leistung untereinander
+            string modeShown = on ? RigProfiles.ModeName(modeText) + " ▾" : "";
             bool narrow = TextRenderer.MeasureText(g, modeShown, tag, Size.Empty, TextFormatFlags.NoPadding).Width > 58;
-            TextRenderer.DrawText(g, modeShown, narrow ? tagNarrow : tag, new Rectangle(Width - 60, meter ? 10 + dy : 0, 58, meter ? 18 : Height), acc,
+            TextRenderer.DrawText(g, modeShown, narrow ? tagNarrow : tag, three ? new Rectangle(Width - 60, 6, 58, 18) : new Rectangle(Width - 60, meter ? 10 + dy : 0, 58, meter ? 18 : Height), acc,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            if (three)
+            {
+                bool tight = TextRenderer.MeasureText(g, filterShown, small, Size.Empty, TextFormatFlags.NoPadding).Width > 56;
+                TextRenderer.DrawText(g, filterShown, tight ? tagNarrow : small, FilterRect, Color.FromArgb(200, 206, 214),
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            }
             // unter der Betriebsart die Sendeleistung (Signalstärke zeigt das S-Meter im Kopfbereich)
             if (meter && status.PowerW > 0)
-                TextRenderer.DrawText(g, status.PowerW + " W", small, new Rectangle(Width - 58, 31 + dy, 52, 14), Color.FromArgb(150, 158, 168),
+                TextRenderer.DrawText(g, status.PowerW + " W", small, new Rectangle(Width - 60, three ? 45 : 31 + dy, 58, 14), Color.FromArgb(150, 158, 168),
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
         }
 

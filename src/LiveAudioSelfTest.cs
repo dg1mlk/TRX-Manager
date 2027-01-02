@@ -342,6 +342,8 @@ namespace Ft991aBackup
                 Check(Keyed() == before && NothingStored(sim), "Rufton: trotz Sperre getastet oder Speicher geschrieben");
             }
             finally { live.Stop(); }
+            TxPlan Plan(char mode) => TxPlan.For(new RadioStatus { Valid = true, Mode = mode, FrequencyHz = 145600000, State = '1' }, TxJob.RepeaterCall());
+            Check("4AB".All(m => Plan(m) is { Error: null, Mode: 'A' }) && "12357".All(m => Plan(m).Error != null), "Rufton: Betriebsarten");
         }
 
         private static void Tones()

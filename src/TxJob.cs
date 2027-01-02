@@ -135,11 +135,11 @@ namespace Ft991aBackup
                 case '1': case '6': case '8': below = 3000; above = 0; break;    // LSB, RTTY-LSB, DATA-LSB
                 case '2': case '9': case 'C': below = 0; above = 3000; break;    // USB, RTTY-USB, DATA-USB
                 case '3': case '7': below = above = 250; break;                  // CW
-                case '5': case 'D': below = above = 3000; break;                 // AM
+                case '5': case 'D': case 'Z': below = above = 3000; break;       // AM, DATA-AM
                 case '4': case 'A': below = above = 8000; break;                 // FM, DATA-FM
-                case 'B': case 'E': below = above = 6250; break;                 // FM-N, C4FM
+                case 'B': case 'E': case 'V': below = above = 6250; break;       // FM-N, C4FM, DV
                 default:
-                    p.Error = L.F("Nicht gesendet: Betriebsart {0}.", MemoryFields.ModeText(st.Mode));
+                    p.Error = L.F("Nicht gesendet: Betriebsart {0}.", RigProfiles.ModeName(st.Mode));
                     return p;
             }
             bool shifted = shift is { Active: true };
@@ -158,8 +158,8 @@ namespace Ft991aBackup
             {
                 case '1': case '8': p.Mode = '8'; p.Lsb = true; break;
                 case '2': case 'C': p.Mode = 'C'; break;
-                case '4': case 'A': p.Mode = 'A'; break;
-                default: p.Error = L.F("Nicht gesendet: Mit dem Mikrofon am PC geht das nur in SSB und FM, nicht in {0}.", MemoryFields.ModeText(p.Mode)); break;
+                case '4': case 'B': case 'A': p.Mode = 'A'; break; // FM-N: der Filter und damit der schmale Hub bleibt
+                default: p.Error = L.F("Nicht gesendet: Mit dem Mikrofon am PC geht das nur in SSB und FM, nicht in {0}.", RigProfiles.ModeName(p.Mode)); break;
             }
             return p;
         }
@@ -170,7 +170,7 @@ namespace Ft991aBackup
             if (job.Manual)
             {
                 var manual = ForManual(st, shift);
-                if (job.ToneBurst && manual.Error == null && manual.Mode != '4' && manual.Mode != 'A') manual.Error = L.F("Nicht gesendet: Den Rufton gibt es nur in FM, nicht in {0}.", MemoryFields.ModeText(manual.Mode));
+                if (job.ToneBurst && manual.Error == null && manual.Mode != '4' && manual.Mode != 'B' && manual.Mode != 'A') manual.Error = L.F("Nicht gesendet: Den Rufton gibt es nur in FM, nicht in {0}.", MemoryFields.ModeText(manual.Mode));
                 return job.PcMicrophone && manual.Error == null ? WithDataMode(manual) : manual;
             }
             var p = new TxPlan { DialHz = st.FrequencyHz };
@@ -186,7 +186,7 @@ namespace Ft991aBackup
             }
             if (p.Mode == '\0' || (p.Lsb && job.UsbOnly))
             {
-                p.Error = L.F("{0} lässt sich in der Betriebsart {1} nicht senden – bitte USB bzw. DATA-USB einstellen.", job.Name, MemoryFields.ModeText(st.Mode));
+                p.Error = L.F("{0} lässt sich in der Betriebsart {1} nicht senden – bitte USB bzw. DATA-USB einstellen.", job.Name, RigProfiles.ModeName(st.Mode)).Replace("DATA-USB", RigProfiles.ModeName("DATA-USB"), StringComparison.Ordinal);
                 return p;
             }
             double lo = p.Lsb ? p.DialHz - job.HighHz : p.DialHz + job.LowHz, hi = p.Lsb ? p.DialHz - job.LowHz : p.DialHz + job.HighHz;

@@ -237,7 +237,7 @@ namespace Ft991aBackup
             if (theme != null) { r.DefaultCellStyle.ForeColor = theme.Muted; r.Cells[colValue.Index].Style.ForeColor = theme.Muted; }
         }
 
-        private void AddMemory(MemoryEntry m) { Add(Memories, memQuery, m.Label ?? m.Channel, m.Frequency, m.Mode, m.Name, m.Shift); }
+        private void AddMemory(MemoryEntry m) { Add(Memories, memQuery, m.Label ?? m.Channel, m.Frequency, rig.ModeName(m.Mode ?? ""), m.Name, m.Shift); }
 
         private static DataGridViewRow Add(DataGridView g, string query, params string[] cells)
         {

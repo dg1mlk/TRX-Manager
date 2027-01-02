@@ -23,6 +23,11 @@ namespace Ft991aBackup
         private readonly byte[] rx = new byte[256];
         /// <summary>Speicherbetrieb, nachdem das Programm einen Kanal aufgerufen hat (MCnnn → 08); IF meldet dann P7 = 1.</summary>
         private bool memoryMode;
+        /// <summary>Filter FIL1–3 vor dem Wechsel nach FM, WFM oder DV (dort hat die Nummer eine andere Bedeutung).</summary>
+        private byte filterBefore = 0x01;
+        /// <summary>Auf der alten Frequenz abgelehnte Betriebsart (WFM), gilt nur für die unmittelbar folgende Frequenz; '\0' = keine.</summary>
+        private char pendingMode;
+        private static bool OwnFilter(byte mode) { return mode == CivMode.Fm || mode == CivMode.Wfm || mode == CivMode.Dv; }
         private string memoryChannel = "001";
         /// <summary>Vom Programm eingestellte Speichergruppe (IC-705/IC-7110); -1 = unbekannt, das Gerät meldet sie nicht.</summary>
         private int memoryGroup = -1;
@@ -79,7 +84,7 @@ namespace Ft991aBackup
         {
             if (!profile.CanSwitchPower) return;
             DiscardInput();
-            memoryMode = false; memoryGroup = -1; MemoryKey = null; lastHz = -1; known.Clear();
+            memoryMode = false; memoryGroup = -1; MemoryKey = null; lastHz = -1; known.Clear(); filterBefore = 0x01; pendingMode = '\0';
             var frame = CivFrame.Build(profile.Address, CivFrame.Controller, 0x18, 0x01);
             LastSent = frame;
             port.WriteWake(frame);
@@ -214,6 +219,7 @@ namespace Ft991aBackup
                 if (!long.TryParse(c.Substring(2), NumberStyles.None, CultureInfo.InvariantCulture, out hz)) return "?;";
                 if (!SetTwice(Cat(new byte[] { 0x05 }, Bcd.FrequencyToBcd(hz)))) return "?;";
                 lastHz = hz;
+                if (pendingMode != '\0') SetMode(pendingMode);
                 return null;
             }
             if (c == "MD0") { char m = ReadMode(); return m != '\0' ? "MD0" + m + ";" : null; }
@@ -391,23 +397,44 @@ namespace Ft991aBackup
             var m = ReadModeRaw();
             if (m == null) return '\0';
             var data = CivMode.HasDataMode(m[0]) ? ReadDataMode() : false;
-            return data == null ? '\0' : CivMode.FromCiv(m[0], data.Value); // keine Antwort: unbekannt, nicht „ohne Datenmodus“
+            return data == null ? '\0' : CivMode.FromCiv(m[0], data.Value, m.Length >= 2 ? m[1] : (byte)0); // keine Antwort: unbekannt, nicht „ohne Datenmodus“
         }
 
         /// <summary>
         /// Betriebsart setzen: 06 &lt;Mode&gt; &lt;Filter&gt; (der eingestellte Filter FIL1–3 bleibt), danach in SSB/AM/FM
         /// den Datenmodus mit 1A 06 &lt;00|01&gt; &lt;Filter&gt; (aus: 00 00). // ungeprüft am Gerät (1A 06 mit Filterbyte)
+        /// In FM bestimmt der Filter auch den Hub: FM = FIL1, FM-N = FIL2 (FIL3 bleibt). Danach gilt wieder der Filter von vorher, damit SSB
+        /// oder CW nicht schmal bleibt. DV und WFM ohne Filterangabe: Das Gerät nimmt den Standardfilter der Betriebsart.
         /// </summary>
         private bool SetMode(char code)
         {
             byte mode; bool data;
+            pendingMode = '\0';
             if (!CivMode.ToCiv(code, out mode, out data)) return false;
             var cur = ReadModeRaw();
             if (cur == null) return false; // Filter unbekannt: lieber nichts umstellen, als FIL2 oder FIL3 auf FIL1 zu verstellen
             byte fil = cur.Length >= 2 && cur[1] >= 1 && cur[1] <= 3 ? cur[1] : (byte)0x01;
-            if (!SetTwice(0x06, mode, fil)) return false;
+            bool ownBefore = OwnFilter(cur[0]);
+            if (!ownBefore) filterBefore = fil;
+            if (mode == CivMode.Dv || mode == CivMode.Wfm)
+            {
+                if (cur[0] == mode || SetTwice(0x06, mode)) return true;
+                pendingMode = code; // WFM geht womöglich nur im UKW-Bereich: mit der nächsten Frequenz noch einmal
+                return false;
+            }
+            if (code == '4') fil = 0x01;
+            else if (code == 'B') fil = CivMode.IsNarrowFm(cur[0], fil) ? fil : (byte)0x02;
+            else if (ownBefore && mode != cur[0]) fil = mode == CivMode.Fm ? (byte)0x01 : filterBefore;
+            if (!SetTwice(0x06, mode, fil))
+            {
+                if (cur[0] == CivMode.Wfm) pendingMode = code;
+                return false;
+            }
             if (!CivMode.HasDataMode(mode)) return true;
-            return SetTwice(0x1A, 0x06, data ? (byte)0x01 : (byte)0x00, data ? fil : (byte)0x00);
+            if (data) return SetTwice(0x1A, 0x06, 0x01, fil);
+            if (ReadDataMode() == false) return true;
+            // „Datenmodus aus“ verlangt 00 als Filter: danach den gewünschten Filter noch einmal setzen, sonst kann das Gerät auf einen anderen springen
+            return SetTwice(0x1A, 0x06, 0x00, 0x00) && SetTwice(0x06, mode, fil);
         }
 
         private string ReadIf()
