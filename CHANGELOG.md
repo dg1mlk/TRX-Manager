@@ -19,6 +19,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Zur Auswahl stehen nur noch Betriebsarten, die das Gerät kann: bei Icom und Kenwood zum Beispiel kein C4FM und (außer beim IC-R8500) kein AM-N. Die Namen sind die vom Gerät, etwa CW-R und USB-D bei Icom oder FSK beim TS-590S.
 
 ### Behoben
+- Live-Betrieb: Die Wahl von Band und Betriebsart in der aufklappbaren Liste blieb oft ohne Wirkung. Jede Meldung des Geräts setzte die offene Liste auf das bisherige Band zurück, und der Klick ging verloren. Die Liste bleibt jetzt stehen, die Wahl ist sofort zu sehen. Wechselt das Gerät nicht, sagt das Programm es. Zur Wahl stehen nur Bänder, die das Gerät empfängt.
 - Senden über Relais mit Ablage (Icom): Nach dem Umschalten in den Datenmodus (PTT mit dem PC-Mikrofon, Rufton) prüft das Programm die Ablage noch einmal und sendet nicht, wenn das Gerät sie geändert hat. Gleich nach dem Tasten, auch mit dem Knopf TX, fragt es die Sendefrequenz ab und bricht ab, bevor ein Ton vom PC hinausgeht, wenn das Gerät auf einer anderen Frequenz sendet. Die Meldung nennt beide Frequenzen.
 - Der Rufton 1750 Hz geht kräftiger hinaus (6 dB), damit Relais ihn sicherer erkennen.
 - Während des Sendens mit Ablage oder Split zeigt die Frequenzanzeige oben die Sendefrequenz. Bisher blieb dort die Empfangsfrequenz stehen, als wirke die Ablage nicht.

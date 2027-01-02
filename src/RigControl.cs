@@ -301,7 +301,7 @@ namespace Ft991aBackup
             return (hz / 1000000.0).ToString("0.000###", System.Globalization.CultureInfo.GetCultureInfo("de-DE"));
         }
 
-        private void Say(string s)
+        internal void Say(string s)
         {
             var h = Info; if (h != null) h(s);
         }
