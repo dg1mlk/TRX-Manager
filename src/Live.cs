@@ -567,6 +567,7 @@ namespace Ft991aBackup
             var result = new TxResult();
             RadioStatus before = null;
             bool changed = false;
+            TxMeters measured = null;
             SatTxLink sat = null;
             // Anzeige „TX“ sofort mit dem Tasten und mit dem Ende umschalten, nicht erst bei der nächsten Abfrage
             Action<bool, bool> report = (on, unconfirmed) =>
@@ -687,6 +688,7 @@ namespace Ft991aBackup
                         report(true, false);
                         int released = 0;
                         int watch = 0;
+                        if (job.Manual) measured = new TxMeters(job, plan.Mode);
                         while (!Ending(s, job))
                         {
                             double left = limit * 1000 - clock.ElapsedMilliseconds;
@@ -715,8 +717,10 @@ namespace Ft991aBackup
                             }
                             var tx = new RadioStatus { Valid = true, Channel = st.Channel, MemoryKey = st.MemoryKey, FrequencyHz = st.FrequencyHz, Mode = st.Mode, State = st.State, SMeter = 0, PowerW = powerW, Transmitting = OnAir(keyed) ?? true, DataMod = mod, Shift = txShift };
                             tx.PoRaw = ReadMeter(radio, "RM5");
+                            if (measured != null && tx.PoRaw < 0 && !Ending(s, job)) tx.PoRaw = ReadMeter(radio, "RM5"); // über WLAN geht gelegentlich eine Antwort verloren
                             if (!Ending(s, job)) tx.SwrRaw = ReadMeter(radio, "RM6");
                             if (!Ending(s, job)) tx.AlcRaw = ReadMeter(radio, "RM4");
+                            if (measured != null && !Ending(s, job) && measured.Feed(tx) is { } hint) log("⚠ " + hint);
                             // nach einem Aussetzer beim Senden wieder grün, sobald eine Antwort kommt
                             if (!s.LiveOk && (OnAir(keyed).HasValue || tx.PoRaw >= 0 || tx.SwrRaw >= 0 || tx.AlcRaw >= 0)) Raise(s, true, "Live");
                             if (s == session) { var sh = StatusChanged; if (sh != null) sh(tx); }
@@ -731,7 +735,7 @@ namespace Ft991aBackup
                         result.MayStillTransmit = !Unkey(radio);
                         Release.Set(result.MayStillTransmit);
                         if (result.MayStillTransmit) log("⚠ " + L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!"));
-                        else log("▼ " + L.T("Senden beendet, Empfang."));
+                        else log("▼ " + L.T("Senden beendet, Empfang.") + (measured == null ? "" : "  ·  " + measured.Summary));
                         report(result.MayStillTransmit, result.MayStillTransmit);
                         if (result.MayStillTransmit && s.VoxAfterTx) RefuseVox(s, L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!"));
                     }

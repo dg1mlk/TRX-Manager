@@ -2192,7 +2192,7 @@ namespace Ft991aBackup
             if (bandScope != null && st.Valid) { bandScope.MarkerHz = st.FrequencyHz; bandScope.Transmitting = st.Transmitting; }
             if (liveAudio != null) liveAudio.ShowStatus(st);
             meter.SetValues(true, st.SMeter, st.PoRaw, st.SwrRaw, st.AlcRaw, st.FrequencyHz, st.Transmitting);
-            meterBars.SetValues(true, st.PoRaw, st.SwrRaw, st.AlcRaw, st.Transmitting);
+            meterBars.SetValues(true, st.PoRaw, st.SwrRaw, st.AlcRaw, st.Transmitting, st.FrequencyHz);
         }
 
         private void OnLiveValue(string k, string v)

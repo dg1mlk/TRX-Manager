@@ -74,6 +74,9 @@ namespace Ft991aBackup
         /// <summary>Gerät ist auf Senden. Darf nicht warten (läuft auf dem Thread der Verbindung).</summary>
         public Action? Keyed;
 
+        /// <summary>Hinweis während des Sendens (Gerät meldet keine Leistung), null = erledigt. Darf nicht warten.</summary>
+        internal Action<string?>? Notice;
+
         internal readonly ManualResetEvent ReleaseSignal = new ManualResetEvent(false);
         private readonly TaskCompletionSource<TxResult> done = new TaskCompletionSource<TxResult>(TaskCreationOptions.RunContinuationsAsynchronously);
 

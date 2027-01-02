@@ -38,6 +38,9 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
     /// <summary>Das Gerät sendet.</summary>
     internal bool Keyed { get { lock (gate) return job is not null && keyed; } }
 
+    /// <summary>Hinweis vom Gerät während des Sendens, z. B. keine Leistung; null = keiner.</summary>
+    internal string? Notice { get; private set; }
+
     /// <summary>So lange geht noch der Rufton hinaus, 0 = keiner.</summary>
     internal double CallLeft { get { lock (gate) return job is null || ending ? 0 : call / (double)IcomNetAudio.SampleRate; } }
 
@@ -67,6 +70,8 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
             call = repeaterCall ? (int)(CallSeconds * IcomNetAudio.SampleRate) : 0;
             (keyed, ending, error, converter) = (false, false, null, null);
             pending.Clear();
+            Notice = null;
+            mine.Notice = text => { lock (gate) if (job == mine) Notice = text; };
             mine.Keyed = () => { lock (gate) { if (job != mine) return; keyed = true; lastBlock = Environment.TickCount64; } if (repeaterCall) _ = Task.Run(() => PlayCall(mine)); };
         }
         try
