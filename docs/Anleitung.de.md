@@ -420,7 +420,11 @@ Der Reiter zeigt, wann in den nächsten 24 Stunden Amateurfunksatelliten über d
 
 **Gehört:** „20 von 21“ heißt: 20 von 21 Meldungen der letzten 24 Stunden sagen, dass der Satellit gehört wurde. Die Meldungen schreiben Funkamateure aus aller Welt auf status.amsat.org. Ein Strich bedeutet: keine Meldung.
 
-**Rechts:** Die Himmelskarte zeigt den Weg des gewählten Satelliten, Norden oben, der äußere Kreis ist der Horizont, die Mitte der Himmel genau über dir. Der Punkt ist der Aufgang, der Pfeil der Untergang. Während des Überflugs stehen darunter Richtung und Höhe für die Antenne. Hat ein Satellit mehrere Aussendungen (ISS, AO-7), wählst du sie darunter aus. Vorgewählt ist die, die zuletzt am häufigsten gehört wurde.
+**Erdkugel:** Rechts siehst du die Erde mit deinem Standort (orange) in der Mitte. Die dicke Linie ist der Weg des Satelliten, solange du ihn hören kannst, gepunktet der Weg davor und danach. Der Punkt ist der Satellit selbst, der Kreis um ihn das Gebiet, in dem er gerade über dem Horizont steht: Liegt dein Standort darin, ist er hörbar. Der dunkle Teil ist die Nachtseite. Ziehen dreht die Kugel, das Mausrad vergrößert, ein Doppelklick stellt sie zurück. Ist der Satellit noch auf der anderen Seite der Erde, siehst du ihn erst nach dem Drehen.
+
+**Himmel:** Die kleine Karte daneben ist für die Antenne: Norden oben, der äußere Kreis ist der Horizont, die Mitte der Himmel genau über dir. Der Punkt ist der Aufgang, der Pfeil der Untergang. Ein Klick darauf tauscht beide Karten, das Programm merkt sich die Wahl. Während des Überflugs stehen darunter Richtung und Höhe für die Antenne.
+
+**Aussendung:** Hat ein Satellit mehrere Aussendungen (ISS, AO-7), wählst du sie darunter aus. Vorgewählt ist die, die zuletzt am häufigsten gehört wurde.
 
 **Einstellen:** Der Knopf **„Am … einstellen“** oder ein Doppelklick auf die Zeile setzt Empfangsfrequenz und Betriebsart. Danach führt das Programm die Frequenz bis zum Untergang dem Doppler nach, auch wenn du in einen anderen Reiter wechselst, etwa nach Digital für SSTV von der ISS. Du kannst schon vor dem Aufgang einstellen.
 - **SSB/CW-Umsetzer** sind 20 bis 100 kHz breit. Die Stelle darin wählst du mit dem Regler, mit dem Mausrad auf der Frequenz im Kopf oder mit dem Abstimmknopf am Gerät. Das Programm merkt das und führt ab da nach.

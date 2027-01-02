@@ -71,6 +71,7 @@ namespace Ft991aBackup.Satellites
         {
             (ok, log) = (true, o);
             Orbits();
+            Earth();
             Doppler();
             Feed().GetAwaiter().GetResult();
             Page();
@@ -109,6 +110,48 @@ namespace Ft991aBackup.Satellites
             {
                 var x = SatellitePage.Columns(width);
                 Check("Spalten bei Breite " + width, x.Zip(x.Skip(1), (a, b) => b >= a).All(g => g) && x[^1] <= width);
+            }
+        }
+
+        /// <summary>Erdkugel: Ort unter dem Satelliten, Hörbereich, Sonne und gefüllte Flächen aus mehreren Blickrichtungen.</summary>
+        private static void Earth()
+        {
+            foreach (var e in Samples)
+            {
+                var orbit = new Sgp4(e);
+                var at = orbit.Below(Utc(31, 18, 0));
+                Check("unter dem Satelliten " + e.Name, at is { } p && orbit.At(Utc(31, 18, 0), new Observer(p.Lat, p.Lon)) is { Elevation: > 89.5 } up && Math.Abs(up.RangeKm - p.HeightKm) < 25);
+            }
+            var rs44 = new Sgp4(Samples.First(s => s.Name == "RS-44"));
+            var pass = PassFinder.Find(rs44, new Observer(48.6458, 11.2917), Utc(31, 17, 30), Utc(31, 18, 0), 10).Single();
+            var rise = rs44.Below(pass.Rise)!.Value;
+            Check("Hörbereich beim Aufgang", Math.Abs(Globe.Distance(rise, new GeoPoint(48.6458, 11.2917)) - rise.Footprint) < 0.4);
+            var sun = Globe.Sun(Utc(31, 12, 0));
+            Check("Sonnenstand: " + sun, Math.Abs(sun.Lat + 23.1) < 0.2 && Math.Abs(sun.Lon - 0.75) < 0.5);
+
+            var sea = Color.FromArgb(0, 0, 200);
+            var land = Color.FromArgb(0, 200, 0);
+            (string Name, double Lat, double Lon, bool Land)[] places =
+            {
+                ("Bayern", 48.6, 11.3, true), ("Sahara", 22, 10, true), ("Sibirien", 62, 100, true), ("Alice Springs", -24, 134, true), ("Südpol", -88, 20, true), ("Brasilien", -10, -52, true),
+                ("Atlantik", 35, -40, false), ("Pazifik", 0, -150, false), ("Nordpol", 89, 0, false), ("Indischer Ozean", -30, 80, false), ("Kaspisches Meer", 41.5, 50.8, false), ("Datumsgrenze", 0, 179.9, false)
+            };
+            using var image = new Bitmap(301, 301);
+            using var g = Graphics.FromImage(image);
+            foreach (var middle in new GeoPoint[] { new(48.6, 11.3), new(-35, 149), new(0, -150), new(85, 0), new(-85, 0), new(10, 100), new(-20, 180) })
+            {
+                g.Clear(Color.Black);
+                var globe = new Globe(middle, 150, 150, 149);
+                globe.Ground(g, sea, land, Color.Transparent);
+                Check("Ecke bleibt frei", image.GetPixel(5, 5).ToArgb() == Color.Black.ToArgb());
+                foreach (var p in places)
+                {
+                    var spot = new GeoPoint(p.Lat, p.Lon);
+                    if (!globe.Project(spot, out var at) || Globe.Distance(spot, middle) > 75) continue;
+                    var c = image.GetPixel((int)Math.Round(at.X), (int)Math.Round(at.Y));
+                    Check($"{p.Name} von {middle.Lat}/{middle.Lon}: {c}", (c.G > c.B) == p.Land);
+                    Check("Ort und zurück", globe.At(at) is { } back && Globe.Distance(back, spot) < 0.1);
+                }
             }
         }
 
