@@ -559,8 +559,8 @@ internal static class TransmitSelfTest
             }
         }
         // Betriebsart, Band und Haken: immer oben fest (nicht im rollenden Bereich) und auch in schmalen Fenstern nicht abgeschnitten
-        // extra: Zusatz neben den Betriebsarten, 1 = „DXpedition“ (FT8), 2 = Geschwindigkeit (JS8), 0 = keiner
-        foreach (var (width, height, extra) in new[] { (1140, 560, 0), (860, 300, 0), (1533, 560, 1), (1140, 560, 1), (860, 300, 1), (1533, 560, 2), (1140, 560, 2), (860, 300, 2) })
+        // extra: Zusatz neben den Betriebsarten, 1 = „DXpedition“ (FT8), 2 = Geschwindigkeit (JS8), 3 = „Contest“ (RTTY), 0 = keiner
+        foreach (var (width, height, extra) in new[] { (1140, 560, 0), (860, 300, 0), (1533, 560, 1), (1140, 560, 1), (860, 300, 1), (1533, 560, 2), (1140, 560, 2), (860, 300, 2), (1533, 560, 3), (1140, 560, 3), (860, 300, 3) })
         {
             using var page = new DigitalPage(new RigControl(() => null)) { Dock = System.Windows.Forms.DockStyle.None, Width = width, Height = height };
             page.ApplyTheme();
@@ -570,7 +570,7 @@ internal static class TransmitSelfTest
             ((ModeRow)top).Extra = extra > 0 ? all[1 + extra] : null;
             var shown = all.Take(2).ToList();
             if (extra > 0) shown.Add(all[1 + extra]);
-            Check(top.Parent == page && top.Top == 0 && top.Controls.Count == 4 && top.Controls[0].Controls.Count == DigitalPresets.Modes.Length, $"Digital {width}×{height}: Betriebsartwahl nicht fest oben");
+            Check(top.Parent == page && top.Top == 0 && top.Controls.Count == 5 && top.Controls[0].Controls.Count == DigitalPresets.Modes.Length, $"Digital {width}×{height}: Betriebsartwahl nicht fest oben");
             foreach (var c in shown)
                 Check(c.Left >= 0 && c.Right <= top.Width && c.Bottom <= top.Height, $"Digital {width}×{height}: „{c.Text}“ abgeschnitten");
             foreach (var part in shown)

@@ -46,7 +46,7 @@ namespace Ft991aBackup.Contests
     /// <summary>DOK, CQ-Zone und Angaben für die Cabrillo-Datei. Nichts ist vorbelegt.</summary>
     internal sealed class ContestSetupDialog : ContestDialog
     {
-        internal readonly TextBox Dok = Box(110, 6), Zone = Box(60, 2), Operator = Box(260, 60);
+        internal readonly TextBox Dok = Box(110, 10), Zone = Box(60, 2), Operator = Box(260, 60);
         internal readonly ModernCombo Power = new() { Width = Px(260) }, Help = new() { Width = Px(260) };
         private static readonly string[] Powers = { "", "QRP", "LOW", "HIGH" }, Helps = { "", "NON-ASSISTED", "ASSISTED" };
 
@@ -92,7 +92,7 @@ namespace Ft991aBackup.Contests
 
         private void Check()
         {
-            bool dok = Regex.IsMatch(Dok.Text.Trim(), "^[A-Z0-9]{0,6}$"), zone = Zone.Text.Trim().Length == 0 || int.TryParse(Zone.Text, NumberStyles.None, CultureInfo.InvariantCulture, out int z) && z is >= 1 and <= 40;
+            bool dok = Regex.IsMatch(Dok.Text.Trim(), "^[A-Z0-9]{0,10}$"), zone = Zone.Text.Trim().Length == 0 || int.TryParse(Zone.Text, NumberStyles.None, CultureInfo.InvariantCulture, out int z) && z is >= 1 and <= 40;
             Problem.Text = !dok ? L.T("Ein DOK hat nur Buchstaben und Ziffern.") : !zone ? L.T("CQ-Zonen gehen von 1 bis 40.") : "";
             Apply.Enabled = dok && zone;
         }

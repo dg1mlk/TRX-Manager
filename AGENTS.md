@@ -88,6 +88,9 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
   Neue Befehle, die das Gerät auf eine andere Frequenz stellen, in `EndsScan` eintragen. Während er sucht, wird nicht getastet, nur beendet.
 - **Conteste (`src/Contests`):** Termine nur nach Regel rechnen (`ContestList`), jeden Eintrag gegen die Ausschreibung des Veranstalters prüfen und dorthin verlinken. Keine Kalender
   übernehmen oder abrufen (DARC nur mit Einwilligung, WA7BNM nur mit Vertrag). Einmal im Jahr nachprüfen: Abweichungen in `Moved`, Stand in `Checked`.
+- **RTTY-Contest-Modus (`RttyContest*`, `ContestState`):** Ein Druck auf F1 bis F8 ist genau eine Sendung, nur über `DigitalTransmitPanel.SendPrepared`; nichts sendet oder wiederholt von selbst, auch kein
+  Klick und keine gehaltene Taste. F3 trägt erst nach vollständiger Sendung ein. Nummer und Doppelte kommen immer aus dem Logbuch (`CONTEST_ID`), Übung und Simulation tragen keine Kennung.
+  Neuer Contest: Austausch und Cabrillo-Name (`LogName`) an der Ausschreibung prüfen.
 - **Satelliten (`src/Satellites`):** `DopplerTracker` verstellt nach „Einstellen“ die Frequenz von selbst und nur über `RigControl.SetFrequencyQuick`;
   er hört auf, sobald jemand weit weg stellt. Wer außerhalb von `RigControl.Tune`/`SetFrequencyQuick` Frequenzen schickt, umgeht das Ereignis `Commanded`, daher nicht tun.
   Senden (Entscheidung DG1MLK 2027-01-02): Erst der Klick auf „Senden vorbereiten“ stellt den anderen VFO ein und schaltet Split ein (`LiveSatellite.cs`, `TxGuard.WithSplitWrite`, nur `RigProfile.HasSplitVfo`),

@@ -5,6 +5,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 ## Unveröffentlicht
 
 ### Neu
+- RTTY: Neuer Contest-Modus, im Reiter Digital mit „Contest“ neben den Betriebsarten. Er kennt sieben Conteste (ARRL RTTY Roundup, DARC RTTY-Kurz, BARTG Sprint und HF, CQ WPX, CQ WW und WAE RTTY) mit Austausch und laufender Nummer. Fertige Texte liegen auf F1 bis F8: Ein Druck sendet sofort, Esc hält an. Ein Klick in den empfangenen Text übernimmt Rufzeichen und Nummer, auf dem Band schon gearbeitete Stationen sind durchgestrichen. Die Kontakte stehen im Contest-Log und im normalen Logbuch, am Ende entsteht eine Cabrillo-Datei zum Hochladen. Mit simuliertem Gerät geprüft, noch nicht am Funkgerät.
+- Conteste: Der BARTG Sprint steht jetzt im Kalender.
 - CW, RTTY, PSK31, MFSK und Olivia: Neue Schaltfläche „Text“ neben „CQ“ für einen eigenen Text. Beim ersten Klick wird er eingegeben und gespeichert, danach setzt ihn ein Klick in das Sendefeld. Gesendet wird erst mit „Senden“. „✎“ daneben ändert ihn. Was die gewählte Betriebsart nicht senden kann, steht schon bei der Eingabe da.
 
 ## [0.26] – 2027-01-02

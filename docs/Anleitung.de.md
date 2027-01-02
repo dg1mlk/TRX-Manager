@@ -241,7 +241,7 @@ Der Reiter dekodiert digitale Betriebsarten aus dem Empfangston des FT-991A. CW,
 **Anzeige:**
 - **Spektrum und Wasserfall** des Empfangstons: grüne Linie, darunter der Wasserfall von Dunkelblau (kein Signal) über Blau, Hellblau und Gelb bis Rot (stark), mit denselben Farben wie im Kopf und im Band-Scope. Ein **Klick ins Spektrum** übernimmt die angeklickte Tonfrequenz für den Decoder (CW-Ton, RTTY-Mitte, PSK31-Ton, in der Automatik als Suchhilfe). Die gelbe Linie zeigt die Stelle. Oben rechts im Spektrum steht das **Tempo**: „langsam“ (20 Sekunden im Wasserfall, ruhige Kurve), „mittel“ (10 Sekunden, voreingestellt) oder „schnell“ (rund 6 Sekunden, ohne Mittelung). Es bleibt gespeichert und ändert nichts an den Decodern.
 - **Automatik:** Das Programm erkennt CW, RTTY, Wetterfax, SSTV und WSPR selbst. „Erkennung neu starten“ beginnt von vorn, z. B. nach einem Frequenzwechsel. Bei WSPR, FT8, FT4 und JS8 gibt es den Knopf nicht, dort beginnt die Auswertung in jedem Takt neu.
-- **RTTY:** Die Lage von Mark und Space richtet sich nach dem Seitenband am Gerät (LSB oder USB) und nach der Art des Signals: Amateurfunk (170 Hz) oder DWD (450 Hz). In der Automatik erkennt das Programm sie am Signal.
+- **RTTY:** Die Lage von Mark und Space richtet sich nach dem Seitenband am Gerät (LSB oder USB) und nach der Art des Signals: Amateurfunk (170 Hz) oder DWD (450 Hz). In der Automatik erkennt das Programm sie am Signal. Für Conteste gibt es neben den Betriebsarten den Knopf **„Contest“**, siehe „RTTY-Contest“ weiter unten.
 - **PSK31:** Signal im Spektrum anklicken. Der Decoder führt die Frequenz um bis zu ±80 Hz nach.
 - **MFSK und Olivia:** die Mitte des Signals anklicken, zwei Linien zeigen seine Breite; bis etwa 45 Hz (MFSK) bzw. 70 Hz (Olivia) daneben ist in Ordnung. Das Feld **„Variante“** muss zur Gegenstation passen und gilt für Empfang und Senden: bei MFSK 16, 32 oder 64, bei Olivia Zahl der Töne / Bandbreite (üblich 8/250). Wegen des Fehlerschutzes erscheint der Text einige Sekunden später. Das Gerät muss im oberen Seitenband stehen. Bilder innerhalb von MFSK liest das Programm nicht.
 - **FT8:** Der Decoder wertet alle 15 Sekunden den ganzen Bereich 200–3000 Hz aus, kein Anklicken nötig. Die Meldungen stehen im Unterreiter **Meldungen** als Tabelle: Uhrzeit (UTC), Signal-Rausch-Abstand in dB (bezogen auf 2500 Hz wie bei WSJT-X), Zeitversatz DT in Sekunden, Tonfrequenz, Text und – mit eigenem Locator – Entfernung und Richtung zum Locator in der Meldung. In breiten Listen steht dazwischen das Land des Absenders, bestimmt aus dem Rufzeichen. CQ-Rufe sind grün. Geht die PC-Uhr mehr als eine halbe Sekunde falsch (Abfrage eines Zeitservers), erscheint über den Ergebnissen ein roter Hinweis mit dem Knopf **„Zeit korrigieren“**. Er stellt die Zeit nur für das Programm, die Windows-Uhr bleibt unverändert.
@@ -330,6 +330,18 @@ JS8 überträgt freie Texte mit fast derselben Empfindlichkeit wie FT8. Lange Me
 - **Senden:** Im Textfeld steht vorher, wie viele Teile es werden und wie lange das dauert, z. B. „4 Teile · 1:00“; erlaubt sind höchstens 5 Minuten. Ein Klick auf „Senden“ schickt alle Teile hintereinander, zwischen den Teilen geht das Gerät kurz auf Empfang. „Stopp (Esc)“ beendet die ganze Meldung sofort. Sie endet auch, wenn Frequenz oder Betriebsart gewechselt werden oder das SWR über 3 steigt. Umlaute gehen als AE, OE, UE hinaus, alles in Großbuchstaben. Das eigene Rufzeichen fügt JS8 selbst hinzu.
 - **Keine Automatik:** Das Programm antwortet nicht von selbst auf Anfragen und sendet keine Lebenszeichen. Das Weiterleiten von Nachrichten und Relaisbetrieb gibt es nicht.
 
+**RTTY-Contest:**
+- RTTY wählen und daneben auf **„Contest“** klicken. Die Frequenztabelle macht dann Platz für Empfang, Kontakt, Texte und Contest-Log. Ein zweiter Klick oder eine andere Betriebsart beendet den Modus, beim Programmstart ist er aus.
+- **Contest wählen:** Vorgeschlagen wird der laufende oder der nächste. Daneben stehen die Restzeit und was du gibst. In den **„Contest-Einstellungen“** trägst du einmal deinen DOK, deine CQ-Zone und die Angaben für die Cabrillo-Datei ein, sofern der Contest sie braucht.
+- **F1 bis F8 senden sofort.** Ein Druck auf die Taste oder ein Klick auf das Feld ist eine Sendung, **Esc** hält sie an. Eine gehaltene Taste sendet nicht noch einmal, von selbst geht nichts hinaus. Fehlt eine Angabe, sendet das Programm nicht und sagt, was fehlt. F1 ist im Contest-Modus CQ, die Hilfe öffnet dann der Knopf „Hilfe“ oben.
+- **Ablauf, wenn du CQ rufst:** F1 ruft CQ. Ein Klick auf das Rufzeichen im Empfang übernimmt es, F2 gibt Rapport und Nummer. Ein Klick auf die empfangene Nummer trägt sie ein, F3 bestätigt und schreibt den Kontakt nach der vollständigen Sendung ins Log. Unter **„Ich suche“** liegen eigene Texte; F3 trägt dort nur ein, ohne zu senden. **Strg + Enter** trägt immer ohne Sendung ein.
+- **Laufende Nummer:** Sie steht unter „Gegeben“ und zählt weiter, sobald der Kontakt im Log steht. Sie kommt aus dem Logbuch und stimmt deshalb auch nach einem Neustart.
+- **Farben im Empfang:** Neue Rufzeichen sind grün, auf diesem Band schon gearbeitete durchgestrichen, deine Sendungen gelb. Vor einer doppelten Station warnt auch die Karte „Kontakt“, eintragen kannst du sie trotzdem.
+- **Texte ändern:** mit „Bearbeiten“. {MYCALL} ist dein Rufzeichen, {CALL} die Gegenstation, {EXCH} der Austausch.
+- **Cabrillo-Datei:** Nach dem Contest speichert sie das Programm aus dem Contest-Log, 14 Tage lang. Hochladen machst du selbst beim Veranstalter, dort steht auch die Frist. Sieh die Datei vorher durch, besonders Klasse und Contest-Namen.
+- **Üben:** Vor Beginn des Contests und mit simuliertem Gerät sind es Übungskontakte. Sie zählen nicht für den Contest; mit echtem Gerät stehen sie als normale Kontakte im Logbuch.
+- Punkte, Multiplikatoren und den QTC-Verkehr beim WAE berechnet oder führt das Programm nicht.
+
 **Tipps:**
 - Lautstärke: Am FT-991A regelt AF GAIN nur den Lautsprecher, nicht den USB-Ton. Den USB-Pegel stellen die Menüpunkte für den Datenausgang (DATA OUT LEVEL bzw. USB OUT LEVEL, siehe Reiter Menü-Einstellungen) ein.
 - WSPR braucht eine genau gehende PC-Uhr. Ausgewertet wird am Ende jedes 2-Minuten-Zyklus; die Statuszeile nennt die Uhrzeit. Beginnt der Empfang mitten in einem Zyklus, kommt die erste Auswertung erst nach dem nächsten vollen Zyklus.
@@ -341,7 +353,7 @@ Der Reiter zeigt alle eingetragenen Funkkontakte, die neuesten oben. Zeiten sind
 **Was von selbst eingetragen wird** (nur Kontakte aus dem Reiter Digital):
 - **FT8 und FT4:** sobald beide Rapporte ausgetauscht sind und RR73, RRR oder 73 gesendet oder empfangen wurde. Bricht der Kontakt vorher ab, entsteht kein Eintrag. Wiederholte Meldungen zählen nicht doppelt.
 - **JS8:** sobald einer von beiden 73 sendet und ihr euch vorher gegenseitig etwas geschickt habt. Rapporte stehen dabei, soweit sie ausgetauscht wurden.
-- **CW, RTTY, PSK31, MFSK und Olivia:** sobald du der gewählten Gegenstation 73 sendest. Den Rapport, den du erhalten hast, kennt das Programm dort nicht, bitte im Logbuch ergänzen.
+- **CW, RTTY, PSK31, MFSK und Olivia:** sobald du der gewählten Gegenstation 73 sendest. Den Rapport, den du erhalten hast, kennt das Programm dort nicht, bitte im Logbuch ergänzen. Im RTTY-Contest-Modus trägt F3 oder Strg + Enter ein, mit Austausch und Contest.
 - Eingetragen werden Rufzeichen, Beginn und Ende, Band, Frequenz, Betriebsart und Rapporte, dazu, soweit bekannt, Locator der Gegenstation, eigener Locator, Gerät und eingestellte Leistung. Bei FT8, FT4 und JS8 ist die Frequenz die Gerätefrequenz plus Sendeton.
 - Mit simuliertem Gerät wird nichts eingetragen.
 
@@ -482,7 +494,7 @@ Der Reiter zeigt, wann in den nächsten 24 Stunden Amateurfunksatelliten über d
 
 ## Conteste
 
-Der Reiter zeigt, welche Conteste laufen und welche kommen, und stellt das Gerät auf Band und Betriebsart ein. Er ist ein Kalender: Gesendet, gezählt und protokolliert wird hier nichts. Die grüne Zahl am Reiter sagt, wie viele Conteste gerade laufen.
+Der Reiter zeigt, welche Conteste laufen und welche kommen, und stellt das Gerät auf Band und Betriebsart ein. Er ist ein Kalender: Gesendet, gezählt und protokolliert wird hier nichts; für RTTY-Conteste gibt es dafür im Reiter Digital den Knopf „Contest“. Die grüne Zahl am Reiter sagt, wie viele Conteste gerade laufen.
 
 **Dieses Wochenende:** Jeder Balken ist ein Contest in Ortszeit, die rote Linie ist jetzt. Ab Montag früh steht hier das kommende Wochenende. Besteht ein Contest aus mehreren Abschnitten, hat er mehrere Balken.
 
@@ -624,7 +636,8 @@ Für ein vollständiges Abbild gibt es die SD-Karten-Sicherung am Gerät.
 **Für Rückfragen:** Das Protokoll unten enthält alle Meldungen; bei Problemen hilft ein Auszug davon.
 
 ## Tastenkürzel und Maus
-- **F1** – diese Hilfe, passend zum gerade offenen Reiter.
+- **F1** – diese Hilfe, passend zum gerade offenen Reiter (im RTTY-Contest-Modus sendet F1 stattdessen CQ).
+- **F1 bis F8, Strg + Enter** – nur im RTTY-Contest-Modus: Texte sofort senden, Kontakt ohne Sendung eintragen.
 - **Strg+1** bis **Strg+9** und **Strg+0** für den zehnten – Reiter wechseln, in der Reihenfolge der Leiste.
 - **Strg+F** – ins Suchfeld des Reiters springen, falls er eines hat.
 - **Strg+L** oder **Klick auf die Frequenz** (Kopfanzeige) – Frequenz eingeben, **Enter** stellt ein.

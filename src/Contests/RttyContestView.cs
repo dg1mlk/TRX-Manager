@@ -45,11 +45,11 @@ namespace Ft991aBackup.Contests
             if (title.Length == 0) return;
             const TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
             var t = Theme.Current;
-            int width = TextRenderer.MeasureText(title, TitleFont, Size.Empty, flags).Width, end = HintEnd > 0 ? HintEnd : Width - Pad;
+            int width = TextRenderer.MeasureText(title, TitleFont, Size.Empty, flags & ~TextFormatFlags.EndEllipsis).Width, end = HintEnd > 0 ? HintEnd : Width - Pad;
             TextRenderer.DrawText(e.Graphics, title, TitleFont, new Rectangle(Pad, 0, Math.Max(0, end - Pad), Head), t.Text, flags);
             int left = Pad + width + Px(14);
             // lieber weglassen als abgeschnitten zeigen
-            if (hint.Length > 0 && left + TextRenderer.MeasureText(hint, Small, Size.Empty, flags).Width <= end) TextRenderer.DrawText(e.Graphics, hint, Small, new Rectangle(left, 0, end - left, Head), t.Muted, flags);
+            if (hint.Length > 0 && left + TextRenderer.MeasureText(hint, Small, Size.Empty, flags & ~TextFormatFlags.EndEllipsis).Width <= end) TextRenderer.DrawText(e.Graphics, hint, Small, new Rectangle(left, 0, end - left, Head), t.Muted, flags);
         }
     }
 
@@ -57,7 +57,7 @@ namespace Ft991aBackup.Contests
     /// Empfangener und gesendeter Text. Neue Rufzeichen sind grün, auf diesem Band schon gearbeitete grau durchgestrichen, eigene Sendungen gelb unterlegt.
     /// Ein Klick auf ein Wort meldet es; gesendet wird dadurch nichts.
     /// </summary>
-    internal sealed class ContestText : ListBox
+    internal sealed class ContestFeed : ListBox
     {
         private const int MaxLines = 400;
         private sealed class Line(string text, bool own, string time) { internal string Text = text; internal readonly bool Own = own; internal readonly string Time = time; }
@@ -75,7 +75,7 @@ namespace Ft991aBackup.Contests
         /// <summary>Angeklicktes Wort und das Wort davor.</summary>
         internal event Action<string, string>? WordClicked;
 
-        internal ContestText()
+        internal ContestFeed()
         {
             DrawMode = DrawMode.OwnerDrawFixed;
             ItemHeight = Px(28);
@@ -123,7 +123,8 @@ namespace Ft991aBackup.Contests
             Finish(true);
         }
 
-        private static string Now => TimeSync.UtcNow.ToString("HH:mm", CultureInfo.InvariantCulture);
+        internal Func<DateTime> Clock = () => TimeSync.UtcNow.UtcDateTime;
+        private string Now => Clock().ToString("HH:mm", CultureInfo.InvariantCulture);
 
         private void AddLine(Line line)
         {
@@ -198,10 +199,10 @@ namespace Ft991aBackup.Contests
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
-            if (e.Button == MouseButtons.Left && WordAt(e.Location, out var row) is { } word) Click(row!.Line.Text, word);
+            if (e.Button == MouseButtons.Left && WordAt(e.Location, out var row) is { } word) Choose(row!.Line.Text, word);
         }
 
-        private void Click(string line, Word word)
+        private void Choose(string line, Word word)
         {
             string before = line[..word.At].Split(' ', StringSplitOptions.RemoveEmptyEntries).LastOrDefault() ?? "";
             WordClicked?.Invoke(word.Call.Length > 0 ? word.Call : Plain(word.Text), Plain(before));
@@ -213,7 +214,7 @@ namespace Ft991aBackup.Contests
         internal void TestClick(string word, int nth = 1)
         {
             var (row, found) = Items.Cast<Row>().Where(r => !r.Line.Own).SelectMany(r => r.Words.Select(w => (r, w))).Where(x => x.w.Text == word).Reverse().ElementAt(nth - 1);
-            Click(row.Line.Text, found);
+            Choose(row.Line.Text, found);
         }
         internal string[] Shown => lines.Select(l => (l.Own ? "TX " : "RX ") + l.Text.Trim()).ToArray();
 
@@ -300,7 +301,7 @@ namespace Ft991aBackup.Contests
 
         private readonly ContestCard receive = new(L.T("Empfang")) { Hint = L.T("Klick auf Rufzeichen oder Nummer übernimmt sie") }, contact = new(L.T("Kontakt")),
             keys = new(L.T("Texte")) { Hint = L.T("Ein Druck sendet sofort, Esc hält an") }, log = new(L.T("Contest-Log")), scope = new("");
-        internal readonly ContestText Feed = new();
+        internal readonly ContestFeed Feed = new();
         private readonly EmptyHint waiting, noContacts;
         private readonly Label legend = Note();
         internal readonly TextBox Call = Box(14), Rst = Box(3), Received = Box(12);
@@ -337,7 +338,7 @@ namespace Ft991aBackup.Contests
             waiting = new EmptyHint(L.T("Hier erscheint der empfangene Text. Stell zwei Linien im Spektrum mit einem Klick dazwischen ein."));
             noContacts = new EmptyHint(L.T("Noch kein Kontakt in diesem Contest."));
             receive.Controls.AddRange(new Control[] { waiting, Feed, legend });
-            legend.Text = L.T("grün = neu, grau durchgestrichen = auf diesem Band schon gearbeitet");
+            legend.Text = L.T("grün = neu, durchgestrichen = auf diesem Band schon gearbeitet");
             way.Controls.AddRange(new Control[] { calling, searching });
             contact.Controls.AddRange(new Control[] { way, callCaption, rstCaption, receivedCaption, givenCaption, callField, rstField, receivedField, given, about, expected, store, discard });
             expected.TextAlign = ContentAlignment.MiddleRight;
@@ -353,6 +354,7 @@ namespace Ft991aBackup.Contests
             foreach (var card in new[] { receive, contact, keys, scope, log }) card.Layout += (_, _) => Arrange(card);
 
             Feed.Worked = call => State.Worked(call, Band) is not null;
+            Feed.Clock = () => State.Now();
             Feed.WordClicked += Take;
             Call.TextChanged += (_, _) => ShowContact();
             Received.TextChanged += (_, _) => ShowContact();
@@ -421,18 +423,17 @@ namespace Ft991aBackup.Contests
             Renew(true);
         }
 
+        /// <summary>Eine laufende Sendung bleibt ungestört; gehört ein Kontakt dazu, kommt er danach trotzdem ins Log.</summary>
         internal void Stop()
         {
             On = false;
             clock.Stop();
-            pending = null;
-            ShowSending(0);
         }
 
         internal void Choose(Contest c)
         {
             if (c == State.Contest) return;
-            if (pending is not null) { transmit.CheckReady(); HeadChanged?.Invoke(); return; }
+            if (pending is not null) { transmit.CheckReady(); HeadChanged?.Invoke(); return; } // der Kontakt gehört noch zum bisherigen
             State.Choose(c);
             Setup.Set(("contest", c.Id));
             Clear();
@@ -575,12 +576,18 @@ namespace Ft991aBackup.Contests
         private void Store(QsoRecord entry)
         {
             bool counts = State.Counts;
-            if (Typed == entry.Call) Clear(); // inzwischen Neues bleibt stehen
+            if (On && Typed == entry.Call) Clear(); // inzwischen Neues bleibt stehen
             State.Add(entry);
+            if (counts && !State.Contacts.Any(r => r.Call == entry.Call && r.Start == entry.Start))
+            {
+                transmit.Warn(L.F("{0} steht mit dieser Uhrzeit schon im Logbuch und wurde nicht noch einmal eingetragen.", entry.Call));
+                Renew(true);
+                return;
+            }
             transmit.Say(L.F("{0} im Log, gegeben {1}, erhalten {2}.", entry.Call, RttyContest.Sent(entry), RttyContest.Got(entry))
                 + (counts ? "" : " " + (State.Simulation() ? L.T("Simulation: nur zur Übung.") : L.T("Der Contest läuft nicht: zählt nur als normaler Kontakt."))));
             Renew(true);
-            Call.Focus();
+            if (On) Call.Focus();
         }
 
         // ---------------------------------------------------------------- Tasten: ein Druck, eine Sendung (Entscheidung DG1MLK 2027-01-02)
@@ -610,7 +617,7 @@ namespace Ft991aBackup.Contests
             stopped = false;
             transmit.SetText(text);
             transmit.SendPrepared();
-            if (!transmit.Active) { pending = null; return; } // abgelehnt, der Grund steht in der Statuszeile
+            if (!transmit.Active) { pending = null; transmit.ClearPrepared(); return; } // abgelehnt, der Grund steht in der Statuszeile
             ShowSending(number);
         }
 
@@ -624,7 +631,7 @@ namespace Ft991aBackup.Contests
             var done = pending;
             pending = null;
             ShowSending(0);
-            if (done is null || !On) return;
+            if (done is null) return;
             transmit.ClearPrepared();
             if (done.Entry is null) return;
             if (ok) Store(done.Entry);
@@ -793,7 +800,7 @@ namespace Ft991aBackup.Contests
                 if (report) Column(rstCaption, rstField, rst);
                 Column(receivedCaption, receivedField, got);
                 Column(givenCaption, given, give);
-                int y = FieldTop + FieldHigh + Px(4), half = inner / 2;
+                int y = FieldTop + FieldHigh + Px(4), half = inner * 55 / 100;
                 about.SetBounds(pad - Px(3), y, half, Px(38));
                 expected.SetBounds(pad + half, y, inner - half, Px(38));
                 int foot = y + Px(40);
@@ -858,6 +865,7 @@ namespace Ft991aBackup.Contests
         internal void ShowWaiting() => waiting.Present = Feed.Items.Count == 0;
         /// <summary>Für den Selbsttest.</summary>
         internal ContestKeyTile Tile(int number) => tiles[number - 1];
+        internal void FeedClick(string word, int nth = 1) => Feed.TestClick(word, nth);
         internal int SendingKey => pending?.Number ?? 0;
         internal ListBox Contacts => list;
     }

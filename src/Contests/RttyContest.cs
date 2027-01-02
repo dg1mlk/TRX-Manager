@@ -73,14 +73,14 @@ namespace Ft991aBackup.Contests
         internal static bool NorthAmerica(string call) => Countries.Of(call)?.Iso is "us" or "ca" or "US" or "CA";
 
         private static readonly Regex NumberOnly = new("^[0-9]{1,5}$", RegexOptions.CultureInvariant), State = new("^[A-Z]{2,3}$", RegexOptions.CultureInvariant),
-            DokText = new("^[A-Z0-9]{1,6}$", RegexOptions.CultureInvariant), Zone = new("^([0-9]{1,2})( [A-Z]{2,3})?$", RegexOptions.CultureInvariant),
+            DokText = new("^[A-Z0-9]{1,10}$", RegexOptions.CultureInvariant), Zone = new("^([0-9]{1,2})( [A-Z]{2,3})?$", RegexOptions.CultureInvariant),
             Timed = new("^[0-9]{1,5} ([01][0-9]|2[0-3])[0-5][0-9]$", RegexOptions.CultureInvariant);
 
         /// <summary>Erhaltenes prüfen und vereinheitlichen. Leer = nicht brauchbar.</summary>
         internal static string Received(Contest c, string typed)
         {
             string s = Regex.Replace(typed.Trim().ToUpperInvariant(), @"[\s/+-]+", " ");
-            if (NumberOnly.IsMatch(s) && HasNumber(c) && c.Exchange != Exchange.SerialTime) return s.PadLeft(3, '0');
+            if (NumberOnly.IsMatch(s) && c.Exchange is (Exchange.Serial or Exchange.SerialOnly or Exchange.Dok)) return s.PadLeft(3, '0');
             return c.Exchange switch
             {
                 Exchange.Serial => c.States && State.IsMatch(s) ? s : "",

@@ -24,6 +24,9 @@ namespace Ft991aBackup
         /// <summary>JS8: Geschwindigkeit der eigenen Sendungen; empfangen werden immer alle.</summary>
         private readonly SegmentBar speeds = new SegmentBar { AccessibleName = L.T("Geschwindigkeit") , Visible = false };
         internal event Action<FtxProtocol> Js8SpeedChanged;
+        /// <summary>RTTY: Contest ein und aus, daneben Contest, Restzeit und eigener Austausch.</summary>
+        private readonly Contests.ContestStrip contestBar = new Contests.ContestStrip { Visible = false };
+        internal Contests.ContestStrip ContestBar { get { return contestBar; } }
         private readonly ModeRow topRow;
         private readonly FlowLayoutPanel bandGroup = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty };
         private readonly ModernCombo bandFilter = new ModernCombo { Width = Px(118), ItemHeight = DigitalTransmitPanel.FieldItemHeight };
@@ -84,6 +87,22 @@ namespace Ft991aBackup
                 dxpedition = value && mode == "FT8";
                 Refresh(false);
                 var h = DxpeditionChanged; if (h != null) h(dxpedition);
+            }
+        }
+
+        /// <summary>RTTY: Contest-Modus, vom Nutzer umgeschaltet oder durch den Wechsel der Betriebsart beendet.</summary>
+        internal event Action<bool> ContestChanged;
+        private bool contest;
+        internal bool Contest
+        {
+            get { return contest; }
+            set
+            {
+                if (contest == (value && mode == "RTTY")) return;
+                using var pause = new RedrawPause(Page ?? this);
+                contest = value && mode == "RTTY";
+                Refresh(false);
+                var h = ContestChanged; if (h != null) h(contest);
             }
         }
 
@@ -165,7 +184,9 @@ namespace Ft991aBackup
             dxChip.Click += (s, e) => Dxpedition = !dxpedition;
             tips.SetToolTip(dxChip, L.T("DXpedition mit Fox/Hound anrufen. Das Programm ruft oberhalb von 1000 Hz, wechselt für den Rapport auf die Frequenz der DXpedition und ist mit deren RR73 fertig. SuperFox geht damit nicht."));
             dxBar.Controls.Add(dxChip);
-            topRow = new ModeRow(modes, bandGroup, dxBar, speeds) { Last = true };
+            topRow = new ModeRow(modes, bandGroup, dxBar, speeds, contestBar) { Last = true };
+            contestBar.Toggled += () => Contest = !contest;
+            contestBar.SizeNeeded += () => topRow.PerformLayout();
             tips.SetToolTip(switchDecoder, L.T("Beim Klick auf „Einstellen“ wechselt auch der Decoder zur Betriebsart der Frequenz."));
 
             infoRow.Controls.Add(badge);
@@ -284,7 +305,10 @@ namespace Ft991aBackup
             using var pause = new RedrawPause(Page ?? this); // schon vor dem Umbau der oberen Zeile
             if (mode != "FT8" && dxpedition) { dxpedition = false; var off = DxpeditionChanged; if (off != null) off(false); }
             topRow.Reserved = QsoFlow.IsFtx(mode) ? dxBar : null;
-            topRow.Extra = mode == "FT8" ? dxBar : mode == "JS8" ? speeds : null;
+            if (mode != "RTTY" && contest) { contest = false; var ended = ContestChanged; if (ended != null) ended(false); }
+            contestBar.On = contest;
+            topRow.WithoutRight = contest;
+            topRow.Extra = mode == "FT8" ? dxBar : mode == "JS8" ? speeds : mode == "RTTY" ? contestBar : null;
             dxChip.Checked = dxpedition;
             dxChip.Invalidate();
             foreach (var c in chips) { c.Checked = (string)c.Tag == mode; c.Invalidate(); }
@@ -403,6 +427,7 @@ namespace Ft991aBackup
             topRow.BackColor = Areas.Field;
             modes.BackColor = dxBar.BackColor = speeds.BackColor = BarSurface.Field;
             bandGroup.BackColor = Color.Transparent;
+            contestBar.ApplyTheme();
             foreach (Control c in bandGroup.Controls) if (c is Label) { c.BackColor = Color.Transparent; c.ForeColor = BarSurface.Caption; }
             infoRow.BackColor = Areas.Field;
             foreach (Control c in infoRow.Controls) { c.BackColor = Areas.Field; c.ForeColor = t.Text; }
