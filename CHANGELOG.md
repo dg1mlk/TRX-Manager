@@ -39,6 +39,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Während des Sendens mit Ablage oder Split zeigt die Frequenzanzeige oben die Sendefrequenz. Bisher blieb dort die Empfangsfrequenz stehen, als wirke die Ablage nicht.
 - IC-7300: Ein FM-Kanal mit Relaiston erschien in der Kanalliste als DATA-FM.
 - FM-N sprang bei IC-7110, IC-705, IC-7300 und TS-590S sofort auf FM zurück. Jetzt stellt FM-N bei Icom FM mit FIL2 (10 kHz) ein, beim TS-590S FM-NAR, und wird so angezeigt.
+- Live-Betrieb, Klick auf einen Speicherkanal (Icom, Kenwood): Das Programm vergleicht danach Frequenz und Betriebsart mit der Liste. Blieb die Betriebsart stehen, zum Beispiel USB vom FT8-Betrieb, ruft es den Kanal einmal neu auf; stimmt es auch dann nicht, steht es unten im Protokoll. Bisher galt der Aufruf als bestätigt, ohne dass die Betriebsart geprüft wurde.
+- Icom, Kenwood: Wer nach einem Speicherkanal weiter abstimmte, landete im VFO mit dessen alter Betriebsart, zum Beispiel USB statt FM. Die Betriebsart des Kanals bleibt jetzt erhalten.
 - Icom: Der Wechsel der Betriebsart konnte den Filter verstellen. Nach FM gilt in SSB und CW wieder der Filter von vorher.
 
 ## [0.25] – 2027-01-02

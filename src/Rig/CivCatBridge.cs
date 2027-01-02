@@ -478,6 +478,7 @@ namespace Ft991aBackup
         /// </summary>
         private bool SelectMemory(int ch, int group = -1)
         {
+            pendingMode = '\0'; // der Kanal bringt seine eigene Betriebsart mit
             if (!Set(0x08)) return false;
             memoryMode = true; MemoryKey = null; // ab hier Speicherbetrieb, auch wenn das Gerät den Kanal ablehnt
             lastHz = -1; // der Kanal kann auf einem anderen Band liegen
