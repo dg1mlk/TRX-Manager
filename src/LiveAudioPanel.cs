@@ -15,7 +15,7 @@ namespace Ft991aBackup
 {
     /// <summary>
     /// Zwei Karten unter den Funktionen, nur bei „Port: WLAN“. Links Ausgabe, Lautstärke und Pegel des Empfangstons (ein und aus mit „Ton am PC“ im Kopf),
-    /// rechts Mikrofon, Verstärkung, Pegel und PTT, in FM dazu die Zeile „Relais“ mit Rufton 1750 Hz und CTCSS. Ein Klick auf PTT sendet, der nächste beendet; Esc, ein anderes Fenster, ein anderer Reiter oder eine
+    /// rechts Mikrofon, Verstärkung, Pegel und PTT, in FM dazu die Zeile „Relais“ mit Rufton 1750 Hz und CTCSS und ganz rechts die DTMF-Tastatur, in schmalen Fenstern als Knopf mit kleinem Fenster. Ein Klick auf PTT sendet, der nächste beendet; Esc, ein anderes Fenster, ein anderer Reiter oder eine
     /// Trennung beenden es sofort, die Zeitgrenze des LiveControllers spätestens. Das Mikrofon wird nie von selbst gewählt und läuft nur, solange dieser Reiter zu sehen und das Gerät verbunden ist.
     /// </summary>
     internal sealed class LiveAudioPanel : Panel
@@ -23,6 +23,9 @@ namespace Ft991aBackup
         internal static readonly int CardHeight = Px(162), Gap = Px(8);
         private static readonly int Edge = Px(10), Side = Px(14), Caption = Px(100), KeyWidth = Px(150), RelayTop = Px(121);
         internal static readonly int OneColumnBelow = Px(760);
+        /// <summary>Ab dieser Breite stehen in FM drei Karten nebeneinander, sonst öffnet der Knopf „DTMF“ das kleine Fenster.</summary>
+        internal static readonly int ThreeColumnsFrom = Px(1096);
+        private static readonly int DtmfWidth = Px(244);
 
         private readonly CardPanel rx = new() { Dock = DockStyle.None }, tx = new() { Dock = DockStyle.None };
         private readonly Label rxHead = Head(L.T("Ton am PC: Empfang (RX)")), txHead = Head(L.T("Ton am PC: Senden (TX)"));
@@ -45,6 +48,14 @@ namespace Ft991aBackup
         internal readonly MouseButton Call = new(L.T("Rufton 1750 Hz")), Ctcss = new("CTCSS");
         internal readonly ModernCombo Tone = new() { AccessibleName = L.T("CTCSS-Ton") };
         internal readonly RelayTone Relay = new();
+        private readonly CardPanel dtmfCard = new() { Dock = DockStyle.None };
+        private readonly Label dtmfHead = Head("DTMF"), dtmfState = Note();
+        internal readonly MouseButton DtmfKey = new("DTMF");
+        internal readonly DtmfPad Dtmf;
+        internal readonly DtmfWindow DtmfPopup = new();
+        private bool three, noteFits;
+        /// <summary>Zwei statt drei Karten nebeneinander oder umgekehrt: Die Karte „Empfang“ darüber ändert ihre Breite mit.</summary>
+        internal event Action? ColumnsChanged;
         private readonly ModernTip tip = new();
         private readonly System.Windows.Forms.Timer timer = new() { Interval = 100 };
 
@@ -63,12 +74,13 @@ namespace Ft991aBackup
         /// <summary>Meldungen für das Protokoll.</summary>
         public event Action<string>? Info;
 
-        public LiveAudioPanel() : this(new PcMicrophone(), OpenLink, DigitalAudioInput.ListDevices, TxAudioOutput.ListDevices, new LiveAudioSettings(AppPaths.WindowFile("live-ton.txt"))) { }
+        public LiveAudioPanel() : this(new PcMicrophone(), OpenLink, DigitalAudioInput.ListDevices, TxAudioOutput.ListDevices, new LiveAudioSettings(AppPaths.WindowFile("live-ton.txt")), new DtmfMemory(AppPaths.DataFile("dtmf.txt"))) { }
 
-        internal LiveAudioPanel(PcMicrophone microphone, Func<Action<short[]>> openLink, Func<AudioInputDevice[]> inputs, Func<AudioOutputDevice[]> outputs, LiveAudioSettings settings)
+        internal LiveAudioPanel(PcMicrophone microphone, Func<Action<short[]>> openLink, Func<AudioInputDevice[]> inputs, Func<AudioOutputDevice[]> outputs, LiveAudioSettings settings, DtmfMemory? dtmf = null)
         {
             (this.microphone, listInputs, listOutputs, this.settings) = (microphone, inputs, outputs, settings);
             settings.Load();
+            Dtmf = new DtmfPad(dtmf ?? new DtmfMemory(null));
             voice = new VoiceTransmitter(job => LiveFuncStrip.Controller() is { } c ? c.TransmitAsync(job) : Task.FromResult(new TxResult { Error = L.T("Gerät nicht verbunden – bitte oben rechts „Live“ drücken.") }), openLink);
             microphone.Samples += voice.Feed;
             microphone.Failed += text => Ui(() => { Microphone.SelectedIndex = 0; Show(text); });
@@ -104,6 +116,12 @@ namespace Ft991aBackup
             Key.Released += voice.Finish;
             Call.Click += (s, e) => { if (!voice.Active) Begin(true); else if (voice.CallWhileTalking()) { called = true; RepeaterCall?.Invoke(true, true); UpdateState(); } };
             Ctcss.Click += (s, e) => { if (Relay.Toggle() is { } next) Send(RelayTone.KindKey, next); };
+            Dtmf.SendPressed += code => { if (!voice.Active) Begin(dtmf: code); else if (voice.DtmfWhileTalking(code, Dtmf.ToneMs)) UpdateState(); };
+            Dtmf.KeyWhileTalking += key => { if (voice.DtmfWhileTalking(key.ToString(), Dtmf.ToneMs)) UpdateState(); };
+            Dtmf.StopPressed += () => voice.Abort();
+            DtmfKey.Click += (s, e) => { if (DtmfPopup.Visible) DtmfPopup.Hide(); else OpenPopup(); };
+            DtmfPopup.Stop = () => voice.Abort();
+            DtmfPopup.Deactivate += OnDeactivate;
             foreach (var t in LiveFuncs.Tones) Tone.Items.Add(t + " Hz");
             Tone.SelectionChangeCommitted += (s, e) =>
             {
@@ -122,10 +140,14 @@ namespace Ft991aBackup
             tip.SetToolTip(Ctcss, L.T("CTCSS-Ton beim Senden ein oder aus, am Gerät. Ein Speicherkanal wird dadurch nicht geändert."));
             tip.SetToolTip(Tone, L.T("CTCSS-Ton beim Senden. Ein Speicherkanal wird dadurch nicht geändert."));
 
+            tip.SetToolTip(DtmfKey, L.T("DTMF-Tastatur in einem kleinen Fenster öffnen"));
+
             rx.Controls.AddRange(new Control[] { rxHead, outputName, Output, volumeName, Volume, volumeValue, rxLevel });
-            tx.Controls.AddRange(new Control[] { txHead, microphoneName, Microphone, gainName, Gain, gainValue, txLevelName, txLevel, txNote, Key, relayName, Call, Ctcss, Tone, toneNote });
+            tx.Controls.AddRange(new Control[] { txHead, microphoneName, Microphone, gainName, Gain, gainValue, txLevelName, txLevel, txNote, Key, relayName, Call, Ctcss, Tone, toneNote, DtmfKey });
+            dtmfCard.Controls.AddRange(new Control[] { dtmfHead, dtmfState, Dtmf });
+            dtmfState.TextAlign = ContentAlignment.MiddleRight;
             Controls.Add(rx);
-            if (canTransmit) Controls.Add(tx); else tx.Dispose();
+            if (canTransmit) Controls.AddRange(new Control[] { tx, dtmfCard }); else { tx.Dispose(); dtmfCard.Dispose(); }
             timer.Tick += (s, e) => UpdateState();
             RefreshPort();
             FillLists();
@@ -191,15 +213,31 @@ namespace Ft991aBackup
         internal event Action<bool, bool>? RepeaterCall;
         private bool called;
 
-        private async void Begin(bool repeaterCall = false)
+        /// <summary>Eine DTMF-Folge in eigenem Durchgang, ohne Mikrofon.</summary>
+        private bool dialing;
+
+        /// <summary>Das kleine Fenster über der Karte „Senden“, rechts bündig, damit PTT frei bleibt.</summary>
+        private void OpenPopup()
+        {
+            if (FindForm() is not { } owner) return;
+            Dtmf.Dock = DockStyle.Fill;
+            DtmfPopup.Controls.Add(Dtmf);
+            var at = tx.PointToScreen(new Point(tx.Width - DtmfPopup.Width, -DtmfPopup.Height - Gap));
+            var area = Screen.FromControl(tx).WorkingArea;
+            DtmfPopup.Location = new Point(Math.Clamp(at.X, area.Left, Math.Max(area.Left, area.Right - DtmfPopup.Width)), Math.Clamp(at.Y, area.Top, Math.Max(area.Top, area.Bottom - DtmfPopup.Height)));
+            DtmfPopup.Show(owner);
+            Dtmf.Code.Focus();
+        }
+
+        private async void Begin(bool repeaterCall = false, string? dtmf = null)
         {
             if (!TxGuard.TxEnabled) { Show(ReceiverBar.LockedText); BeginInvoke(() => OwnStation.Edit()); return; } // erst die Taste loslassen
-            if (!repeaterCall && microphone.Device == null) { Show(L.T("Zuerst ein Mikrofon wählen.")); return; }
+            if (!repeaterCall && dtmf == null && microphone.Device == null) { Show(L.T("Zuerst ein Mikrofon wählen.")); return; }
             if (voice.Active) return;
             message = null;
             WlanAudioPlayer.Muted = true;
-            called = repeaterCall;
-            var sending = voice.SendAsync(repeaterCall);
+            (called, dialing) = (repeaterCall, dtmf != null);
+            var sending = dtmf != null ? voice.SendDtmfAsync(dtmf, Dtmf.ToneMs) : voice.SendAsync(repeaterCall);
             if (repeaterCall) RepeaterCall?.Invoke(true, false);
             UpdateState();
             TxResult result;
@@ -207,7 +245,7 @@ namespace Ft991aBackup
             finally { WlanAudioPlayer.Muted = false; }
             if (IsDisposed) return;
             if (called) RepeaterCall?.Invoke(false, result.WasKeyed);
-            called = false;
+            called = dialing = false;
             string? text = result.MayStillTransmit ? L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!")
                 : result.Error ?? (result.TimedOut ? L.T("Senden durch die Zeitbegrenzung beendet.") : null);
             if (text != null)
@@ -234,19 +272,25 @@ namespace Ft991aBackup
             microphone.Use(connected && (seen || voice.Active) && TxGuard.TxEnabled ? chosen : null);
             bool active = voice.Active, keyed = voice.Keyed;
             double call = keyed ? voice.CallLeft : 0;
+            var tones = keyed ? voice.DtmfNow : null;
+            int pace = dialing || tones != null ? 30 : 100; // ein DTMF-Ton dauert 100 ms: Im normalen Takt fiele manche Taste in der Anzeige aus
+            if (timer.Interval != pace) timer.Interval = pace;
+            string? progress = tones is { } now ? dialing ? L.F("{0} von {1}", now.Number, now.Count) : L.T("sendet") : null;
             if (!keyed) keyedAt = 0; else if (keyedAt == 0) keyedAt = Environment.TickCount64;
-            Key.Set(active ? keyed ? PttKey.State.Sending : PttKey.State.Waiting : PttKey.State.Ready, keyed ? (int)((Environment.TickCount64 - keyedAt) / 1000) : 0, call);
+            Key.Set(active ? keyed ? PttKey.State.Sending : PttKey.State.Waiting : PttKey.State.Ready, keyed ? (int)((Environment.TickCount64 - keyedAt) / 1000) : 0, call, progress == null ? null : "DTMF · " + progress);
             Key.Enabled = active || connected && c is { Running: true, RadioOn: true };
             txLevel.Sending = keyed;
-            if (call > 0) txLevel.Set(VoiceTransmitter.CallDb, null); else txLevel.Set(microphone.LevelDb, microphone.Device == null ? L.T("aus") : null);
+            if (call > 0 || tones is { Key: not '\0' }) txLevel.Set(VoiceTransmitter.CallDb, null); // DTMF: gleicher Spitzenpegel
+            else if (tones != null) txLevel.Set(double.NegativeInfinity, null); else txLevel.Set(microphone.LevelDb, microphone.Device == null ? L.T("aus") : null);
             ShowRelay(active, call > 0);
+            ShowDtmf(active, tones, progress, seen);
             if (message != null && Environment.TickCount64 > messageUntil) message = null;
-            string? hint = quiet.Feed(keyed && !called, microphone.LevelDb, microphone.Gain, Environment.TickCount64) ?? (keyed ? voice.Notice : null);
+            string? hint = quiet.Feed(keyed && !called && !dialing && tones == null, microphone.LevelDb, microphone.Gain, Environment.TickCount64) ?? (keyed ? voice.Notice : null);
             string text = message ?? (!TxGuard.TxEnabled ? ReceiverBar.LockedText
                 : hint != null ? hint
-                : keyed ? call > 0 ? L.T("Sendet den Rufton 1750 Hz über WLAN.") : (measured == null ? "" : measured + "  ·  ") + SendingText()
+                : keyed ? call > 0 ? L.T("Sendet den Rufton 1750 Hz über WLAN.") : tones != null || dialing ? L.T("Sendet DTMF über WLAN.") : (measured == null ? "" : measured + "  ·  ") + SendingText()
                 : chosen == null ? L.T("Zuerst ein Mikrofon wählen.")
-                : Fm ? "" // steht auf der Taste
+                : Fm ? noteFits || toneNote.Text.Length == 0 ? "" : "CTCSS: " + toneNote.Text // der Rest steht auf der Taste
                 : L.T("Klick auf PTT startet und beendet das Senden. Oder Zeiger auf PTT und Leertaste halten."));
             var color = message != null || hint != null ? Theme.Current.Danger : Theme.Current.Muted;
             if (txNote.ForeColor != color) txNote.ForeColor = color;
@@ -271,6 +315,20 @@ namespace Ft991aBackup
             if (!Tone.DroppedDown && Tone.SelectedIndex != at) Tone.SelectedIndex = at;
             string note = string.Join(" · ", new[] { Relay.Extra, Relay.FromChannel && Relay.Known ? L.T("vom Kanal") : "" }.Where(x => x.Length > 0));
             if (toneNote.Text != note) { toneNote.Text = note; tip.SetToolTip(toneNote, note); }
+        }
+
+        /// <summary>DTMF-Tastatur: in FM als Karte, im schmalen Fenster auf Knopfdruck.</summary>
+        private void ShowDtmf(bool active, (int, int, char Key)? tones, string? progress, bool seen)
+        {
+            Dtmf.Follow(Key.Enabled, active && !called && !dialing, tones != null, dialing || called, tones?.Key ?? '\0');
+            if (DtmfPopup.Visible && (!seen || !relayShown || three)) DtmfPopup.Hide();
+            DtmfKey.Enabled = Key.Enabled;
+            var kind = DtmfPopup.Visible ? ButtonKind.Primary : ButtonKind.Normal;
+            if (DtmfKey.Kind != kind) { DtmfKey.Kind = kind; DtmfKey.Invalidate(); }
+            string text = progress == null ? "" : dialing ? L.T("sendet") + " " + progress : progress;
+            if (dtmfState.Text != text) dtmfState.Text = text;
+            text = text.Length == 0 ? "DTMF" : "DTMF · " + text;
+            if (DtmfPopup.Visible && DtmfPopup.Text != text) DtmfPopup.Text = text;
         }
 
         private string SendingText()
@@ -316,13 +374,20 @@ namespace Ft991aBackup
             if (moved) PlaceCards();
         }
 
+        /// <summary>Abstand von Karte zu Karte, auch für „Empfang“ darüber.</summary>
+        internal int Column(int width) => Wide(width) ? (width - DtmfWidth - Gap) / 2 : width / 2;
+        private bool Wide(int width) => canTransmit && relayShown && width >= ThreeColumnsFrom;
+
         private void PlaceCards()
         {
             if (Key is null) return; // Aufruf aus dem Konstruktor der Basisklasse
             bool stacked = canTransmit && Width < OneColumnBelow;
             // Senden so hoch wie Empfang und Ton links zusammen; ohne die Karte „Empfang“ daneben knapp
-            int column = stacked ? Width : Width / 2, card = Math.Max(Px(240), column - Gap);
-            bool flat = card >= Px(500); // Empfang in zwei Zeilen statt drei
+            bool wide = Wide(Width), turned = wide != three;
+            three = wide;
+            int column = stacked ? Width : Column(Width), card = Math.Max(Px(240), column - Gap);
+            // Empfang in zwei Zeilen statt drei, solange für den Regler neben der Überschrift genug bleibt
+            bool flat = card >= Px(500) || card - Side - Px(54) - rxHead.Width - Edge - Px(96) >= Px(80);
             int rxHeight = flat ? Px(72) : Px(100);
             int high = stacked ? CardHeight : Math.Max(CardHeight, reserved + rxHeight);
             bool roomy = high >= Px(212);
@@ -339,7 +404,7 @@ namespace Ft991aBackup
                 volumeName.SetBounds(x0, Px(4), Px(76), Px(24));
                 Volume.SetBounds(x0 + Px(80), Px(5), right - Px(54) - x0 - Px(80), Px(22));
                 volumeValue.SetBounds(right - Px(48), Px(4), Px(48), Px(24));
-                int level = Math.Max(Px(190), (right - Side - Caption) / 2 - Px(12));
+                int level = card < Px(500) ? Px(150) : Math.Max(Px(190), (right - Side - Caption) / 2 - Px(12));
                 Row(outputName, Output, Px(34), right - level - Px(12));
                 rxLevel.SetBounds(right - level, Px(38), level, Px(24));
             }
@@ -352,61 +417,81 @@ namespace Ft991aBackup
             }
             if (!canTransmit) return;
             tx.SetBounds(stacked ? 0 : column, stacked ? rxHeight + Gap : 0, card, high);
-            int key = Math.Min(KeyWidth, card / 3), gainTop = roomy ? Px(72) : Px(67), levelTop = roomy ? Px(102) : Px(93), relay = roomy ? Px(138) : RelayTop;
+            int key = three ? Px(140) : Math.Min(KeyWidth, card / 3), gainTop = roomy ? Px(72) : Px(67), levelTop = roomy ? Px(102) : Px(93), relay = roomy ? Px(138) : RelayTop;
             Key.SetBounds(right - key, Px(32), key, roomy ? Px(94) : RelayTop - Px(8) - Px(32));
             int end = right;
             right -= key + Side;
             txHead.Location = new Point(Edge, Px(8));
-            Row(microphoneName, Microphone, Px(32), right);
-            Row(gainName, Gain, gainValue, gainTop, right);
-            Row(txLevelName, txLevel, levelTop, right);
-            foreach (var c in new Control[] { relayName, Call, Ctcss, Tone, toneNote }) c.Visible = relayShown;
+            // schmale Karte: Spalte der Namen nur so breit wie nötig, der Platz gehört den Reglern
+            int names = card >= Px(480) ? Caption : Math.Min(Caption, new[] { microphoneName, gainName, txLevelName, relayName }.Max(l => l.PreferredWidth) + Px(10));
+            Row(microphoneName, Microphone, Px(32), right, names);
+            Row(gainName, Gain, gainValue, gainTop, right, names);
+            Row(txLevelName, txLevel, levelTop, right, names);
+            foreach (var c in new Control[] { relayName, Call, Ctcss, Tone }) c.Visible = relayShown;
+            DtmfKey.Visible = relayShown && !three;
+            dtmfCard.Visible = three;
+            noteFits = false;
             bool inHead = relayShown && !roomy;
             txNote.TextAlign = inHead ? ContentAlignment.MiddleRight : ContentAlignment.TopLeft;
             // ohne Platz darunter steht der Hinweis in FM neben der Überschrift
             if (inHead) txNote.SetBounds(txHead.Right + Px(10), 1, end - txHead.Right - Px(10), Px(30));
             else txNote.SetBounds(Edge, !roomy ? Px(124) : relayShown ? Px(178) : relay, end - Edge, Px(32));
-            if (!relayShown) return;
-            bool tight = end < Px(440);
+            if (turned) ColumnsChanged?.Invoke();
+            if (!relayShown) { toneNote.Visible = false; return; }
+            int button = three ? 0 : Px(64) + Px(6); // Knopf „DTMF“
+            bool tight = end < Side + names + Px(292) + button, bare = tight && end < Side + names + Px(232) + button; // ganz schmal: ohne das Wort „Relais“
             string call = tight ? "1750 Hz" : L.T("Rufton 1750 Hz");
             if (Call.Text != call) Call.Text = call;
-            relayName.SetBounds(Edge, relay + Px(3), Caption - Px(6), Px(24));
-            int x = Side + Caption;
+            relayName.SetBounds(Edge, relay + Px(3), names - Px(6), Px(24));
+            relayName.Visible = !bare;
+            int x = bare ? Edge : Side + names;
             Call.SetBounds(x, relay, tight ? Px(72) : Px(124), Px(30));
             x += Call.Width + (tight ? Px(4) : Px(12));
             Ctcss.SetBounds(x, relay, Px(64), Px(30));
             x += Ctcss.Width + Px(4);
             Tone.SetBounds(x, relay, Px(88), Tone.Height);
             x += Tone.Width + Px(8);
+            if (!three) { DtmfKey.SetBounds(x - Px(2), relay, Px(64), Px(30)); x = DtmfKey.Right + Px(8); }
+            noteFits = end - x >= Px(70);
+            toneNote.Visible = noteFits;
             toneNote.SetBounds(Math.Min(x, end), relay + Px(7), Math.Max(0, end - x), Px(20));
+            if (!three) return;
+            dtmfCard.SetBounds(2 * column, 0, Width - 2 * column - Gap, high);
+            dtmfHead.Location = new Point(Edge, Px(8));
+            dtmfState.SetBounds(dtmfHead.Right + Px(8), Px(4), dtmfCard.Width - Side - dtmfHead.Right - Px(8), Px(24));
+            if (Dtmf.Parent != dtmfCard) { Dtmf.Dock = DockStyle.None; dtmfCard.Controls.Add(Dtmf); }
+            Dtmf.SetBounds(Side, Px(32), dtmfCard.Width - 2 * Side, high - Px(32) - Px(10));
         }
 
         /// <summary>Zeile mit Regler und Wert.</summary>
-        private static void Row(Label name, MiniSlider slider, Label value, int y, int end)
+        private static void Row(Label name, MiniSlider slider, Label value, int y, int end, int? names = null)
         {
-            name.SetBounds(Edge, y, Caption - Px(6), Px(24));
-            slider.SetBounds(Side + Caption, y + 1, Math.Max(Px(60), end - Px(54) - Side - Caption), Px(22));
+            name.SetBounds(Edge, y, (names ?? Caption) - Px(6), Px(24));
+            slider.SetBounds(Side + (names ?? Caption), y + 1, Math.Max(Px(60), end - Px(54) - Side - (names ?? Caption)), Px(22));
             value.SetBounds(end - Px(48), y, Px(48), Px(24));
         }
 
-        private static void Row(Label name, Control field, int y, int end)
+        private static void Row(Label name, Control field, int y, int end, int? names = null)
         {
-            name.SetBounds(Edge, y + (field is ModernCombo ? Px(3) : 0), Caption - Px(6), Px(24));
-            field.SetBounds(Side + Caption, y, Math.Max(Px(60), end - Side - Caption), field is ModernCombo ? field.Height : Px(24));
+            name.SetBounds(Edge, y + (field is ModernCombo ? Px(3) : 0), (names ?? Caption) - Px(6), Px(24));
+            field.SetBounds(Side + (names ?? Caption), y, Math.Max(Px(60), end - Side - (names ?? Caption)), field is ModernCombo ? field.Height : Px(24));
         }
 
         public void ApplyTheme()
         {
             var t = Theme.Current;
             BackColor = t.Bg;
-            foreach (var card in canTransmit ? new[] { rx, tx } : new[] { rx })
+            Dtmf.ApplyTheme();
+            DtmfPopup.ApplyTheme();
+            foreach (var card in canTransmit ? new[] { rx, tx, dtmfCard } : new[] { rx })
             {
                 card.BackColor = t.Surface;
                 foreach (Control c in card.Controls)
                 {
+                    if (c is DtmfPad) continue;
                     if (c is ModernButton) { c.BackColor = t.Surface; c.Invalidate(); continue; }
                     c.BackColor = c is ModernCombo ? t.Surface2 : t.Surface;
-                    c.ForeColor = c == rxHead || c == txHead || c == txNote || c == toneNote ? t.Muted : c == volumeValue || c == gainValue ? t.Accent : t.Text;
+                    c.ForeColor = c == rxHead || c == txHead || c == txNote || c == toneNote || c == dtmfHead ? t.Muted : c == dtmfState ? t.Danger : c == volumeValue || c == gainValue ? t.Accent : t.Text;
                     c.Invalidate();
                 }
                 card.Invalidate();
@@ -425,7 +510,14 @@ namespace Ft991aBackup
             if (form != null) form.Deactivate += OnDeactivate;
         }
 
-        private void OnDeactivate(object? sender, EventArgs e) { voice.Abort(); Key.Release(); }
+        private void OnDeactivate(object? sender, EventArgs e)
+        {
+            if (!DtmfPopup.Visible || !IsHandleCreated) { Released(); return; }
+            // zwischen Hauptfenster und DTMF-Fenster gewechselt: weiter senden. Welches Fenster folgt, steht erst nach diesem Ereignis fest.
+            BeginInvoke(() => { if (Form.ActiveForm is not { } next || next != DtmfPopup && next != form) Released(); });
+        }
+
+        private void Released() { voice.Abort(); Key.Release(); }
 
         private void Ui(Action a)
         {
@@ -436,7 +528,7 @@ namespace Ft991aBackup
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { timer.Dispose(); voice.Abort(); microphone.Dispose(); tip.Dispose(); }
+            if (disposing) { timer.Dispose(); voice.Abort(); microphone.Dispose(); tip.Dispose(); DtmfPopup.Dispose(); Dtmf.Dispose(); }
             base.Dispose(disposing);
         }
     }
@@ -469,6 +561,8 @@ namespace Ft991aBackup
         private int seconds;
         /// <summary>Rest des Ruftons in Zehntelsekunden, 0 = keiner.</summary>
         private int call;
+        /// <summary>Text während einer DTMF-Folge, sonst null.</summary>
+        private string? tones;
         /// <summary>swallow: Dieser Druck der Leertaste gehört der Taste PTT, auch wenn der Zeiger sie inzwischen verlassen hat (sonst schriebe die Wiederholung Leerzeichen).</summary>
         private bool held, swallow, hover;
 
@@ -482,12 +576,12 @@ namespace Ft991aBackup
 
         internal State Shown => state;
 
-        internal void Set(State next, int seconds, double callSeconds = 0)
+        internal void Set(State next, int seconds, double callSeconds = 0, string? toneText = null)
         {
             if (held && !Over()) Release();
             int tenths = (int)Math.Ceiling(callSeconds * 10);
-            if (state == next && this.seconds == seconds && call == tenths) return;
-            (state, this.seconds, call) = (next, seconds, tenths);
+            if (state == next && this.seconds == seconds && call == tenths && tones == toneText) return;
+            (state, this.seconds, call, tones) = (next, seconds, tenths, toneText);
             Invalidate();
         }
 
@@ -541,7 +635,7 @@ namespace Ft991aBackup
             var face = sending ? t.Danger : !Enabled ? Theme.Mix(t.Surface2, t.Surface, 0.55f) : hover || held ? t.Hover : t.Surface2;
             ModernButton.PaintFace(g, ClientRectangle, face, Px(10));
             var ink = sending ? Color.White : Enabled ? t.Text : t.Muted;
-            string line = sending && call > 0 ? L.F("Rufton · noch {0:0.0} s", call / 10.0) : sending ? L.T("sendet") + " · " + seconds / 60 + ":" + (seconds % 60).ToString("00", CultureInfo.InvariantCulture) : state == State.Waiting ? L.T("schaltet um …") : L.T("Klick = senden");
+            string line = sending && call > 0 ? L.F("Rufton · noch {0:0.0} s", call / 10.0) : sending && tones != null ? tones : sending ? L.T("sendet") + " · " + seconds / 60 + ":" + (seconds % 60).ToString("00", CultureInfo.InvariantCulture) : state == State.Waiting ? L.T("schaltet um …") : L.T("Klick = senden");
             string below = sending ? held ? L.T("loslassen = Ende") : L.T("Klick = Ende") : state == State.Waiting ? "" : L.T("oder Leertaste halten");
             const TextFormatFlags Center = TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
             if (Height < Px(60)) // eine Zeile (Reiter Satelliten)

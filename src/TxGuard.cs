@@ -140,7 +140,7 @@ namespace Ft991aBackup
             if (cmd == 0x1A && sub == 0x05 && len > 4)                                        // Menüeinstellung setzen
             {
                 int item = Bcd.FromBcd(p, 2, 2);
-                if (len == 5 && menuWrite is { } w && w.Menu == item && w.Value == p[4]) return null; // Knopfdruck: nur genau dieser Wert
+                if (menuWrite is { } w && w.Menu == item && p.AsSpan(4).SequenceEqual(w.Value)) return null; // Knopfdruck: nur genau dieser Wert
                 if (restoreDepth == 0) return "mem";
                 return restoreDenied != null && restoreDenied.Contains(item) ? "mem" : null;   // USB SEND/Keying, CI-V … nie (auch nicht mit Rufzeichen)
             }
@@ -177,6 +177,7 @@ namespace Ft991aBackup
                     if (sub == 0x10 || sub == 0x11) return len <= 3 ? null : "unbekannt"; // Scope / Datenausgabe an/aus
                     if (sub == 0x14) return len <= 4 ? null : "unbekannt";       // Center/Fixed
                     if (sub == 0x15) return len == 3 || len == 8 ? null : "unbekannt"; // Span (00 + 5 Byte BCD)
+                    if (sub == 0x16) return len == 3 || len == 4 && p[3] >= 0x01 && p[3] <= 0x04 ? null : "unbekannt"; // Nummer der festen Grenzen wählen (die Grenzen selbst, 27 1E, nie)
                     if (sub == 0x17 || sub == 0x1A || sub == 0x1D) return len == 3 || len == 4 ? null : "unbekannt"; // HOLD, Geschwindigkeit, VBW
                     if (sub == 0x19) return len == 3 || len == 6 ? null : "unbekannt"; // Referenzpegel
                     return "unbekannt";
@@ -240,7 +241,7 @@ namespace Ft991aBackup
             {
                 int item;
                 if (!int.TryParse(c.Substring(2, 3), NumberStyles.None, CultureInfo.InvariantCulture, out item) || c.Substring(5, 4) != "0000") return "unbekannt";
-                if (menuWrite is { } w && w.Menu == item && c.Substring(9) == w.Value.ToString(CultureInfo.InvariantCulture)) return null; // WithMenuWrite: nur genau dieser Wert
+                if (menuWrite is { } w && w.Menu == item && w.Value.Length == 1 && c.Substring(9) == w.Value[0].ToString(CultureInfo.InvariantCulture)) return null; // WithMenuWrite: nur genau dieser Wert
                 if (restoreDepth == 0) return "mem";
                 return restoreDenied != null && restoreDenied.Contains(item) ? "mem" : null; // COM/USB-Geschwindigkeit, DATA VOX … nie (auch nicht mit Rufzeichen)
             }
@@ -249,14 +250,14 @@ namespace Ft991aBackup
             return KenwoodAllowed.IsMatch(c) ? null : "unbekannt";
         }
 
-        [ThreadStatic] private static (int Menu, byte Value)? menuWrite;
+        [ThreadStatic] private static (int Menu, byte[] Value)? menuWrite;
 
         /// <summary>
         /// Einzige Menüeinstellungen, die außerhalb des Wiederherstellens geschrieben werden: die in RigProfile.MenuSwitches (Icom DATA MOD,
-        /// Averaging), nur nach Klick auf einen Knopf und rücksetzbar (Entscheidungen DG1MLK 2026-12-29), und die Sendebandbreite im Datenbetrieb,
+        /// Averaging, feste Scope-Grenzen No.4 des IC-7110), nur nach Klick auf einen Knopf und rücksetzbar (Entscheidungen DG1MLK 2026-12-29), und die Sendebandbreite im Datenbetrieb,
         /// automatisch mit dem Knopf „DXpedition“ und danach zurück (TxBand, Entscheidung DG1MLK 2026-12-30). Freigegeben ist nur genau dieser Wert, nur während write läuft.
         /// </summary>
-        internal static bool WithMenuWrite(int menu, byte value, Func<bool> write)
+        internal static bool WithMenuWrite(int menu, byte[] value, Func<bool> write)
         {
             menuWrite = (menu, value);
             try { return write(); }

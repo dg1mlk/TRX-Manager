@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 
 namespace Ft991aBackup
 {
@@ -28,6 +29,7 @@ namespace Ft991aBackup
             // Menülisten aller Geräte (Bezeichnungen und Klartextwerte im Reiter Menü-Einstellungen)
             new(1, "Menülisten", RigMenuSelfTest.Run),
             new(3, "Menüänderungen", MenuChangesSelfTest.Run),
+            new(3, "Feste Scope-Bereiche", ScopeEdgeSelfTest.Run),
             new(1, "Filter digital", DigitalFilterSelfTest.Run),
             new(1, "Kanäle übertragen", MemoryTransferSelfTest.Run),
             new(3, "Mehrere Fenster", MultiWindowSelfTest.Run),
@@ -80,6 +82,11 @@ namespace Ft991aBackup
             if (which != null && (which.Split('/') is not [var g1, var n1] || !int.TryParse(g1, out group) || !int.TryParse(n1, out int n) || n != count || group < 1 || group > count))
             { o.WriteLine("SELFTEST FEHLER: „" + which + "“ passt nicht, es gibt " + count + " Gruppen"); return 1; }
 
+            // Eigene leere Ordner statt der echten: Gespeichertes (Mikrofon, WLAN-Anschluss, Abgleich …) darf kein Ergebnis ändern und der Selbsttest nichts davon überschreiben
+            string folder = Path.Combine(Path.GetTempPath(), "trx-selbsttest-" + Guid.NewGuid().ToString("N"));
+            foreach (string name in new[] { "data", "docs" })
+                typeof(AppPaths).GetField(name, BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, Directory.CreateDirectory(Path.Combine(folder, name)).FullName);
+
             bool ok = true;
             var times = new System.Collections.Generic.List<string>();
             foreach (var part in Parts.Where(p => group == 0 || p.Group == group))
@@ -92,6 +99,7 @@ namespace Ft991aBackup
                 ok &= good;
                 times.Add("Dauer " + part.Name + ": " + watch.Elapsed.TotalSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s");
             }
+            try { Directory.Delete(folder, true); } catch (Exception ex) when (SafeFile.IsFileError(ex)) { }
             foreach (string t in times) o.WriteLine(t);
             // Nur der vollständige Lauf meldet „SELFTEST OK“
             o.WriteLine((group == 0 ? "SELFTEST" : "SELFTEST TEIL " + which) + (ok ? " OK" : " FEHLGESCHLAGEN"));

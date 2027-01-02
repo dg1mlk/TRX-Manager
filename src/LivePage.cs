@@ -227,7 +227,6 @@ namespace Ft991aBackup
         private readonly List<Panel> cards = new List<Panel>();
         private readonly List<Label> heads = new List<Label>();
         private List<MemItem> memories = new List<MemItem>();
-        private string bandFilter = "Alle";
         /// <summary>Am Gerät aufgerufener Kanal (MemItem.Key); null = VFO-Betrieb oder unbekannt.</summary>
         private string currentChannel;
         /// <summary>Zuletzt aufgerufener Kanal: Von dort geht ▲/▼ weiter, auch wenn inzwischen von Hand abgestimmt wurde.</summary>
@@ -318,10 +317,11 @@ namespace Ft991aBackup
                 btn.Click += (s, e) =>
                 {
                     StopScan(); // er läuft über die Auswahl
-                    bandFilter = band;
-                    foreach (ModernButton x in bandBar.Controls) { x.Checked = x == btn; x.Invalidate(); }
-                    FillList();
+                    scanSettings.ToggleBand(band);
+                    ShowBands();
                 };
+                btn.Tag = b;
+                tip.SetToolTip(btn, b == "Alle" ? L.T("Alle Kanäle zeigen") : L.T("Band zuschalten oder wegnehmen. Mehrere zusammen sind möglich, der Suchlauf geht durch alle gewählten."));
                 bandBar.Controls.Add(btn);
             }
             list.DrawItem += DrawMemItem;
@@ -419,7 +419,7 @@ namespace Ft991aBackup
         private void SizeCards()
         {
             // Spaltenbreite minus Außenabstand (8) und Innenabstand (2 × 10) der Gruppenkarte
-            int room = audio == null ? right.ClientSize.Width - SystemInformation.VerticalScrollBarWidth : BesideAudio ? area.Width / 2 : area.Width;
+            int room = audio == null ? right.ClientSize.Width - SystemInformation.VerticalScrollBarWidth : BesideAudio ? audio.Column(area.Width) : area.Width;
             int columns = Math.Max(1, Math.Min(cards.Count, room / (Px(150) + Px(8) + Px(20) + Px(4)))); // im schmalen Fenster Karten untereinander, statt sie abzuschneiden
             if (groups.ColumnCount != columns)
             {
@@ -771,6 +771,12 @@ namespace Ft991aBackup
             UpdateHint();
         }
 
+        /// <summary>Kanäle der Karte „Speicher“ haben sich geändert (Marken im Band-Scope).</summary>
+        public event Action ChannelsChanged;
+        public IReadOnlyList<MemItem> Channels { get { return memories; } }
+        /// <summary>Kanal aufrufen wie mit einem Klick in die Liste.</summary>
+        public void RecallChannel(string key) { var m = memories.FirstOrDefault(x => x.Key == key); if (m != null) Recall(m); }
+
         public void SetMemories(IEnumerable<MemItem> items)
         {
             rememberedNote = null;
@@ -778,6 +784,7 @@ namespace Ft991aBackup
             int top = list.TopIndex;
             FillList();
             if (top > 0 && list.Items.Count > 0) list.TopIndex = Math.Min(top, list.Items.Count - 1); // am Ende des Lesens nicht nach oben springen
+            ChannelsChanged?.Invoke();
         }
 
         /// <summary>Beim Lesen dazugekommene Kanäle anhängen (kommen aufsteigend); Auswahl und Bildlauf bleiben.</summary>
@@ -789,16 +796,30 @@ namespace Ft991aBackup
             foreach (var m in add.Where(InBand)) list.Items.Add(m);
             list.EndUpdate();
             UpdateHint();
+            ChannelsChanged?.Invoke();
         }
 
-        private bool InBand(MemItem m) { return bandFilter == "Alle" || m.Band == bandFilter; }
+        private bool InBand(MemItem m) { return scanSettings.Bands.Count == 0 || scanSettings.Bands.Contains(m.Band); }
 
         /// <summary>Für den Selbsttest: angezeigte Kanäle, hervorgehobener Kanal, Hinweis; Bandauswahl.</summary>
         internal string[] ListedKeys { get { return list.Items.Cast<MemItem>().Select(m => m.Key).ToArray(); } }
         internal string CurrentKey { get { return currentChannel; } }
         internal bool ShowsEmptyHint { get { return noMemories.Present; } }
         internal string MemoryHint { get { return lblMemHint.Text; } }
-        internal void SelectBand(string band) { bandFilter = band; FillList(); }
+        internal void SelectBand(string band) { scanSettings.ToggleBand("Alle"); if (band != "Alle") scanSettings.ToggleBand(band); ShowBands(); }
+        internal void PressBand(string band) { InvokeOnClick(bandBar.Controls.Cast<Control>().First(b => (string)b.Tag == band), EventArgs.Empty); }
+        internal string[] CheckedBands { get { return bandBar.Controls.Cast<ModernButton>().Where(b => b.Checked).Select(b => (string)b.Tag).ToArray(); } }
+
+        /// <summary>Tasten und Liste nach der Bandwahl (<see cref="ScanSettings.Bands"/>, leer = Alle).</summary>
+        private void ShowBands()
+        {
+            foreach (ModernButton b in bandBar.Controls)
+            {
+                b.Checked = (string)b.Tag == "Alle" ? scanSettings.Bands.Count == 0 : scanSettings.Bands.Contains((string)b.Tag);
+                b.Invalidate();
+            }
+            FillList();
+        }
 
         private void FillList()
         {
@@ -1005,6 +1026,7 @@ namespace Ft991aBackup
             right.Controls.SetChildIndex(area, 0); // zuerst in der Liste = zuletzt angedockt = ganz unten
             audio = panel;
             panel.OfferedChanged += inner_resize;
+            panel.ColumnsChanged += inner_resize;
             panel.SizeChanged += (s, e) => PlaceAudio();
             area.Resize += (s, e) => inner_resize();
             inner_resize();
