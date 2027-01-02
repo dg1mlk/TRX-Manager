@@ -16,6 +16,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Build (Test) fehlgeschlagen.' }
 if ($Gruppe) { $test = & .\bin\test\TRX-Manager.exe --selftest $Gruppe; $ende = "SELFTEST TEIL $Gruppe OK" }
 else { $test = & .\bin\test\TRX-Manager.exe --selftest; $ende = 'SELFTEST OK' }
 $code = $LASTEXITCODE
-$test | Where-Object { $_ -match 'FEHLER|False|^Dauer ' } | ForEach-Object { Write-Host "   $_" }
+$test | Where-Object { $_ -match 'FEHLER|False|^Dauer |^DTMF' } | ForEach-Object { Write-Host "   $_" }
 $test | Select-Object -Last 4 | ForEach-Object { Write-Host "   $_" }
 if ($code -ne 0 -or -not ($test -contains $ende)) { throw 'Selbsttest fehlgeschlagen.' }
