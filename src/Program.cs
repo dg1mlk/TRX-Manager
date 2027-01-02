@@ -463,6 +463,12 @@ namespace Ft991aBackup
                     bar.ApplyTheme();
                     bar.Mode = "WSPR";
                     dOk &= got == null && bar.Mode == "WSPR"; // Setzen von außen löst kein Ereignis aus
+                    foreach (var (hz, name) in new[] { (432300000L, "70 cm"), (144489000L, "2 m"), (14095600L, "20 m") })
+                    {
+                        rigT.OnStatus(new RadioStatus { Valid = true, Mode = '2', State = '0', FrequencyHz = hz });
+                        bar.TestFollowBand();
+                        dOk &= bar.ListedBands[0] == name; // das Band des Geräts steht oben, auch nach einem Bandwechsel
+                    }
                     if (!string.IsNullOrEmpty(barShot)) { Application.DoEvents(); System.Threading.Thread.Sleep(300); Application.DoEvents(); }
                     using (var bmp = new System.Drawing.Bitmap(bar.Width, bar.Height))
                     {
