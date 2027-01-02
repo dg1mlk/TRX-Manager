@@ -9,6 +9,7 @@ Was das Programm kann:
 - **Digital:** CW, RTTY, Wetterfax, SSTV und WSPR über die USB-Soundkarte des Geräts dekodieren.
 - **Logbuch:** Funkkontakte aus dem Reiter Digital von selbst eintragen, andere von Hand, und als ADIF-Datei ausgeben.
 - **KW-Hörplan:** deutschsprachige Kurzwellensendungen anzeigen und per Klick einstellen.
+- **Satelliten:** Überflüge der Amateurfunksatelliten am eigenen Standort anzeigen, Empfang einstellen und dem Doppler nachführen.
 - **Speicherkanäle und Menü-Einstellungen:** aus dem Gerät lesen, bearbeiten, als Datei sichern und zurückschreiben.
 
 Das Programm sendet nur auf ausdrückliche Anforderung (Reiter **Digital** oder Knopf **TX** oben rechts) und nur mit eingetragenem Rufzeichen. Mehr dazu im Kapitel „Sicherheit“.
@@ -155,7 +156,7 @@ Bedienung:
 **Ton am PC und PTT (IC-7110 und IC-705 über WLAN):** Unter den Funktionen stehen zwei Karten.
 - **Empfang (RX):** Ausgabegerät und Lautstärke am PC. Ein und aus geht der Ton mit der Taste **„Ton am PC“** im Kopf. AF am Gerät bleibt davon unberührt.
 - **Senden (TX):** Zuerst das Mikrofon wählen. Es läuft nur, solange dieser Reiter zu sehen und das Gerät verbunden ist. Die Verstärkung am besten so einstellen, dass die ALC beim Sprechen gerade nicht anzeigt.
-- **PTT:** Zum Sprechen gedrückt halten. Das Gerät schaltet in den Datenmodus derselben Betriebsart (USB wird USB-D, FM wird FM-D), nach dem Loslassen zurück. Das geht in SSB und FM. DATA MOD muss am Gerät auf Wi-Fi bzw. WLAN stehen (Knopf im Reiter Digital). Der Ton kommt rund 0,3 Sekunden verzögert an.
+- **PTT:** Ein Klick startet das Senden, der nächste beendet es. Oder den Mauszeiger auf PTT stellen und die **Leertaste** halten; loslassen oder den Zeiger wegbewegen beendet. Steht der Zeiger woanders, schreibt die Leertaste wie gewohnt. Das Gerät schaltet in den Datenmodus derselben Betriebsart (USB wird USB-D, FM wird FM-D), nach dem Senden zurück. Das geht in SSB und FM. DATA MOD muss am Gerät auf Wi-Fi bzw. WLAN stehen (Knopf im Reiter Digital). Der Ton kommt rund 0,3 Sekunden verzögert an.
 - Gesendet wird nur mit Rufzeichen, nur in Amateurfunkbändern und höchstens 3 Minuten. **Esc**, ein anderes Fenster oder ein anderer Reiter beenden das Senden sofort. Der Lautsprecher am PC ist beim Senden stumm.
 - Der Knopf **TX** im Kopf sendet weiter mit dem Mikrofon am Gerät.
 
@@ -400,6 +401,27 @@ Der Reiter zeigt die 18 Kurzwellenbaken des internationalen Bakenprojekts von NC
 
 **Empfänger:** ATT, IPO/AMP, DNR und DNR-Stufe stehen in der Empfängerleiste oben im Fenster.
 
+## Satelliten
+
+Der Reiter zeigt, wann in den nächsten 24 Stunden Amateurfunksatelliten über deinen Standort fliegen, und stellt das Gerät auf ihren Empfang ein. Er ist nur zum Hören da: Das Programm sendet hier nichts und schaltet weder Split noch Ablage ein. Nötig ist dein Locator (oben im Reiter oder im Zahnrad unter „Eigene Station“).
+
+**Liste:** Jede Zeile ist ein Überflug, in Ortszeit. Je höher der Satellit steigt (Spalte „Höhe“, Balken), desto stärker und länger ist er meist zu hören. „Verlauf“ nennt die Himmelsrichtungen von Aufgang, höchstem Punkt und Untergang. Der laufende Überflug ist grün hinterlegt. Graue Satelliten kann das gewählte Gerät nicht empfangen. Die Spalte „Sendeweg“ ist nur eine Angabe.
+
+**Oben:** „Alle“, „FM“ und „SSB/CW“ wählen die Art des Umsetzers. Ein Klick auf den Stern vor dem Namen setzt einen Satelliten auf die **Merkliste**. „Überflüge ab Höhe“ blendet flache Überflüge aus; unter 10° ist selten etwas zu hören.
+
+**Gehört:** „20 von 21“ heißt: 20 von 21 Meldungen der letzten 24 Stunden sagen, dass der Satellit gehört wurde. Die Meldungen schreiben Funkamateure aus aller Welt auf status.amsat.org. Ein Strich bedeutet: keine Meldung.
+
+**Rechts:** Die Himmelskarte zeigt den Weg des gewählten Satelliten, Norden oben, der äußere Kreis ist der Horizont, die Mitte der Himmel genau über dir. Der Punkt ist der Aufgang, der Pfeil der Untergang. Während des Überflugs stehen darunter Richtung und Höhe für die Antenne. Hat ein Satellit mehrere Aussendungen (ISS, AO-7), wählst du sie darunter aus. Vorgewählt ist die, die zuletzt am häufigsten gehört wurde.
+
+**Einstellen:** Der Knopf **„Am … einstellen“** oder ein Doppelklick auf die Zeile setzt Empfangsfrequenz und Betriebsart. Danach führt das Programm die Frequenz bis zum Untergang dem Doppler nach, auch wenn du in einen anderen Reiter wechselst, etwa nach Digital für SSTV von der ISS. Du kannst schon vor dem Aufgang einstellen.
+- **SSB/CW-Umsetzer** sind 20 bis 100 kHz breit. Die Stelle darin wählst du mit dem Regler, mit dem Mausrad auf der Frequenz im Kopf oder mit dem Abstimmknopf am Gerät. Das Programm merkt das und führt ab da nach.
+- **Ende:** Die Nachführung endet mit dem Untergang, mit „Anhalten“, auf einem Speicherkanal und sobald das Gerät mehr als 5 kHz neben dem Umsetzer steht, zum Beispiel nach einem Klick auf eine DX-Meldung. Die Betriebsart darfst du ändern.
+- Sendet das Gerät, wartet das Programm mit der Nachführung, bis es wieder empfängt.
+
+**Bahndaten** kommen von AMSAT (orbdata.amsat.org). Das Programm lädt sie höchstens zweimal am Tag und nur, wenn der Reiter offen ist; **⟳** holt sie früher, wenn sie älter als zwei Stunden sind. Ohne Internet rechnet es mit dem letzten Stand weiter. Nach zehn Tagen warnt es, weil die Zeiten dann ungenau werden. Übertragen wird dabei nichts über dich, auch nicht dein Locator.
+
+**Frequenzen** stehen fest im Programm (Stand 02.01.2027, nach AMSAT und ARISS). SSTV von der ISS kam zuletzt auf 437,550 MHz, davor auf 145,800 MHz.
+
 ## Speicherkanäle
 Der Reiter zeigt alle 117 Speicherkanäle des FT-991A in einer Tabelle.
 
@@ -494,7 +516,7 @@ Tipp: Vor größeren Änderungen am Gerät zusätzlich die SD-Karten-Sicherung d
 ## Sicherheit
 Das Programm ist so gebaut, dass es am Gerät nichts Unerwartetes auslöst:
 - **Senden nur auf Anforderung:** Ohne gültiges Rufzeichen kommt kein Sendebefehl zum Gerät. Mit Rufzeichen sendet das Programm nur nach einem Klick auf „TX“ neben der Frequenz oder im Reiter Digital auf „Senden“ oder „Pegelton“. In FT8/FT4 folgen nach „Senden“ die weiteren Meldungen desselben Kontakts von selbst, je Meldung höchstens dreimal (beim Anrufen einer DXpedition mit Fox/Hound viermal), dann fragt das Programm nach. Gesendet wird immer mit Zeitbegrenzung und Kontrolle, ob das Gerät wieder auf Empfang ist. Mit eingeschalteter VOX sendet das Gerät dagegen von selbst, sobald es Ton hört. Der Tuner wird nur ein- und ausgeschaltet, nicht abgestimmt (das würde senden).
-- **Beim Abstimmen** (DX-Cluster, KW-Hörplan, Digital) werden nur Frequenz und Betriebsart gesetzt. Aus dem Speicherbetrieb wechselt es vorher in den VFO, damit kein Speicherkanal überschrieben wird.
+- **Beim Abstimmen** (DX-Cluster, KW-Hörplan, Satelliten, Digital) werden nur Frequenz und Betriebsart gesetzt. Von selbst verstellt das Programm die Frequenz nur im Reiter Satelliten, nachdem du dort „Einstellen“ gedrückt hast. Aus dem Speicherbetrieb wechselt es vorher in den VFO, damit kein Speicherkanal überschrieben wird.
 - **Ins Gerät geschrieben** wird nur über „Ins Gerät schreiben“ und beim Übertragen von Speicherkanälen (IC-7110), mit automatischer Sicherung vorher und Kontrolllesen danach.
 - **Updates** werden vor dem Start per SHA-256 geprüft.
 
@@ -525,7 +547,7 @@ Für ein vollständiges Abbild gibt es die SD-Karten-Sicherung am Gerät.
 
 ## Tastenkürzel und Maus
 - **F1** – diese Hilfe, passend zum gerade offenen Reiter.
-- **Strg+1** bis **Strg+8** – Reiter wechseln, in der Reihenfolge der Leiste.
+- **Strg+1** bis **Strg+9** – Reiter wechseln, in der Reihenfolge der Leiste.
 - **Strg+F** – ins Suchfeld des Reiters springen.
 - **Strg+L** oder **Klick auf die Frequenz** (Kopfanzeige) – Frequenz eingeben, **Enter** stellt ein.
 - **Mausrad über einer Ziffer** (Kopfanzeige) – abstimmen.

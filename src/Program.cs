@@ -536,7 +536,7 @@ namespace Ft991aBackup
                 var ch = HelpDialog.LoadChapters();
                 bool hOk = ch.Count >= 12 && ch.Last().IsChangelog && ch.Last().Body.Contains(AppInfo.Version)
                     && HelpDialog.ChapterForTab.All(i => i < ch.Count - 1 && ch[i].Body.Length > 200)
-                    && HelpDialog.ChapterForTab.Select(i => ch[i].Title).SequenceEqual(new[] { "Live-Betrieb", "DX-Cluster", "Digital", "Speicherkanäle", "Menü-Einstellungen", "KW-Hörplan", "Baken", "Logbuch" })
+                    && HelpDialog.ChapterForTab.Select(i => ch[i].Title).SequenceEqual(new[] { "Live-Betrieb", "DX-Cluster", "Digital", "Speicherkanäle", "Menü-Einstellungen", "KW-Hörplan", "Baken", "Logbuch", "Satelliten" })
                     && ch.Take(ch.Count - 1).All(c => c.Body.Length > 50);
                 string hs = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_HELP");
                 int hk = 4; int.TryParse(Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_HELP_CHAPTER") ?? "4", out hk);

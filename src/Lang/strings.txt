@@ -1548,20 +1548,22 @@ Ausgabe¦Output¦Sortie¦Salida¦Uscita
 Mikrofon¦Microphone¦Microphone¦Micrófono¦Microfono
 Verstärkung¦Gain¦Gain¦Ganancia¦Guadagno
 Verstärkung des Mikrofons im Programm: 50 % lässt den Ton, wie er ist. Am besten so, dass die ALC beim Sprechen gerade nicht anzeigt.¦Microphone gain in the program: 50 % leaves the audio as it is. Ideally set it so that the ALC just stays at zero while you speak.¦Gain du microphone dans le programme : 50 % laisse le son tel quel. Le mieux est que l'ALC reste juste à zéro quand vous parlez.¦Ganancia del micrófono en el programa: 50 % deja el audio como está. Lo mejor es que el ALC quede justo en cero al hablar.¦Guadagno del microfono nel programma: 50 % lascia l'audio com'è. L'ideale è che l'ALC resti appena a zero mentre parli.
-Senden mit dem Mikrofon am PC, solange die Taste gedrückt ist. Nur mit Rufzeichen und in Amateurfunkbändern, höchstens {0:0} Minuten. Esc oder ein anderes Fenster beendet das Senden sofort.¦Transmits with the PC microphone while the key is held. Only with a callsign and in amateur bands, for at most {0:0} minutes. Esc or switching to another window ends the transmission at once.¦Émet avec le microphone du PC tant que la touche est enfoncée. Uniquement avec un indicatif et dans les bandes amateur, {0:0} minutes au maximum. Échap ou une autre fenêtre arrête aussitôt l'émission.¦Transmite con el micrófono del PC mientras se mantiene pulsada la tecla. Solo con indicativo y en bandas de radioaficionado, {0:0} minutos como máximo. Esc u otra ventana terminan la transmisión de inmediato.¦Trasmette con il microfono del PC finché il tasto è premuto. Solo con nominativo e nelle bande radioamatoriali, al massimo {0:0} minuti. Esc o un'altra finestra terminano subito la trasmissione.
+Senden mit dem Mikrofon am PC: Ein Klick startet, der nächste beendet. Steht der Mauszeiger auf PTT, sendet auch die Leertaste, solange sie gehalten wird. Nur mit Rufzeichen und in Amateurfunkbändern, höchstens {0:0} Minuten. Esc oder ein anderes Fenster beendet das Senden sofort.¦Transmits with the PC microphone: one click starts, the next one stops. With the pointer on PTT, the space bar also transmits while it is held. Only with a callsign and in amateur bands, for at most {0:0} minutes. Esc or switching to another window ends the transmission at once.¦Émet avec le microphone du PC : un clic démarre, le suivant arrête. Avec le pointeur sur PTT, la barre d'espace émet aussi tant qu'elle est maintenue. Uniquement avec un indicatif et dans les bandes amateur, {0:0} minutes au maximum. Échap ou une autre fenêtre arrête aussitôt l'émission.¦Transmite con el micrófono del PC: un clic inicia, el siguiente termina. Con el puntero sobre PTT, la barra espaciadora también transmite mientras se mantiene pulsada. Solo con indicativo y en bandas de radioaficionado, {0:0} minutos como máximo. Esc u otra ventana terminan la transmisión de inmediato.¦Trasmette con il microfono del PC: un clic avvia, il successivo termina. Con il puntatore su PTT, anche la barra spaziatrice trasmette finché è premuta. Solo con nominativo e nelle bande radioamatoriali, al massimo {0:0} minuti. Esc o un'altra finestra terminano subito la trasmissione.
 Zuerst ein Mikrofon wählen.¦Choose a microphone first.¦Choisissez d'abord un microphone.¦Elija primero un micrófono.¦Scegli prima un microfono.
 stumm beim Senden¦muted while transmitting¦muet en émission¦silenciado al transmitir¦muto in trasmissione
 aus¦off¦arrêt¦apagado¦spento
 Ein und aus mit der Taste „Ton am PC“ oben. AF am Gerät bleibt unberührt.¦Switch on and off with the “PC audio” key at the top. AF on the radio is not affected.¦Marche et arrêt avec la touche « Audio sur PC » en haut. L'AF de l'appareil ne change pas.¦Se activa y desactiva con la tecla «Audio en el PC» de arriba. El AF del equipo no cambia.¦Si attiva e disattiva con il tasto «Audio sul PC» in alto. L'AF dell'apparato non cambia.
-Zum Sprechen gedrückt halten, Loslassen beendet das Senden.¦Hold to talk, release to stop transmitting.¦Maintenir pour parler, relâcher pour arrêter l'émission.¦Mantener pulsado para hablar, soltar para terminar la transmisión.¦Tieni premuto per parlare, rilascia per terminare la trasmissione.
+Klick auf PTT startet und beendet das Senden. Oder Zeiger auf PTT und Leertaste halten.¦Click PTT to start and stop transmitting. Or point at PTT and hold the space bar.¦Un clic sur PTT démarre et arrête l'émission. Ou pointeur sur PTT et barre d'espace maintenue.¦Un clic en PTT inicia y termina la transmisión. O puntero sobre PTT y mantener la barra espaciadora.¦Un clic su PTT avvia e termina la trasmissione. Oppure puntatore su PTT e barra spaziatrice premuta.
 Sendet als {0} über WLAN.¦Transmitting as {0} over Wi-Fi.¦Émet en {0} par Wi-Fi.¦Transmite como {0} por Wi-Fi.¦Trasmette come {0} via Wi-Fi.
 Sendet als {0} über WLAN, danach zurück auf {1}.¦Transmitting as {0} over Wi-Fi, then back to {1}.¦Émet en {0} par Wi-Fi, puis retour en {1}.¦Transmite como {0} por Wi-Fi y después vuelve a {1}.¦Trasmette come {0} via Wi-Fi, poi torna a {1}.
 Standardgerät von Windows¦Windows default device¦Périphérique par défaut de Windows¦Dispositivo predeterminado de Windows¦Dispositivo predefinito di Windows
 Kein Mikrofon¦No microphone¦Aucun microphone¦Ningún micrófono¦Nessun microfono
 sendet¦transmitting¦émet¦transmite¦trasmette
 schaltet um …¦switching …¦commutation …¦conmutando …¦commutazione …
-halten = senden¦hold to transmit¦maintenir = émettre¦mantener = transmitir¦tieni premuto = trasmetti
-höchstens {0}¦at most {0}¦{0} au maximum¦máximo {0}¦massimo {0}
+Klick = senden¦click = transmit¦clic = émettre¦clic = transmitir¦clic = trasmetti
+oder Leertaste halten¦or hold space bar¦ou maintenir espace¦o mantener espacio¦o tieni premuto spazio
+Klick = Ende¦click = stop¦clic = arrêt¦clic = fin¦clic = fine
+loslassen = Ende¦release = stop¦relâcher = arrêt¦soltar = fin¦rilascia = fine
 kein Ton¦no audio¦pas de son¦sin audio¦nessun audio
 Das Gerät ist nicht auf {0} zurückgegangen. Bitte die Betriebsart prüfen.¦The radio did not return to {0}. Please check the mode.¦L'appareil n'est pas revenu en {0}. Veuillez vérifier le mode.¦El equipo no ha vuelto a {0}. Compruebe el modo.¦L'apparato non è tornato a {0}. Controlla il modo.
 Nicht gesendet: Mit dem Mikrofon am PC geht das nur in SSB und FM, nicht in {0}.¦Not transmitted: the PC microphone works only in SSB and FM, not in {0}.¦Non émis : avec le microphone du PC, cela ne fonctionne qu'en SSB et en FM, pas en {0}.¦No transmitido: con el micrófono del PC solo funciona en SSB y FM, no en {0}.¦Non trasmesso: con il microfono del PC funziona solo in SSB e FM, non in {0}.
@@ -1623,3 +1625,70 @@ Anzeige & Töne¦Display & sounds¦Affichage et sons¦Pantalla y sonidos¦Displa
 Bedienung¦Controls¦Commandes¦Controles¦Comandi
 Speicher & Aufnahme¦Memory & recording¦Mémoires et enregistrement¦Memorias y grabación¦Memorie e registrazione
 Digitalfunk & GPS¦Digital voice & GPS¦Voix numérique et GPS¦Voz digital y GPS¦Voce digitale e GPS
+# ---------- Satelliten
+Satelliten¦Satellites¦Satellites¦Satélites¦Satelliti
+Satellit¦Satellite¦Satellite¦Satélite¦Satellite
+Merkliste¦Favourites¦Favoris¦Favoritos¦Preferiti
+Überflüge ab Höhe¦Passes above elevation¦Passages au-dessus de¦Pases por encima de¦Passaggi sopra
+Beginn¦Start¦Début¦Inicio¦Inizio
+Ende¦End¦Fin¦Fin¦Fine
+Dauer¦Duration¦Durée¦Duración¦Durata
+Höhe¦Elevation¦Élévation¦Elevación¦Elevazione
+Verlauf¦Path¦Trajet¦Trayectoria¦Percorso
+Empfang MHz¦Receive MHz¦Réception MHz¦Recepción MHz¦Ricezione MHz
+Sendeweg¦Uplink¦Montée¦Subida¦Uplink
+Sendeweg (nur Angabe): {0}¦Uplink (for information): {0}¦Montée (pour information) : {0}¦Subida (solo informativo): {0}¦Uplink (solo indicazione): {0}
+läuft¦in progress¦en cours¦en curso¦in corso
+vorbei¦over¦terminé¦terminado¦terminato
+nur Telemetrie¦telemetry only¦télémétrie seule¦solo telemetría¦solo telemetria
+{0} über {1} nach {2}¦{0} via {1} to {2}¦{0} par {1} vers {2}¦{0} por {1} a {2}¦{0} via {1} a {2}
+{0} nach {1}¦{0} towards {1}¦{0} vers {1}¦{0} hacia {1}¦{0} verso {1}
+{0} im {1}¦{0} in {1}¦{0} au {1}¦{0} al {1}¦{0} a {1}
+N¦N¦N¦N¦N
+NO¦NE¦NE¦NE¦NE
+O¦E¦E¦E¦E
+SO¦SE¦SE¦SE¦SE
+S¦S¦S¦S¦S
+SW¦SW¦SO¦SO¦SO
+W¦W¦O¦O¦O
+NW¦NW¦NO¦NO¦NO
+Antenne jetzt¦Antenna now¦Antenne maintenant¦Antena ahora¦Antenna ora
+Höhe jetzt¦Elevation now¦Élévation actuelle¦Elevación ahora¦Elevazione ora
+Höchster Punkt¦Highest point¦Point culminant¦Punto más alto¦Punto più alto
+Doppler {0} kHz¦Doppler {0} kHz¦Doppler {0} kHz¦Doppler {0} kHz¦Doppler {0} kHz
+Am {0} einstellen¦Set on {0}¦Régler sur {0}¦Ajustar en {0}¦Imposta su {0}
+Doppler folgt  ·  Anhalten¦Following Doppler  ·  Stop¦Suivi Doppler  ·  Arrêter¦Siguiendo Doppler  ·  Detener¦Doppler attivo  ·  Ferma
+{0} empfängt hier nicht¦{0} cannot receive here¦{0} ne reçoit pas ici¦{0} no recibe aquí¦{0} non riceve qui
+Stelle im Umsetzer¦Position in transponder¦Position transpondeur¦Posición en transpondedor¦Posizione transponder
+Stelle im Umsetzer wählen. Während der Korrektur geht das auch mit dem Abstimmknopf am Gerät.¦Choose the position in the transponder. During correction the tuning knob on the radio works too.¦Choisir la position dans le transpondeur. Pendant la correction, le bouton d’accord de l’appareil fonctionne aussi.¦Elige la posición en el transpondedor. Durante la corrección también funciona el mando de sintonía del equipo.¦Scegli la posizione nel transponder. Durante la correzione funziona anche la manopola di sintonia della radio.
+Bahndaten: AMSAT, {0}¦Orbital data: AMSAT, {0}¦Données orbitales : AMSAT, {0}¦Datos orbitales: AMSAT, {0}¦Dati orbitali: AMSAT, {0}
+Bahndaten veraltet ({0}), Zeiten ungenau¦Orbital data outdated ({0}), times inaccurate¦Données orbitales périmées ({0}), heures imprécises¦Datos orbitales antiguos ({0}), horas inexactas¦Dati orbitali obsoleti ({0}), orari imprecisi
+Die Bahndaten von AMSAT werden geladen …¦Loading orbital data from AMSAT …¦Chargement des données orbitales d’AMSAT …¦Cargando datos orbitales de AMSAT …¦Caricamento dei dati orbitali da AMSAT …
+Die Bahndaten von AMSAT ließen sich nicht laden. Der nächste Versuch folgt von selbst in 15 Minuten.¦The orbital data from AMSAT could not be loaded. The next attempt follows automatically in 15 minutes.¦Impossible de charger les données orbitales d’AMSAT. Nouvel essai automatique dans 15 minutes.¦No se pudieron cargar los datos orbitales de AMSAT. El próximo intento será automático en 15 minutos.¦Impossibile caricare i dati orbitali da AMSAT. Il prossimo tentativo avverrà automaticamente tra 15 minuti.
+Die Bahndaten ließen sich nicht laden. Bitte später noch einmal versuchen.¦The orbital data could not be loaded. Please try again later.¦Impossible de charger les données orbitales. Veuillez réessayer plus tard.¦No se pudieron cargar los datos orbitales. Inténtalo más tarde.¦Impossibile caricare i dati orbitali. Riprova più tardi.
+Jetzt laden¦Load now¦Charger maintenant¦Cargar ahora¦Carica ora
+Locator eintragen¦Enter locator¦Saisir le locator¦Introducir locator¦Inserisci locator
+Hier stehen die Überflüge der Amateurfunksatelliten an deinem Standort. Dafür fehlt noch dein Locator.¦This lists the passes of amateur radio satellites at your location. Your locator is still missing.¦Ici s’affichent les passages des satellites radioamateurs chez vous. Il manque encore votre locator.¦Aquí aparecen los pases de los satélites de radioaficionado en tu ubicación. Falta tu locator.¦Qui compaiono i passaggi dei satelliti radioamatoriali sulla tua posizione. Manca ancora il tuo locator.
+Überflüge werden berechnet …¦Calculating passes …¦Calcul des passages …¦Calculando pases …¦Calcolo dei passaggi …
+In den nächsten 24 Stunden kein Überflug mit dieser Auswahl.¦No pass in the next 24 hours with this selection.¦Aucun passage dans les 24 prochaines heures avec cette sélection.¦Ningún pase en las próximas 24 horas con esta selección.¦Nessun passaggio nelle prossime 24 ore con questa selezione.
+Noch kein Satellit auf der Merkliste. Ein Klick auf den Stern vor dem Namen setzt ihn darauf.¦No favourite satellites yet. Click the star in front of a name to add it.¦Aucun satellite favori. Cliquez sur l’étoile devant le nom pour l’ajouter.¦Aún no hay satélites favoritos. Haz clic en la estrella delante del nombre para añadirlo.¦Ancora nessun satellite preferito. Un clic sulla stella davanti al nome lo aggiunge.
+Zeiten in Ortszeit¦Times in local time¦Heures locales¦Horas locales¦Orari locali
+Doppelklick = einstellen, Stern = Merkliste¦Double-click = tune, star = favourites¦Double-clic = régler, étoile = favoris¦Doble clic = ajustar, estrella = favoritos¦Doppio clic = imposta, stella = preferiti
+Nur Empfang, das Programm sendet hier nichts¦Receive only, nothing is transmitted here¦Réception seule, rien n’est émis ici¦Solo recepción, aquí no se transmite nada¦Solo ricezione, qui non si trasmette nulla
+Gehört: Meldungen der letzten 24 Stunden, AMSAT, status.amsat.org (CC BY 4.0)¦Heard: reports of the last 24 hours, AMSAT, status.amsat.org (CC BY 4.0)¦Entendu : rapports des dernières 24 heures, AMSAT, status.amsat.org (CC BY 4.0)¦Escuchado: informes de las últimas 24 horas, AMSAT, status.amsat.org (CC BY 4.0)¦Ascoltato: rapporti delle ultime 24 ore, AMSAT, status.amsat.org (CC BY 4.0)
+Meldungen in 24 Stunden: {0} gehört, {1} nicht gehört, {2} nur Telemetrie¦Reports in 24 hours: {0} heard, {1} not heard, {2} telemetry only¦Rapports en 24 heures : {0} entendu, {1} non entendu, {2} télémétrie seule¦Informes en 24 horas: {0} escuchado, {1} no escuchado, {2} solo telemetría¦Rapporti in 24 ore: {0} ascoltato, {1} non ascoltato, {2} solo telemetria
+{0}: Empfang eingestellt, die Frequenz folgt dem Doppler bis {1}.¦{0}: receiver set, the frequency follows the Doppler shift until {1}.¦{0} : réception réglée, la fréquence suit l’effet Doppler jusqu’à {1}.¦{0}: recepción ajustada, la frecuencia sigue el Doppler hasta las {1}.¦{0}: ricezione impostata, la frequenza segue il Doppler fino alle {1}.
+{0} ist untergegangen, die Dopplerkorrektur ist beendet.¦{0} has set, Doppler correction has ended.¦{0} s’est couché, la correction Doppler est terminée.¦{0} se ha puesto, la corrección Doppler ha terminado.¦{0} è tramontato, la correzione Doppler è terminata.
+{0}: Dopplerkorrektur angehalten.¦{0}: Doppler correction stopped.¦{0} : correction Doppler arrêtée.¦{0}: corrección Doppler detenida.¦{0}: correzione Doppler fermata.
+{0}: Das Gerät steht auf einer anderen Frequenz, die Dopplerkorrektur ist beendet.¦{0}: the radio is on another frequency, Doppler correction has ended.¦{0} : l’appareil est sur une autre fréquence, la correction Doppler est terminée.¦{0}: el equipo está en otra frecuencia, la corrección Doppler ha terminado.¦{0}: la radio è su un’altra frequenza, la correzione Doppler è terminata.
+{0}: Das Gerät steht auf einem Speicherkanal, die Dopplerkorrektur ist beendet.¦{0}: the radio is on a memory channel, Doppler correction has ended.¦{0} : l’appareil est sur un canal mémoire, la correction Doppler est terminée.¦{0}: el equipo está en un canal de memoria, la corrección Doppler ha terminado.¦{0}: la radio è su un canale di memoria, la correzione Doppler è terminata.
+{0}: Das Gerät nimmt die Frequenz nicht an, die Dopplerkorrektur ist beendet.¦{0}: the radio does not accept the frequency, Doppler correction has ended.¦{0} : l’appareil n’accepte pas la fréquence, la correction Doppler est terminée.¦{0}: el equipo no acepta la frecuencia, la corrección Doppler ha terminado.¦{0}: la radio non accetta la frequenza, la correzione Doppler è terminata.
+{0}: keine Verbindung zum Gerät, die Dopplerkorrektur ist beendet.¦{0}: no connection to the radio, Doppler correction has ended.¦{0} : pas de liaison avec l’appareil, la correction Doppler est terminée.¦{0}: sin conexión con el equipo, la corrección Doppler ha terminado.¦{0}: nessuna connessione alla radio, la correzione Doppler è terminata.
+FM-Umsetzer¦FM repeater¦Répéteur FM¦Repetidor FM¦Ripetitore FM
+SSTV 70 cm¦SSTV 70 cm¦SSTV 70 cm¦SSTV 70 cm¦SSTV 70 cm
+Sprechfunk, SSTV 2 m¦Voice, SSTV 2 m¦Phonie, SSTV 2 m¦Voz, SSTV 2 m¦Fonia, SSTV 2 m
+APRS 70 cm¦APRS 70 cm¦APRS 70 cm¦APRS 70 cm¦APRS 70 cm
+nur bei Sonnenlicht auf dem Satelliten¦only while the satellite is in sunlight¦seulement si le satellite est au soleil¦solo con el satélite al sol¦solo con il satellite al sole
+nur zeitweise eingeschaltet¦switched on only at times¦activé par moments seulement¦activado solo a veces¦acceso solo a volte
+unregelmäßig in Betrieb¦irregular operation¦fonctionnement irrégulier¦funcionamiento irregular¦funzionamento irregolare
+nur bei Sonnenlicht, Mode A/B im Wechsel¦sunlight only, alternates mode A/B¦au soleil seulement, mode A/B alterné¦solo al sol, alterna modo A/B¦solo al sole, alterna modo A/B
