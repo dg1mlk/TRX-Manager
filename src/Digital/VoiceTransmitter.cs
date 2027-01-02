@@ -1,5 +1,6 @@
 // Sprechen mit dem Mikrofon am PC über WLAN (Wunsch DG1MLK 2026-12-30).
 #nullable enable
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -38,6 +39,9 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
     /// <summary>Das Gerät sendet.</summary>
     internal bool Keyed { get { lock (gate) return job is not null && keyed; } }
 
+    /// <summary>Hinweis vom Gerät während des Sendens, z. B. keine Leistung; null = keiner.</summary>
+    internal string? Notice { get; private set; }
+
     /// <summary>So lange geht noch der Rufton hinaus, 0 = keiner.</summary>
     internal double CallLeft { get { lock (gate) return job is null || ending ? 0 : call / (double)IcomNetAudio.SampleRate; } }
 
@@ -67,6 +71,8 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
             call = repeaterCall ? (int)(CallSeconds * IcomNetAudio.SampleRate) : 0;
             (keyed, ending, error, converter) = (false, false, null, null);
             pending.Clear();
+            Notice = null;
+            mine.Notice = text => { lock (gate) if (job == mine) Notice = text; };
             mine.Keyed = () => { lock (gate) { if (job != mine) return; keyed = true; lastBlock = Environment.TickCount64; } if (repeaterCall) _ = Task.Run(() => PlayCall(mine)); };
         }
         try
@@ -209,8 +215,10 @@ internal sealed class PcMicrophone(Action<AudioInputDevice, CancellationToken, A
     private volatile int gain = 50;
     private readonly PeakMeter meter = new();
 
-    /// <summary>Verstärkung 0–100 %: 50 % lässt den Pegel, wie er ist, 100 % = +30 dB, 0 = stumm.</summary>
-    internal int Gain { get => gain; set => gain = Math.Clamp(value, 0, 100); }
+    /// <summary>Ende des Reglers. Ein Headset erreichte erst bei 80 bis 100 % die Marke, daher Reserve (DG1MLK 2027-01-02).</summary>
+    internal const int MaxGain = 130;
+    /// <summary>Verstärkung 0–130 %: 50 % lässt den Pegel, wie er ist, 100 % = +30 dB, 130 % = +48 dB, 0 = stumm. Spitzen hält <see cref="Limiter"/> auf.</summary>
+    internal int Gain { get => gain; set => gain = Math.Clamp(value, 0, MaxGain); }
     internal AudioInputDevice? Device { get; private set; }
     /// <summary>Verstärkter Ton und Abtastrate, aus dem Aufnahme-Thread.</summary>
     internal event Action<short[], int>? Samples;
@@ -232,12 +240,13 @@ internal sealed class PcMicrophone(Action<AudioInputDevice, CancellationToken, A
         _ = Task.Factory.StartNew(() =>
         {
             int rate = 0;
+            var limiter = new Limiter();
             try
             {
                 capture(device, stop.Token, r => rate = r, block =>
                 {
                     if (stop.IsCancellationRequested) return;
-                    var louder = Amplify(block, Factor(gain));
+                    var louder = limiter.Amplify(block, Factor(gain), rate);
                     meter.Add(louder, rate);
                     Samples?.Invoke(louder, rate);
                 });
@@ -246,14 +255,59 @@ internal sealed class PcMicrophone(Action<AudioInputDevice, CancellationToken, A
         }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
-    internal static short[] Amplify(short[] block, double factor)
+    public void Dispose() => Use(null);
+}
+
+/// <summary>Verstärkt und regelt laute Stellen auf −3 dBFS zurück, statt sie abzuschneiden. Darunter bleibt der Ton unverändert.</summary>
+internal sealed class Limiter
+{
+    internal const double Ceiling = 23197; // −3 dBFS
+    private const double ReleaseSeconds = 0.15;
+    private double envelope;
+
+    internal short[] Amplify(short[] block, double factor, int rate)
     {
         var louder = new short[block.Length]; // der Block gehört allen Lesern des Eingangs: nicht ändern
-        for (int i = 0; i < block.Length; i++) louder[i] = (short)Math.Clamp(Math.Round(block[i] * factor), short.MinValue, short.MaxValue);
+        double release = Math.Exp(-1 / (ReleaseSeconds * Math.Max(1, rate)));
+        for (int i = 0; i < block.Length; i++)
+        {
+            double v = block[i] * factor;
+            envelope = Math.Max(Math.Abs(v), envelope * release);
+            louder[i] = (short)Math.Round(envelope > Ceiling ? v * Ceiling / envelope : v);
+        }
         return louder;
     }
+}
 
-    public void Dispose() => Use(null);
+/// <summary>Zu leises Mikrofon beim Senden erkennen. In SSB entsteht ohne lauten Ton keine Leistung (Befund DG1MLK 2027-01-02: −35 dBFS, 0 W).</summary>
+internal sealed class QuietMicrophone
+{
+    internal const int AfterMs = 4000;
+    /// <summary>Darunter kommt der Hinweis; Ziel ist die Marke der Pegelanzeige. Unter SilentDb wird wohl nicht gesprochen: dann keinen Wert vorschlagen.</summary>
+    internal const double QuietDb = -24, TargetDb = -12, SilentDb = -50;
+
+    private long start;
+    private double peak;
+    private int gain;
+
+    /// <summary>Regelmäßig aufrufen, solange gesendet wird. Es zählt der lauteste Ton dieser Sendung, Sprechpausen stören also nicht.</summary>
+    internal string? Feed(bool keyed, double db, int gainNow, long now)
+    {
+        if (!keyed) { start = 0; return null; }
+        if (start == 0 || gain != gainNow) (start, peak, gain) = (now, double.NegativeInfinity, gainNow); // nach dem Verstellen neu beurteilen
+        peak = Math.Max(peak, db);
+        return now - start < AfterMs || peak >= QuietDb ? null : Text(peak, gainNow);
+    }
+
+    internal static string Text(double peak, int gain)
+    {
+        if (gain == 0) return L.T("Die Verstärkung des Mikrofons steht auf 0 %.");
+        if (peak < SilentDb) return L.T("Vom Mikrofon kommt fast kein Ton.");
+        int better = gain + (int)Math.Ceiling((TargetDb - peak) / 0.6); // Regler: 0,6 dB je Prozent, siehe PcMicrophone.Factor
+        string level = Math.Round(peak).ToString("0", CultureInfo.CurrentCulture).Replace('-', '−');
+        return better <= PcMicrophone.MaxGain ? L.F("Mikrofon zu leise ({0} dBFS). Verstärkung auf etwa {1} % stellen.", level, better)
+            : L.F("Mikrofon zu leise ({0} dBFS). Verstärkung auf {1} % stellen und in Windows die Eingangslautstärke erhöhen.", level, PcMicrophone.MaxGain);
+    }
 }
 
 /// <summary>Spitzenpegel für die Balken: steigt sofort, fällt mit 20 dB je Sekunde. Aus beliebigen Threads.</summary>
