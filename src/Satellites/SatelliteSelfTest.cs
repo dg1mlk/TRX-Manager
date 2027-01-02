@@ -450,7 +450,8 @@ namespace Ft991aBackup.Satellites
                 // Am Gerät Split ausgeschaltet: nicht senden
                 sim.Shift = 0; sim.KeyedWith = "";
                 d.Ptt.Press();
-                Check("Split fehlt", pump(() => messages.Any(m => m.Contains("Split ist am Gerät nicht mehr", StringComparison.Ordinal)), 5000) && sim.KeyedWith == "");
+                bool told = pump(() => messages.Any(m => m.Contains("Split ist am Gerät nicht mehr", StringComparison.Ordinal)), 5000);
+                Check("Split fehlt: " + d.Ptt.Enabled + " " + live.SatTx + " " + live.Transmitting + " " + sim.Shift + " " + sim.KeyedWith + " " + string.Join(" | ", messages.TakeLast(3)), told && sim.KeyedWith == "");
                 d.ArmButton.PerformClick();
                 Check("aus", pump(() => live.SatTx == SatTxState.Off, 8000) && sim.Shift == 0 && sim.Other is { Hz: 7074000, Mode: CivMode.Usb, Data: true } && !sim.OnB);
                 // Untergang beim Senden beendet es und stellt alles zurück
