@@ -51,16 +51,16 @@ internal sealed class DigitalSpectrum : Control
         Band(FoxTone.CallFrom, callTop, Color.FromArgb(143, 184, 250), L.T("hier anrufen"));
         float x = (float)(callTone * width / MaxHz);
         var red = Color.FromArgb(229, 83, 75);
-        using (var pen = new Pen(red, 2)) g.DrawLine(pen, x, 46, x, plotHeight);
+        using (var pen = new Pen(red, Px(2))) g.DrawLine(pen, x, Px(46), x, plotHeight);
         string text = $"TX {callTone:0}";
-        int w = TextRenderer.MeasureText(text, small, Size.Empty, TextFormatFlags.NoPadding).Width + 10;
-        var r = new Rectangle((int)Math.Min(x + 4, width - w), 48, w, 17);
+        int w = TextRenderer.MeasureText(text, small, Size.Empty, TextFormatFlags.NoPadding).Width + Px(10);
+        var r = new Rectangle((int)Math.Min(x + Px(4), width - w), Px(48), w, Px(17));
         using (var fill = new SolidBrush(red)) g.FillRectangle(fill, r);
         TextRenderer.DrawText(g, text, small, r, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
         void Band(int from, int to, Color color, string name)
         {
-            var area = Rectangle.FromLTRB(from * width / MaxHz, 27, to * width / MaxHz, 45);
+            var area = Rectangle.FromLTRB(from * width / MaxHz, Px(27), to * width / MaxHz, Px(45));
             using (var fill = new SolidBrush(Theme.Mix(BackColor, color, 0.25f))) g.FillRectangle(fill, area);
             TextRenderer.DrawText(g, name, small, area, color, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }
@@ -144,7 +144,7 @@ internal sealed class DigitalSpectrum : Control
     {
         DoubleBuffered = true;
         Dock = DockStyle.Top;
-        Height = 162;
+        Height = Px(162);
         AccessibleName = L.T("Audio-Spektrum und Wasserfall");
         BackColor = Color.FromArgb(10, 18, 28);
         ForeColor = SpectrumColors.Line;
@@ -168,7 +168,7 @@ internal sealed class DigitalSpectrum : Control
         Invalidate();
     }
 
-    private void PlaceSpeed() => speedButton.Location = new Point(Math.Max(0, ClientSize.Width - speedButton.Width - 2), 2);
+    private void PlaceSpeed() => speedButton.Location = new Point(Math.Max(0, ClientSize.Width - speedButton.Width - Px(2)), Px(2));
     protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); PlaceSpeed(); }
 
     private void OpenSpeedMenu()
@@ -249,8 +249,8 @@ internal sealed class DigitalSpectrum : Control
         base.OnPaint(e);
         int width = Math.Max(1, ClientSize.Width - 1);
         int height = Height;
-        int waterfallHeight = Math.Min(2 * History, height / 2);
-        int plotHeight = Math.Max(1, height - waterfallHeight - 22);
+        int waterfallHeight = Math.Min(Px(2 * History), height / 2);
+        int plotHeight = Math.Max(1, height - waterfallHeight - Px(22));
         var graphics = e.Graphics;
         using var grid = new Pen(Color.FromArgb(31, 66, 87));
         for (int i = 0; i <= Ticks; i++)
@@ -263,7 +263,7 @@ internal sealed class DigitalSpectrum : Control
             for (int i = 0; i < Bins; i++)
                 trace[i] = new PointF((i + 1) * width / (float)Bins, plotHeight * (1 - NormalizeLevel(levels[i])));
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using var pen = new Pen(Transmitting ? TxColor : ForeColor, 1.5f);
+            using var pen = new Pen(Transmitting ? TxColor : ForeColor, Px(1.5f));
             graphics.DrawLines(pen, trace);
             graphics.SmoothingMode = SmoothingMode.None;
         }
@@ -289,12 +289,12 @@ internal sealed class DigitalSpectrum : Control
 
         using var label = new SolidBrush(Color.FromArgb(178, 205, 220));
         for (int i = 0; i <= Ticks; i++)
-            graphics.DrawString($"{i} kHz", Font, label, i * Math.Max(0, width - 35) / (float)Ticks, height - 19);
+            graphics.DrawString($"{i} kHz", Font, label, i * Math.Max(0, width - Px(35)) / (float)Ticks, height - Px(19));
         string title = Transmitting ? "TX-Audio" : "Audio";
         var readout = levels.Length > 0 ? $"{title} · {20 * Math.Log10(Math.Max(.0001, rms)):0} dBFS" : title;
         if (radio.Length > 0) readout += "  ·  " + radio;
         using var heading = new SolidBrush(!Transmitting ? label.Color : TxColor);
-        graphics.DrawString(readout, Font, heading, 8, 6);
+        graphics.DrawString(readout, Font, heading, Px(8), Px(6));
     }
 
     protected override void Dispose(bool disposing)

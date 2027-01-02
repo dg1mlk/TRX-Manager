@@ -9,9 +9,9 @@ namespace Ft991aBackup
     internal sealed class BeaconCwPanel : Panel
     {
         /// <summary>So breit muss die Tabelle bleiben (alle Spalten und der Rollbalken).</summary>
-        internal const int TableWidth = 955;
-        private const int MinWidth = 270, MaxWidth = 640, StripHeight = 92, MinTableHeight = 160;
-        private const int Pad = 12, Gap = 6;
+        internal static readonly int TableWidth = Px(955);
+        private static readonly int MinWidth = Px(270), MaxWidth = Px(640), StripHeight = Px(92), MinTableHeight = Px(160);
+        private static readonly int Pad = Px(12), Gap = Px(6);
 
         private readonly RichTextBox text = new RichTextBox
         { ReadOnly = true, BorderStyle = BorderStyle.None, DetectUrls = false, ScrollBars = RichTextBoxScrollBars.Vertical, Font = new Font("Consolas", 11f), Visible = false, TabStop = false };
@@ -58,8 +58,8 @@ namespace Ft991aBackup
         private void PlaceText()
         {
             var r = Tile;
-            int top = r.Y + (Strip ? 32 : 92);
-            text.SetBounds(r.X + Pad, top, Math.Max(10, r.Width - 2 * Pad), Math.Max(10, r.Bottom - 8 - top));
+            int top = r.Y + (Strip ? Px(32) : Px(92));
+            text.SetBounds(r.X + Pad, top, Math.Max(Px(10), r.Width - 2 * Pad), Math.Max(Px(10), r.Bottom - Px(8) - top));
         }
 
         /// <summary>Kopf des Felds; leeres call = noch keine Bake gewählt.</summary>
@@ -112,7 +112,7 @@ namespace Ft991aBackup
         {
             var t = Theme.Current;
             var r = Tile;
-            Areas.Fill(e.Graphics, r, 8, Areas.Tile);
+            Areas.Fill(e.Graphics, r, Px(8), Areas.Tile);
             var flags = TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
             int x = r.X + Pad, w = r.Width - 2 * Pad;
             var color = good ? t.Success : t.Muted;
@@ -120,20 +120,20 @@ namespace Ft991aBackup
             {
                 string head = call.Length > 0 ? call : L.T("CW mitlesen");
                 int hw = TextRenderer.MeasureText(e.Graphics, head, headFont, new Size(int.MaxValue, 0), flags & ~TextFormatFlags.EndEllipsis).Width;
-                TextRenderer.DrawText(e.Graphics, head, headFont, new Rectangle(x, r.Y + 9, hw + 4, 18), t.Text, flags);
-                TextRenderer.DrawText(e.Graphics, status, smallFont, new Rectangle(x + hw + 14, r.Y + 9, w - hw - 14, 18), color, flags);
+                TextRenderer.DrawText(e.Graphics, head, headFont, new Rectangle(x, r.Y + Px(9), hw + Px(4), Px(18)), t.Text, flags);
+                TextRenderer.DrawText(e.Graphics, status, smallFont, new Rectangle(x + hw + Px(14), r.Y + Px(9), w - hw - Px(14), Px(18)), color, flags);
                 return;
             }
             if (call.Length == 0)
             {
-                TextRenderer.DrawText(e.Graphics, L.T("CW mitlesen"), headFont, new Rectangle(x, r.Y + 12, w, 18), t.Text, flags);
-                TextRenderer.DrawText(e.Graphics, status, smallFont, new Rectangle(x, r.Y + 34, w, 60), color, TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.WordBreak);
+                TextRenderer.DrawText(e.Graphics, L.T("CW mitlesen"), headFont, new Rectangle(x, r.Y + Px(12), w, Px(18)), t.Text, flags);
+                TextRenderer.DrawText(e.Graphics, status, smallFont, new Rectangle(x, r.Y + Px(34), w, Px(60)), color, TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.WordBreak);
                 return;
             }
             int cw = TextRenderer.MeasureText(e.Graphics, call, callFont, new Size(int.MaxValue, 0), flags & ~TextFormatFlags.EndEllipsis).Width;
-            TextRenderer.DrawText(e.Graphics, call, callFont, new Rectangle(x, r.Y + 10, cw + 4, 28), good ? t.Success : t.Text, flags);
-            TextRenderer.DrawText(e.Graphics, detail, smallFont, new Rectangle(x + cw + 12, r.Y + 17, w - cw - 12, 18), t.Muted, flags);
-            TextRenderer.DrawText(e.Graphics, status, smallFont, new Rectangle(x, r.Y + 44, w, 36), color, TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.WordBreak);
+            TextRenderer.DrawText(e.Graphics, call, callFont, new Rectangle(x, r.Y + Px(10), cw + Px(4), Px(28)), good ? t.Success : t.Text, flags);
+            TextRenderer.DrawText(e.Graphics, detail, smallFont, new Rectangle(x + cw + Px(12), r.Y + Px(17), w - cw - Px(12), Px(18)), t.Muted, flags);
+            TextRenderer.DrawText(e.Graphics, status, smallFont, new Rectangle(x, r.Y + Px(44), w, Px(36)), color, TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.WordBreak);
         }
 
         protected override void Dispose(bool disposing)

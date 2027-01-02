@@ -14,28 +14,28 @@ namespace Ft991aBackup
     {
         private readonly List<Station> list;
         private readonly ListBox lst = new ListBox { IntegralHeight = false, BorderStyle = BorderStyle.FixedSingle };
-        private readonly TextBox txtName = new TextBox { Width = 260 };
-        private readonly ModernCombo cbModel = new ModernCombo { Width = 140 };
+        private readonly TextBox txtName = new TextBox { Width = Px(260) };
+        private readonly ModernCombo cbModel = new ModernCombo { Width = Px(140) };
         private readonly RadioButton rbUsb = new RadioButton { Text = "USB", AutoSize = true };
         private readonly RadioButton rbNet = new RadioButton { Text = "WLAN", AutoSize = true };
         private readonly RadioButton rbTcp = new RadioButton { Text = L.T("Netzwerk (seriell über TCP)"), AutoSize = true };
-        private readonly ModernCombo cbPort = new ModernCombo { Width = 260 };
+        private readonly ModernCombo cbPort = new ModernCombo { Width = Px(260) };
         private readonly ModernButton btnScan = new ModernButton("");
         private readonly Label lblScan = new Label { AutoSize = true };
-        private readonly ModernCombo cbBaud = new ModernCombo { Width = 90 };
-        private readonly ModernCombo cbStop = new ModernCombo { Width = 60 };
-        private readonly TextBox txtHost = new TextBox { Width = 260 };
-        private readonly TextBox txtUser = new TextBox { Width = 260, MaxLength = 16 };
-        private readonly TextBox txtPass = new TextBox { Width = 260, MaxLength = 16, UseSystemPasswordChar = true };
-        private readonly TextBox txtCtl = new TextBox { Width = 70 }, txtSer = new TextBox { Width = 70 }, txtAud = new TextBox { Width = 70 };
-        private readonly TextBox txtTcpHost = new TextBox { Width = 260 }, txtTcpPort = new TextBox { Width = 70, MaxLength = 5 };
-        private readonly TextBox txtCiv = new TextBox { Width = 50, MaxLength = 3 };
+        private readonly ModernCombo cbBaud = new ModernCombo { Width = Px(90) };
+        private readonly ModernCombo cbStop = new ModernCombo { Width = Px(60) };
+        private readonly TextBox txtHost = new TextBox { Width = Px(260) };
+        private readonly TextBox txtUser = new TextBox { Width = Px(260), MaxLength = 16 };
+        private readonly TextBox txtPass = new TextBox { Width = Px(260), MaxLength = 16, UseSystemPasswordChar = true };
+        private readonly TextBox txtCtl = new TextBox { Width = Px(70) }, txtSer = new TextBox { Width = Px(70) }, txtAud = new TextBox { Width = Px(70) };
+        private readonly TextBox txtTcpHost = new TextBox { Width = Px(260) }, txtTcpPort = new TextBox { Width = Px(70), MaxLength = 5 };
+        private readonly TextBox txtCiv = new TextBox { Width = Px(50), MaxLength = 3 };
         private readonly Label lblCivDefault = new Label { AutoSize = true };
         private readonly Label lblHint = new Label { AutoSize = false };
         private readonly Panel usbPanel = new Panel(), netPanel = new Panel(), tcpPanel = new Panel(), civPanel = new Panel();
         private readonly CheckBox chkSimulation = new CheckBox { AutoSize = true };
         /// <summary>Linke Spalte für die Beschriftungen (lange Texte wie „IP-Adresse oder Name“).</summary>
-        private const int LabelWidth = 200;
+        private static readonly int LabelWidth = Px(200);
         private Station cur;
         private bool loading, elsewhere;
         private readonly FlowLayoutPanel conn;
@@ -54,108 +54,108 @@ namespace Ft991aBackup
             StartPosition = FormStartPosition.CenterParent;
             AutoScaleMode = AutoScaleMode.Font;
             Font = new Font("Segoe UI", 9.5f);
-            ClientSize = new Size(880, 560);
+            ClientSize = new Size(Px(880), Px(560));
             BackColor = t.Surface; ForeColor = t.Text;
             HandleCreated += (o, e) => Theme.ApplyTitleBar(this, t.IsDark);
 
             // ---- links: Liste
-            var left = new Panel { Dock = DockStyle.Left, Width = 260, Padding = new Padding(16, 16, 8, 8), BackColor = t.Surface };
-            var lblList = new Label { Text = L.T("Meine Geräte"), Dock = DockStyle.Top, Height = 26, Font = new Font("Segoe UI Semibold", 10f) };
-            var listButtons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, Padding = new Padding(0, 8, 0, 0), BackColor = t.Surface, WrapContents = false };
-            var btnNew = new ModernButton(L.T("Neu")) { Width = 66 };
-            var btnCopy = new ModernButton(L.T("Kopieren")) { Width = 80 };
-            var btnDel = new ModernButton(L.T("Löschen")) { Width = 70 };
+            var left = new Panel { Dock = DockStyle.Left, Width = Px(260), Padding = new Padding(Px(16), Px(16), Px(8), Px(8)), BackColor = t.Surface };
+            var lblList = new Label { Text = L.T("Meine Geräte"), Dock = DockStyle.Top, Height = Px(26), Font = new Font("Segoe UI Semibold", 10f) };
+            var listButtons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = Px(44), Padding = new Padding(0, Px(8), 0, 0), BackColor = t.Surface, WrapContents = false };
+            var btnNew = new ModernButton(L.T("Neu")) { Width = Px(66) };
+            var btnCopy = new ModernButton(L.T("Kopieren")) { Width = Px(80) };
+            var btnDel = new ModernButton(L.T("Löschen")) { Width = Px(70) };
             listButtons.Controls.AddRange(new Control[] { btnNew, btnCopy, btnDel });
             lst.Dock = DockStyle.Fill;
             lst.DrawMode = DrawMode.OwnerDrawFixed;
-            lst.ItemHeight = 40;
+            lst.ItemHeight = Px(40);
             lst.DrawItem += DrawStation;
             // eigenes Rufzeichen und Locator: gilt für alle Geräte und wird im eigenen Dialog gleich übernommen
-            var own = new Panel { Dock = DockStyle.Bottom, Height = 68, Padding = new Padding(0, 8, 0, 0), BackColor = t.Surface };
+            var own = new Panel { Dock = DockStyle.Bottom, Height = Px(68), Padding = new Padding(0, Px(8), 0, 0), BackColor = t.Surface };
             var btnOwn = new ModernButton("") { Dock = DockStyle.Top };
             Action showOwn = () => btnOwn.Text = OwnStation.Summary.Length > 0 ? OwnStation.Summary : L.T("Rufzeichen eintragen …");
             showOwn();
             btnOwn.Click += (o, e) => { if (OwnStation.Edit()) showOwn(); };
             own.Controls.Add(btnOwn);
-            own.Controls.Add(new Label { Text = L.T("Eigene Station"), Dock = DockStyle.Top, Height = 24, Font = new Font("Segoe UI Semibold", 10f) });
+            own.Controls.Add(new Label { Text = L.T("Eigene Station"), Dock = DockStyle.Top, Height = Px(24), Font = new Font("Segoe UI Semibold", 10f) });
             left.Controls.Add(lst);
             left.Controls.Add(listButtons);
             left.Controls.Add(own);
             left.Controls.Add(lblList);
 
             // ---- rechts: Bearbeiten
-            var right = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16), BackColor = t.Surface, AutoScroll = true };
-            int y = 16;
+            var right = new Panel { Dock = DockStyle.Fill, Padding = new Padding(Px(16)), BackColor = t.Surface, AutoScroll = true };
+            int y = Px(16);
             Func<string, Control, int, Label> row = (label, c, height) =>
             {
-                var l = new Label { Text = label, AutoSize = true, Location = new Point(16, y + 5), ForeColor = t.Muted };
+                var l = new Label { Text = label, AutoSize = true, Location = new Point(Px(16), y + Px(5)), ForeColor = t.Muted };
                 c.Location = new Point(LabelWidth, y);
                 right.Controls.Add(l); right.Controls.Add(c);
                 c.BringToFront();
                 y += height;
                 return l;
             };
-            row(L.T("Name"), txtName, 38);
-            row(L.T("Gerät"), cbModel, 38);
-            conn = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Size = new Size(10, 10), WrapContents = false, BackColor = t.Surface, Margin = Padding.Empty }; // ohne GrowAndShrink bliebe sie 200×100 groß und verdeckte die Felder darunter
-            rbUsb.Margin = new Padding(0, 4, 20, 0); rbNet.Margin = new Padding(0, 4, 20, 0); rbTcp.Margin = new Padding(0, 4, 0, 0);
+            row(L.T("Name"), txtName, Px(38));
+            row(L.T("Gerät"), cbModel, Px(38));
+            conn = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Size = new Size(Px(10), Px(10)), WrapContents = false, BackColor = t.Surface, Margin = Padding.Empty }; // ohne GrowAndShrink bliebe sie 200×100 groß und verdeckte die Felder darunter
+            rbUsb.Margin = new Padding(0, Px(4), Px(20), 0); rbNet.Margin = new Padding(0, Px(4), Px(20), 0); rbTcp.Margin = new Padding(0, Px(4), 0, 0);
             conn.Controls.Add(rbUsb); conn.Controls.Add(rbNet); conn.Controls.Add(rbTcp);
-            row(L.T("Verbindung"), conn, 40);
+            row(L.T("Verbindung"), conn, Px(40));
 
             // USB
-            usbPanel.Location = new Point(0, y); usbPanel.Size = new Size(600, 120); usbPanel.BackColor = t.Surface;
+            usbPanel.Location = new Point(0, y); usbPanel.Size = new Size(Px(600), Px(120)); usbPanel.BackColor = t.Surface;
             AddRow(usbPanel, L.T("COM-Port"), 0, cbPort);
-            btnScan.Text = L.T("Suchen"); btnScan.Width = 80; btnScan.Location = new Point(LabelWidth + 268, 0);
+            btnScan.Text = L.T("Suchen"); btnScan.Width = Px(80); btnScan.Location = new Point(LabelWidth + Px(268), 0);
             usbPanel.Controls.Add(btnScan);
-            lblScan.Location = new Point(LabelWidth, 32); lblScan.ForeColor = t.Muted;
+            lblScan.Location = new Point(LabelWidth, Px(32)); lblScan.ForeColor = t.Muted;
             usbPanel.Controls.Add(lblScan);
-            AddRow(usbPanel, "Baud", 58, cbBaud);
-            var lblStop = new Label { Text = L.T("Stoppbits"), AutoSize = true, Location = new Point(LabelWidth + 110, 63), ForeColor = t.Muted };
-            cbStop.Location = new Point(LabelWidth + 190, 58);
+            AddRow(usbPanel, "Baud", Px(58), cbBaud);
+            var lblStop = new Label { Text = L.T("Stoppbits"), AutoSize = true, Location = new Point(LabelWidth + Px(110), Px(63)), ForeColor = t.Muted };
+            cbStop.Location = new Point(LabelWidth + Px(190), Px(58));
             usbPanel.Controls.Add(lblStop); usbPanel.Controls.Add(cbStop);
 
             // WLAN
-            netPanel.Location = new Point(0, y); netPanel.Size = new Size(600, 170); netPanel.BackColor = t.Surface;
+            netPanel.Location = new Point(0, y); netPanel.Size = new Size(Px(600), Px(170)); netPanel.BackColor = t.Surface;
             AddRow(netPanel, L.T("IP-Adresse oder Name"), 0, txtHost);
-            AddRow(netPanel, L.T("Netzwerk-Benutzer"), 38, txtUser);
-            AddRow(netPanel, L.T("Kennwort"), 76, txtPass);
-            var ports = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Size = new Size(10, 10), WrapContents = false, BackColor = t.Surface, Margin = Padding.Empty };
+            AddRow(netPanel, L.T("Netzwerk-Benutzer"), Px(38), txtUser);
+            AddRow(netPanel, L.T("Kennwort"), Px(76), txtPass);
+            var ports = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Size = new Size(Px(10), Px(10)), WrapContents = false, BackColor = t.Surface, Margin = Padding.Empty };
             ports.Controls.Add(txtCtl);
-            ports.Controls.Add(new Label { Text = "CI-V", AutoSize = true, Margin = new Padding(10, 6, 4, 0), ForeColor = t.Muted });
+            ports.Controls.Add(new Label { Text = "CI-V", AutoSize = true, Margin = new Padding(Px(10), Px(6), Px(4), 0), ForeColor = t.Muted });
             ports.Controls.Add(txtSer);
-            ports.Controls.Add(new Label { Text = "Audio", AutoSize = true, Margin = new Padding(10, 6, 4, 0), ForeColor = t.Muted });
+            ports.Controls.Add(new Label { Text = "Audio", AutoSize = true, Margin = new Padding(Px(10), Px(6), Px(4), 0), ForeColor = t.Muted });
             ports.Controls.Add(txtAud);
-            AddRow(netPanel, L.T("UDP-Ports"), 114, ports);
+            AddRow(netPanel, L.T("UDP-Ports"), Px(114), ports);
 
             // Seriell über TCP (ser2net)
-            tcpPanel.Location = new Point(0, y); tcpPanel.Size = new Size(600, 80); tcpPanel.BackColor = t.Surface;
+            tcpPanel.Location = new Point(0, y); tcpPanel.Size = new Size(Px(600), Px(80)); tcpPanel.BackColor = t.Surface;
             AddRow(tcpPanel, L.T("IP-Adresse oder Name"), 0, txtTcpHost);
-            AddRow(tcpPanel, L.T("TCP-Port"), 38, txtTcpPort);
-            y += 170;
+            AddRow(tcpPanel, L.T("TCP-Port"), Px(38), txtTcpPort);
+            y += Px(170);
 
-            civPanel.Location = new Point(0, y); civPanel.Size = new Size(600, 40); civPanel.BackColor = t.Surface;
+            civPanel.Location = new Point(0, y); civPanel.Size = new Size(Px(600), Px(40)); civPanel.BackColor = t.Surface;
             AddRow(civPanel, L.T("CI-V-Adresse"), 0, txtCiv);
-            lblCivDefault.Location = new Point(LabelWidth + 60, 5); lblCivDefault.ForeColor = t.Muted;
+            lblCivDefault.Location = new Point(LabelWidth + Px(60), Px(5)); lblCivDefault.ForeColor = t.Muted;
             civPanel.Controls.Add(lblCivDefault);
-            y += 44;
+            y += Px(44);
 
-            lblHint.Location = new Point(16, y); lblHint.Size = new Size(580, 90); lblHint.ForeColor = t.Muted;
+            lblHint.Location = new Point(Px(16), y); lblHint.Size = new Size(Px(580), Px(90)); lblHint.ForeColor = t.Muted;
             right.Controls.AddRange(new Control[] { usbPanel, netPanel, tcpPanel, civPanel, lblHint });
 
             // ---- unten
-            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 56, BackColor = t.Surface, Padding = new Padding(16, 10, 16, 10) };
+            var bottom = new Panel { Dock = DockStyle.Bottom, Height = Px(56), BackColor = t.Surface, Padding = new Padding(Px(16), Px(10), Px(16), Px(10)) };
             chkSimulation.Text = L.T("Simulation (ohne Gerät)");
             chkSimulation.Checked = simulation;
-            chkSimulation.Location = new Point(16, 18);
-            btnConnect = new ModernButton(L.T("Speichern und verbinden"), ButtonKind.Primary) { Width = 190 };
-            var btnSave = new ModernButton(L.T("Speichern")) { Width = 100 };
-            var btnCancel = new ModernButton(L.T("Abbrechen")) { Width = 100, DialogResult = DialogResult.Cancel };
+            chkSimulation.Location = new Point(Px(16), Px(18));
+            btnConnect = new ModernButton(L.T("Speichern und verbinden"), ButtonKind.Primary) { Width = Px(190) };
+            var btnSave = new ModernButton(L.T("Speichern")) { Width = Px(100) };
+            var btnCancel = new ModernButton(L.T("Abbrechen")) { Width = Px(100), DialogResult = DialogResult.Cancel };
             bottom.Controls.AddRange(new Control[] { chkSimulation, btnConnect, btnSave, btnCancel });
             bottom.Resize += (o, e) =>
             {
-                btnCancel.Location = new Point(bottom.Width - 16 - btnCancel.Width, 10);
-                btnSave.Location = new Point(btnCancel.Left - 8 - btnSave.Width, 10);
-                btnConnect.Location = new Point(btnSave.Left - 8 - btnConnect.Width, 10);
+                btnCancel.Location = new Point(bottom.Width - Px(16) - btnCancel.Width, Px(10));
+                btnSave.Location = new Point(btnCancel.Left - Px(8) - btnSave.Width, Px(10));
+                btnConnect.Location = new Point(btnSave.Left - Px(8) - btnConnect.Width, Px(10));
             };
 
             Controls.Add(right);
@@ -196,7 +196,7 @@ namespace Ft991aBackup
 
         private static void AddRow(Panel p, string label, int y, Control c)
         {
-            p.Controls.Add(new Label { Text = label, AutoSize = true, Location = new Point(16, y + 5), ForeColor = Theme.Current.Muted });
+            p.Controls.Add(new Label { Text = label, AutoSize = true, Location = new Point(Px(16), y + Px(5)), ForeColor = Theme.Current.Muted });
             c.Location = new Point(LabelWidth, y);
             p.Controls.Add(c);
             c.BringToFront(); // Eingabefeld vor der Beschriftung, falls diese länger ist
@@ -210,8 +210,8 @@ namespace Ft991aBackup
             bool sel = (e.State & DrawItemState.Selected) != 0;
             using (var b = new SolidBrush(sel ? t.Selection : t.Surface2)) e.Graphics.FillRectangle(b, e.Bounds);
             using (var f = new Font("Segoe UI Semibold", 9.5f))
-                TextRenderer.DrawText(e.Graphics, s.Title, f, new Point(e.Bounds.X + 8, e.Bounds.Y + 3), t.Text);
-            TextRenderer.DrawText(e.Graphics, s.Rig.Name + "  ·  " + s.ConnectionText, Font, new Point(e.Bounds.X + 8, e.Bounds.Y + 20), t.Muted);
+                TextRenderer.DrawText(e.Graphics, s.Title, f, new Point(e.Bounds.X + Px(8), e.Bounds.Y + Px(3)), t.Text);
+            TextRenderer.DrawText(e.Graphics, s.Rig.Name + "  ·  " + s.ConnectionText, Font, new Point(e.Bounds.X + Px(8), e.Bounds.Y + Px(20)), t.Muted);
         }
 
         private void AddStation(Station s)

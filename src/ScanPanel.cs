@@ -56,7 +56,7 @@ namespace Ft991aBackup
         internal ScanStatus()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            Height = 54;
+            Height = Px(54);
         }
 
         internal string Title { get { return title; } }
@@ -77,15 +77,15 @@ namespace Ft991aBackup
             var g = e.Graphics;
             g.Clear(t.Surface);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            ModernButton.PaintFace(g, ClientRectangle, t.Bg, 6);
+            ModernButton.PaintFace(g, ClientRectangle, t.Bg, Px(6));
             const TextFormatFlags f = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
             int w = TextRenderer.MeasureText(right, Head).Width;
-            TextRenderer.DrawText(g, title, Head, new Rectangle(10, 6, Math.Max(0, Width - 24 - w), 22), held ? t.Success : t.Text, f);
-            TextRenderer.DrawText(g, right, Head, new Rectangle(Width - 10 - w, 6, w, 22), held ? t.Text : t.Muted, f | TextFormatFlags.Right);
-            if (note.Length > 0) { TextRenderer.DrawText(g, note, Small, new Rectangle(10, 28, Width - 20, 20), t.Muted, f); return; }
-            var bar = new Rectangle(13, 37, Math.Max(8, Width - 26), 5);
-            ModernButton.PaintFace(g, bar, t.Surface2, 2);
-            if (share > 0) ModernButton.PaintFace(g, bar with { Width = Math.Max(5, (int)(bar.Width * Math.Min(1, share))) }, t.Accent, 2);
+            TextRenderer.DrawText(g, title, Head, new Rectangle(Px(10), Px(6), Math.Max(0, Width - Px(24) - w), Px(22)), held ? t.Success : t.Text, f);
+            TextRenderer.DrawText(g, right, Head, new Rectangle(Width - Px(10) - w, Px(6), w, Px(22)), held ? t.Text : t.Muted, f | TextFormatFlags.Right);
+            if (note.Length > 0) { TextRenderer.DrawText(g, note, Small, new Rectangle(Px(10), Px(28), Width - Px(20), Px(20)), t.Muted, f); return; }
+            var bar = new Rectangle(Px(13), Px(37), Math.Max(Px(8), Width - Px(26)), Px(5));
+            ModernButton.PaintFace(g, bar, t.Surface2, Px(2));
+            if (share > 0) ModernButton.PaintFace(g, bar with { Width = Math.Max(Px(5), (int)(bar.Width * Math.Min(1, share))) }, t.Accent, Px(2));
         }
     }
 
@@ -96,12 +96,12 @@ namespace Ft991aBackup
         private ScanState? scan;
         private int scanS = -1;
         private readonly ScanStatus scanStatus = new() { Dock = DockStyle.Bottom, Visible = false };
-        private readonly Panel scanGap = new() { Dock = DockStyle.Bottom, Height = 6 };
-        private readonly FlowLayoutPanel holdBar = new() { Dock = DockStyle.Bottom, Height = 30, WrapContents = false };
-        private readonly Label lblHold = new() { AutoSize = true, Text = L.T("Bei Signal:"), Margin = new Padding(0, 7, 4, 0) };
+        private readonly Panel scanGap = new() { Dock = DockStyle.Bottom, Height = Px(6) };
+        private readonly FlowLayoutPanel holdBar = new() { Dock = DockStyle.Bottom, Height = Px(30), WrapContents = false };
+        private readonly Label lblHold = new() { AutoSize = true, Text = L.T("Bei Signal:"), Margin = new Padding(0, Px(7), Px(4), 0) };
         /// <summary>„bis Signalende“ und je feste Zeit ein Knopf (Tag = Wert).</summary>
         private readonly ModernButton[] holdButtons = ScanHold.Seconds.Prepend(ScanHold.UntilClear)
-            .Select(h => new ModernButton(h == ScanHold.UntilClear ? L.T("bis Signalende") : h + " s", ButtonKind.Tab) { Height = 30, Margin = Padding.Empty, Tag = h }).ToArray();
+            .Select(h => new ModernButton(h == ScanHold.UntilClear ? L.T("bis Signalende") : h + " s", ButtonKind.Tab) { Height = Px(30), Margin = Padding.Empty, Tag = h }).ToArray();
         private readonly ModernButton btnScan = new(L.T("▶  Suchlauf"), ButtonKind.Primary);
         private readonly ModernButton btnScanNext = new(L.T("Weiter")) { Visible = false }, btnScanSkip = new(L.T("Überspringen")) { Visible = false };
         private readonly ContextMenuStrip scanMenu = new();
@@ -157,9 +157,9 @@ namespace Ft991aBackup
         {
             int[] text = holdButtons.Select(b => TextRenderer.MeasureText(b.Text, b.Font).Width).ToArray();
             int room = holdBar.ClientSize.Width, label = lblHold.PreferredWidth + lblHold.Margin.Horizontal;
-            lblHold.Visible = label + text.Sum() + holdButtons.Length * 14 <= room;
+            lblHold.Visible = label + text.Sum() + holdButtons.Length * Px(14) <= room;
             if (lblHold.Visible) room -= label;
-            int pad = Math.Clamp((room - text.Sum()) / holdButtons.Length, 4, ModernButton.TabPadding);
+            int pad = Math.Clamp((room - text.Sum()) / holdButtons.Length, Px(4), ModernButton.TabPadding);
             for (int i = 0; i < text.Length; i++) holdButtons[i].Width = text[i] + pad;
         }
 
@@ -258,12 +258,12 @@ namespace Ft991aBackup
         {
             var shown = new[] { btnScan, btnUp, btnDown }.Concat(new[] { btnScanNext, btnScanSkip }).Where(b => scan != null ? b == btnScan || b == btnScanNext || b == btnScanSkip : b == btnUp || b == btnDown || b == btnScan && memories.Count > 0).ToArray();
             if (shown.Length == 0) return;
-            int[] want = shown.Select(b => TextRenderer.MeasureText(b.Text, b.Font).Width + 30).ToArray();
-            int room = memButtons.ClientSize.Width - 8 * (shown.Length - 1), sum = want.Sum();
+            int[] want = shown.Select(b => TextRenderer.MeasureText(b.Text, b.Font).Width + Px(30)).ToArray();
+            int room = memButtons.ClientSize.Width - Px(8) * (shown.Length - 1), sum = want.Sum();
             for (int i = 0; i < shown.Length; i++)
             {
-                shown[i].Margin = new Padding(0, 0, i < shown.Length - 1 ? 8 : 0, 0);
-                shown[i].Width = room < sum ? Math.Max(30, want[i] * room / sum) : want[i];
+                shown[i].Margin = new Padding(0, 0, i < shown.Length - 1 ? Px(8) : 0, 0);
+                shown[i].Width = room < sum ? Math.Max(Px(30), want[i] * room / sum) : want[i];
             }
         }
 

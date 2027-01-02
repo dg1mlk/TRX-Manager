@@ -72,7 +72,7 @@ namespace Ft991aBackup
             return text == null ? null : new Label { Text = text, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 11f) };
         }
 
-        private static DataGridViewTextBoxColumn Column(string title, int width) { return new DataGridViewTextBoxColumn { HeaderText = title, Width = width, ReadOnly = true }; }
+        private static DataGridViewTextBoxColumn Column(string title, int width) { return new DataGridViewTextBoxColumn { HeaderText = title, Width = Px(width), ReadOnly = true }; }
 
         public void ApplyTheme(Theme t)
         {
@@ -105,12 +105,12 @@ namespace Ft991aBackup
             if (e.RowIndex < 0 || e.ColumnIndex != colName.Index || theme == null) return;
             e.PaintBackground(e.CellBounds, (e.State & DataGridViewElementStates.Selected) != 0);
             string path = Convert.ToString(Menus.Rows[e.RowIndex].Cells[colPath.Index].Value);
-            var r = new Rectangle(e.CellBounds.X + 6, e.CellBounds.Y + 6, e.CellBounds.Width - 12, 20);
+            var r = new Rectangle(e.CellBounds.X + Px(6), e.CellBounds.Y + Px(6), e.CellBounds.Width - Px(12), Px(20));
             const TextFormatFlags f = TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
             bool gap = Menus.Rows[e.RowIndex].Tag is MenuGap;
             if (path.Length == 0) r = new Rectangle(r.X, e.CellBounds.Y, r.Width, e.CellBounds.Height);
             TextRenderer.DrawText(e.Graphics, Convert.ToString(e.Value), NameFont, r, gap ? theme.Muted : theme.Text, f);
-            if (path.Length > 0) TextRenderer.DrawText(e.Graphics, path, PathFont, new Rectangle(r.X, r.Bottom - 1, r.Width, 18), theme.Muted, f);
+            if (path.Length > 0) TextRenderer.DrawText(e.Graphics, path, PathFont, new Rectangle(r.X, r.Bottom - 1, r.Width, Px(18)), theme.Muted, f);
             e.Handled = true;
         }
         private static readonly Font NameFont = new Font("Segoe UI Semibold", 9.5f), PathFont = new Font("Segoe UI", 8.25f);

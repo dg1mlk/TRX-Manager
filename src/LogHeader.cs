@@ -108,12 +108,12 @@ namespace Ft991aBackup
             e.Graphics.Clear(BackColor);
             // Pfeil selbst zeichnen: zu = nach rechts, auf = nach unten
             int m = Height / 2;
-            var arrow = open ? new[] { new Point(3, m - 2), new Point(12, m - 2), new Point(7, m + 3) } : new[] { new Point(5, m - 4), new Point(10, m), new Point(5, m + 5) };
+            var arrow = open ? new[] { new Point(Px(3), m - Px(2)), new Point(Px(12), m - Px(2)), new Point(Px(7), m + Px(3)) } : new[] { new Point(Px(5), m - Px(4)), new Point(Px(10), m), new Point(Px(5), m + Px(5)) };
             using (var br = new SolidBrush(t.Muted)) e.Graphics.FillPolygon(br, arrow);
-            const int left = 16;
+            int left = Px(16);
             TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(left, 0, Width - left, Height), t.Muted, flags);
             if (problem.Length == 0) return;
-            int x = left + TextRenderer.MeasureText(e.Graphics, Text, Font).Width + 14;
+            int x = left + TextRenderer.MeasureText(e.Graphics, Text, Font).Width + Px(14);
             TextRenderer.DrawText(e.Graphics, "⚠  " + problem, Font, new Rectangle(x, 0, Math.Max(0, Width - x), Height), t.Warn, flags);
         }
 

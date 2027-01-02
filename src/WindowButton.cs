@@ -10,12 +10,12 @@ namespace Ft991aBackup
     {
         public WindowButton() : base("", ButtonKind.Ghost)
         {
-            Size = new Size(30, 26);
+            Size = new Size(Px(30), Px(26));
         }
 
         /// <summary>Höhe des Zeichens; seine Breite steht in <see cref="Ink"/>.</summary>
-        internal const int IconHeight = 15;
-        internal override (int Left, int Right) Ink { get { int x = (Width - 17) / 2; return (x, x + 18); } }
+        internal static readonly int IconHeight = Px(15);
+        internal override (int Left, int Right) Ink { get { int x = (Width - Px(17)) / 2; return (x, x + Px(18)); } }
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -27,10 +27,10 @@ namespace Ft991aBackup
             using (var p = new Pen(Enabled ? t.Text : t.Muted))
             {
                 // Fensterrahmen mit Titelleiste, unten rechts offen für das Plus
-                g.DrawLines(p, new[] { new Point(x + 7, y + 11), new Point(x, y + 11), new Point(x, y), new Point(x + 13, y), new Point(x + 13, y + 5) });
-                g.DrawLine(p, x, y + 3, x + 13, y + 3);
-                g.DrawLine(p, x + 9, y + 11, x + 17, y + 11);
-                g.DrawLine(p, x + 13, y + 7, x + 13, y + 15);
+                g.DrawLines(p, new[] { new Point(x + Px(7), y + Px(11)), new Point(x, y + Px(11)), new Point(x, y), new Point(x + Px(13), y), new Point(x + Px(13), y + Px(5)) });
+                g.DrawLine(p, x, y + Px(3), x + Px(13), y + Px(3));
+                g.DrawLine(p, x + Px(9), y + Px(11), x + Px(17), y + Px(11));
+                g.DrawLine(p, x + Px(13), y + Px(7), x + Px(13), y + Px(15));
             }
         }
     }

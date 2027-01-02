@@ -18,7 +18,7 @@ namespace Ft991aBackup.Satellites
     /// </summary>
     internal sealed class PassDetail : Panel
     {
-        private const int Pad = 14, MinMap = 72, Values = 78;
+        private static readonly int Pad = Px(14), MinMap = Px(72), Values = Px(78);
         private static readonly Font NameFont = new("Bahnschrift", 15f, FontStyle.Bold), FreqFont = new("Bahnschrift", 15f, FontStyle.Bold), Small = new("Segoe UI", 8.5f), Value = new("Segoe UI Semibold", 9.5f), Normal = new("Segoe UI", 9f);
         private const TextFormatFlags Line = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
 
@@ -54,7 +54,7 @@ namespace Ft991aBackup.Satellites
         internal PassDetail()
         {
             Dock = DockStyle.Right;
-            Width = 312;
+            Width = Px(312);
             DoubleBuffered = true;
             ResizeRedraw = true;
             channels.SelectedIndexChanged += (_, _) => { if (!filling && satellite != null && channels.SelectedIndex >= 0) ChannelPicked?.Invoke(satellite.Channels[channels.SelectedIndex]); };
@@ -125,27 +125,27 @@ namespace Ft991aBackup.Satellites
         }
 
         // Von unten nach oben: Knöpfe, Hinweis, Abgleich bzw. Einschalten, Senden, Regler, Empfang, Auswahl; ohne Senden nur die Angabe zum Sendeweg
-        private const int TxNote = 38, TxFreq = 52, TxExtra = 46;
-        private int ButtonTop => Height - Pad - 36;
+        private static readonly int TxNote = Px(38), TxFreq = Px(52), TxExtra = Px(46);
+        private int ButtonTop => Height - Pad - Px(36);
         /// <summary>Kopf, Empfang und Knopf stehen immer da, beim Senden auch dessen Werte; was darüber hinaus frei ist, bekommen Auswahl, Regler und Sendeweg.</summary>
-        private int Spare => Height - Pad - 36 - 8 - 52 - 40 - (Sends ? TxNote + TxFreq : 0);
+        private int Spare => Height - Pad - Px(36) - Px(8) - Px(52) - Px(40) - (Sends ? TxNote + TxFreq : 0);
         private bool Sends => tx != null && channel?.Up != null;
         private bool Ready => Sends && tx!.Ready;
-        private bool Choice => satellite is { Channels.Length: > 1 } && Spare >= 38;
-        private bool Linear => channel is { Linear: true } && Spare >= 48 + (Choice ? 38 : 0);
-        private bool Trims => Ready && channel is { Linear: true } && Spare >= TxExtra + 48 + (Choice ? 38 : 0);
-        private bool Wakes => Ready && channel is { Up.ArmTone: > 0 } && Spare >= TxExtra + (Choice ? 38 : 0);
-        private bool HasUplink => !Sends && channel is { Up: not null } && Spare >= 18 + (Choice ? 38 : 0) + (Linear ? 48 : 0);
+        private bool Choice => satellite is { Channels.Length: > 1 } && Spare >= Px(38);
+        private bool Linear => channel is { Linear: true } && Spare >= Px(48) + (Choice ? Px(38) : 0);
+        private bool Trims => Ready && channel is { Linear: true } && Spare >= TxExtra + Px(48) + (Choice ? Px(38) : 0);
+        private bool Wakes => Ready && channel is { Up.ArmTone: > 0 } && Spare >= TxExtra + (Choice ? Px(38) : 0);
+        private bool HasUplink => !Sends && channel is { Up: not null } && Spare >= Px(18) + (Choice ? Px(38) : 0) + (Linear ? Px(48) : 0);
         private int ExtraTop => ButtonTop - TxNote - TxExtra;
         private int SendTop => ButtonTop - TxNote - (Trims || Wakes ? TxExtra : 0) - TxFreq;
-        private int UplinkTop => Sends ? SendTop : ButtonTop - (HasUplink ? 26 : 8);
-        private int SliderTop => UplinkTop - (Linear ? 48 : 0);
-        private int FreqTop => SliderTop - 52;
-        private int ComboTop => FreqTop - (Choice ? 38 : 0);
+        private int UplinkTop => Sends ? SendTop : ButtonTop - (HasUplink ? Px(26) : Px(8));
+        private int SliderTop => UplinkTop - (Linear ? Px(48) : 0);
+        private int FreqTop => SliderTop - Px(52);
+        private int ComboTop => FreqTop - (Choice ? Px(38) : 0);
 
-        private bool HasNote => satellite is { Note.Length: > 0 } && 58 <= ComboTop;
+        private bool HasNote => satellite is { Note.Length: > 0 } && Px(58) <= ComboTop;
         /// <summary>Hier beginnen die Zeiten, mit Karte unter ihr.</summary>
-        private int ValuesTop(bool belowMap) => belowMap && map.Visible ? map.Bottom + 4 + Math.Min(24, (ComboTop - Values - 8 - map.Bottom) / 3) : HasNote ? 58 : 38;
+        private int ValuesTop(bool belowMap) => belowMap && map.Visible ? map.Bottom + Px(4) + Math.Min(Px(24), (ComboTop - Values - Px(8) - map.Bottom) / 3) : HasNote ? Px(58) : Px(38);
 
         protected override void OnLayout(LayoutEventArgs e)
         {
@@ -153,24 +153,24 @@ namespace Ft991aBackup.Satellites
             if (tune is null) return;
             bool any = satellite != null;
             int w = Width - 2 * Pad;
-            tune.SetBounds(Pad, ButtonTop, w, 36);
-            place.SetBounds(Pad, SliderTop + 20, w, 22);
-            channels.SetBounds(Pad, ComboTop + 2, w, 30);
-            trim.SetBounds(Pad, ExtraTop + 17, w, 22);
-            wake.SetBounds(Pad, ExtraTop + 6, w, 32);
+            tune.SetBounds(Pad, ButtonTop, w, Px(36));
+            place.SetBounds(Pad, SliderTop + Px(20), w, Px(22));
+            channels.SetBounds(Pad, ComboTop + Px(2), w, Px(30));
+            trim.SetBounds(Pad, ExtraTop + Px(17), w, Px(22));
+            wake.SetBounds(Pad, ExtraTop + Px(6), w, Px(32));
             if (Sends)
             {
-                int off = Math.Max(96, w * 30 / 100);
-                if (Ready) { ptt.SetBounds(Pad, ButtonTop, w - 8 - off, 36); arm.SetBounds(Pad + w - off, ButtonTop, off, 36); }
-                else { tune.SetBounds(Pad, ButtonTop, off, 36); arm.SetBounds(Pad + off + 8, ButtonTop, w - off - 8, 36); }
+                int off = Math.Max(Px(96), w * 30 / 100);
+                if (Ready) { ptt.SetBounds(Pad, ButtonTop, w - Px(8) - off, Px(36)); arm.SetBounds(Pad + w - off, ButtonTop, off, Px(36)); }
+                else { tune.SetBounds(Pad, ButtonTop, off, Px(36)); arm.SetBounds(Pad + off + Px(8), ButtonTop, w - off - Px(8), Px(36)); }
             }
             (arm.Visible, ptt.Visible, trim.Visible, wake.Visible) = (any && Sends, any && Ready, any && Trims, any && Wakes);
             tune.Visible = any && !Ready;
             place.Visible = any && Linear;
             channels.Visible = any && Choice;
-            int top = ValuesTop(false), room = ComboTop - Values - top - 8;
+            int top = ValuesTop(false), room = ComboTop - Values - top - Px(8);
             map.Visible = any && room >= MinMap;
-            if (any && room >= MinMap) map.SetBounds(Pad, top + 2, w, Math.Min(room, w));
+            if (any && room >= MinMap) map.SetBounds(Pad, top + Px(2), w, Math.Min(room, w));
         }
 
         internal void ApplyTheme()
@@ -186,26 +186,26 @@ namespace Ft991aBackup.Satellites
         {
             var t = Theme.Current;
             var g = e.Graphics;
-            using (var p = new Pen(t.Border)) g.DrawLine(p, 0, 6, 0, Height - 6);
+            using (var p = new Pen(t.Border)) g.DrawLine(p, 0, Px(6), 0, Height - Px(6));
             if (satellite == null || pass == null || channel == null) return;
-            int w = Width - 2 * Pad, y = 10;
+            int w = Width - 2 * Pad, y = Px(10);
             void Put(string text, Font f, Color c, int x, int top, int width, int height, TextFormatFlags more = 0) => TextRenderer.DrawText(g, text, f, new Rectangle(x, top, width, height), c, Line & ~(more == TextFormatFlags.Right ? TextFormatFlags.Left : 0) | more);
 
             bool runs = pass.Running(now), over = now >= pass.Set;
             string count = over ? L.T("vorbei") : runs ? L.F("noch {0}", Span(pass.Set - now)) : L.F("in {0}", Span(pass.Rise - now));
             int cw = TextRenderer.MeasureText(count, Value).Width;
-            Put(satellite.Name, NameFont, t.Text, Pad, y, w - cw, 26);
-            Put(count, Value, runs ? t.Success : t.Accent, Width - Pad - cw, y, cw, 26, TextFormatFlags.Right);
-            if (HasNote) Put(L.T(satellite.Note), Small, t.Warn, Pad, y + 28, w, 16);
+            Put(satellite.Name, NameFont, t.Text, Pad, y, w - cw, Px(26));
+            Put(count, Value, runs ? t.Success : t.Accent, Width - Pad - cw, y, cw, Px(26), TextFormatFlags.Right);
+            if (HasNote) Put(L.T(satellite.Note), Small, t.Warn, Pad, y + Px(28), w, Px(16));
             y = ValuesTop(true);
             int half = w / 2;
             void Pair(int column, int row, string label, string text, Color color)
             {
-                int x = Pad + column * half, top = y + row * 38;
-                Put(label, Small, t.Muted, x, top, half - 6, 15);
-                Put(text, Value, color, x, top + 15, half - 6, 19);
+                int x = Pad + column * half, top = y + row * Px(38);
+                Put(label, Small, t.Muted, x, top, half - Px(6), Px(15));
+                Put(text, Value, color, x, top + Px(15), half - Px(6), Px(19));
             }
-            int rows = (ComboTop - y + 4) / 38;
+            int rows = (ComboTop - y + Px(4)) / Px(38);
             if (rows >= 1)
             {
                 if (runs && look is { } l)
@@ -223,34 +223,34 @@ namespace Ft991aBackup.Satellites
             }
 
             double here = Doppler.Received(atSatellite, rate);
-            Put(L.T("Empfang"), Small, t.Muted, Pad, FreqTop, 120, 15);
+            Put(L.T("Empfang"), Small, t.Muted, Pad, FreqTop, Px(120), Px(15));
             string shift = L.F("Doppler {0} kHz", ((here - atSatellite) / 1000).ToString("+0.00;−0.00;0.00", CultureInfo.CurrentCulture));
-            Put(shift, Small, tracking ? t.Success : t.Muted, Pad + 100, FreqTop, w - 100, 15, TextFormatFlags.Right);
-            Put((Math.Round(here / 10) / 1e5).ToString("0.00000", CultureInfo.CurrentCulture) + " MHz  " + channel.Mode, FreqFont, tracking ? t.Success : t.Text, Pad, FreqTop + 16, w, 28);
+            Put(shift, Small, tracking ? t.Success : t.Muted, Pad + Px(100), FreqTop, w - Px(100), Px(15), TextFormatFlags.Right);
+            Put((Math.Round(here / 10) / 1e5).ToString("0.00000", CultureInfo.CurrentCulture) + " MHz  " + channel.Mode, FreqFont, tracking ? t.Success : t.Text, Pad, FreqTop + Px(16), w, Px(28));
             if (Linear)
             {
-                Put(L.T("Stelle im Umsetzer"), Small, t.Muted, Pad, SliderTop, 150, 15);
-                Put((atSatellite / 1e6).ToString("0.0000", CultureInfo.CurrentCulture) + " MHz", Small, t.Muted, Pad + 100, SliderTop, w - 100, 15, TextFormatFlags.Right);
+                Put(L.T("Stelle im Umsetzer"), Small, t.Muted, Pad, SliderTop, Px(150), Px(15));
+                Put((atSatellite / 1e6).ToString("0.0000", CultureInfo.CurrentCulture) + " MHz", Small, t.Muted, Pad + Px(100), SliderTop, w - Px(100), Px(15), TextFormatFlags.Right);
             }
             if (Sends)
             {
                 var up = channel.Up!;
                 var color = tx!.Sending ? t.Danger : tx.Ready ? t.Text : t.Muted;
                 string state = tx.Sending ? L.F("sendet seit {0}", Span(tx.Since)) : tx.Ready ? L.T("bereit, Split an") : L.T("aus");
-                Put(L.T("Senden") + "  ·  " + state, Small, tx.Sending ? t.Danger : tx.Ready ? t.Success : t.Muted, Pad, SendTop, w - 110, 15);
-                Put(L.F("Doppler {0} kHz", (tx.Shift / 1000).ToString("+0.00;−0.00;0.00", CultureInfo.CurrentCulture)), Small, t.Muted, Pad + 100, SendTop, w - 100, 15, TextFormatFlags.Right);
-                Put((tx.Hz / 1e6).ToString("0.00000", CultureInfo.CurrentCulture) + " MHz  " + up.Mode, FreqFont, color, Pad, SendTop + 16, w, 28);
-                if (up.Tone > 0) Put(L.F("Ton {0}", SatUplink.ToneText(up.Tone)), Small, t.Muted, Pad + 100, SendTop + 22, w - 100, 16, TextFormatFlags.Right);
+                Put(L.T("Senden") + "  ·  " + state, Small, tx.Sending ? t.Danger : tx.Ready ? t.Success : t.Muted, Pad, SendTop, w - Px(110), Px(15));
+                Put(L.F("Doppler {0} kHz", (tx.Shift / 1000).ToString("+0.00;−0.00;0.00", CultureInfo.CurrentCulture)), Small, t.Muted, Pad + Px(100), SendTop, w - Px(100), Px(15), TextFormatFlags.Right);
+                Put((tx.Hz / 1e6).ToString("0.00000", CultureInfo.CurrentCulture) + " MHz  " + up.Mode, FreqFont, color, Pad, SendTop + Px(16), w, Px(28));
+                if (up.Tone > 0) Put(L.F("Ton {0}", SatUplink.ToneText(up.Tone)), Small, t.Muted, Pad + Px(100), SendTop + Px(22), w - Px(100), Px(16), TextFormatFlags.Right);
                 if (Trims)
                 {
-                    Put(L.T("Abgleich des Sendewegs"), Small, t.Muted, Pad, ExtraTop, w - 70, 15);
-                    Put(tx.Trim.ToString("+0;−0;0", CultureInfo.CurrentCulture) + " Hz", Small, t.Muted, Pad + 100, ExtraTop, w - 100, 15, TextFormatFlags.Right);
+                    Put(L.T("Abgleich des Sendewegs"), Small, t.Muted, Pad, ExtraTop, w - Px(70), Px(15));
+                    Put(tx.Trim.ToString("+0;−0;0", CultureInfo.CurrentCulture) + " Hz", Small, t.Muted, Pad + Px(100), ExtraTop, w - Px(100), Px(15), TextFormatFlags.Right);
                 }
                 string note = tx.Why.Length > 0 ? tx.Why : !tx.Ready ? L.T("Gesendet wird erst, wenn du PTT drückst.")
                     : (tx.FullDuplex ? "" : L.T("Beim Senden ist der Empfänger stumm.") + " ") + (channel.Linear ? L.T("Kleine Leistung wählen, sonst leiden die anderen.") : L.T("Erst hören, dann kurz sprechen."));
-                TextRenderer.DrawText(g, note, Small, new Rectangle(Pad, ButtonTop - TxNote + 1, w, TxNote - 4), tx.Why.Length > 0 ? t.Warn : t.Muted, TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(g, note, Small, new Rectangle(Pad, ButtonTop - TxNote + Px(1), w, TxNote - Px(4)), tx.Why.Length > 0 ? t.Warn : t.Muted, TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
             }
-            if (HasUplink) Put(L.F("Sendeweg (nur Angabe): {0}", UplinkText(channel)), Small, t.Muted, Pad, UplinkTop + 2, w, 16);
+            if (HasUplink) Put(L.F("Sendeweg (nur Angabe): {0}", UplinkText(channel)), Small, t.Muted, Pad, UplinkTop + Px(2), w, Px(16));
         }
 
         /// <summary>„12:30“, ab einer Stunde „3:05 h“.</summary>

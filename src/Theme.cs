@@ -175,19 +175,19 @@ namespace Ft991aBackup
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                      ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
             Font = kind == ButtonKind.Primary || kind == ButtonKind.Warn ? new Font("Segoe UI Semibold", 9.5f) : new Font("Segoe UI", 9.5f);
-            Height = kind == ButtonKind.Tab ? 38 : 34;
+            Height = kind == ButtonKind.Tab ? Px(38) : Px(34);
             Cursor = Cursors.Hand;
-            Margin = new Padding(0, 0, 8, 0);
+            Margin = new Padding(0, 0, Px(8), 0);
             FitWidth();
         }
 
         /// <summary>Platz links und rechts neben der Schrift eines Reiters, zusammen.</summary>
-        public const int TabPadding = 24;
-        private const int TabInset = 4;
+        public static readonly int TabPadding = Px(24);
+        private static readonly int TabInset = Px(4);
 
         public void FitWidth()
         {
-            Width = TextRenderer.MeasureText(Text, Font).Width + (Kind == ButtonKind.Tab ? TabPadding : 30);
+            Width = TextRenderer.MeasureText(Text, Font).Width + (Kind == ButtonKind.Tab ? TabPadding : Px(30));
         }
 
         private const TextFormatFlags TextFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
@@ -224,16 +224,16 @@ namespace Ft991aBackup
             if (down && Enabled && bg.A > 0) bg = Blend(bg, Color.Black, 0.15f);
 
             // Der gewählte Reiter ist eine Pille, etwas niedriger als die Zeile
-            var face = Kind == ButtonKind.Tab ? Rectangle.Inflate(ClientRectangle, 0, -TabInset) : Rectangle.FromLTRB(JoinLeft ? -8 : 0, 0, Width + (JoinRight ? 8 : 0), Height);
-            if (bg.A > 0) PaintFace(g, face, bg, Kind == ButtonKind.Tab ? face.Height / 2 : 6);
+            var face = Kind == ButtonKind.Tab ? Rectangle.Inflate(ClientRectangle, 0, -TabInset) : Rectangle.FromLTRB(JoinLeft ? -Px(8) : 0, 0, Width + (JoinRight ? Px(8) : 0), Height);
+            if (bg.A > 0) PaintFace(g, face, bg, Kind == ButtonKind.Tab ? face.Height / 2 : Px(6));
 
             if (JoinLeft) using (var p = new Pen(BarSurface.Behind(this))) g.DrawLine(p, 0, 0, 0, Height);
             var textRect = ClientRectangle;
             TextRenderer.DrawText(g, Text, Font, textRect, fg, TextFlags);
 
             if (Focused && ShowFocusCues && Kind != ButtonKind.Tab)
-                using (var p = new Pen(t.Accent, 1.5f))
-                using (var path = Theme.RoundRect(new RectangleF(1.5f, 1.5f, Width - 3.5f, Height - 3.5f), 5)) g.DrawPath(p, path);
+                using (var p = new Pen(t.Accent, Px(1.5f)))
+                using (var path = Theme.RoundRect(new RectangleF(1.5f, 1.5f, Width - Px(3.5f), Height - Px(3.5f)), Px(5))) g.DrawPath(p, path);
         }
 
         /// <summary>Fläche einer Taste malen (auch für die Tasten − und + der Regler).</summary>
@@ -259,9 +259,9 @@ namespace Ft991aBackup
             DropDownStyle = ComboBoxStyle.DropDownList;
             DrawMode = DrawMode.OwnerDrawFixed;
             FlatStyle = FlatStyle.Flat;
-            ItemHeight = 24;
+            ItemHeight = Px(24);
             Font = new Font("Segoe UI", 9.5f);
-            Margin = new Padding(0, 4, 14, 0);
+            Margin = new Padding(0, Px(4), Px(14), 0);
         }
 
         /// <summary>Gesperrt malt Windows innen einen hellen Rahmen in der Systemfarbe; der passt nicht zum dunklen Thema.</summary>
@@ -288,16 +288,16 @@ namespace Ft991aBackup
             bool edit = (e.State & DrawItemState.ComboBoxEdit) != 0;
             bool sel = (e.State & DrawItemState.Selected) != 0 && !edit;
             using (var b = new SolidBrush(sel ? t.Selection : BarSurface.On(this) ? BarSurface.Field : t.Surface2)) e.Graphics.FillRectangle(b, e.Bounds);
-            int left = 4;
+            int left = Px(4);
             if (edit && SpeakerIcon)
             {
-                left = 27;
+                left = Px(27);
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                float x = e.Bounds.X + 6, y = e.Bounds.Y + e.Bounds.Height / 2f;
+                float x = e.Bounds.X + Px(6), y = e.Bounds.Y + e.Bounds.Height / 2f;
                 var color = Enabled ? BarSurface.Caption : t.Muted;
                 using (var b = new SolidBrush(color))
-                    e.Graphics.FillPolygon(b, new[] { new PointF(x, y - 2.5f), new PointF(x + 3, y - 2.5f), new PointF(x + 7.5f, y - 6), new PointF(x + 7.5f, y + 6), new PointF(x + 3, y + 2.5f), new PointF(x, y + 2.5f) });
-                using (var p = new Pen(color, 1.4f)) { e.Graphics.DrawArc(p, x + 5, y - 3.5f, 6, 7, -55, 110); e.Graphics.DrawArc(p, x + 4, y - 6.5f, 11, 13, -55, 110); }
+                    e.Graphics.FillPolygon(b, new[] { new PointF(x, y - Px(2.5f)), new PointF(x + Px(3), y - Px(2.5f)), new PointF(x + Px(7.5f), y - Px(6)), new PointF(x + Px(7.5f), y + Px(6)), new PointF(x + Px(3), y + Px(2.5f)), new PointF(x, y + Px(2.5f)) });
+                using (var p = new Pen(color, Px(1.4f))) { e.Graphics.DrawArc(p, x + Px(5), y - Px(3.5f), Px(6), Px(7), -55, 110); e.Graphics.DrawArc(p, x + Px(4), y - Px(6.5f), Px(11), Px(13), -55, 110); }
                 e.Graphics.SmoothingMode = SmoothingMode.None;
             }
             if (e.Index >= 0)
@@ -311,9 +311,9 @@ namespace Ft991aBackup
     public class RadioDisplay : Control
     {
         /// <summary>Gemeinsame Höhe aller Anzeigen im Kopfbereich (Display, S-Meter, Balken, Wasserfall).</summary>
-        public const int HeaderBoxHeight = 68;
+        public static readonly int HeaderBoxHeight = Px(68);
         /// <summary>Platz für VFO/MEM und Kanal links, für Betriebsart und Leistung rechts.</summary>
-        private const int LeftPart = 62, RightPart = 62;
+        private static readonly int LeftPart = Px(62), RightPart = Px(62);
         private RadioStatus status;
         private string modeText = "", filter = "";
         private readonly Font big = new Font("Bahnschrift SemiBold", 22f);
@@ -388,9 +388,9 @@ namespace Ft991aBackup
 
         private bool On { get { return status != null && status.Valid; } }
         private long ShownHz { get { return PreviewHz > 0 ? PreviewHz : On ? status.FrequencyHz : 0; } }
-        private Rectangle ModeRect { get { return new Rectangle(Width - 58, 0, 58, Height); } }
+        private Rectangle ModeRect { get { return new Rectangle(Width - Px(58), 0, Px(58), Height); } }
         /// <summary>Zeile mit dem Filter unter der Betriebsart (eigenes Menü); leer = kein Filter gemeldet.</summary>
-        private Rectangle FilterRect { get { return FilterText.Length > 0 ? new Rectangle(Width - 60, 25, 60, 18) : Rectangle.Empty; } }
+        private Rectangle FilterRect { get { return FilterText.Length > 0 ? new Rectangle(Width - Px(60), Px(25), Px(60), Px(18)) : Rectangle.Empty; } }
         /// <summary>Gezeigter Filter, z. B. „FIL2 10k“; "" = keiner.</summary>
         internal string FilterText
         {
@@ -402,7 +402,7 @@ namespace Ft991aBackup
                 return name.Length == 0 || hz <= 0 ? name : name + " " + (hz < 1000 ? hz.ToString(System.Globalization.CultureInfo.InvariantCulture) : (hz / 1000.0).ToString("0.#", System.Globalization.CultureInfo.CurrentCulture) + "k");
             }
         }
-        private Rectangle FreqRect { get { return new Rectangle(60, 0, Width - 60 - 58, Height); } }
+        private Rectangle FreqRect { get { return new Rectangle(Px(60), 0, Width - Px(60) - Px(58), Height); } }
 
         /// <summary>Schrittweite (Hz) der Ziffer unter x im Frequenztext „145.600.00“; 0 = keine Ziffer.</summary>
         private long StepAt(int x)
@@ -417,7 +417,7 @@ namespace Ft991aBackup
                     digitsRight--;
                     int x0 = freqX + (i == 0 ? 0 : TextRenderer.MeasureText(g, shownFreq.Substring(0, i), big, Size.Empty, TextFormatFlags.NoPadding).Width);
                     int x1 = freqX + TextRenderer.MeasureText(g, shownFreq.Substring(0, i + 1), big, Size.Empty, TextFormatFlags.NoPadding).Width;
-                    if (x >= x0 - 2 && x < x1 + 2) return (long)Math.Pow(10, digitsRight + 1); // letzte Ziffer = 10 Hz
+                    if (x >= x0 - Px(2) && x < x1 + Px(2)) return (long)Math.Pow(10, digitsRight + 1); // letzte Ziffer = 10 Hz
                 }
             }
             return 0;
@@ -471,7 +471,7 @@ namespace Ft991aBackup
                 it.Click += (s, e) => FilterSelected?.Invoke(value);
                 modeMenu.Items.Add(it);
             }
-            if (modeMenu.Items.Count > 0) modeMenu.Show(this, new Point(Width - 58, Height));
+            if (modeMenu.Items.Count > 0) modeMenu.Show(this, new Point(Width - Px(58), Height));
         }
 
         private void ShowModeMenu()
@@ -488,7 +488,7 @@ namespace Ft991aBackup
                 it.Click += (s, e) => { var h = ModeSelected; if (h != null) h(mode); };
                 modeMenu.Items.Add(it);
             }
-            modeMenu.Show(this, new Point(Width - 58, Height));
+            modeMenu.Show(this, new Point(Width - Px(58), Height));
         }
 
         /// <summary>Eingabefeld über der Frequenz öffnen (auch per Tastenkürzel aus dem Hauptfenster).</summary>
@@ -501,7 +501,7 @@ namespace Ft991aBackup
                 Font = new Font("Bahnschrift SemiBold", 16f), BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Right,
                 BackColor = Color.FromArgb(20, 24, 30), ForeColor = Color.White, Text = RigControl.FormatMHz(ShownHz)
             };
-            editor.SetBounds(64, (Height - 34) / 2, Width - 64 - 62, 34);
+            editor.SetBounds(Px(64), (Height - Px(34)) / 2, Width - Px(64) - Px(62), Px(34));
             editor.KeyDown += (s, e) =>
             {
                 if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; CommitEdit(); }
@@ -545,7 +545,7 @@ namespace Ft991aBackup
             g.Clear(Parent != null ? Parent.BackColor : t.Bg);
             var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
             Color panel = Theme.Display;
-            using (var path = Theme.RoundRect(r, 8))
+            using (var path = Theme.RoundRect(r, Px(8)))
             using (var b = new SolidBrush(panel)) g.FillPath(b, path);
             bool on = status != null && status.Valid;
             Color fg = on ? Color.FromArgb(235, 242, 250) : Color.FromArgb(90, 96, 104);
@@ -553,20 +553,20 @@ namespace Ft991aBackup
 
             // links: Betriebsart (VFO/MEM/MT) und Kanal
             string st = on ? status.StateText : "– –";
-            int dy = (Height - 52) / 2; // Inhalt ist für 52 px ausgelegt und wird mittig gesetzt
-            var tagRect = new RectangleF(10, 9 + dy, 44, 15);
-            using (var path = Theme.RoundRect(tagRect, 3))
+            int dy = (Height - Px(52)) / 2; // Inhalt ist für 52 px ausgelegt und wird mittig gesetzt
+            var tagRect = new RectangleF(Px(10), Px(9) + dy, Px(44), Px(15));
+            using (var path = Theme.RoundRect(tagRect, Px(3)))
             using (var b = new SolidBrush(acc)) g.FillPath(b, path);
             TextRenderer.DrawText(g, st, tag, Rectangle.Round(tagRect), on ? Color.Black : panel,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             string ch = on && status.State != '0' ? "CH " + (status.MemoryKey != null && status.MemoryKey.Contains("-") ? status.MemoryKey : Ft991a.ChannelLabel(int.Parse(status.Channel))) : on ? "VFO-A" : "";
-            TextRenderer.DrawText(g, ch, small, new Point(10, 27 + dy), acc, TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(g, ch, small, new Point(Px(10), Px(27) + dy), acc, TextFormatFlags.NoPadding);
 
             // darunter: rot „TX“, nur beim Senden. Der Platz ist immer frei, beim Umschalten verschiebt sich nichts
             if (TxLit)
             {
-                var txRect = new RectangleF(10, 42 + dy, 44, 14);
-                using (var path = Theme.RoundRect(txRect, 3))
+                var txRect = new RectangleF(Px(10), Px(42) + dy, Px(44), Px(14));
+                using (var path = Theme.RoundRect(txRect, Px(3)))
                 using (var b = new SolidBrush(Color.FromArgb(225, 30, 38))) g.FillPath(b, path);
                 TextRenderer.DrawText(g, "TX", tag, Rectangle.Round(txRect), Color.White,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
@@ -583,11 +583,11 @@ namespace Ft991aBackup
             ShiftText = ShiftLine();
             if (ShiftText.Length > 0)
             {
-                int cut = ShiftText.IndexOf(' '), y = Math.Max(2, freqY - 9);
+                int cut = ShiftText.IndexOf(' '), y = Math.Max(Px(2), freqY - Px(9));
                 string sign = cut > 0 ? ShiftText.Substring(0, cut) : ShiftText;
-                TextRenderer.DrawText(g, sign, tag, new Point(fx + 2, y), Color.FromArgb(255, 178, 46), TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, sign, tag, new Point(fx + Px(2), y), Color.FromArgb(255, 178, 46), TextFormatFlags.NoPadding);
                 if (cut > 0)
-                    TextRenderer.DrawText(g, ShiftText.Substring(cut + 1), small, new Point(fx + 10 + TextRenderer.MeasureText(g, sign, tag, Size.Empty, TextFormatFlags.NoPadding).Width, y),
+                    TextRenderer.DrawText(g, ShiftText.Substring(cut + 1), small, new Point(fx + Px(10) + TextRenderer.MeasureText(g, sign, tag, Size.Empty, TextFormatFlags.NoPadding).Width, y),
                         Color.FromArgb(200, 206, 214), TextFormatFlags.NoPadding);
             }
 
@@ -596,18 +596,18 @@ namespace Ft991aBackup
             string filterShown = FilterText;
             bool three = filterShown.Length > 0; // Betriebsart, Filter, Leistung untereinander
             string modeShown = on ? RigProfiles.ModeName(modeText) + " ▾" : "";
-            bool narrow = TextRenderer.MeasureText(g, modeShown, tag, Size.Empty, TextFormatFlags.NoPadding).Width > 58;
-            TextRenderer.DrawText(g, modeShown, narrow ? tagNarrow : tag, three ? new Rectangle(Width - 60, 6, 58, 18) : new Rectangle(Width - 60, meter ? 10 + dy : 0, 58, meter ? 18 : Height), acc,
+            bool narrow = TextRenderer.MeasureText(g, modeShown, tag, Size.Empty, TextFormatFlags.NoPadding).Width > Px(58);
+            TextRenderer.DrawText(g, modeShown, narrow ? tagNarrow : tag, three ? new Rectangle(Width - Px(60), Px(6), Px(58), Px(18)) : new Rectangle(Width - Px(60), meter ? Px(10) + dy : 0, Px(58), meter ? Px(18) : Height), acc,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             if (three)
             {
-                bool tight = TextRenderer.MeasureText(g, filterShown, small, Size.Empty, TextFormatFlags.NoPadding).Width > 56;
+                bool tight = TextRenderer.MeasureText(g, filterShown, small, Size.Empty, TextFormatFlags.NoPadding).Width > Px(56);
                 TextRenderer.DrawText(g, filterShown, tight ? tagNarrow : small, FilterRect, Color.FromArgb(200, 206, 214),
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             }
             // unter der Betriebsart die Sendeleistung (Signalstärke zeigt das S-Meter im Kopfbereich)
             if (meter && status.PowerW > 0)
-                TextRenderer.DrawText(g, status.PowerW + " W", small, new Rectangle(Width - 60, three ? 45 : 31 + dy, 58, 14), Color.FromArgb(150, 158, 168),
+                TextRenderer.DrawText(g, status.PowerW + " W", small, new Rectangle(Width - Px(60), three ? Px(45) : Px(31) + dy, Px(58), Px(14)), Color.FromArgb(150, 158, 168),
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
         }
 
@@ -639,7 +639,7 @@ namespace Ft991aBackup
         public ProgressLine()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            Height = 4;
+            Height = Px(4);
         }
         public int Value { get { return value; } set { this.value = Math.Max(0, Math.Min(value, maximum)); Invalidate(); } }
         public int Maximum { get { return maximum; } set { maximum = Math.Max(1, value); Invalidate(); } }

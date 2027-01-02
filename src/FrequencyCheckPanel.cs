@@ -14,10 +14,10 @@ namespace Ft991aBackup
         private readonly RigControl rig;
         private readonly CarrierListener listener = new();
         private readonly Timer tick = new() { Interval = 500 };
-        private readonly ModernButton button = new(L.T("Messen")) { AutoSize = false, Width = 110, Height = 32, Enabled = false };
-        private readonly Label value = new() { AutoSize = false, Height = 28, Font = new Font("Segoe UI Semibold", 14f), AutoEllipsis = true, UseMnemonic = false };
-        private readonly Label verdict = new() { AutoSize = false, Height = 20, Font = new Font("Segoe UI", 9.5f), AutoEllipsis = true, UseMnemonic = false };
-        private readonly Label state = new() { AutoSize = false, Height = 20, AutoEllipsis = true, UseMnemonic = false };
+        private readonly ModernButton button = new(L.T("Messen")) { AutoSize = false, Width = Px(110), Height = Px(32), Enabled = false };
+        private readonly Label value = new() { AutoSize = false, Height = Px(28), Font = new Font("Segoe UI Semibold", 14f), AutoEllipsis = true, UseMnemonic = false };
+        private readonly Label verdict = new() { AutoSize = false, Height = Px(20), Font = new Font("Segoe UI", 9.5f), AutoEllipsis = true, UseMnemonic = false };
+        private readonly Label state = new() { AutoSize = false, Height = Px(20), AutoEllipsis = true, UseMnemonic = false };
 
         private Broadcast? station;
         private FrequencyCheck? check;
@@ -33,7 +33,7 @@ namespace Ft991aBackup
         {
             this.rig = rig;
             Dock = DockStyle.Bottom;
-            Height = 92;
+            Height = Px(92);
             Controls.AddRange([button, value, verdict, state]);
             button.Click += (s, e) => { if (measuring) Stop(); else if (station != null && rig.Tune(station.DialHz, station.Mode, station.Station)) Start(station); };
             tick.Tick += (s, e) => Update(DateTime.UtcNow);
@@ -223,12 +223,12 @@ namespace Ft991aBackup
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e);
-            const int left = 12, text = 140;
-            button.Location = new Point(left, 12);
-            int w = Math.Max(50, Width - text - 12);
-            value.SetBounds(text, 8, w, 30);
-            verdict.SetBounds(text, 40, w, 20);
-            state.SetBounds(text, 62, w, 20);
+            int left = Px(12), text = Px(140);
+            button.Location = new Point(left, Px(12));
+            int w = Math.Max(Px(50), Width - text - Px(12));
+            value.SetBounds(text, Px(8), w, Px(30));
+            verdict.SetBounds(text, Px(40), w, Px(20));
+            state.SetBounds(text, Px(62), w, Px(20));
         }
 
         public void ApplyTheme()

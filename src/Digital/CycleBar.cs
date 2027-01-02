@@ -130,14 +130,14 @@ internal sealed class CycleBar : Control
             _ => (t.Accent, 0.3f)
         };
         BarSurface.PaintBehind(e.Graphics, this);
-        Areas.Fill(e.Graphics, ClientRectangle, 5, view.Phase is CyclePhase.Transmit or CyclePhase.Wait ? Theme.Mix(t.Surface2, color, 0.25f) : t.Surface2);
+        Areas.Fill(e.Graphics, ClientRectangle, Px(5), view.Phase is CyclePhase.Transmit or CyclePhase.Wait ? Theme.Mix(t.Surface2, color, 0.25f) : t.Surface2);
         e.Graphics.SetClip(new Rectangle(0, 0, (int)Math.Round(view.Fraction * ClientSize.Width), ClientSize.Height));
-        Areas.Fill(e.Graphics, ClientRectangle, 5, Theme.Mix(t.Surface2, color, share));
+        Areas.Fill(e.Graphics, ClientRectangle, Px(5), Theme.Mix(t.Surface2, color, share));
         e.Graphics.ResetClip();
         using var font = new Font("Segoe UI Semibold", 9f);
-        TextRenderer.DrawText(e.Graphics, view.Text, font, new Rectangle(8, 0, Math.Max(0, ClientSize.Width - 16), ClientSize.Height),
+        TextRenderer.DrawText(e.Graphics, view.Text, font, new Rectangle(Px(8), 0, Math.Max(0, ClientSize.Width - Px(16)), ClientSize.Height),
             view.Phase == CyclePhase.Idle ? t.Muted : t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
-        if (view.Phase != CyclePhase.Idle) DrawClock(e.Graphics, TextRenderer.MeasureText(e.Graphics, view.Text, font, Size.Empty, TextFormatFlags.NoPadding).Width + 8);
+        if (view.Phase != CyclePhase.Idle) DrawClock(e.Graphics, TextRenderer.MeasureText(e.Graphics, view.Text, font, Size.Empty, TextFormatFlags.NoPadding).Width + Px(8));
     }
 
     /// <summary>Rechts im Balken; weicht dem Text, wenn beides nicht nebeneinander passt.</summary>
@@ -145,12 +145,12 @@ internal sealed class CycleBar : Control
     {
         var t = Theme.Current;
         using var font = new Font("Segoe UI", 9f);
-        int width = TextRenderer.MeasureText(g, clockText, font, Size.Empty, TextFormatFlags.NoPadding).Width, x = ClientSize.Width - 10 - width;
-        if (x - 14 < textEnd + 16) return;
-        TextRenderer.DrawText(g, clockText, font, new Rectangle(x, 0, width + 4, ClientSize.Height), clock == ClockState.Unknown ? t.Muted : t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        int width = TextRenderer.MeasureText(g, clockText, font, Size.Empty, TextFormatFlags.NoPadding).Width, x = ClientSize.Width - Px(10) - width;
+        if (x - Px(14) < textEnd + Px(16)) return;
+        TextRenderer.DrawText(g, clockText, font, new Rectangle(x, 0, width + Px(4), ClientSize.Height), clock == ClockState.Unknown ? t.Muted : t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         using var brush = new SolidBrush(clock switch { ClockState.Unknown => t.Muted, ClockState.Wrong => FtxLook.Own, _ => t.Success });
-        g.FillEllipse(brush, x - 14, ClientSize.Height / 2 - 4, 8, 8);
+        g.FillEllipse(brush, x - Px(14), ClientSize.Height / 2 - Px(4), Px(8), Px(8));
     }
 
     protected override void Dispose(bool disposing)
