@@ -12,6 +12,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Ft991aBackup.Digital;
 
 namespace Ft991aBackup.Satellites
 {
@@ -315,7 +316,7 @@ namespace Ft991aBackup.Satellites
             }
             try
             {
-                var page = new SatellitePage(rig);
+                var page = new SatellitePage(rig, new SatTransmit(rig, new PcMicrophone((_, _, _, _) => { }), () => _ => { }, () => (null, 0))); // Mikrofon am Gerät, nie ein echtes am PC
                 form.Controls.Add(page);
                 form.Show();
                 live.StatusChanged += st => { try { form.BeginInvoke(() => rig.OnStatus(st)); } catch (InvalidOperationException) { } };

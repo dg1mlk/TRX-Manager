@@ -74,7 +74,7 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
   Eingabe über `OwnStation` hinter dem Zahnrad oder im Reiter DX-Cluster, `TxGuard.SetCallsign`). Nicht umgehen, kein Rufzeichen vorbelegen.
   Keine Speicher-Schreibbefehle (`MW`, `AM`, `VM`, CI-V 09/0B/1A 00/1A 05, Kenwood MW/EX/QI/SV/SR) beim Abstimmen;
   Icom-/Kenwood-Speicher und -Menüs nur beim Wiederherstellen. Ausnahmen (Entscheidungen DG1MLK 2026-12-29):
-  - Einstellungen aus `RigProfile.MenuSwitches` (Icom DATA MOD, Averaging), nur nach Klick auf einen Knopf (`TxGuard.WithMenuWrite`).
+  - Einstellungen aus `RigProfile.MenuSwitches` (Icom DATA MOD, Averaging, feste Scope-Grenzen No.4), nur nach Klick auf einen Knopf (`TxGuard.WithMenuWrite`).
   - Sendebandbreite im Datenbetrieb (`TxBand`): automatisch mit dem Knopf „DXpedition“ (untere Grenze auf 300 Hz, falls höher) und danach zurück,
     nie beim Senden (Entscheidung DG1MLK 2026-12-30).
   - Kanäle von einem anderen Gerät übernehmen (`MemoryTransfer`), nur nach Bestätigung im Assistenten, nie Menüs.
@@ -95,11 +95,15 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
   Beim Senden keine Frequenz verstellen. Uplink-Frequenzen nur aus belegten Quellen.
 - **REF des Band-Scopes (`ScopeReference`):** „Auto“ verstellt REF am Gerät (CI-V 27 19), ab Werk an (Entscheidung DG1MLK 2026-12-30). Nie beim Senden; der Wert von Hand wird
   gemerkt und beim Ausschalten zurückgestellt.
+- **Feste Bereiche im Band-Scope (`ScopeEdges`, `LiveScopeEdges`; Entscheidung DG1MLK 2027-01-02):** nur IC-7110, nur nach Klick und nur die Grenzen No.4 (1A 05, `MenuSwitches`); No.1 bis 3 gehören dem
+  Nutzer. Das Mausrad ändert bei FIX nichts. Nicht lesbar oder beim Senden: nichts schreiben. Die vorher gewählte Nummer merkt `ScopeEdgeNumbers`.
 - **PTT mit dem Mikrofon am PC (`VoiceTransmitter`):** nur über `TxJob.PcVoice` und den `LiveController`. Statt des Menüpunkts DATA OFF MOD zu ändern, geht das Gerät für
   die Dauer in den Datenmodus und danach zurück. Kein Mikrofon von selbst wählen.
   Bedienung (Entscheidung DG1MLK 2027-01-02): Klick schaltet ein und aus, die Leertaste nur mit dem Zeiger auf PTT. Fenster- und Reiterwechsel, Trennung und Esc beenden immer.
 - **Relais (Rufton, CTCSS; Entscheidung DG1MLK 2027-01-02):** Der Rufton 1750 Hz kommt vom PC über denselben Weg wie PTT (`TxJob.RepeaterCall`, 1,5 Sekunden, nur FM, gleiche Sperren),
   Icom hat dafür keinen CI-V-Befehl. CTCSS über 16 5D und 1B 00/01 (`RelayTone`), nur nach Klick und nie in einen Speicherkanal.
+- **DTMF (`DtmfPad`, `ToneClip`; Entscheidung DG1MLK 2027-01-02):** Töne vom PC über denselben Weg (`TxJob.Dtmf`, nur FM, gleiche Sperren). Tasten füllen nur das Feld, gesendet wird mit „Senden“; nur bei laufender PTT geht jede Taste
+  sofort hinaus. Gespeicherte Folgen füllen das Feld und senden nie von selbst, nichts vorbelegen. Das kleine Fenster (`DtmfWindow`) darf beim Wechsel zum Hauptfenster das Senden nicht abbrechen, jedes andere Fenster schon.
 - **Relaiskennung (`RelayPanel`, `RelayListener`, `RelayIdFinder`; Entscheidung DG1MLK 2027-01-02):** Der Ton bleibt nur im Arbeitsspeicher und wird beim Frequenzwechsel verworfen, nie speichern
   (Gespräche Dritter). Einzige Ausnahme (Auftrag DG1MLK 2027-01-02): nach einem Rufton 45 Sekunden als WAV, nur lokal, die letzten 10 (`RelayRecordings`), ab Werk aus, Schalter im Menü der Relaiskennung. An 12db.de geht nur die Frequenz, Antworten 1 Stunde halten, Hinweis „Relaisdaten bereitgestellt von 12db.de“ zeigen, die Liste nie mitliefern. Gehört, „laut Liste“ und
   undeutlich immer klar unterscheiden. Im Selbsttest nie 12db.de abfragen.

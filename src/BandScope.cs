@@ -5,11 +5,15 @@ using System.Linq;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Globalization;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace Ft991aBackup
 {
+    /// <summary>Speicherkanal als Marke im Band-Scope.</summary>
+    public sealed record ScopeMark(long Hz, string Name, string Key);
+
     /// <summary>
     /// Band-Scope der Icom-Geräte (CI-V 27 00) mit Wasserfall, über WLAN oder USB. Oben Spektrum, darunter Wasserfall;
     /// Klick stellt die Frequenz ein, Mausrad ändert den Span. Die Daten kommen fertig vom Gerät (475 Punkte, 0–160).
@@ -22,6 +26,10 @@ namespace Ft991aBackup
         private readonly Label title = new Label { Text = L.T("Band-Scope"), AutoSize = true, Font = new Font("Segoe UI Semibold", 9.5f), Margin = new Padding(Px(4), Px(8), Px(12), 0) };
         private readonly ModernButton btnOn = new ModernButton(L.T("Scope")) { Width = Px(74), Height = Px(28), Margin = new Padding(0, Px(2), Px(12), 0) };
         private readonly ModernButton btnMode = new ModernButton("CENT") { Width = Px(64), Height = Px(28), Margin = new Padding(0, Px(2), Px(12), 0) };
+        /// <summary>Ganzer Bereich der Relaisausgaben auf 2 m bzw. 70 cm, feststehend (siehe <see cref="RelayRange"/>).</summary>
+        private readonly ModernButton btnRelay = new ModernButton(L.T("Relais")) { Width = Px(66), Height = Px(28), Margin = new Padding(0, Px(2), Px(12), 0) };
+        /// <summary>FIX: eigene Grenzen von/bis.</summary>
+        private readonly ModernButton btnEdges = new ModernButton(L.T("Grenzen …")) { Width = Px(92), Height = Px(28), Margin = new Padding(0, Px(2), Px(4), 0) };
         private readonly ModernButton[] spanButtons = new ModernButton[IcomScope.Spans.Length];
         private readonly Label info = new Label { AutoSize = true, Margin = new Padding(Px(8), Px(8), 0, 0) };
         // Darstellung wie am Gerät: Referenzpegel, Geschwindigkeit, VBW, HOLD (werden vom Gerät gelesen)
@@ -50,6 +58,11 @@ namespace Ft991aBackup
         private readonly Timer repaint = new Timer { Interval = 30 };
         private int span = 25000;
         private bool fixedMode;
+        /// <summary>FIX: Grenzen, die das Gerät gerade zeigt.</summary>
+        private long fixedLow, fixedHigh;
+        private bool relayShown;
+        /// <summary>Das Programm kann bei diesem Gerät feste Grenzen setzen.</summary>
+        private readonly bool edges = ScopeEdges.For(RigProfiles.Current).Count > 0;
 
         /// <summary>Der Nutzer möchte das Scope sehen (wird beim Live-Start eingeschaltet).</summary>
         public bool UserOn = true;
@@ -57,6 +70,8 @@ namespace Ft991aBackup
         public event Action<long> TuneRequested;
         /// <summary>„↺“: vom Programm geänderte Menüeinstellungen zeigen und zurücksetzen.</summary>
         public event Action MenuChangesRequested;
+        /// <summary>Klick auf die Marke eines Speicherkanals: diesen Kanal aufrufen (Schlüssel der Speicherliste).</summary>
+        public event Action<string> RecallRequested;
 
         public BandScopePanel(Func<LiveController> live) : this(live, new ScopeReferenceStore(AppPaths.WindowFile("scope-referenz.txt"), RigProfiles.Current.Id)) { }
 
@@ -72,16 +87,18 @@ namespace Ft991aBackup
             bar.Controls.Add(title);
             bar.Controls.Add(btnOn);
             bar.Controls.Add(btnMode);
+            bar.Controls.Add(btnRelay);
             for (int i = 0; i < spanButtons.Length; i++)
             {
-                int s = IcomScope.Spans[i];
+                int s = IcomScope.Spans[i], index = i;
                 var b = new ModernButton("±" + SpanText(s)) { Width = Px(62), Height = Px(28), Margin = new Padding(0, Px(2), Px(4), 0) };
-                b.Click += (o, e) => SetSpan(s);
+                b.Click += (o, e) => { if (fixedMode && edges) SetWidth(index); else SetSpan(s); };
                 spanButtons[i] = b;
                 bar.Controls.Add(b);
             }
             bar.Controls.AddRange(new Control[] { refLabel, btnRefAuto, btnRefDown, btnRefUp, btnSpeed, btnVbw, btnAvg, btnReset, btnHold });
             btnAvg.Visible = btnReset.Visible = LiveFuncs.ByKey("SAVG") != null;
+            bar.Controls.Add(btnEdges);
             bar.Controls.Add(info);
             btnRefAuto.Click += (o, e) => SetAuto(!store.Auto);
             btnRefDown.Click += (o, e) => StepReference(-1);
@@ -108,10 +125,24 @@ namespace Ft991aBackup
             Controls.Add(view);
             Controls.Add(bar);
             btnOn.Click += (o, e) => { UserOn = !UserOn; SendOnOff(); UpdateButtons(); };
-            btnMode.Click += (o, e) => { fixedMode = !fixedMode; Send(fixedMode ? "ZM1;" : "ZM0;", L.T("Band-Scope: ") + (fixedMode ? "FIX" : "CENT")); UpdateButtons(); };
+            btnMode.Click += (o, e) =>
+            {
+                fixedMode = !fixedMode;
+                var c = live();
+                if (Range is { } r) { if (c != null && c.Running) c.LeaveFixed(r, fixedMode); } // auch die Nummer der eigenen Grenzen zurück
+                else Send(fixedMode ? "ZM1;" : "ZM0;", L.T("Band-Scope: ") + (fixedMode ? "FIX" : "CENT"));
+                UpdateButtons();
+            };
+            btnRelay.Click += (o, e) => { if (RelayRange.At(MarkerHz) is { } r) ShowFixed(r.LowHz, r.HighHz); };
+            btnEdges.Click += (o, e) => EditEdges();
+            tip.SetToolTip(btnMode, L.T("CENT: Das Scope folgt der Empfangsfrequenz. FIX: Der Ausschnitt steht fest, mit deinen eigenen Grenzen am Gerät."));
+            tip.SetToolTip(btnRelay, L.T("Ganzen Bereich der Relaisausgaben auf 2 m oder 70 cm fest anzeigen. Ändert am Gerät nur die festen Grenzen No.4, „↺“ stellt sie zurück."));
+            tip.SetToolTip(btnEdges, L.T("Untere und obere Frequenz des festen Ausschnitts eingeben"));
+            view.Recall += key => { var h = RecallRequested; if (h != null) h(key); };
             view.Clicked += hz => { var h = TuneRequested; if (h != null) h(hz); };
             view.Wheel += up =>
             {
+                if (fixedMode && edges) return; // die Breite schreibt Grenzen ins Gerät: nur nach Klick
                 int i = Array.IndexOf(IcomScope.Spans, span);
                 if (i < 0) i = 3;
                 i = Math.Max(0, Math.Min(IcomScope.Spans.Length - 1, i + (up ? -1 : 1)));
@@ -125,6 +156,8 @@ namespace Ft991aBackup
 
         private static string SpanText(int hz) { return hz >= 1000 ? (hz / 1000.0).ToString("0.#", CultureInfo.CurrentCulture) + "k" : hz.ToString(); }
 
+        private static string WidthText(int hz) { return hz >= 1000000 ? hz / 1000000 + "M" : hz / 1000 + "k"; }
+
         /// <summary>Aus dem Empfangs-Thread: Zeile merken, gezeichnet wird im Takt des Timers – jede Zeile, damit der Wasserfall gleichmäßig läuft.</summary>
         private void OnLine(ScopeLine l)
         {
@@ -134,6 +167,17 @@ namespace Ft991aBackup
 
         /// <summary>Für den Selbsttest: eine Zeile wie vom Gerät.</summary>
         internal void Add(ScopeLine line) { OnLine(line); }
+
+        /// <summary>Für den Selbsttest: Zeile sofort zeigen und zeichnen; Klick auf eine Frequenz; Taste der Ansicht, sichtbare Tasten (* = gewählt).</summary>
+        internal void Show(ScopeLine line) { Add(line); Pull(); view.Draw(); }
+        internal void ClickAt(long hz) { view.ClickAt(hz); }
+        internal string Visibles()
+        {
+            string t = btnMode.Text;
+            if (relayShown) t += "|" + (btnRelay.Kind == ButtonKind.Primary ? "*" : "") + "Relais";
+            if (fixedMode && edges) t += "|Grenzen" + string.Concat(spanButtons.Where(b => b.Kind == ButtonKind.Primary).Select(b => "|*" + b.Text));
+            return t;
+        }
 
         private void Pull()
         {
@@ -145,7 +189,8 @@ namespace Ft991aBackup
             Follow(last);
             bool fx = !(last.Mode == 0 || last.Mode == 2);
             int sp = !fx && last.SpanHz > 0 ? (int)last.SpanHz : span;
-            string text = last.OutOfRange ? L.T("außerhalb des Scope-Bereichs") : Mhz(last.LowHz) + " – " + Mhz(last.HighHz) + " MHz";
+            if (fx && (last.LowHz != fixedLow || last.HighHz != fixedHigh)) { fixedLow = last.LowHz; fixedHigh = last.HighHz; UpdateButtons(); }
+            string text = last.OutOfRange && !fx ? L.T("außerhalb des Scope-Bereichs") : Mhz(last.LowHz) + " – " + Mhz(last.HighHz) + " MHz";
             if (fx != fixedMode || sp != span) { fixedMode = fx; span = sp; UpdateButtons(); }
             if (info.Text != text) info.Text = text;
         }
@@ -167,7 +212,7 @@ namespace Ft991aBackup
         /// <summary>Das Gerät sendet: Dann zeigt das Scope kein Empfangsrauschen, REF bleibt stehen.</summary>
         public bool Transmitting
         {
-            set { if (transmitting == value) return; transmitting = value; reference.Restart(clock.Elapsed.TotalSeconds); }
+            set { if (transmitting == value) return; transmitting = view.Transmitting = value; reference.Restart(clock.Elapsed.TotalSeconds); }
         }
 
         /// <summary>Automatik: REF am Gerät nachführen. Höchstens alle zwei Sekunden ein Schritt, ohne Eintrag im Protokoll.</summary>
@@ -258,7 +303,42 @@ namespace Ft991aBackup
 
         private static string Mhz(long hz) { return (hz / 1e6).ToString("0.000", CultureInfo.CurrentCulture); }
 
-        public long MarkerHz { get { return view.MarkerHz; } set { if (view.MarkerHz != value) { view.MarkerHz = value; view.Invalidate(); } } }
+        public long MarkerHz { get { return view.MarkerHz; } set { if (view.MarkerHz != value) { var before = (Range, RelayRange.At(MarkerHz)); view.MarkerHz = value; view.Invalidate(); if (before != (Range, RelayRange.At(value))) UpdateButtons(); } } }
+
+        /// <summary>Bereich des Geräts zur Empfangsfrequenz; null = hier setzt das Programm keine Grenzen.</summary>
+        private ScopeEdgeRange Range { get { return ScopeEdges.At(RigProfiles.Current, MarkerHz); } }
+
+        /// <summary>Speicherkanäle, die bei FIX als Marken erscheinen; je Frequenz der erste.</summary>
+        public void SetChannels(System.Collections.Generic.IEnumerable<MemItem> channels)
+        {
+            view.Marks = channels.Where(m => m.FrequencyHz > 0).GroupBy(m => m.FrequencyHz).Select(g => g.First()).OrderBy(m => m.FrequencyHz)
+                .Select(m => new ScopeMark(m.FrequencyHz, string.IsNullOrWhiteSpace(m.Name) ? m.Label : m.Name.Trim(), m.Key)).ToArray();
+            view.Invalidate();
+        }
+
+        /// <summary>Festen Ausschnitt am Gerät einstellen (No.4, rücksetzbar). Die Tasten folgen, sobald das Gerät ihn zeigt.</summary>
+        private void ShowFixed(long low, long high)
+        {
+            var c = live();
+            if (Range is not { } r || c == null || !c.Running || !c.AcceptsCommands) return;
+            if (!UserOn) { UserOn = true; SendOnOff(); UpdateButtons(); }
+            c.ShowFixed(r, low, high);
+        }
+
+        private void SetWidth(int index)
+        {
+            if (Range is not { } r || index >= RelayRange.Widths.Length) return;
+            var e = ScopeEdges.Around(r, MarkerHz, RelayRange.Widths[index]);
+            ShowFixed(e.LowHz, e.HighHz);
+        }
+
+        private void EditEdges()
+        {
+            if (Range is not { } r) return;
+            var start = ScopeEdges.Valid(r, fixedLow, fixedHigh) ? (fixedLow, fixedHigh) : ScopeEdges.Around(r, MarkerHz, 500000);
+            using (var d = new ScopeEdgeDialog(r, start.Item1, start.Item2))
+                if (d.ShowDialog(FindForm()) == DialogResult.OK) ShowFixed(d.LowHz, d.HighHz);
+        }
 
         private void SetSpan(int s)
         {
@@ -306,12 +386,24 @@ namespace Ft991aBackup
             btnRefAuto.Invalidate();
             btnOn.Kind = UserOn ? ButtonKind.Primary : ButtonKind.Normal;
             btnMode.Text = fixedMode ? "FIX" : "CENT";
+            bool fix = fixedMode && edges;
+            var relays = edges ? RelayRange.At(MarkerHz) : null;
+            bool relay = fix && relays != null && fixedLow == relays.LowHz && fixedHigh == relays.HighHz;
+            view.ShowMarks = view.CanChange = fix;
             for (int i = 0; i < spanButtons.Length; i++)
             {
-                spanButtons[i].Kind = !fixedMode && IcomScope.Spans[i] == span ? ButtonKind.Primary : ButtonKind.Normal;
+                // FIX: ganze Breite des feststehenden Ausschnitts statt ± um die Empfangsfrequenz
+                int width = fix && i < RelayRange.Widths.Length ? RelayRange.Widths[i] : 0;
+                spanButtons[i].Visible = !fix || width > 0;
+                spanButtons[i].Text = width > 0 ? WidthText(width) : "±" + SpanText(IcomScope.Spans[i]);
+                spanButtons[i].Enabled = !fix || Range is { } r && width <= r.HighHz - r.LowHz;
+                spanButtons[i].Kind = (fix ? !relay && width == fixedHigh - fixedLow : !fixedMode && IcomScope.Spans[i] == span) ? ButtonKind.Primary : ButtonKind.Normal;
                 spanButtons[i].Invalidate();
             }
-            btnOn.Invalidate(); btnMode.Invalidate();
+            btnRelay.Kind = relay ? ButtonKind.Primary : ButtonKind.Normal;
+            btnEdges.Visible = fix;
+            btnRelay.Visible = relayShown = relays != null;
+            btnOn.Invalidate(); btnMode.Invalidate(); btnRelay.Invalidate();
         }
 
         protected override void OnPaintBackground(PaintEventArgs e)
@@ -344,9 +436,15 @@ namespace Ft991aBackup
             private int[] pixels;
             private ScopeLine line;
             private long lowHz, highHz;
-            private int hoverX = -1;
+            private int hoverX = -1, hoverY;
             private readonly Font f9 = new Font("Segoe UI", 8.5f);
             public long MarkerHz;
+            /// <summary>Speicherkanäle nach Frequenz, gezeigt nur bei FIX.</summary>
+            public ScopeMark[] Marks = Array.Empty<ScopeMark>();
+            public bool ShowMarks, CanChange, Transmitting;
+            public event Action<string> Recall;
+            /// <summary>Flächen der zuletzt gezeichneten Marken.</summary>
+            private readonly System.Collections.Generic.List<(float X, RectangleF Label, ScopeMark Mark)> drawn = new System.Collections.Generic.List<(float, RectangleF, ScopeMark)>();
             public string Message = "";
             public event Action<long> Clicked;
             public event Action<bool> Wheel;
@@ -371,9 +469,9 @@ namespace Ft991aBackup
             public void AddLine(ScopeLine l)
             {
                 line = l;
+                if (l.HighHz > l.LowHz) { lowHz = l.LowHz; highHz = l.HighHz; } // auch ohne Pegel: Beschriftung passt zu den Grenzen
                 if (l.Data == null || l.Data.Length < 2) return;
                 // Neuer Bereich (Span/Frequenz gewechselt): Wasserfall läuft trotzdem weiter, wie am Gerät
-                lowHz = l.LowHz; highHz = l.HighHz;
                 int w = Math.Max(1, Width - 2), h = Math.Max(1, Height - SpecH - LabelH - 2);
                 if (fall == null || fall.Width != w || fall.Height != h)
                 {
@@ -421,15 +519,26 @@ namespace Ft991aBackup
                 return (hz + 5) / 10 * 10;
             }
 
+            internal void Draw() { using (var b = new Bitmap(Math.Max(1, Width), Math.Max(1, Height))) DrawToBitmap(b, new Rectangle(0, 0, b.Width, b.Height)); }
+            internal void ClickAt(long hz) { OnMouseClick(new MouseEventArgs(MouseButtons.Left, 1, (int)Math.Round(XOf(hz)), Height / 2, 0)); }
+
             private float XOf(long hz) { return 1 + (float)((hz - lowHz) / (double)(highHz - lowHz) * (Width - 2)); }
 
-            protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); hoverX = e.X; Invalidate(); }
+            /// <summary>Marke unter dem Mauszeiger: der Name oben oder der Strich (die nächste, höchstens 5 Punkte entfernt).</summary>
+            internal ScopeMark MarkAt(int x, int y)
+            {
+                foreach (var d in drawn) if (d.Label.Contains(x, y)) return d.Mark;
+                return drawn.Where(d => Math.Abs(d.X - x) <= Px(5)).OrderBy(d => Math.Abs(d.X - x)).Select(d => d.Mark).FirstOrDefault();
+            }
+
+            protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); hoverX = e.X; hoverY = e.Y; Cursor = MarkAt(e.X, e.Y) != null ? Cursors.Hand : Cursors.Cross; Invalidate(); }
             protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hoverX = -1; Invalidate(); }
 
             protected override void OnMouseClick(MouseEventArgs e)
             {
                 base.OnMouseClick(e);
                 long hz = HzAt(e.X);
+                if (e.Button == MouseButtons.Left && MarkAt(e.X, e.Y) is { } mark) { var r = Recall; if (r != null) r(mark.Key); return; }
                 if (e.Button == MouseButtons.Left && hz > 0 && line != null && !line.OutOfRange) { var h = Clicked; if (h != null) h(hz); }
             }
 
@@ -444,6 +553,28 @@ namespace Ft991aBackup
                 base.OnMouseEnter(e);
                 var f = FindForm();
                 if (f != null && !(f.ActiveControl is TextBoxBase)) Focus(); // Mausrad fürs Scope, ohne eine Eingabe zu unterbrechen
+            }
+
+            /// <summary>Kanäle als kurze Striche mit Namen; Namen, die sich überdecken würden, entfallen.</summary>
+            private void PaintMarks(Graphics g, int specH)
+            {
+                drawn.Clear();
+                if (!ShowMarks) return;
+                float free = 0;
+                using (var p = new Pen(Color.FromArgb(150, 130, 180, 235), 1f))
+                using (var b = new SolidBrush(Color.FromArgb(190, 210, 235)))
+                    foreach (var m in Marks)
+                    {
+                        if (m.Hz < lowHz || m.Hz > highHz) continue;
+                        float x = XOf(m.Hz), w = g.MeasureString(m.Name, f9).Width;
+                        g.DrawLine(p, x, Px(18), x, specH);
+                        float left = Math.Max(Px(2), Math.Min(Width - w - Px(2), x - w / 2));
+                        bool named = left >= free;
+                        drawn.Add((x, named ? new RectangleF(left, 0, w, Px(18)) : RectangleF.Empty, m));
+                        if (!named) continue;
+                        g.DrawString(m.Name, f9, b, left, Px(2));
+                        free = left + w + Px(4);
+                    }
             }
 
             protected override void OnPaint(PaintEventArgs e)
@@ -474,6 +605,7 @@ namespace Ft991aBackup
                     for (int x = 0; x < w; x++) pts[x] = new PointF(x + 1, (float)(specH - Level(d, x, w) / 160.0 * (specH - Px(3))));
                     using (var p = new Pen(SpectrumColors.Line, Px(1.2f))) g.DrawLines(p, pts);
                 }
+                if (highHz > lowHz) PaintMarks(g, specH);
                 if (highHz > lowHz && MarkerHz >= lowHz && MarkerHz <= highHz)
                 {
                     float x = XOf(MarkerHz);
@@ -483,15 +615,19 @@ namespace Ft991aBackup
                 {
                     using (var p = new Pen(Color.FromArgb(140, 255, 255, 255), 1f)) g.DrawLine(p, hoverX, 1, hoverX, Height - LabelH);
                     string t = (HzAt(hoverX) / 1e6).ToString("0.00000", CultureInfo.CurrentCulture) + " MHz";
+                    if (MarkAt(hoverX, hoverY) is { } mark) t = mark.Name + "   " + (mark.Hz / 1e6).ToString("0.0000", CultureInfo.CurrentCulture) + " MHz";
+                    int ty = drawn.Count > 0 ? Px(20) : Px(3); // die Namen der Kanäle bleiben lesbar
                     var sz = g.MeasureString(t, f9);
                     float tx = Math.Min(Width - sz.Width - Px(4), hoverX + Px(6));
-                    using (var bg = new SolidBrush(Color.FromArgb(180, 0, 0, 0))) g.FillRectangle(bg, tx - Px(2), Px(3), sz.Width + Px(4), sz.Height);
-                    using (var tb = new SolidBrush(Color.White)) g.DrawString(t, f9, tb, tx, Px(3));
+                    using (var bg = new SolidBrush(Color.FromArgb(180, 0, 0, 0))) g.FillRectangle(bg, tx - Px(2), ty, sz.Width + Px(4), sz.Height);
+                    using (var tb = new SolidBrush(Color.White)) g.DrawString(t, f9, tb, tx, ty);
                 }
                 bool noData = line == null || line.Data == null;
                 if (noData)
                 {
-                    string m = line != null && line.OutOfRange ? L.T("außerhalb des Scope-Bereichs") : Message;
+                    string m = line != null && line.OutOfRange ? Transmitting ? "" : CanChange && MarkerHz > 0
+                        ? L.F("{0} MHz liegt außerhalb der festen Grenzen {1} – {2} MHz.\nMit „Relais“, einer Breite oder „Grenzen …“ einen anderen Ausschnitt wählen.", Mhz(MarkerHz), Mhz(line.LowHz), Mhz(line.HighHz))
+                        : L.T("außerhalb des Scope-Bereichs") : Message;
                     using (var t = new SolidBrush(Color.FromArgb(174, 182, 194)))
                     using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
                         g.DrawString(m ?? "", f9, t, Width / 2f, (Height - LabelH) / 2f, sf);

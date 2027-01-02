@@ -222,6 +222,8 @@ namespace Ft991aBackup
                 bandScope = new BandScopePanel(() => live);
                 bandScope.TuneRequested += hz => rig.Tune(hz, null, L.T("Band-Scope"));
                 bandScope.MenuChangesRequested += () => MenuChangesDialog.Open(this, rig);
+                bandScope.RecallRequested += livePage.RecallChannel;
+                livePage.ChannelsChanged += () => bandScope.SetChannels(livePage.Channels);
                 livePage.AddScope(bandScope); // rechts neben dem Speicher über den Funktionen
                 bandScope.SetConnected(false);
             }
@@ -2197,6 +2199,7 @@ namespace Ft991aBackup
             if (!opts.Simulate) lc.Release = OpenRelease();
             if (!opts.Simulate) lc.MenuChanges = OpenMenuChanges(); // Simulation: nur im Speicher
             if (!opts.Simulate) lc.Filters = rig.SavedFilters = OpenFilters();
+            if (!opts.Simulate) lc.EdgeNumbers = new ScopeEdgeNumbers(AppPaths.WindowFile("scope-grenzen.txt"), RigProfiles.Current.Id);
             lc.FilterChanged += r => Ui(() => { if (IsCurrentLive(lc)) rig.OnFilter(r); });
             lc.ScanChanged += r => Ui(() => { if (IsCurrentLive(lc)) livePage.ShowScan(r); });
             lc.TxBandChanged += r => Ui(() => { if (IsCurrentLive(lc)) rig.OnTxBand(r); });
@@ -2235,8 +2238,8 @@ namespace Ft991aBackup
             if (st.Valid && lastConnOk == null) SetConn(true, chkSim.Checked ? L.T("Simulation live") : liveConnText ?? RigProfiles.Brand("FT-991A live"));
             if (bandScope != null && st.Valid) { bandScope.MarkerHz = st.FrequencyHz; bandScope.Transmitting = st.Transmitting; }
             if (liveAudio != null) liveAudio.ShowStatus(st);
-            meter.SetValues(true, st.SMeter, st.PoRaw, st.SwrRaw, st.AlcRaw, st.FrequencyHz, st.Transmitting);
-            meterBars.SetValues(true, st.PoRaw, st.SwrRaw, st.AlcRaw, st.Transmitting, st.FrequencyHz);
+            meter.SetValues(true, st.SMeter, st.PoRaw, st.SwrRaw, st.AlcRaw, st.FrequencyHz, st.Transmitting, st.Mode);
+            meterBars.SetValues(true, st.PoRaw, st.SwrRaw, st.AlcRaw, st.Transmitting, st.FrequencyHz, st.Mode);
         }
 
         private void OnLiveValue(string k, string v)
@@ -2711,15 +2714,15 @@ namespace Ft991aBackup
             int menuRows = gridMenu.Rows.Count;
             if (rigView != null) { used = rigView.Memories.Rows.Count; menuRows = rigView.MenuCount; }
 
-            string where = currentFile != null ? Path.GetFileName(currentFile) : quickRead && !menusIncomplete ? L.T("schnell gelesen") : menusIncomplete || memoriesIncomplete ? L.T("Unvollständig gelesen") : sourceText == "Gerät" ? L.T("aus dem Gerät gelesen (noch nicht gespeichert)") : L.T("neu");
+            string where = currentFile != null ? Path.GetFileName(currentFile) : quickRead && !menusIncomplete ? L.T("schnell gelesen") : menusIncomplete || memoriesIncomplete ? L.T("Unvollständig gelesen") : sourceText == "Gerät" ? L.T("aus dem Gerät gelesen (noch nicht gespeichert)") : ""; // leer: noch nichts geöffnet oder gelesen
             if (!busy) // ohne Daten sagt es der Hinweis in der leeren Liste
                 lblStatus.Text = menuRows == 0 && used == 0 ? ""
-                    : where + "   ·   " + L.F("{0} belegte Kanäle", used) + "   ·   " + L.F("{0} Menüpunkte", menuRows);
+                    : (where.Length > 0 ? where + "   ·   " : "") + L.F("{0} belegte Kanäle", used) + "   ·   " + L.F("{0} Menüpunkte", menuRows);
             lblChanges.Text = memChanged + menuChanged > 0 ? L.F("● Geändert: {0} Kanäle, {1} Menüpunkte", memChanged, menuChanged) : "";
             tabMem.Text = L.T("Speicherkanäle  ") + used + (memChanged > 0 ? "  •" : "");
             tabMenu.Text = L.T("Menü-Einstellungen  ") + menuRows + (menuChanged > 0 ? "  •" : "");
             FitTabs();
-            titleText = AppInfo.Name + " " + AppInfo.Version + " – " + where + (dirty ? " *" : "");
+            titleText = AppInfo.Name + " " + AppInfo.Version + (where.Length > 0 ? " – " + where : "") + (dirty ? " *" : "");
             UpdateTitle();
         }
 

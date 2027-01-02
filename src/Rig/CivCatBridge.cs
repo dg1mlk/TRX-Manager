@@ -359,11 +359,11 @@ namespace Ft991aBackup
             if (raw.Length == 0)
             {
                 var d = Query(address);
-                return d != null && d.Length == 1 ? MenuSwitch.SetCommand(key, d[0].ToString("X2")) : "?;";
+                return d != null && d.Length is 1 or 8 ? MenuSwitch.SetCommand(key, Convert.ToHexString(d)) : "?;";
             }
             if (!MenuSwitch.Valid(profile, key, raw)) return "?;";
-            byte value = byte.Parse(raw, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
-            return TxGuard.WithMenuWrite(menu, value, () => Set(Cat(address, new[] { value }))) ? null : "?;";
+            byte[] value = Convert.FromHexString(raw);
+            return TxGuard.WithMenuWrite(menu, value, () => Set(Cat(address, value))) ? null : "?;";
         }
 
         /// <summary>DATA MOD und Pegel des Eingangs lesen (1A 05 nnnn ohne Daten = nur lesen), siehe DataMod.</summary>
@@ -618,6 +618,7 @@ namespace Ft991aBackup
             },
             ScopeByte("ZV", 0x1A, 2),   // Scope-Geschwindigkeit FAST/MID/SLOW
             ScopeByte("ZW", 0x1D, 1),   // Scope-VBW schmal/breit
+            ScopeByte("ZI", 0x16, 4),   // Nummer der festen Scope-Grenzen (1–4)
             ScopeByte("ZH", 0x17, 1),   // Scope HOLD
             // Ton beim Senden und Empfangen 16 5D, Ziffern wie am Gerät (siehe RelayTone) // ungeprüft am Gerät
             ByteFunc("CT0", new byte[] { 0x16, 0x5D }, Enumerable.Range(0, 10).SelectMany(i => new object[] { i.ToString(CultureInfo.InvariantCulture), i }).ToArray()),

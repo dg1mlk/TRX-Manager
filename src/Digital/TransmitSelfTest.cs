@@ -1622,6 +1622,16 @@ internal static class TransmitSelfTest
         Check(Shown(7074000, new TxShift(TxShift.Kind.None, 7074000, true)) == "" && Shown(7074000, null) == "", "Anzeige ohne Ablage: " + display.ShiftText);
         Check(Shown(145687500, new TxShift(TxShift.Kind.Minus, 145087500, true)) == "DUP− TX 145.087.50" && display.FrequencyText == "145.687.50", "Anzeige Relais, Empfang: " + display.FrequencyText);
         Check(Shown(145687500, new TxShift(TxShift.Kind.Minus, 145087500, true), 0, true) == "DUP−" && display.FrequencyText == "145.087.50", "Anzeige Relais, Senden: " + display.FrequencyText);
+
+        // Suchlauf: Jede Ziffer bleibt an ihrer Stelle, das Mausrad trifft die Ziffer unter dem Zeiger, auch bei weniger Stellen
+        long[] Steps(long hz) { Shown(hz, null); return Enumerable.Range(0, display.Width).Select(display.StepAt).ToArray(); }
+        var wide = Steps(438888880);
+        Check(wide.SequenceEqual(Steps(111111110)) && wide.Where(s => s > 0).Distinct().SequenceEqual(new long[] { 100000000, 10000000, 1000000, 100000, 10000, 1000, 100, 10 }), "Frequenzanzeige: Ziffern springen");
+        Check(Steps(7111110).Select((s, x) => s > 0 && s != wide[x]).All(moved => !moved), "Frequenzanzeige: Kurzwelle mit weniger Stellen steht anders");
+        using var font = new System.Drawing.Font("Bahnschrift SemiBold", 22f);
+        var cells = new DigitCells(font);
+        Check(cells.Width("111.111.11") == cells.Width("438.850.00") && cells.Left("145.600 MHz", 3) == 3 * cells.Cell, "Ziffern sind nicht gleich breit");
+        Check(MeterBars.AlcNeutral('1') == false && MeterBars.AlcNeutral('4') == (RigProfiles.Current.Protocol == RigProtocol.IcomCiv), "ALC: Farbe in FM");
     }
 
     /// <summary>Reiter Digital: Warnung und Knopf zum Ausschalten, „Senden“ tastet nicht, der Knopf schaltet DUP aus.</summary>

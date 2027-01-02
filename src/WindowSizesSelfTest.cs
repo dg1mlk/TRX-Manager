@@ -29,7 +29,7 @@ namespace Ft991aBackup
         {
             string language = L.Code;
             var (current, selected) = (RigProfiles.Current, RigProfiles.Selected);
-            bool noConnect = MainForm.NoAutoConnect;
+            bool noConnect = MainForm.NoAutoConnect, network = IcomNetAudio.Selected;
             var theme = Theme.Current;
             try
             {
@@ -51,6 +51,7 @@ namespace Ft991aBackup
                 L.Set(language);
                 (RigProfiles.Current, RigProfiles.Selected) = (current, selected);
                 MainForm.NoAutoConnect = noConnect;
+                IcomNetAudio.Selected = network; // stellt das Hauptfenster nach seinem Anschluss
                 Theme.Current = theme;
             }
         }
