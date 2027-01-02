@@ -74,17 +74,7 @@ internal static class TimeSync
         {
             try
             {
-                using var udp = new UdpClient();
-                udp.Connect(server, 123);
-                var request = new byte[48];
-                request[0] = 0x1B; // LI 0, Version 3, Mode 3 (Client)
-                var t1 = DateTime.UtcNow;
-                await udp.SendAsync(request, cancel);
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-                timeout.CancelAfter(2000);
-                var reply = await udp.ReceiveAsync(timeout.Token);
-                var t4 = DateTime.UtcNow;
-                if (OffsetFromReply(reply.Buffer, t1, t4) is { } offset)
+                if (await AskAsync(server, 123, cancel) is { } offset)
                 {
                     SetMeasured(offset);
                     return offset;
@@ -96,6 +86,25 @@ internal static class TimeSync
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// Eine Abfrage. Läuft nach dem Senden nie über den Thread der Oberfläche: Ist der gerade beschäftigt, käme die Empfangszeit zu spät
+    /// und die halbe Wartezeit erschiene als Fehler der PC-Uhr.
+    /// </summary>
+    internal static async Task<double?> AskAsync(string server, int port, CancellationToken cancel = default)
+    {
+        using var udp = new UdpClient();
+        udp.Connect(server, port);
+        var request = new byte[48];
+        request[0] = 0x1B; // LI 0, Version 3, Mode 3 (Client)
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        timeout.CancelAfter(2000);
+        var t1 = DateTime.UtcNow;
+        await udp.SendAsync(request, timeout.Token).ConfigureAwait(false);
+        var reply = await udp.ReceiveAsync(timeout.Token).ConfigureAwait(false);
+        var t4 = DateTime.UtcNow;
+        return OffsetFromReply(reply.Buffer, t1, t4);
     }
 
     /// <summary>SNTP-Auswertung: ((t2 − t1) + (t3 − t4)) / 2. null bei ungültiger Antwort.</summary>
