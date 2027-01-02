@@ -63,6 +63,8 @@ namespace Ft991aBackup
             new(1, "Satelliten", Satellites.SatelliteSelfTest.Run),
             new(1, "Bildfenster", Digital.ImageViewSelfTest.Run),
             new(1, "Bilder ablegen", Digital.ImageArchiveSelfTest.Run),
+            // SSTV: Verfahren von Hand, Einstieg mitten im Bild
+            new(4, "SSTV-Empfang", Digital.SstvReceiveSelfTest.Run),
             new(5, "Baken mitlesen", Digital.BeaconCwSelfTest.Run)
         };
 

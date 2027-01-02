@@ -69,7 +69,7 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     private readonly NumberBox speed = new() { Minimum = 5, Maximum = 50, Unit = L.T("WPM"), Value = 20, Margin = new Padding(0, 0, Px(12), 0), AccessibleName = L.T("WPM") };
     /// <summary>SSTV: Sendebild und Verfahren; der Sendetext steht dort im Bild.</summary>
     internal readonly SstvSendPanel Picture = new();
-    private readonly Label toneLabel = Caption(L.T("Ton")), formatLabel = Caption(L.T("Verfahren")), textLabel = Caption(L.T("Text im Bild"));
+    private readonly Label toneLabel = Caption(L.T("Ton")), formatLabel = Caption(L.T("Verfahren (Senden)")), textLabel = Caption(L.T("Text im Bild"));
     private bool Sstv => selection.Mode == "SSTV";
     private readonly Label slotLabel = Caption(L.T("Takt"));
     private readonly ModernCombo slot = new() { Width = Px(100), ItemHeight = FieldItemHeight, Margin = new Padding(0, 0, Px(12), 0) };
