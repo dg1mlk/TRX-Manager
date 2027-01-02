@@ -2,6 +2,11 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … bis 0.0.18, ab dann zweistellig: 0.19, 0.20, …
 
+## [Unveröffentlicht]
+
+### Geändert
+- Live-Betrieb, PTT mit dem Mikrofon am PC: Ein Klick startet das Senden, der nächste beendet es. Steht der Mauszeiger auf PTT, sendet auch die Leertaste, solange sie gehalten wird. Bisher musste die Maustaste gedrückt bleiben. Esc, ein anderes Fenster, ein anderer Reiter, eine Trennung und die Grenze von 3 Minuten beenden das Senden wie bisher. Mit simuliertem Gerät geprüft, noch nicht am Funkgerät.
+
 ## [0.24] – 2027-01-01
 
 ### Hinweis
