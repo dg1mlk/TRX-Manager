@@ -229,7 +229,7 @@ internal static class DxpeditionSelfTest
                 && TxBand.Widen(RigProfiles.Ts590s, "05") == "03" && TxBand.Widen(RigProfiles.Ts590s, "00") == "00" && TxBand.Widen(RigProfiles.Ic7110, "99") == null, "Sendebandbreite: Rohwerte");
             Check(TxBand.Parse(RigProfiles.Ic7110, "14") == (300, 2700) && TxBand.Parse(RigProfiles.Ic705, "12") == (300, 2700) && TxBand.Parse(RigProfiles.Ts590s, "03", "02") == (300, 2700), "Sendebandbreite: Klartext");
             foreach (var rig in RigProfiles.All)
-                Check(rig.TxBandKey is null == (rig == RigProfiles.Ft991a || rig == RigProfiles.IcR8500) && (rig.TxBandKey is null || TxBand.Parse(rig, MenuSwitch.Find(rig, rig.TxBandKey)?.Factory)?.Low == 300), rig.Id + ": Einstellung oder Werkswert der Sendebandbreite");
+                Check(rig.TxBandKey is null == (rig == RigProfiles.Ft991a || rig == RigProfiles.IcR8500 || rig == RigProfiles.Ic910h) && (rig.TxBandKey is null || TxBand.Parse(rig, MenuSwitch.Find(rig, rig.TxBandKey)?.Factory)?.Low == 300), rig.Id + ": Einstellung oder Werkswert der Sendebandbreite");
             foreach (var (rig, menu, narrow, wide) in new (IcomProfile, int, byte, byte)[] { (RigProfiles.Ic7110, 22, 0x15, 0x14), (RigProfiles.Ic705, 22, 0x13, 0x12), (RigProfiles.Ic7300, 196, 0x33, 0x32) })
             {
                 var sim = rig == RigProfiles.Ic7110 ? new SimulatedCivRadio(0xBA, 4, true) : rig == RigProfiles.Ic705 ? new SimulatedCivRadio(0xA4, 4) : new SimulatedCivRadio(0x94);

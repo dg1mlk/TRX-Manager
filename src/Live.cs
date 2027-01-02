@@ -329,6 +329,7 @@ namespace Ft991aBackup
 
         /// <summary>Profil für die Meldungen der CAT-Sitzung: bei Icom das der Verbindung; sonst wie bisher der Standard von Ft991a
         /// (Protokolltexte unverändert).</summary>
+        private string SilentText { get { return rig.CanSwitchPower ? L.T("Das Gerät antwortet nicht – vermutlich ausgeschaltet. Mit ⏻ oben rechts lässt es sich einschalten.") : rig.NoAnswerText; } }
         private RigProfile MessageProfile { get { return rig is IcomProfile ? rig : null; } }
 
         private LiveFunc FuncByKey(string key) { return rig.LiveFuncs.FirstOrDefault(f => f.Key == key); }
@@ -562,7 +563,7 @@ namespace Ft991aBackup
             {
                 try
                 {
-                    if (!connected && off) throw new RadioSilentException(L.T("Das Gerät antwortet nicht – vermutlich ausgeschaltet. Mit ⏻ oben rechts lässt es sich einschalten."));
+                    if (!connected && off) throw new RadioSilentException(SilentText);
                     if (!connected && !(connected = Reconnect(s, radio, job)))
                     {
                         if (Ending(s, job)) return powerW;
@@ -579,9 +580,10 @@ namespace Ft991aBackup
                     if (txShift is { Known: false }) nextDataMod = default; // gleich danach neu lesen
                     double readMs = reading.ElapsedMilliseconds;
                     var plan = TxPlan.For(st, job, txShift);
-                    if (plan.Error != null && txShift is { Known: false }) throw new TxMissedException(plan.Error);
+                    if (plan.Error != null && txShift is { State: TxShift.Kind.Unknown }) throw new TxMissedException(plan.Error);
                     if (plan.Error != null) throw new InvalidOperationException(plan.Error);
                     before = st;
+                    if (!job.Manual || job.PcMicrophone) plan.Mode = rig.MapMode(plan.Mode); // IC-910H: kein Datenmodus, gesendet wird in USB bzw. LSB
                     if (plan.Mode != st.Mode || plan.DialHz != st.FrequencyHz)
                     {
                         changed = true;
@@ -617,7 +619,7 @@ namespace Ft991aBackup
                                 throw new InvalidOperationException(L.T("Nicht gesendet: Frequenz oder Betriebsart wurden inzwischen geändert."));
                             }
                             txShift = ReadShift(radio, 3);
-                            if (txShift is { Known: false, Problem: { } silent }) throw new TxMissedException(L.F("Nicht gesendet: {0}", silent));
+                            if (txShift is { State: TxShift.Kind.Unknown, Problem: { } silent }) throw new TxMissedException(L.F("Nicht gesendet: {0}", silent));
                             if (txShift is { Problem: { } moved }) throw new InvalidOperationException(L.F("Nicht gesendet: {0}", moved));
                             mod = ReadDataMod(radio) ?? mod;
                             if (mod != null && job.NetworkAudio && mod.Problem(true) is { } input) throw new InvalidOperationException(L.F("Nicht gesendet: {0}", input));
@@ -953,7 +955,7 @@ namespace Ft991aBackup
             {
                 x.ThrowIfCanceled();
                 if (!connected) connected = TryConnect(radio);
-                if (!connected) throw new RadioSilentException(L.T("Das Gerät antwortet nicht – vermutlich ausgeschaltet. Mit ⏻ oben rechts lässt es sich einschalten."));
+                if (!connected) throw new RadioSilentException(SilentText);
                 SettleRelease(s, radio, 2);
                 Drain(s, radio); // laufende Befehlsgruppe abschließen
                 x.ThrowIfCanceled();
@@ -1328,7 +1330,7 @@ namespace Ft991aBackup
                 else
                 {
                     SetPower(s, false); Raise(s, false, "Gerät aus");
-                    log(L.T("Das Gerät antwortet nicht – vermutlich ausgeschaltet. Mit ⏻ oben rechts lässt es sich einschalten."));
+                    log(SilentText);
                 }
                 var pcFunc = FuncByKey("PWR");
                 int lastPower = -1;
@@ -1338,7 +1340,7 @@ namespace Ft991aBackup
                     try
                     {
                     if (radio == null && !s.Exclusives.IsEmpty)
-                        FailPending(s, () => new RadioSilentException(L.T("Das Gerät antwortet nicht – vermutlich ausgeschaltet. Mit ⏻ oben rechts lässt es sich einschalten.")));
+                        FailPending(s, () => new RadioSilentException(SilentText));
                     if (radio == null)
                     {
                         DropTransmit(s); ClearQueue(s);

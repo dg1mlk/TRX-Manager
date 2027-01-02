@@ -1,7 +1,7 @@
 # Anleitung TRX-Manager
 
 ## Überblick
-Der TRX-Manager (bis Version 0.0.10 „FT-991A Manager“) bedient und sichert den Yaesu FT-991A über das USB-Kabel (CAT-Schnittstelle), außerdem Icom IC-7300, IC-705 und IC-7110 (USB, IC-705/IC-7110 auch über WLAN), den Kenwood TS-590S und den Empfänger Icom IC-R8500 (RS-232, auch übers Netzwerk).
+Der TRX-Manager (bis Version 0.0.10 „FT-991A Manager“) bedient und sichert den Yaesu FT-991A über das USB-Kabel (CAT-Schnittstelle), außerdem Icom IC-7300, IC-705 und IC-7110 (USB, IC-705/IC-7110 auch über WLAN), den Icom IC-910H (CI-V-Kabel), den Kenwood TS-590S und den Empfänger Icom IC-R8500 (RS-232, auch übers Netzwerk).
 
 Was das Programm kann:
 - **Live-Betrieb:** Speicherkanäle aufrufen und alle wichtigen Funktionen (Filter, DNR, ATT, Leistung, CW …) vom PC aus schalten.
@@ -49,6 +49,15 @@ Normalerweise ist nichts einzustellen:
 **Eigene Station:** Links unten im Fenster hinter dem Zahnrad stehen das eigene Rufzeichen und der Locator. Das Rufzeichen ist nötig zum Senden und für den DX-Cluster, der Locator für Entfernungen und für WSPR. Beides lässt sich weiterhin auch in den Reitern DX-Cluster, KW-Hörplan und Baken eintragen, es sind dieselben Angaben.
 
 **Andere CAT-Programme** (WSJT-X, Logbuch, ADMS) können den COM-Port nicht gleichzeitig benutzen. Entweder diese vorher schließen oder oben rechts **„Live“** drücken; dann ist der Port frei.
+
+**Icom IC-910H** (2 m, 70 cm und mit der Einheit UX-910 auch 23 cm): bisher nur mit simuliertem Gerät geprüft.
+- **Kabel:** ein USB-CI-V-Kabel (oder der Pegelwandler CT-17) an die 3,5-mm-Buchse **REMOTE** auf der Rückseite. Es überträgt nur die Steuerung, keinen Ton.
+- **Am Gerät**, Set-Modus: CI-V-Baudrate **Auto** oder **19200**, CI-V-Adresse **60h** (ab Werk).
+- **Im Programm:** unter ⚙ das Gerät **IC-910H** anlegen und den COM-Port des Kabels wählen. Baudrate 19200 und Adresse 60 sind schon eingetragen.
+- Gesteuert wird das Hauptband (MAIN). Liegt die gewünschte Frequenz im Nebenband (SUB), tauscht das Programm beide. Ein Band, das in keinem von beiden gewählt ist, musst du am Gerät wählen, falls es die Frequenz nicht annimmt.
+- Es gibt LSB, USB, CW und FM. Einen Datenmodus hat das Gerät nicht, digital wird deshalb in USB gesendet. Der Ton dafür muss über die DATA-Buchse des Geräts kommen.
+- Manche Werte kann man laut Handbuch nur setzen, nicht abfragen. Antwortet das Gerät darauf nicht, zeigt das Programm den zuletzt hier gesetzten Wert, vorher „–“. Meldet es nicht, ob Split oder Ablage eingeschaltet ist, sendet das Programm nicht.
+- Nicht möglich sind Ein- und Ausschalten, Band-Scope, das Lesen der Speicherkanäle und der Menü-Einstellungen sowie das Senden auf 23 cm vom Programm aus. Der Satellitenmodus des Geräts (MAIN und SUB gekoppelt) wird nicht gesteuert.
 
 ## IC-R8500 und Netzwerk (seriell über TCP)
 Der IC-R8500 hat eine RS-232C-Buchse. Es gibt zwei Wege:
@@ -491,6 +500,8 @@ Der Reiter zeigt alle 153 Menüpunkte des FT-991A.
 - „Werkseinstellung nicht bekannt“ heißt, dass die vorliegenden Handbücher den Wert nicht nennen. „Zurück auf vorher“ geht trotzdem.
 
 **IC-R8500:** Das Gerät gibt seine Menü-Einstellungen nicht heraus. Lesen lassen sich nur die Speicherkanäle.
+
+**IC-910H:** Das Gerät gibt seine Menü-Einstellungen nicht heraus, sie lassen sich nur am Gerät ändern.
 
 ## Sichern und zurückschreiben
 Der Ablauf für Speicherkanäle und Menü-Einstellungen:

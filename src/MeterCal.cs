@@ -32,7 +32,7 @@ namespace Ft991aBackup
         /// <summary>Beschriftete Werte der Watt-Skala.</summary>
         public static double[] PoMarks(double max)
         {
-            return max <= 10 ? new[] { 0.5, 1, 2, 5, 10 } : max <= 50 ? new double[] { 1, 5, 10, 25, 50 } : new double[] { 1, 5, 10, 25, 50, 100 };
+            return max <= 10 ? new[] { 0.5, 1, 2, 5, 10 } : max <= 50 ? new double[] { 1, 5, 10, 25, 50 } : max <= 75 ? new double[] { 1, 5, 10, 25, 50, 75 } : new double[] { 1, 5, 10, 25, 50, 100 };
         }
         /// <summary>ALC: Rohwert am oberen Ende des ALC-Bereichs (FT-991A-Skala). Icom und Kenwood rechnen ihr Skalenende hierauf um.</summary>
         public const int AlcFull = 64;
