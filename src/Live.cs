@@ -39,6 +39,18 @@ namespace Ft991aBackup
         public string[] Excludes;
         public LiveFunc Exclusive(params string[] keys) { Excludes = keys; return this; }
 
+        /// <summary>Stufen, die das Gerät auf der Frequenz kennt (0 = Frequenz unbekannt: alle).</summary>
+        public string[][] OptionsAt(long hz)
+        {
+            return hz <= 0 ? Options : Options.Where(o => RigProfiles.Current.Offers(Key, o[0], hz)).ToArray();
+        }
+
+        /// <summary>Anzeige auf der Frequenz: Gibt es dort nur eine Vorverstärkerstufe, heißt sie „P.AMP“ statt „P.AMP1“.</summary>
+        public string DisplayAt(string value, long hz)
+        {
+            return Key == "AMP" && value == "1" && Options.Length > 2 && OptionsAt(hz).Length == 2 ? Label : Display(value);
+        }
+
         public string Display(string value)
         {
             if (value == null) return "…";

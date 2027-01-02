@@ -35,7 +35,7 @@ namespace Ft991aBackup
                 Burst();
                 Repeater();
                 Tones();
-                if (OperatingSystem.IsWindows()) { ScopePanel(); AudioPanel(); }
+                if (OperatingSystem.IsWindows()) { ScopePanel(); AudioPanel(); NothingCut(); }
                 output.WriteLine("Live-Reiter: Referenz-Automatik, Ton am PC, PTT (Datenmodus, Nachlauf, Abbruch, Sperren), Rufton, CTCSS OK");
                 return true;
             }
@@ -431,6 +431,65 @@ namespace Ft991aBackup
             return true;
         }
 
+        /// <summary>Live-Reiter: Nichts ist unten abgeschnitten, nichts liegt übereinander; was nicht hineinpasst, erreicht der Bildlauf ganz.</summary>
+        private static void NothingCut()
+        {
+            LiveFuncStrip.Controller = () => null;
+            foreach (var rig in RigProfiles.All)
+                foreach (bool network in LiveAudioPanel.Fits(rig) ? new[] { true, false } : new[] { false })
+                {
+                    RigProfiles.Current = rig;
+                    IcomNetAudio.Selected = network;
+                    using var form = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Width = 1512, Height = 640 };
+                    using var page = new LivePage();
+                    page.SetFilter(new FilterPanel());
+                    page.AddTuning(new TuningPanel(new RigControl(() => null)));
+                    if (rig is IcomProfile { HasScope: true }) page.AddScope(new BandScopePanel(() => null, new ScopeReferenceStore(null, rig.Id)));
+                    LiveAudioPanel? audio = null;
+                    if (LiveAudioPanel.Fits(rig)) page.AddAudio(audio = new LiveAudioPanel(new PcMicrophone((_, _, _, _) => { }), () => _ => { }, () => [], () => [], new LiveAudioSettings(null)));
+                    form.Controls.Add(page);
+                    form.Show();
+                    foreach (var (width, height, whole) in new[] { (1512, 610, true), (1900, 800, true), (1512, 480, false), (1150, 560, false), (876, 380, false) })
+                        foreach (char mode in "24") // „Relais“ nur in FM
+                        {
+                            string at = $"{rig.Name}{(network ? " über WLAN" : "")}, {width} × {height}, Betriebsart {mode}: ";
+                            form.Size = new System.Drawing.Size(width, height);
+                            audio?.ShowStatus(new RadioStatus { Valid = true, Mode = mode, State = '0' });
+                            audio?.ShowValue(RelayTone.KindKey, "0");
+                            Application.DoEvents();
+                            var functions = page.Functions;
+                            Check(!whole || page.Missing == 0 && !functions.VerticalScroll.Visible, at + $"es fehlen {page.Missing} Bildpunkte");
+                            Check(page.Missing == 0 || functions.VerticalScroll.Visible, at + $"es fehlen {page.Missing} Bildpunkte, und es gibt keinen Bildlauf");
+                            functions.AutoScrollPosition = new System.Drawing.Point(0, 10000);
+                            Application.DoEvents();
+                            var window = functions.RectangleToScreen(functions.ClientRectangle);
+                            int lowest = 0;
+                            void Inside(Control box)
+                            {
+                                foreach (Control c in box.Controls)
+                                {
+                                    if (!c.Visible || c.Width == 0 || c.Height == 0) continue;
+                                    var r = c.RectangleToScreen(c.ClientRectangle);
+                                    lowest = Math.Max(lowest, r.Bottom);
+                                    var outer = box.RectangleToScreen(box.ClientRectangle);
+                                    if (box != functions) Check(r.Bottom <= outer.Bottom + 1 && r.Right <= outer.Right + 1, at + $"{c.GetType().Name} „{c.Text}“ ist abgeschnitten ({r} in {outer})");
+                                    if (c is not (ModernCombo or TuningPanel)) Inside(c);
+                                }
+                            }
+                            Inside(functions);
+                            Check(lowest <= window.Bottom + 1, at + $"der Bildlauf endet {lowest - window.Bottom} Bildpunkte zu früh");
+                            functions.AutoScrollPosition = System.Drawing.Point.Empty;
+                            if (audio == null || !network) continue;
+                            var all = new Control[] { audio.Output, audio.Volume, audio.Microphone, audio.Gain, audio.Key, audio.Call, audio.Ctcss, audio.Tone }.Where(c => c.Visible)
+                                .Concat(page.Sliders).Select(c => (c, r: c.RectangleToScreen(c.ClientRectangle))).ToArray();
+                            for (int i = 0; i < all.Length; i++)
+                                for (int k = i + 1; k < all.Length; k++)
+                                    Check(!all[i].r.IntersectsWith(all[k].r), at + $"{all[i].c.GetType().Name} liegt über {all[k].c.GetType().Name}");
+                        }
+                    form.Close();
+                }
+        }
+
         private static ModernButton Button(Control parent, string text) => parent.Controls.OfType<FlowLayoutPanel>().Single().Controls.OfType<ModernButton>().First(b => b.Text == text);
 
         private static void ScopePanel()
@@ -568,6 +627,7 @@ namespace Ft991aBackup
             using var panel = new LiveAudioPanel(microphone, () => _ => Interlocked.Increment(ref blocks), () => [new AudioInputDevice(3, "Headset")], () => [new AudioOutputDevice(2, "Kopfhörer")], settings);
             try
             {
+                panel.Dock = DockStyle.Top;
                 form.Controls.Add(panel);
                 form.Controls.Add(field);
                 form.Show();

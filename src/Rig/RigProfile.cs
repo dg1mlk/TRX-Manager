@@ -90,6 +90,8 @@ namespace Ft991aBackup
         public virtual string ManualKeyCommand { get { return "TX1;"; } }
 
         // ---- Pegelanzeige
+        /// <summary>Kennt das Gerät diese Stufe einer Funktion auf der Frequenz? Nur, was laut Handbuch fehlt, wird nicht angeboten (Wunsch DG1MLK 2027-01-02).</summary>
+        public virtual bool Offers(string key, string value, long hz) { return true; }
         /// <summary>Kürzel des Vorverstärkers in der Anzeige.</summary>
         public virtual string AmpMark(int amp) { return amp == 1 ? "AMP1" : amp == 2 ? "AMP2" : ""; }
 
@@ -343,6 +345,15 @@ namespace Ft991aBackup
         /// <summary>
         /// Wert für „Abschwächer ein“ (11 xx): 20 dB; IC-7110 auf VHF/UHF nur 10 dB (CI-V Reference Guide: 10 = VHF/UHF, 20 = KW/50/70 MHz).
         /// </summary>
+        /// <summary>
+        /// Laut CI-V-Handbuch: P.AMP2 (16 02) gibt es beim IC-705 und IC-7110 auf 144 und 430 MHz nicht, dort nur aus und ein;
+        /// der Abschwächer (11) des IC-705 geht nur auf Kurzwelle und 50 MHz.
+        /// </summary>
+        public override bool Offers(string key, string value, long hz)
+        {
+            if (!HasMemoryGroups || hz < 100000000 || value == "0") return true;
+            return key == "AMP" ? value != "2" : key != "ATT" || !IsIc705;
+        }
         public byte AttenuatorOn(long hz) { return IsIc7110 && hz >= 100000000 ? (byte)0x10 : (byte)0x20; }
         public override string PowerCommandText(bool on) { return on ? "CI-V 18 01" : "CI-V 18 00"; }
         public override bool PortMayVanish { get { return true; } }

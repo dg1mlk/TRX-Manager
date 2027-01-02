@@ -88,6 +88,9 @@ namespace Ft991aBackup
         private readonly Label lblConn = new Label { AutoSize = true, Margin = new Padding(10, 9, 0, 0), Text = L.T("○  nicht geprüft") };
 
         private readonly TabStrip tabBar = new TabStrip { Dock = DockStyle.Fill, Padding = new Padding(16, 2, 20, 0) };
+        /// <summary>Ganz rechts in der Reiterzeile: „● Live“, der ganze Satz als Kurzhilfe (Wunsch DG1MLK 2027-01-02). Ist es eng, bleibt nur der Punkt.</summary>
+        private readonly Label lblLive = new Label { Dock = DockStyle.Right, AutoSize = false, Width = 0, TextAlign = ContentAlignment.MiddleRight, Font = new Font("Segoe UI Semibold", 9.5f), Padding = new Padding(0, 0, 14, 0) };
+        private string liveText = "";
         private readonly ModernButton tabLive = new ModernButton(L.T("Live-Betrieb"), ButtonKind.Tab) { Checked = true };
         private readonly ModernButton tabDx = new ModernButton("DX-Cluster", ButtonKind.Tab);
         private readonly ModernButton tabDigital = new ModernButton("Digital", ButtonKind.Tab);
@@ -212,6 +215,8 @@ namespace Ft991aBackup
             tuning = new TuningPanel(rig);
             filter = new FilterPanel();
             livePage.SetFilter(filter); // in der Spalte „Filter“
+            livePage.StateChanged += ShowLive;
+            livePage.SetLive(false, null);
             livePage.AddTuning(tuning);
             if (RigProfiles.Current is IcomProfile && ((IcomProfile)RigProfiles.Current).HasScope)
             {
@@ -221,7 +226,7 @@ namespace Ft991aBackup
                 livePage.AddScope(bandScope); // rechts neben dem Speicher über den Funktionen
                 bandScope.SetConnected(false);
             }
-            if (RigProfiles.Current is IcomProfile { IsIc7110: true } or IcomProfile { IsIc705: true })
+            if (LiveAudioPanel.Fits(RigProfiles.Current))
             {
                 liveAudio = new LiveAudioPanel();
                 liveAudio.Info += s => Log(s);
@@ -417,6 +422,7 @@ namespace Ft991aBackup
             foreach (var b in new[] { btnLang, btnInfo, btnHelp }) { b.Font = new Font("Segoe UI", 9f); b.Height = 20; header.Controls.Add(b); }
             btnTheme.Kind = ButtonKind.Ghost;
             actionsRow.Controls.Add(tabBar);       // füllt den Rest
+            actionsRow.Controls.Add(lblLive);
             actionsRow.Controls.Add(actionsRight); // zuletzt hinzugefügt = zuerst angedockt -> rechts
 
             cbBaud.Items.AddRange(RigProfiles.Current.Bauds); // FT-991A: 4800, 9600, 19200, 38400 wie bisher
@@ -458,6 +464,8 @@ namespace Ft991aBackup
             }
             btnCancel.Height = btnUpdate.Height = TabStrip.BarHeight - 8;
             tabBar.SizeChanged += (s, e) => FitTabs();
+            actionsRow.SizeChanged += (s, e) => FitLive();
+            actionsRight.SizeChanged += (s, e) => FitLive();
             tabLive.Margin = tabDx.Margin = tabDigital.Margin = tabLog.Margin = tabKw.Margin = tabBeacon.Margin = tabSat.Margin = tabMem.Margin = tabMenu.Margin = new Padding(0, 0, 4, 0);
         }
 
@@ -771,7 +779,7 @@ namespace Ft991aBackup
         /// <summary>Suchfeld des offenen Reiters (Strg+F); null = der Reiter hat keines.</summary>
         private TextBox SearchField()
         {
-            return currentPage switch { 0 => livePage.Search, 1 => dxPage.Search, 3 => txtMemSearch, 4 => txtMenuSearch, 5 => kwPage.Search, 7 => logbookPage.Search, _ => null };
+            return currentPage switch { 1 => dxPage.Search, 3 => txtMemSearch, 4 => txtMenuSearch, 5 => kwPage.Search, 7 => logbookPage.Search, _ => null };
         }
 
         /// <summary>Fenster wie beim letzten Mal: Größe, Lage, maximiert und Reiter.</summary>
@@ -893,7 +901,8 @@ namespace Ft991aBackup
             ForeColor = t.Text;
             header.BackColor = t.Bg;
             receiverBar.ApplyTheme(header.BackColor);
-            actionsRight.BackColor = actionsRow.BackColor = tabBar.BackColor = t.Bg;
+            actionsRight.BackColor = actionsRow.BackColor = tabBar.BackColor = lblLive.BackColor = t.Bg;
+            lblLive.ForeColor = lblLive.Tag is true ? t.Success : t.Muted;
             actions.BackColor = t.Bg;
             connBar.BackColor = t.Bg;
             tabBar.Invalidate(); actionsRight.Invalidate();
@@ -1031,6 +1040,38 @@ namespace Ft991aBackup
                     if (spare >= count * 8) return (size, Math.Min(ModernButton.TabPadding, spare / count));
                 }
             return (9.5f, 8);
+        }
+
+        private void ShowLive(string text, string sentence, bool on)
+        {
+            liveText = on && chkSim.Checked ? "● Simulation" : text;
+            lblLive.Tag = on;
+            lblLive.ForeColor = on ? Theme.Current.Success : Theme.Current.Muted;
+            powerTip.SetToolTip(lblLive, sentence);
+            lblLive.AccessibleName = sentence;
+            FitLive();
+        }
+
+        /// <summary>Zustand nur so lang, dass die Reiter noch in eine Zeile passen.</summary>
+        internal static string LiveFit(string text, IEnumerable<string> tabs, int room, Font font, out int width)
+        {
+            using (var small = new Font("Segoe UI", 9.5f))
+            {
+                int spare = room - tabs.Sum(s => TextRenderer.MeasureText(s, small).Width + TabGap + 8);
+                width = text.Length == 0 ? 0 : TextRenderer.MeasureText(text, font).Width + 18;
+                if (text.Length == 0 || width <= spare) return text;
+                text = text.Substring(0, 1);
+                width = TextRenderer.MeasureText(text, font).Width + 18;
+                return text;
+            }
+        }
+
+        private void FitLive()
+        {
+            int width, room = actionsRow.ClientSize.Width - actionsRow.Padding.Horizontal - (actionsRight.Visible ? actionsRight.Width : 0) - tabBar.Padding.Horizontal;
+            string text = LiveFit(liveText, tabBar.Controls.OfType<ModernButton>().Select(b => b.Text), room, lblLive.Font, out width);
+            if (lblLive.Text != text) lblLive.Text = text;
+            if (lblLive.Width != width) lblLive.Width = width;
         }
 
         private void FitTabs()

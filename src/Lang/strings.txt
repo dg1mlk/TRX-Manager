@@ -368,7 +368,6 @@ Ungültige Frequenz: „{0}“ – Empfangsbereich 0,1–2000 MHz; ab 1000 MHz m
 ⏸  Live pausieren¦⏸  Pause live¦⏸  Mettre en pause¦⏸  Pausar en vivo¦⏸  Pausa diretta
 Live-Betrieb pausiert – der COM-Port ist frei.¦Live operation paused – the COM port is free.¦Trafic en direct en pause – le port COM est libre.¦Operación en vivo en pausa – el puerto COM está libre.¦Uso in diretta in pausa – la porta COM è libera.
 ● Live – Werte werden laufend vom Gerät gelesen¦● Live – values are read continuously from the radio¦● Direct – les valeurs sont lues en continu depuis la radio¦● En vivo – los valores se leen continuamente de la radio¦● Diretta – i valori vengono letti di continuo dalla radio
-Funktion suchen¦Search function¦Rechercher une fonction¦Buscar función¦Cerca funzione
 Speicher¦Memories¦Mémoires¦Memorias¦Memorie
 ▲  Kanal¦▲  Channel¦▲  Canal¦▲  Canal¦▲  Canale
 ▼  Kanal¦▼  Channel¦▼  Canal¦▼  Canal¦▼  Canale
@@ -861,7 +860,8 @@ Grundeinstellung der Betriebsart¦Default for this mode¦Réglage par défaut du
 Durchlassbereich verschieben, ±1200 Hz in 20-Hz-Schritten¦Shift the passband, ±1200 Hz in 20 Hz steps¦Décaler la bande passante, ±1200 Hz par pas de 20 Hz¦Desplazar la banda de paso, ±1200 Hz en pasos de 20 Hz¦Sposta la banda passante, ±1200 Hz a passi di 20 Hz
 Alle Länder¦All countries¦Tous les pays¦Todos los países¦Tutti i paesi
 Programmseite auf dg1mlk.de öffnen¦Open the program page on dg1mlk.de¦Ouvrir la page du programme sur dg1mlk.de¦Abrir la página del programa en dg1mlk.de¦Apri la pagina del programma su dg1mlk.de
-IF-Shift auf 0¦IF shift to 0¦IF shift à 0¦IF shift a 0¦IF shift a 0
+Klick: IF-Shift auf 0¦Click: IF shift to 0¦Clic : IF shift à 0¦Clic: IF shift a 0¦Clic: IF shift a 0
+Empfang und Filter¦Receive and filter¦Réception et filtre¦Recepción y filtro¦Ricezione e filtro
 AM/FM: nur NAR¦AM/FM: NAR only¦AM/FM : NAR seulement¦AM/FM: solo NAR¦AM/FM: solo NAR
 Stumm¦Mute¦Couper le son¦Silenciar¦Disattiva audio
 Ton wieder einschalten¦Unmute¦Rétablir le son¦Reactivar sonido¦Riattiva audio
@@ -1275,7 +1275,6 @@ VOX: Das Gerät sendet von selbst, sobald es Ton hört, auch Lautsprecher und PC
 Das Gerät hat das Senden selbst beendet.¦The radio ended the transmission by itself.¦La radio a arrêté l'émission d'elle-même.¦La radio ha terminado la transmisión por sí sola.¦La radio ha terminato la trasmissione da sola.
 Dieses Gerät ist ein reiner Empfänger.¦This device is receive-only.¦Cet appareil est un récepteur uniquement.¦Este equipo es solo receptor.¦Questo apparecchio è solo ricevitore.
 Nicht gesendet: Betriebsart {0}.¦Not transmitted: mode {0}.¦Non émis : mode {0}.¦No transmitido: modo {0}.¦Non trasmesso: modo {0}.
-Oben im Fenster: {0}¦At the top of the window: {0}¦En haut de la fenêtre : {0}¦En la parte superior: {0}¦In alto nella finestra: {0}
 Mausrad: eine Stufe schmaler oder breiter¦Mouse wheel: one step narrower or wider¦Molette : un cran plus étroit ou plus large¦Rueda del ratón: un paso más estrecho o más ancho¦Rotellina: un passo più stretto o più largo
 Regler ganz links: Grundeinstellung der Betriebsart¦Slider fully left: default setting of the mode¦Curseur tout à gauche : réglage de base du mode¦Control totalmente a la izquierda: ajuste básico del modo¦Cursore tutto a sinistra: impostazione base del modo
 # ---------- Senden: gemessene Leistung, Modulationseingang, Frequenz
@@ -1769,3 +1768,5 @@ Nicht gesendet: Beim Umschalten auf {0} hat das Gerät die Ablage geändert, vor
 Abgebrochen: Das Gerät sendet auf {0} MHz, mit {1} müssten es {2} MHz sein. Bitte am Gerät prüfen.¦Aborted: the radio transmits on {0} MHz; with {1} it should be {2} MHz. Please check the radio.¦Interrompu : l'appareil émet sur {0} MHz ; avec {1}, ce devrait être {2} MHz. Veuillez vérifier l'appareil.¦Cancelado: el equipo transmite en {0} MHz; con {1} deberían ser {2} MHz. Compruebe el equipo.¦Interrotto: l'apparato trasmette su {0} MHz; con {1} dovrebbero essere {2} MHz. Controllare l'apparato.
 vom Gerät bestätigt¦confirmed by the radio¦confirmé par l'appareil¦confirmado por el equipo¦confermato dall'apparato
 keine¦none¦aucun¦ninguno¦nessuno
+○ Nicht verbunden¦○ Not connected¦○ Non connecté¦○ No conectado¦○ Non connesso
+○ Live aus¦○ Live off¦○ Direct arrêté¦○ En vivo apagado¦○ Live spento

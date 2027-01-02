@@ -216,15 +216,17 @@ namespace Ft991aBackup
         private bool liveOn;
 
         // oben
-        private readonly Panel top = new Panel { Dock = DockStyle.Top, Height = 44 };
+        /// <summary>Nur ohne laufendes Gerät: was los ist und der nächste Schritt. Sonst steht der Zustand kurz rechts in der Reiterzeile (<see cref="StateChanged"/>).</summary>
+        private readonly Panel top = new Panel { Dock = DockStyle.Top, Height = 36, Visible = false };
+        private bool showSetup, showSim;
+        /// <summary>Zustand des Live-Betriebs: kurz, als ganzer Satz (Kurzhilfe) und ob das Gerät läuft.</summary>
+        internal event Action<string, string, bool> StateChanged;
         public readonly ModernButton BtnLive = new ModernButton(L.T("▶  Live starten"), ButtonKind.Primary);
         private readonly Label lblState = new Label { Text = L.T("Noch kein Gerät verbunden."), AutoEllipsis = true };
         /// <summary>Neben der Statuszeile, solange kein Gerät läuft: der nächste Schritt.</summary>
         private readonly ModernButton btnSetup = new ModernButton(L.T("Gerät einrichten …")) { Height = 30 }, btnSim = new ModernButton(L.T("Simulation ausprobieren")) { Height = 30 };
         private readonly EmptyHint noMemories;
         private bool wasLive, busy;
-        private readonly TextBox txtSearch = new TextBox { Width = 200, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 10f) };
-        private readonly Label lblSearch = new Label { AutoSize = true, Text = L.T("Funktion suchen") };
 
         // links: Speicher
         private readonly Panel left = new Panel { Dock = DockStyle.Left, Width = 330, Padding = new Padding(10) };
@@ -248,6 +250,8 @@ namespace Ft991aBackup
         /// <summary>Knopf-Raster je Spalte (Schalter und Auswahl), Breite folgt der Spalte.</summary>
         private readonly List<FlowLayoutPanel> chipFlows = new List<FlowLayoutPanel>();
         /// <summary>Platz für den Filter-Block (Bandbreite, IF-Shift) in der Spalte „Filter“.</summary>
+        /// <summary>Zeilen mit Regler: Breite des Werts rechts; schmaler als NarrowRow steht der Regler unter dem Namen.</summary>
+        internal const int ValueWidth = 62, NarrowRow = 250;
         private readonly Panel filterHost = new Panel { Height = 0, Margin = new Padding(0) };
 
         /// <summary>Spalten des Live-Reiters: Überschrift, dann Funktionen – Regler werden Zeilen, Schalter/Auswahl Knöpfe.
@@ -259,12 +263,11 @@ namespace Ft991aBackup
             new[] { "Senden", "PWR", "MICG", "MONIL", "PROC", "MICEQ", "VOX", "MONI" },
             new[] { "FM, CW und Anzeige", "SQL", "AFC", "SPEED", "PITCH", "TONE", "TFREQ", "RPT", "METER", "TUNER", "KEYER", "BKIN", "MOX" },
         };
+        private const string FilterWithReceive = "Empfang und Filter";
         /// <summary>Stehen im Filter-Block statt als eigene Zeile.</summary>
         private static readonly string[] InFilterBlock = { "WIDTH", "SHIFT" };
         private readonly ContextMenuStrip choiceMenu = new ContextMenuStrip();
         private readonly ToolTip tip = new ModernTip();
-
-        internal TextBox Search { get { return txtSearch; } }
 
         public LiveController Controller;
         public event Action<string> Info;
@@ -285,10 +288,7 @@ namespace Ft991aBackup
             top.Controls.Add(btnSim);
             btnSetup.Click += (s, e) => SetupPressed?.Invoke();
             btnSim.Click += (s, e) => SimulationPressed?.Invoke();
-            top.Controls.Add(lblSearch);
-            top.Controls.Add(txtSearch);
-            top.Resize += (s, e) => { txtSearch.Location = new Point(top.Width - txtSearch.Width, 8); lblSearch.Location = new Point(txtSearch.Left - lblSearch.Width - 8, 12); PlaceState(); };
-            txtSearch.TextChanged += (s, e) => ApplySearch();
+            top.Resize += (s, e) => PlaceState();
 
             // links
             foreach (var b in new[] { "Alle", "KW", "2 m", "70 cm" })
@@ -333,18 +333,23 @@ namespace Ft991aBackup
             var placed = new HashSet<string>(InFilterBlock);
             foreach (var colDef in ColumnLayout) foreach (var k in colDef.Skip(1)) placed.Add(k);
             var rest = LiveFuncs.All.Where(x => !placed.Contains(x.Key) && !x.Hidden).Select(x => x.Key).ToArray(); // neue Funktionen landen in der letzten Spalte
-            for (int col = 0; col < ColumnLayout.Length; col++)
+            // IC-7110 und IC-705: Filter mit in die Karte „Empfang“, damit rechts daneben Platz für „Ton am PC: Senden“ ist (Wunsch DG1MLK 2027-01-02)
+            var layout = ColumnLayout;
+            if (LiveAudioPanel.Fits(RigProfiles.Current))
+                layout = new[] { new[] { FilterWithReceive }.Concat(layout[0].Skip(1)).Concat(layout[1].Skip(1)).ToArray() }.Concat(layout.Skip(2)).ToArray();
+            for (int col = 0; col < layout.Length; col++)
             {
-                var def = ColumnLayout[col];
-                var keys = def.Skip(1).Concat(col == ColumnLayout.Length - 1 ? rest : new string[0]).Select(LiveFuncs.ByKey).Where(x => x != null && !x.Hidden && !ReceiverBar.Shows(x.Key)).ToList();
-                if (keys.Count == 0 && def[0] != "Filter") continue; // alles schon in der Leiste oben
-                var card = new CardPanel { AutoSize = true, Padding = new Padding(10, 6, 10, 8), Margin = new Padding(0, 0, 8, 8) };
+                var def = layout[col];
+                bool withFilter = def[0] == "Filter" || def[0] == FilterWithReceive;
+                var keys = def.Skip(1).Concat(col == layout.Length - 1 ? rest : new string[0]).Select(LiveFuncs.ByKey).Where(x => x != null && !x.Hidden && !ReceiverBar.Shows(x.Key)).ToList();
+                if (keys.Count == 0 && !withFilter) continue; // alles schon in der Leiste oben
+                var card = new CardPanel { AutoSize = true, Padding = new Padding(10, 6, 10, withFilter && layout != ColumnLayout ? 2 : 8), Margin = new Padding(0, 0, 8, 8) };
                 var inner = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true };
                 var head = new Label { Text = L.T(def[0]), AutoSize = true, Font = new Font("Segoe UI Semibold", 9f), Margin = new Padding(0, 2, 0, 4) };
                 heads.Add(head);
                 inner.Controls.Add(head);
                 foreach (var f in keys.Where(x => x.Kind == LiveKind.Level)) inner.Controls.Add(MakeRow(f));
-                if (def[0] == "Filter") inner.Controls.Add(filterHost);
+                if (withFilter) inner.Controls.Add(filterHost);
                 var chips = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 6, 0, 0) };
                 foreach (var f in keys.Where(x => x.Kind != LiveKind.Level)) chips.Controls.Add(f.Key == "FIL" ? MakeFilterKeys(f) : MakeChip(f));
                 chipFlows.Add(chips);
@@ -357,7 +362,11 @@ namespace Ft991aBackup
             foreach (var c in cards) groups.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / cards.Count));
             inner_resize();
             right.Controls.Add(groups);
-            right.Resize += (s, e) => inner_resize();
+            right.Resize += (s, e) => { inner_resize(); FitScope(); };
+            right.Layout += (s, e) => FitScope();
+            // vor dem Andocken: Die neue Höhe gilt dann schon in diesem Durchgang
+            rightCol.Layout += (s, e) => FitScope();
+            groups.SizeChanged += (s, e) => PlaceAudio();
 
             rightCol.Controls.Add(right);
             Controls.Add(rightCol);
@@ -373,17 +382,80 @@ namespace Ft991aBackup
             list.HandleCreated += (s, e) => Theme.ApplyScrollbars(list, Theme.Current.IsDark);
         }
 
+        private bool sizing, sizeAgain;
         private void inner_resize()
         {
+            // Jede Größe hier löst neue Anordnungen aus (Bildlauf kommt oder geht): nicht verschachteln, sonst bleibt ein alter Wert stehen
+            if (sizing) { sizeAgain = true; return; }
+            sizing = true;
+            try { for (int i = 0; i < 4; i++) { sizeAgain = false; SizeCards(); if (!sizeAgain) break; } }
+            finally { sizing = false; }
+        }
+
+        private void SizeCards()
+        {
             // Spaltenbreite minus Außenabstand (8) und Innenabstand (2 × 10) der Gruppenkarte
-            int w = Math.Max(150, (right.ClientSize.Width - SystemInformation.VerticalScrollBarWidth) / cards.Count - 8 - 20 - 4);
+            int room = audio == null ? right.ClientSize.Width - SystemInformation.VerticalScrollBarWidth : BesideAudio ? area.Width / 2 : area.Width;
+            int columns = Math.Max(1, Math.Min(cards.Count, room / (150 + 8 + 20 + 4))); // im schmalen Fenster Karten untereinander, statt sie abzuschneiden
+            if (groups.ColumnCount != columns)
+            {
+                groups.SuspendLayout();
+                groups.ColumnStyles.Clear();
+                groups.ColumnCount = columns;
+                for (int i = 0; i < columns; i++) groups.ColumnStyles.Add(audio == null ? new ColumnStyle(SizeType.Percent, 100f / columns) : new ColumnStyle(SizeType.AutoSize));
+                for (int i = 0; i < cards.Count; i++) groups.SetCellPosition(cards[i], new TableLayoutPanelCellPosition(i % columns, i / columns));
+                groups.RowCount = (cards.Count + columns - 1) / columns;
+                groups.ResumeLayout(true);
+            }
+            int w = Math.Max(150, room / columns - 8 - 20 - (audio == null ? 4 : 0));
             foreach (var r in rows)
                 if (r.Name != null) r.Panel.Width = w;
                 else if (r.Choices != null) r.Panel.MaximumSize = new Size(w, 0);
             foreach (var c in chipFlows) { c.MaximumSize = new Size(w, 0); c.MinimumSize = new Size(w, 0); }
             filterHost.Width = w;
-            foreach (Control c in filterHost.Controls) c.Width = w;
+            foreach (Control c in filterHost.Controls) { c.Width = w; filterHost.Height = c.Height + c.Margin.Bottom; }
+            PlaceAudio();
+            if (functionsHeight == groups.Height) return;
+            functionsHeight = groups.Height;
+            // der Bildlauf kennt sonst noch die alte Höhe, wenn sie sich mitten im Anordnen ändert
+            if (IsHandleCreated) BeginInvoke((Action)(() => { if (!IsDisposed) right.PerformLayout(); }));
         }
+        private int functionsHeight;
+
+        /// <summary>Karten der Funktionen und „Ton am PC“ zusammen, falls das Gerät Ton über WLAN kann.</summary>
+        private readonly Panel area = new Panel { Dock = DockStyle.Top };
+        private LiveAudioPanel audio;
+        private bool BesideAudio { get { return audio != null && audio.Offered && area.Width >= LiveAudioPanel.OneColumnBelow; } }
+
+        /// <summary>Breit: links Empfang und darunter der Ton am PC, rechts daneben „Senden“ über die ganze Höhe. Schmal oder ohne WLAN: alles untereinander.</summary>
+        private void PlaceAudio()
+        {
+            if (audio == null) return;
+            bool beside = BesideAudio;
+            groups.Location = Point.Empty;
+            audio.Place(beside ? groups.Height : 0, new Point(0, beside ? 0 : groups.Height), area.Width);
+            int height = audio.Offered ? audio.Bottom : groups.Height;
+            if (area.Height != height) area.Height = height;
+        }
+
+        /// <summary>Höhe des Band-Scopes: normal, oder etwas weniger, wenn sonst unten etwas fehlte. Was dann noch fehlt, erreicht man mit dem Bildlauf.</summary>
+        internal const int ScopeHeight = 250, ScopeLeast = 178;
+        private Control scope;
+        private void FitScope()
+        {
+            if (scope == null || rightCol.Height <= 0) return;
+            int content = right.Controls.Cast<Control>().Where(c => c.Dock == DockStyle.Top).Sum(c => c.Height);
+            int height = Math.Max(ScopeLeast, Math.Min(ScopeHeight, rightCol.Height - 10 - content));
+            if (scope.Height == height) return;
+            scope.Height = height;
+            // Mitten im Andocken geändert (Inhalt wurde dabei höher oder niedriger): danach noch einmal anordnen, sonst bleibt eine Lücke
+            if (IsHandleCreated) BeginInvoke((Action)(() => { if (!IsDisposed) rightCol.PerformLayout(); }));
+        }
+
+        /// <summary>Selbsttest: So viel Höhe fehlt, um ohne Bildlauf alles zu zeigen (0 = nichts), und ob der Bildlauf bis ganz unten reicht.</summary>
+        internal int Missing { get { return Math.Max(0, right.Controls.Cast<Control>().Where(c => c.Dock == DockStyle.Top).Sum(c => c.Height) - right.ClientSize.Height); } }
+        internal IEnumerable<Control> Sliders { get { return rows.Where(r => r.Slider != null).Select(r => (Control)r.Slider).Concat(filterHost.Controls.Cast<Control>()); } }
+        internal Panel Functions { get { return right; } }
 
         /// <summary>Filter-Block (Bandbreite, IF-Shift) in die Spalte „Filter“ setzen.</summary>
         public void SetFilter(Control filter)
@@ -413,7 +485,7 @@ namespace Ft991aBackup
             else if (f.Kind == LiveKind.Level)
             {
                 r.Slider = new MiniSlider { Min = f.Min, Max = f.Max, Step = f.Step, NextValue = f.Next, Known = false, AccessibleName = f.Label, Width = 100, Anchor = AnchorStyles.Top | AnchorStyles.Right };
-                r.Value = new Label { AutoSize = false, Width = 52, Height = 32, TextAlign = ContentAlignment.MiddleRight, Text = "…", Font = new Font("Segoe UI Semibold", 9f) };
+                r.Value = new Label { AutoSize = false, Width = ValueWidth, Height = 32, TextAlign = ContentAlignment.MiddleRight, Text = "…", Font = new Font("Segoe UI Semibold", 9f) };
                 r.Slider.Changing += v =>
                 {
                     r.Value.Text = f.Display(v.ToString(CultureInfo.InvariantCulture));
@@ -426,7 +498,7 @@ namespace Ft991aBackup
                 r.Panel.Resize += (s, e) =>
                 {
                     int w = r.Panel.Width;
-                    if (w < 250)
+                    if (w < NarrowRow)
                     {
                         // schmale Spalte: Name und Wert oben, Regler darunter über die ganze Breite
                         if (r.Panel.Height != 46) r.Panel.Height = 46;
@@ -438,8 +510,8 @@ namespace Ft991aBackup
                     {
                         if (r.Panel.Height != 32) r.Panel.Height = 32;
                         r.Name.SetBounds(0, 0, 88, 32);
-                        r.Value.SetBounds(w - 52, 0, 52, 32);
-                        r.Slider.SetBounds(90, 5, Math.Max(60, w - 90 - 52 - 4), 22);
+                        r.Value.SetBounds(w - ValueWidth, 0, ValueWidth, 32);
+                        r.Slider.SetBounds(90, 5, Math.Max(60, w - 90 - ValueWidth - 4), 22);
                     }
                 };
             }
@@ -510,6 +582,7 @@ namespace Ft991aBackup
         }
 
         private char statusMode = '0';
+        private long statusHz;
         private string statusFilter;
 
         private void ShowFilterKeys(Row r, string value)
@@ -542,14 +615,15 @@ namespace Ft991aBackup
         {
             string cur;
             values.TryGetValue(f.Key, out cur);
-            if (f.Options.Length == 2)
+            var options = f.OptionsAt(statusHz);
+            if (options.Length == 2)
             {
-                var other = f.Options.FirstOrDefault(o => o[0] != cur) ?? f.Options[0];
+                var other = options.FirstOrDefault(o => o[0] != cur) ?? options[0];
                 SetValue(f, other[0]);
                 return;
             }
             choiceMenu.Items.Clear();
-            foreach (var o in f.Options)
+            foreach (var o in options)
             {
                 string v = o[0];
                 var item = new ToolStripMenuItem(o[1], null, (s, e) => SetValue(f, v)) { Checked = v == cur, ForeColor = Theme.Current.Text };
@@ -753,6 +827,7 @@ namespace Ft991aBackup
             if (s == null || !s.Valid) return;
             ScanMeter(s);
             statusMode = s.Mode;
+            statusHz = s.FrequencyHz;
             if (RigProfiles.Current.FilterFunc is not { Key: "FIL" } fil) return;
             if (s.Filter != null && s.Filter != statusFilter) values[fil.Key] = s.Filter.Length > 0 ? s.Filter : "?";
             statusFilter = s.Filter ?? statusFilter;
@@ -781,9 +856,10 @@ namespace Ft991aBackup
             BtnLive.Invalidate();
             lblState.Text = text ?? (on ? L.T("● Live – Werte werden laufend vom Gerät gelesen") : !wasLive ? L.T("Noch kein Gerät verbunden.") : L.T("Live-Betrieb pausiert – der COM-Port ist frei."));
             lblState.ForeColor = on ? Theme.Current.Success : Theme.Current.Muted;
-            btnSetup.Visible = !on && !busy && (!wasLive || text != null);
-            btnSim.Visible = !on && !busy && !wasLive;
+            showSetup = !on && !busy && (!wasLive || text != null);
+            showSim = !on && !busy && !wasLive;
             PlaceState();
+            StateChanged?.Invoke(on ? "● Live" : text != null || !wasLive ? L.T("○ Nicht verbunden") : L.T("○ Live aus"), lblState.Text.TrimStart('●', ' '), on);
             if (!on)
             {
                 currentChannel = null;
@@ -799,37 +875,28 @@ namespace Ft991aBackup
             busy = on;
             noMemories.Allow(!on);
             if (liveOn) return;
-            btnSetup.Visible = btnSim.Visible = !on && !wasLive;
+            showSetup = showSim = !on && !wasLive;
             PlaceState();
         }
 
         /// <summary>Statuszeile so breit wie ihr Text, die Schaltflächen direkt dahinter; bei wenig Platz wird der Text gekürzt.</summary>
         private void PlaceState()
         {
-            bool setup = !liveOn && !busy && (!wasLive || btnSetup.Visible), sim = !liveOn && !busy && !wasLive;
-            int room = lblSearch.Left - 16, buttons = (setup ? btnSetup.Width + 8 : 0) + (sim ? btnSim.Width + 8 : 0);
+            bool setup = showSetup, sim = showSim;
+            top.Visible = setup || sim; // getrennt mit Grund: bleibt mit dem Grund stehen
+            btnSetup.Visible = setup; btnSim.Visible = sim;
+            int room = top.Width - 8, buttons = (setup ? btnSetup.Width + 8 : 0) + (sim ? btnSim.Width + 8 : 0);
             int width = Math.Max(60, Math.Min(TextRenderer.MeasureText(lblState.Text, lblState.Font).Width + 6, room - buttons - 8));
-            lblState.SetBounds(0, 13, width, 22);
-            btnSetup.Location = new Point(width + 8, 7);
-            btnSim.Location = new Point(btnSetup.Right + 8, 7);
-        }
-
-        private void ApplySearch()
-        {
-            string q = txtSearch.Text.Trim().ToLowerInvariant();
-            foreach (var r in rows)
-                r.Panel.Visible = q.Length == 0 || r.Func.Label.ToLowerInvariant().Contains(q) || (r.Func.Hint ?? "").ToLowerInvariant().Contains(q);
-            // Gesuchtes steht vielleicht in der Leiste oben: dann dorthin verweisen
-            var above = q.Length == 0 ? new string[0] : LiveFuncs.All.Where(f => ReceiverBar.Shows(f.Key) && (f.Label + "\n" + f.Hint).ToLowerInvariant().Contains(q)).Select(f => f.Key == "MOX" ? "TX" : f.Label).Distinct().Take(3).ToArray();
-            lblSearch.Text = above.Length == 0 ? L.T("Funktion suchen") : L.F("Oben im Fenster: {0}", string.Join(", ", above));
-            lblSearch.ForeColor = above.Length == 0 ? Theme.Current.Muted : Theme.Current.Accent;
-            lblSearch.Left = txtSearch.Left - lblSearch.Width - 8;
+            lblState.SetBounds(0, 7, width, 22);
+            btnSetup.Location = new Point(width + 8, 2);
+            btnSim.Location = new Point(btnSetup.Right + 8, 2);
         }
 
         /// <summary>Band-Scope rechts neben dem Speicher über den Funktionen (scrollt nicht mit den Funktionen).
         /// Der Speicher reicht so von der oberen Leiste bis ganz nach unten.</summary>
         public void AddScope(Control scope)
         {
+            this.scope = scope;
             scope.Dock = DockStyle.Top;
             var spacer = new Panel { Dock = DockStyle.Top, Height = 10, Tag = "gap" };
             rightCol.Controls.Add(spacer);
@@ -858,10 +925,21 @@ namespace Ft991aBackup
         }
 
         /// <summary>Ton am PC und PTT: unter die Karten der Funktionen.</summary>
-        public void AddAudio(Control audio)
+        internal void AddAudio(LiveAudioPanel panel)
         {
-            right.Controls.Add(audio);
-            right.Controls.SetChildIndex(audio, 0); // zuerst in der Liste = zuletzt angedockt = ganz unten
+            right.Controls.Remove(groups);
+            groups.Dock = DockStyle.None;
+            groups.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            foreach (ColumnStyle c in groups.ColumnStyles) c.SizeType = SizeType.AutoSize;
+            area.Controls.Add(groups); // liegt vorn
+            area.Controls.Add(panel);
+            right.Controls.Add(area);
+            right.Controls.SetChildIndex(area, 0); // zuerst in der Liste = zuletzt angedockt = ganz unten
+            audio = panel;
+            panel.OfferedChanged += inner_resize;
+            panel.SizeChanged += (s, e) => PlaceAudio();
+            area.Resize += (s, e) => inner_resize();
+            inner_resize();
         }
 
         /// <summary>Block „Frequenz und Betriebsart“ oben rechts über den Funktionen einsetzen.</summary>
@@ -890,12 +968,12 @@ namespace Ft991aBackup
             list.ForeColor = t.Text;
             noMemories.ApplyTheme(t);
             lblMem.ForeColor = t.Text;
-            lblMemHint.ForeColor = lblSearch.ForeColor = t.Muted;
-            txtSearch.BackColor = t.Surface2; txtSearch.ForeColor = t.Text;
+            lblMemHint.ForeColor = t.Muted;
             lblState.ForeColor = liveOn ? t.Success : t.Muted;
             foreach (var c in cards) foreach (Control ch in c.Controls) ch.BackColor = t.Surface;
             foreach (var c in chipFlows) c.BackColor = t.Surface;
             filterHost.BackColor = t.Surface;
+            area.BackColor = t.Bg;
             foreach (var h in heads) { h.ForeColor = t.Muted; h.BackColor = t.Surface; }
             foreach (var r in rows)
             {

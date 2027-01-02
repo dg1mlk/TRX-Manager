@@ -419,6 +419,7 @@ namespace Ft991aBackup
         /// <summary>Band gewechselt: RF PWR reicht nur bis zur Höchstleistung, die das Gerät dort hat.</summary>
         public void SetFrequency(long hz)
         {
+            strip.SetFrequency(hz);
             if (canTransmit && hz > 0) txStrip.SetMax("PWR", (int)RigProfiles.Current.MaxPowerWattsAt(hz));
         }
 

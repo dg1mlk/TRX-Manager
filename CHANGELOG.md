@@ -17,8 +17,12 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ### Geändert
 - Zur Auswahl stehen nur noch Betriebsarten, die das Gerät kann: bei Icom und Kenwood zum Beispiel kein C4FM und (außer beim IC-R8500) kein AM-N. Die Namen sind die vom Gerät, etwa CW-R und USB-D bei Icom oder FSK beim TS-590S.
+- Live-Betrieb, IC-7110 und IC-705: Die Filter stehen jetzt mit in der Karte „Empfang“, „Ton am PC: Senden“ rechts daneben. IF-Shift braucht nur noch eine Zeile, ein Klick auf den Wert stellt ihn auf 0. Ausgabe, Lautstärke und Pegel stehen kompakter.
+- IC-705 und IC-7110: Auf 2 m und 70 cm wird P.AMP2 nicht mehr angeboten, der Knopf heißt dort „P.AMP“ und schaltet nur ein und aus (so steht es im CI-V-Handbuch). Beim IC-705 ist dort auch ATT gesperrt, ihn gibt es nur bis 50 MHz.
+- Live-Betrieb: Das Feld „Funktion suchen“ ist entfallen. Der Zustand steht jetzt kurz ganz rechts in der Reiterzeile („● Live“), in jedem Reiter sichtbar, der ganze Satz als Kurzhilfe. Die Zeile im Reiter erscheint nur noch, wenn kein Gerät läuft und etwas zu tun ist.
 
 ### Behoben
+- Live-Betrieb: In niedrigen Fenstern waren unten Zeilen abgeschnitten, zum Beispiel „Relais“. Wird es eng, gibt zuerst das Band-Scope etwas Höhe ab, danach gibt es einen Bildlauf.
 - Senden über Relais mit Ablage (Icom): Nach dem Umschalten in den Datenmodus (PTT mit dem PC-Mikrofon, Rufton) prüft das Programm die Ablage noch einmal und sendet nicht, wenn das Gerät sie geändert hat. Gleich nach dem Tasten, auch mit dem Knopf TX, fragt es die Sendefrequenz ab und bricht ab, bevor ein Ton vom PC hinausgeht, wenn das Gerät auf einer anderen Frequenz sendet. Die Meldung nennt beide Frequenzen.
 - Der Rufton 1750 Hz geht kräftiger hinaus (6 dB), damit Relais ihn sicherer erkennen.
 - Während des Sendens mit Ablage oder Split zeigt die Frequenzanzeige oben die Sendefrequenz. Bisher blieb dort die Empfangsfrequenz stehen, als wirke die Ablage nicht.
