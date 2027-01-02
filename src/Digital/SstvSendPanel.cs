@@ -24,7 +24,7 @@ internal sealed class SstvSendPanel : Panel
     private readonly Label info = new() { AutoSize = false, AutoEllipsis = true, Font = new Font("Segoe UI", 9f) };
     private readonly System.Windows.Forms.Timer progress = new() { Interval = 200 };
     /// <summary>Auswahl des Verfahrens; sie steht in der Bedienzeile.</summary>
-    internal readonly ModernCombo Format = new() { Width = Px(172), ItemHeight = DigitalTransmitPanel.FieldItemHeight, Margin = new Padding(0, 0, Px(12), 0), AccessibleName = L.T("Verfahren"), Visible = false };
+    internal readonly ModernCombo Format = new() { Width = Px(172), ItemHeight = DigitalTransmitPanel.FieldItemHeight, Margin = new Padding(0, 0, Px(12), 0), AccessibleName = L.T("Verfahren (Senden)"), Visible = false };
 
     /// <summary>Liefert das zuletzt empfangene Bild (gehört dann dem Aufrufer), null = keines.</summary>
     internal Func<Bitmap?> Received = () => null;
@@ -54,7 +54,7 @@ internal sealed class SstvSendPanel : Panel
         tip.SetToolTip(received, L.T("Das links angezeigte Bild zum Senden übernehmen, zum Beispiel als Antwort."));
         tip.SetToolTip(fill, L.T("Das Bild füllt das ganze Format, Überstehendes wird abgeschnitten."));
         tip.SetToolTip(whole, L.T("Das ganze Bild senden, mit schwarzen Rändern."));
-        tip.SetToolTip(Format, L.T("Martin und Scottie sind auf Kurzwelle am üblichsten. Die Gegenstation erkennt das Verfahren selbst."));
+        tip.SetToolTip(Format, L.T("Gilt nur für das Senden. Martin und Scottie sind auf Kurzwelle am üblichsten. Die Gegenstation erkennt das Verfahren selbst."));
 
         choose.Click += (_, _) => Choose();
         paste.Click += (_, _) => Paste();

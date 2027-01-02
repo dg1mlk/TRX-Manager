@@ -22,7 +22,7 @@ internal sealed class ImageView : Control
     /// <summary>Vergrößern und Verschieben mit der Maus (nur im eigenen Fenster).</summary>
     public bool Interactive { get; init; }
     /// <summary>Text, solange kein Bild da ist.</summary>
-    public string EmptyText { get; init; } = "";
+    public string EmptyText { get; set; } = "";
     /// <summary>Maßstab, Drehung oder Bild hat sich geändert.</summary>
     public event Action? ViewChanged;
 

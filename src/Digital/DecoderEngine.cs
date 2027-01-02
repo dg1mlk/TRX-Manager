@@ -125,6 +125,14 @@ internal sealed class DecoderEngine
         _autoDetector?.SetCwFrequencyHint(frequency);
     }
 
+    /// <summary>SSTV: Verfahren von Hand für Bilder ohne Kopf, sonst automatisch; ein laufendes Bild bleibt erhalten.</summary>
+    internal void SelectSstv(string mode)
+    {
+        if (_settings.SstvMode == mode) return;
+        _settings = _settings with { SstvMode = mode };
+        _sstv?.Select(mode);
+    }
+
     private void ProcessCore(short[] samples, bool publishSpectrum)
     {
         if (samples.Length == 0) return;
