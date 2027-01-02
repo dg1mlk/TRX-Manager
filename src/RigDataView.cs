@@ -118,12 +118,18 @@ namespace Ft991aBackup
 
         private static string Cell(DataGridViewRow r, int i) { return Convert.ToString(r.Cells[i].Value); }
 
+        internal MenuGroupsDraft Groups;
+        private readonly HashSet<string> hitKeys = new HashSet<string>();
+        public IEnumerable<string> Hits { get { return hitKeys; } }
         public void FilterChanged(bool only) { onlyChanged = only; ApplyMenuFilter(); }
 
         private void ApplyMenuFilter()
         {
             Filter(Menus, menuQuery);
             if (onlyChanged) foreach (DataGridViewRow r in Menus.Rows) if (r.Visible && !Changed(r)) r.Visible = false;
+            hitKeys.Clear();
+            foreach (DataGridViewRow r in Menus.Rows) if (r.Visible) { hitKeys.Add(Cell(r, 0)); if (Groups != null && !Groups.Has(Cell(r, 0))) r.Visible = false; }
+            if (Groups != null) Groups.Refresh();
             ShowDetail();
         }
 
