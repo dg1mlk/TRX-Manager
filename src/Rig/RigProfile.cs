@@ -94,6 +94,18 @@ namespace Ft991aBackup
         public virtual bool HasSplitVfo { get { return false; } }
         /// <summary>Kennt das Gerät diese Stufe einer Funktion auf der Frequenz? Nur, was laut Handbuch fehlt, wird nicht angeboten (Wunsch DG1MLK 2027-01-02).</summary>
         public virtual bool Offers(string key, string value, long hz) { return true; }
+        /// <summary>Betriebsarten (interne Modecodes), in denen der Sprachprozessor laut Handbuch wirkt.</summary>
+        public virtual string ProcessorModes { get { return "12"; } }
+        /// <summary>false = laut Handbuch schaltet das Gerät den Sprachprozessor im Datenmodus selbst ab (Icom).</summary>
+        public virtual bool ProcessorInData { get { return true; } }
+        /// <summary>
+        /// Taste für den Sprachprozessor zeigen? Kann er auch im Datenmodus laufen, zusätzlich dort, solange er an ist: Er verzerrt digitale Signale
+        /// und muss sich ausschalten lassen.
+        /// </summary>
+        public bool ShowsProcessor(char mode, bool on)
+        {
+            return mode != '0' && (ProcessorModes.IndexOf(mode) >= 0 || on && ProcessorInData && "8CA".IndexOf(mode) >= 0);
+        }
         /// <summary>Kürzel des Vorverstärkers in der Anzeige.</summary>
         public virtual string AmpMark(int amp) { return amp == 1 ? "AMP1" : amp == 2 ? "AMP2" : ""; }
 
@@ -365,6 +377,8 @@ namespace Ft991aBackup
         public override bool CanSwitchPower { get { return !IsIc910; } }
 
         public override string Id { get { return id; } }
+        /// <summary>IC-7110 Advanced Manual, Data communication: „Disables … the Speech Compressor function“; bei IC-705 und IC-7300 fehlt COMP im Menü von SSB-D.</summary>
+        public override bool ProcessorInData { get { return false; } }
         public override RigProtocol Protocol { get { return RigProtocol.IcomCiv; } }
 
         /// <summary>
@@ -707,7 +721,8 @@ namespace Ft991aBackup
                     Min = 1, Max = 100, Digits = 3, Format = v => v + " W", SimDefault = "050" },
                 Hide(Level(tx, "MICG", "MIC GAIN", "Mikrofonverstärkung", "MG", 255, 3, Pct, 128)),
                 Hide(Choice(tx, "VOX", "VOX", "Sprachsteuerung", "VX", OnOff("0", "1"), "0")),
-                Choice(tx, "PROC", "PROC", "Sprachprozessor", "PR0", OnOff("0", "1"), "0"),
+                Hide(Choice(tx, "PROC", "COMP", "Sprachprozessor", "PR0", OnOff("0", "1"), "0")),
+                Hide(Level(tx, "PROCL", "COMP-Pegel", "Pegel des Sprachprozessors", "PL", 255, 3, Pct, 0)),
                 Level(rx, "AF", "AF GAIN", "Lautstärke", "AG0", 255, 3, Pct, 80),
                 Level(rx, "RFG", "RF GAIN", "HF-Verstärkung", "RG0", 255, 3, Pct, 255),
                 Choice(rx, "AGC", "AGC", "Regelzeit", "GT0", new[] { new[] { "1", "FAST" }, new[] { "3", "SLOW" } }, "3"),
@@ -735,6 +750,9 @@ namespace Ft991aBackup
                 // Mic Gain und VOX: Bedienung in der Leiste oben, nicht in den Spalten des Live-Reiters
                 Hide(Level(tx, "MICG", "MIC GAIN", "Mikrofonverstärkung", "MG", 255, 3, Pct, 128)),
                 Hide(Choice(tx, "VOX", "VOX", "Sprachsteuerung", "VX", OnOff("0", "1"), "0")),
+                // Sprachprozessor: 16 44 und 14 0E (0000–0255 = 0–10), ebenfalls in der Leiste oben
+                Hide(Choice(tx, "PROC", "COMP", "Sprachprozessor", "PR0", OnOff("0", "1"), "0")),
+                Hide(Level(tx, "PROCL", "COMP-Pegel", "Pegel des Sprachprozessors", "PL", 255, 3, v => ((int)Math.Round(v * 10 / 255.0)).ToString(CultureInfo.InvariantCulture), 128)),
                 Level(rx, "AF", "AF GAIN", "Lautstärke", "AG0", 255, 3, Pct, 80),
                 Level(rx, "RFG", "RF GAIN", "HF-Verstärkung", "RG0", 255, 3, Pct, 255),
                 Choice(rx, "AGC", "AGC", "Regelzeit", "GT0", new[] { new[] { "1", "FAST" }, new[] { "2", "MID" }, new[] { "3", "SLOW" } }, "2"),
@@ -797,6 +815,8 @@ namespace Ft991aBackup
         public double MaxPowerWatts { get { return 100; } }
 
         public override string AmpMark(int amp) { return amp == 1 ? "PRE" : ""; }
+        /// <summary>Instruction Manual, Speech Processor: USB, LSB, FM und AM. Im Datenmodus merkt sich das Gerät den Zustand getrennt.</summary>
+        public override string ProcessorModes { get { return "124B5"; } }
         /// <summary>TX2 = Senden mit dem Mikrofon (Kenwood TX0); TX1 nimmt den Ton vom Dateneingang.</summary>
         public override string ManualKeyCommand { get { return "TX2;"; } }
         public override bool PortMayVanish { get { return true; } }
@@ -1014,6 +1034,8 @@ namespace Ft991aBackup
                 // Mic Gain und VOX: Bedienung in der Leiste oben, nicht in den Spalten des Live-Reiters
                 Hide(Level(tx, "MICG", "MIC GAIN", "Mikrofonverstärkung", "MG", 0, 100, 3, v => v + " %", 50)),
                 Hide(Choice(tx, "VOX", "VOX", "Sprachsteuerung", "VX", Opts("0", "OFF", "1", "ON"), "0")),
+                Hide(Choice(tx, "PROC", "PROC", "Sprachprozessor", "PR0", Opts("0", "OFF", "1", "ON"), "0")),
+                Hide(Level(tx, "PROCL", "PROC-Pegel", "Pegel des Sprachprozessors", "PL", 0, 100, 3, null, 50)),
                 Level(rx, "AF", "AF GAIN", "Lautstärke", "AG0", 0, 255, 3, Pct, 80),
                 Level(rx, "RFG", "RF GAIN", "HF-Verstärkung", "RG0", 0, 255, 3, Pct, 255),
                 Choice(rx, "AGC", "AGC", "Regelzeit", "GT0", Opts("0", "OFF", "1", "SLOW", "2", "FAST"), "2"),

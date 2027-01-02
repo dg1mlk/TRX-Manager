@@ -1782,12 +1782,13 @@ internal static class TransmitSelfTest
             form.CreateControl();
             bar.Demo();
             bar.ApplyTheme(System.Drawing.Color.Black);
+            bar.SetMode('2', false); // SSB: auch der Sprachprozessor steht da
             form.PerformLayout();
             var strips = bar.Controls.OfType<LiveFuncStrip>().ToArray();
             LiveFuncStrip rx = strips[0], tx = strips[1];
             Check(rx.ControlsOf("AGC").Single() is ModernButton { Text: "AGC AUTO", Kind: ButtonKind.Normal }, "Leiste: AGC mit Wert, nicht blau");
-            Check(!tx.Controls.OfType<ModernButton>().Any() && tx.Controls.OfType<MiniSlider>().Count() == 2, "Leiste: RF PWR, Mic Gain");
-            Check(tx.Width is > 150 and < 440 && tx.Right == bar.ClientSize.Width - bar.Padding.Right && rx.Right <= tx.Left, $"Leiste {width}: rechts {tx.Left}–{tx.Right}, links bis {rx.Right}");
+            Check(tx.Controls.OfType<ModernButton>().Single() is SplitButton && bar.ShowsProcessor && tx.Controls.OfType<MiniSlider>().Count() == 2, "Leiste: RF PWR, Mic Gain");
+            Check(tx.Width is > 150 and < 600 && tx.Right == bar.ClientSize.Width - bar.Padding.Right && rx.Right <= tx.Left, $"Leiste {width}: rechts {tx.Left}–{tx.Right}, links bis {rx.Right}");
             Check(tx.Controls.Cast<System.Windows.Forms.Control>().Where(c => c is not System.Windows.Forms.Label { Text: var s } || s != L.T("Empfänger")).All(c => c.Right <= tx.Width && c.Bottom <= bar.Height)
                 && rx.Controls.OfType<ModernButton>().All(c => c.Bottom <= rx.Height), $"Leiste {width}: etwas abgeschnitten");
         }
@@ -1962,6 +1963,7 @@ internal static class TransmitSelfTest
                         form.Controls.Add(bar);
                         form.CreateControl();
                         bar.RefreshPcAudio();
+                        bar.SetMode('2', false); // SSB: mit Sprachprozessor, die breiteste Leiste
                         form.PerformLayout();
                         // gleiche Zeile: höchstens 20 Punkte versetzt (Beschriftung und Knopf haben verschiedene Abstände nach oben)
                         var groups = bar.Groups();
