@@ -40,6 +40,7 @@
     <EmbeddedResource Include="src\Data\flaggen.png" LogicalName="Ft991aBackup.flaggen.png" />
     <EmbeddedResource Include="assets\app.ico" LogicalName="Ft991aBackup.app.ico" />
     <EmbeddedResource Include="src\Data\zeitzonen.txt" LogicalName="Ft991aBackup.zeitzonen.txt" />
+    <EmbeddedResource Include="src\Data\erdkarte.gz" LogicalName="Ft991aBackup.erdkarte.gz" />
     <EmbeddedResource Include="src\Data\js8-woerter.gz" LogicalName="Ft991aBackup.js8-woerter.gz" />
     <EmbeddedResource Include="src\Data\menu-hilfe.txt" LogicalName="Ft991aBackup.menu-hilfe.txt" />
     <!-- Menülisten je Gerät (Dateiname = Geräte-Id), siehe src\Rig\RigMenus.cs -->

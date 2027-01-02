@@ -168,6 +168,15 @@ namespace Ft991aBackup.Satellites
             return new Look(az < 0 ? az + 360 : az, Math.Asin(Math.Clamp(up / range, -1, 1)) / Rad, range, (dx * vx + dy * vy + dz * v[2]) / range);
         }
 
+        /// <summary>Über welchem Ort der Satellit steht und wie hoch; null, wenn die Bahn nicht mehr gilt.</summary>
+        internal GeoPoint? Below(DateTime utc)
+        {
+            double[] r = new double[3], v = new double[3];
+            if (!Position(utc, r, v)) return null;
+            double lon = (Math.Atan2(r[1], r[0]) - Sidereal(utc)) / Rad, flat = Math.Sqrt(r[0] * r[0] + r[1] * r[1]);
+            return new GeoPoint(Math.Atan2(r[2], flat * (1 - 0.00669438)) / Rad, lon - 360 * Math.Floor((lon + 180) / 360), Math.Sqrt(flat * flat + r[2] * r[2]) - 6371);
+        }
+
         /// <summary>Sternzeit in Greenwich (GMST 1982) im Bogenmaß.</summary>
         internal static double Sidereal(DateTime utc)
         {

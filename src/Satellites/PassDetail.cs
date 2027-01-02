@@ -1,33 +1,30 @@
 #nullable enable
 using System;
-using System.Collections.Generic;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Globalization;
-using System.Linq;
 using System.Windows.Forms;
 
 namespace Ft991aBackup.Satellites
 {
     /// <summary>
-    /// Rechte Seite im Reiter „Satelliten“: Himmelskarte und Zeiten des gewählten Überflugs, darunter Empfangsfrequenz mit Doppler, Stelle im Umsetzer und
+    /// Rechte Seite im Reiter „Satelliten“: Erdkugel, Himmelskarte und Zeiten des gewählten Überflugs, darunter Empfangsfrequenz mit Doppler, Stelle im Umsetzer und
     /// der Knopf zum Einstellen. Wird es zu niedrig, entfallen der Reihe nach Karte, Zeiten, Sendeweg, Regler und Auswahl.
     /// </summary>
     internal sealed class PassDetail : Panel
     {
-        private const int Pad = 14, MinMap = 72;
+        private const int Pad = 14, MinMap = 72, Values = 78;
         private static readonly Font NameFont = new("Bahnschrift", 15f, FontStyle.Bold), FreqFont = new("Bahnschrift", 15f, FontStyle.Bold), Small = new("Segoe UI", 8.5f), Value = new("Segoe UI Semibold", 9.5f), Normal = new("Segoe UI", 9f);
         private const TextFormatFlags Line = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
 
         private readonly ModernCombo channels = new() { Margin = Padding.Empty };
         private readonly MiniSlider place = new() { Min = 0, Step = 1 };
         private readonly ModernButton tune = new("", ButtonKind.Primary);
+        private readonly PassMap map = new();
         private bool filling;
 
         private Satellite? satellite;
         private Pass? pass;
         private SatChannel? channel;
-        private (double Az, double El)[] track = Array.Empty<(double, double)>();
         private DateTime now;
         private Look? look;
         private double atSatellite, rate;
@@ -48,15 +45,15 @@ namespace Ft991aBackup.Satellites
             place.Changing += v => { if (channel != null) Moved?.Invoke(channel.Low + v * 100.0); };
             tune.Click += (_, _) => TunePressed?.Invoke();
             new ModernTip().SetToolTip(place, L.T("Stelle im Umsetzer wählen. Während der Korrektur geht das auch mit dem Abstimmknopf am Gerät."));
-            Controls.AddRange(new Control[] { channels, place, tune });
+            Controls.AddRange(new Control[] { map, channels, place, tune });
         }
 
-        internal ModernButton TuneButton => tune;
+        internal PassMap Map => map;
 
-        /// <summary>Anderer Überflug; track = Punkte der Bahn am Himmel.</summary>
-        internal void Select(Satellite? satellite, Pass? pass, SatChannel? channel, (double, double)[] track)
+        /// <summary>Anderer Überflug; seine Karte bekommt <see cref="Map"/> getrennt.</summary>
+        internal void Select(Satellite? satellite, Pass? pass, SatChannel? channel)
         {
-            (this.satellite, this.pass, this.track) = (satellite, pass, track);
+            (this.satellite, this.pass) = (satellite, pass);
             filling = true;
             channels.Items.Clear();
             if (satellite != null) foreach (var c in satellite.Channels) channels.Items.Add(L.T(c.Name));
@@ -100,6 +97,10 @@ namespace Ft991aBackup.Satellites
         private int FreqTop => SliderTop - 52;
         private int ComboTop => FreqTop - (Choice ? 38 : 0);
 
+        private bool HasNote => satellite is { Note.Length: > 0 } && 58 <= ComboTop;
+        /// <summary>Hier beginnen die Zeiten, mit Karte unter ihr.</summary>
+        private int ValuesTop(bool belowMap) => belowMap && map.Visible ? map.Bottom + 4 + Math.Min(24, (ComboTop - Values - 8 - map.Bottom) / 3) : HasNote ? 58 : 38;
+
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e);
@@ -112,6 +113,9 @@ namespace Ft991aBackup.Satellites
             tune.Visible = any;
             place.Visible = any && Linear;
             channels.Visible = any && Choice;
+            int top = ValuesTop(false), room = ComboTop - Values - top - 8;
+            map.Visible = any && room >= MinMap;
+            if (any && room >= MinMap) map.SetBounds(Pad, top + 2, w, Math.Min(room, w));
         }
 
         internal void ApplyTheme()
@@ -137,16 +141,8 @@ namespace Ft991aBackup.Satellites
             int cw = TextRenderer.MeasureText(count, Value).Width;
             Put(satellite.Name, NameFont, t.Text, Pad, y, w - cw, 26);
             Put(count, Value, runs ? t.Success : t.Accent, Width - Pad - cw, y, cw, 26, TextFormatFlags.Right);
-            y += 28;
-            if (satellite.Note.Length > 0 && y + 20 <= ComboTop) { Put(L.T(satellite.Note), Small, t.Warn, Pad, y, w, 16); y += 20; }
-
-            int values = 78, room = ComboTop - values - y - 8;
-            if (room >= MinMap)
-            {
-                int d = Math.Min(room, w);
-                Sky(g, t, new RectangleF(Pad + (w - d) / 2f, y + 2, d, d), runs);
-                y += d + 4 + Math.Min(24, (room - d) / 3);
-            }
+            if (HasNote) Put(L.T(satellite.Note), Small, t.Warn, Pad, y + 28, w, 16);
+            y = ValuesTop(true);
             int half = w / 2;
             void Pair(int column, int row, string label, string text, Color color)
             {
@@ -182,45 +178,6 @@ namespace Ft991aBackup.Satellites
                 Put((atSatellite / 1e6).ToString("0.0000", CultureInfo.CurrentCulture) + " MHz", Small, t.Muted, Pad + 100, SliderTop, w - 100, 15, TextFormatFlags.Right);
             }
             if (HasUplink) Put(L.F("Sendeweg (nur Angabe): {0}", UplinkText(channel)), Small, t.Muted, Pad, UplinkTop + 2, w, 16);
-        }
-
-        /// <summary>Himmel von unten gesehen wie auf einer Karte: Norden oben, Osten rechts, außen der Horizont, in der Mitte der Zenit.</summary>
-        private void Sky(Graphics g, Theme t, RectangleF box, bool runs)
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            float r = box.Width / 2 - 13, cx = box.X + box.Width / 2, cy = box.Y + box.Height / 2;
-            PointF At(double az, double el) { var (s, c) = Math.SinCos(az * Math.PI / 180); double d = r * (90 - Math.Max(0, el)) / 90; return new PointF(cx + (float)(d * s), cy - (float)(d * c)); }
-            using (var b = new SolidBrush(Theme.Mix(t.Surface, t.Surface2, 0.7f))) g.FillEllipse(b, cx - r, cy - r, 2 * r, 2 * r);
-            using (var p = new Pen(t.Border))
-            {
-                foreach (float k in new[] { 1f, 2 / 3f, 1 / 3f }) g.DrawEllipse(p, cx - r * k, cy - r * k, 2 * r * k, 2 * r * k);
-                g.DrawLine(p, cx - r, cy, cx + r, cy);
-                g.DrawLine(p, cx, cy - r, cx, cy + r);
-            }
-            foreach (var (name, az) in new[] { ("N", 0), ("O", 90), ("S", 180), ("W", 270) })
-            {
-                var (s, c) = Math.SinCos(az * Math.PI / 180.0);
-                TextRenderer.DrawText(g, L.T(name), Small, new Rectangle((int)(cx + (r + 7) * s) - 10, (int)(cy - (r + 7) * c) - 8, 20, 16), t.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            }
-            if (track.Length < 2) { g.SmoothingMode = SmoothingMode.None; return; }
-            var points = track.Select(p => At(p.Az, p.El)).ToArray();
-            using (var p = new Pen(t.Accent, 2.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round }) g.DrawLines(p, points);
-            using (var b = new SolidBrush(t.Accent))
-            {
-                g.FillEllipse(b, points[0].X - 4, points[0].Y - 4, 8, 8);
-                // Pfeil am Ende zeigt die Flugrichtung
-                var end = points[^1]; var from = points[Math.Max(0, points.Length - 4)];
-                double a = Math.Atan2(end.Y - from.Y, end.X - from.X);
-                PointF Tip(double turn, double len) => new(end.X + (float)(len * Math.Cos(a + turn)), end.Y + (float)(len * Math.Sin(a + turn)));
-                g.FillPolygon(b, new[] { Tip(0, 5), Tip(2.5, 8), Tip(-2.5, 8) });
-            }
-            if (runs && look is { Elevation: > 0 } l)
-            {
-                var at = At(l.Azimuth, l.Elevation);
-                using (var halo = new SolidBrush(Color.FromArgb(70, t.Success))) g.FillEllipse(halo, at.X - 10, at.Y - 10, 20, 20);
-                using (var b = new SolidBrush(t.Success)) g.FillEllipse(b, at.X - 5, at.Y - 5, 10, 10);
-            }
-            g.SmoothingMode = SmoothingMode.None;
         }
 
         /// <summary>„12:30“, ab einer Stunde „3:05 h“.</summary>
