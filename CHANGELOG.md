@@ -8,6 +8,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Bisher nur mit simulierten Geräten geprüft, nicht am Funkgerät.
 
 ### Neu
+- WSPR, „Rapporte: Wer hat mich gehört?“: Weltkarte neben der Liste, mit Linien vom eigenen Standort zu den Stationen, Farbe nach SNR und Nachtseite. „Karte vergrößern“ öffnet sie in einem eigenen Fenster mit Rufzeichen, Zoom und Verschieben. Station auf der Karte und Zeile in der Liste heben sich gegenseitig hervor. Zusätzlich abgefragt wird nichts.
 - FT8/FT4: Die Karte des laufenden Kontakts zeigt beide Rapporte, „gegeben“ und „erhalten“, sobald einer bekannt ist. Nach dem Ende stehen sie auch in der Statuszeile.
 - FT8/FT4: Neuer Filter neben „CQ only“. Er trägt das Rufzeichen der Station, zum Beispiel „nur K1ABC“, und zeigt alle Meldungen von ihr und an sie, auch während das Programm wartet, bis sie wieder frei ist. Meldungen an dich bleiben immer sichtbar. Nach dem Ende des Kontakts zeigt die Liste wieder alles.
 - WSPR, FT8, FT4 und JS8: Rechts im Taktbalken steht, ob die Zeit stimmt: „Zeit OK“ nach einer Messung am Zeitserver in den letzten 30 Minuten, „korrigiert“, wenn die PC-Uhr falsch geht und das Programm es ausgleicht, sonst die Abweichung. Einzelheiten zeigt der Mauszeiger. Die PC-Uhr wird jetzt alle 10 Minuten geprüft, bisher nur beim Wechsel der Betriebsart.

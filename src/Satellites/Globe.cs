@@ -22,8 +22,9 @@ namespace Ft991aBackup.Satellites
     internal sealed class Globe
     {
         private const double Rad = Math.PI / 180;
-        private sealed record Shapes(GeoPoint[][] Land, GeoPoint[][] Lakes, GeoPoint[][] Borders);
-        private static readonly Lazy<Shapes> Map = new(Load);
+        /// <summary>Küsten, Seen und Grenzen; auch für die flache Karte (Digital.FlatMap).</summary>
+        internal sealed record Shapes(GeoPoint[][] Land, GeoPoint[][] Lakes, GeoPoint[][] Borders);
+        internal static readonly Lazy<Shapes> Map = new(Load);
 
         private readonly double sinLat, cosLat, sinLon, cosLon;
         private readonly GeoPoint back;
