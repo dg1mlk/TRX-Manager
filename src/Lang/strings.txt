@@ -1711,15 +1711,14 @@ nur bei Sonnenlicht, Mode A/B im Wechsel¦sunlight only, alternates mode A/B¦au
 Überspringen¦Skip¦Ignorer¦Omitir¦Salta
 Bei Signal:¦On signal:¦Si signal :¦Con señal:¦Con segnale:
 bis Signalende¦until clear¦jusqu'à la fin¦hasta el fin¦fino alla fine
-3 s¦3 s¦3 s¦3 s¦3 s
 Suchlauf¦Scan¦Balayage¦Escaneo¦Scansione
 Hält auf {0}¦Holding on {0}¦Arrêt sur {0}¦Parado en {0}¦Fermo su {0}
 Weiter 3 s, nachdem der Kanal frei ist¦Continues 3 s after the channel clears¦Reprend 3 s après la libération du canal¦Sigue 3 s después de quedar libre el canal¦Riprende 3 s dopo che il canale è libero
-Weiter nach 3 s, auch wenn noch Signal da ist¦Continues after 3 s even if the signal remains¦Reprend après 3 s même si le signal persiste¦Sigue tras 3 s aunque siga la señal¦Riprende dopo 3 s anche se il segnale c'è ancora
+Weiter nach {0} s, auch wenn noch Signal da ist¦Continues after {0} s even if the signal remains¦Reprend après {0} s même si le signal persiste¦Sigue tras {0} s aunque siga la señal¦Riprende dopo {0} s anche se il segnale c'è ancora
 SQL steht auf 0: Der Suchlauf hält auf jedem Kanal.¦SQL is at 0: the scan stops on every channel.¦SQL est à 0 : le balayage s'arrête sur chaque canal.¦SQL está en 0: el escaneo se para en cada canal.¦SQL è a 0: la scansione si ferma su ogni canale.
 Ruft die Kanäle der Liste der Reihe nach auf und hält, sobald die Rauschsperre öffnet.¦Recalls the listed channels one after another and stops as soon as the squelch opens.¦Rappelle les canaux de la liste l'un après l'autre et s'arrête dès que le squelch s'ouvre.¦Recupera los canales de la lista uno tras otro y se para en cuanto se abre el squelch.¦Richiama i canali della lista uno dopo l'altro e si ferma appena si apre lo squelch.
 Bleibt auf dem Kanal, solange er belegt ist, und 3 Sekunden danach.¦Stays on the channel while it is busy and for 3 seconds afterwards.¦Reste sur le canal tant qu'il est occupé, puis 3 secondes de plus.¦Permanece en el canal mientras esté ocupado y 3 segundos más.¦Resta sul canale finché è occupato e per altri 3 secondi.
-Geht nach 3 Sekunden weiter, auch wenn der Kanal noch belegt ist.¦Moves on after 3 seconds even if the channel is still busy.¦Continue après 3 secondes même si le canal est encore occupé.¦Sigue tras 3 segundos aunque el canal siga ocupado.¦Prosegue dopo 3 secondi anche se il canale è ancora occupato.
+Geht nach {0} Sekunden weiter, auch wenn der Kanal noch belegt ist.¦Moves on after {0} seconds even if the channel is still busy.¦Continue après {0} secondes même si le canal est encore occupé.¦Sigue tras {0} segundos aunque el canal siga ocupado.¦Prosegue dopo {0} secondi anche se il canale è ancora occupato.
 Diesen Kanal ab jetzt auslassen. Rechtsklick auf den Kanal nimmt ihn wieder auf.¦Leave this channel out from now on. Right-click the channel to include it again.¦Ignorer ce canal désormais. Un clic droit sur le canal le réintègre.¦Omitir este canal a partir de ahora. Clic derecho en el canal para volver a incluirlo.¦Salta questo canale da ora in poi. Clic destro sul canale per includerlo di nuovo.
 Wieder in den Suchlauf aufnehmen¦Include in the scan again¦Réintégrer dans le balayage¦Volver a incluir en el escaneo¦Includi di nuovo nella scansione
 Im Suchlauf überspringen¦Skip when scanning¦Ignorer pendant le balayage¦Omitir en el escaneo¦Salta nella scansione

@@ -54,6 +54,13 @@ namespace Ft991aBackup
             s = new ChannelScan(new[] { Ch("001") }, null, new string[0], ScanHold.UntilClear);
             s.TryLeave();
             Check(!s.End(out _), "beendet beim Suchen");
+            s.SetHold(15);
+            Check(s.HoldTime == 15000 && new ChannelScan(new[] { Ch("001") }, null, new string[0], 30).HoldTime == 30000, "Haltezeit 15 und 30 s");
+            using (var page = new LivePage())
+            {
+                Check(page.HoldChoices.Select(c => c.Text).SequenceEqual(new[] { L.T("bis Signalende"), "3 s", "15 s", "30 s" }) && page.HoldChoices.Single(c => c.On).Text == L.T("bis Signalende"), "Auswahl der Haltezeit");
+                foreach (int room in new[] { 346, 220 }) Check(page.HoldWidth(room) <= room, "Haltezeiten passen in " + room + " Punkte: " + page.HoldWidth(room));
+            }
             s = new ChannelScan(new[] { Ch("001") }, null, new[] { "001" }, ScanHold.UntilClear);
             Check(s.Empty && s.TryLeave() == null, "alles übersprungen");
         }
@@ -103,9 +110,12 @@ namespace Ft991aBackup
                 var m = new MemItem { Key = "00-01", FrequencyHz = 145500000 };
                 var s = new ScanSettings(file);
                 Check(s.Hold == ScanHold.UntilClear && !s.Skips(m), "Voreinstellung: bis Signalende");
-                s.SetHold(ScanHold.ThreeSeconds); s.Skip(m, true);
+                foreach (int hold in ScanHold.Seconds) { s.SetHold(hold); Check(new ScanSettings(file).Hold == hold, hold + " s gemerkt"); }
+                File.WriteAllLines(file, new[] { "halten=3s" }); // so schrieb es der erste Stand
                 s = new ScanSettings(file);
-                Check(s.Hold == ScanHold.ThreeSeconds && s.Skips(m) && !s.Skips(new MemItem { Key = "00-01", FrequencyHz = 145525000 }), "gemerkt, neu belegter Platz gehört dazu");
+                s.Skip(m, true);
+                s = new ScanSettings(file);
+                Check(s.Hold == 3 && s.Skips(m) && !s.Skips(new MemItem { Key = "00-01", FrequencyHz = 145525000 }), "gemerkt, neu belegter Platz gehört dazu");
                 s.Skip(m, false); s.SetHold(ScanHold.UntilClear);
                 s = new ScanSettings(file);
                 Check(s.Hold == ScanHold.UntilClear && !s.Skips(m), "zurückgenommen");
@@ -196,7 +206,7 @@ namespace Ft991aBackup
                     var clear = System.Diagnostics.Stopwatch.StartNew();
                     Interlocked.Exchange(ref b.Busy, 0);
                     Check(Wait(() => !b.Last.Held) && clear.ElapsedMilliseconds > ChannelScan.HoldMs - 600, n + "3 s nach dem Signalende weiter (" + clear.ElapsedMilliseconds + " ms)");
-                    b.Live.SetScanHold(ScanHold.ThreeSeconds);
+                    b.Live.SetScanHold(3);
                     Interlocked.Exchange(ref b.Busy, b.Items[1].FrequencyHz);
                     Check(Wait(() => b.Last.Held), n + "hält wieder");
                     var fixedTime = System.Diagnostics.Stopwatch.StartNew();
