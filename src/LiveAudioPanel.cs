@@ -102,7 +102,7 @@ namespace Ft991aBackup
             };
             Key.Toggled += () => { if (voice.Active) voice.Finish(); else Begin(); };
             Key.Released += voice.Finish;
-            Call.Click += (s, e) => { if (!voice.Active) Begin(true); else if (voice.CallWhileTalking()) UpdateState(); };
+            Call.Click += (s, e) => { if (!voice.Active) Begin(true); else if (voice.CallWhileTalking()) { called = true; RepeaterCall?.Invoke(true, true); UpdateState(); } };
             Ctcss.Click += (s, e) => { if (Relay.Toggle() is { } next) Send(RelayTone.KindKey, next); };
             foreach (var t in LiveFuncs.Tones) Tone.Items.Add(t + " Hz");
             Tone.SelectionChangeCommitted += (s, e) =>
@@ -182,6 +182,9 @@ namespace Ft991aBackup
         public bool StopTransmission() { return voice.Abort(); }
 
         internal bool Sending => voice.Keyed;
+        /// <summary>Ein Durchgang mit Rufton beginnt (true) bzw. ist beendet (false); Keyed: Es wurde wirklich gesendet.</summary>
+        internal event Action<bool, bool>? RepeaterCall;
+        private bool called;
 
         private async void Begin(bool repeaterCall = false)
         {
@@ -190,12 +193,16 @@ namespace Ft991aBackup
             if (voice.Active) return;
             message = null;
             WlanAudioPlayer.Muted = true;
+            called = repeaterCall;
             var sending = voice.SendAsync(repeaterCall);
+            if (repeaterCall) RepeaterCall?.Invoke(true, false);
             UpdateState();
             TxResult result;
             try { result = await sending; }
             finally { WlanAudioPlayer.Muted = false; }
             if (IsDisposed) return;
+            if (called) RepeaterCall?.Invoke(false, result.WasKeyed);
+            called = false;
             string? text = result.MayStillTransmit ? L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!")
                 : result.Error ?? (result.TimedOut ? L.T("Senden durch die Zeitbegrenzung beendet.") : null);
             if (text != null)

@@ -59,6 +59,8 @@ namespace Ft991aBackup
     internal sealed class RelayPanel : Control
     {
         internal const int MinWidth = 300, RowHeight = 42;
+        /// <summary>So lange nach dem Senden darf noch die Sendefrequenz gemeldet werden.</summary>
+        private const int SettleMs = 1500;
         private const int StableMs = 2500;                      // so lange muss die Frequenz stehen, bevor 12db.de gefragt wird
         private const TextFormatFlags Flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
 
@@ -83,13 +85,18 @@ namespace Ft991aBackup
         private DateTime nextInput;
         private (Relay Relay, DateTime Day)? remembered;
         private string savedCall = "";
+        private long lastSent, sentHz;                          // zuletzt auf Senden gesehen und dabei gemeldete Frequenz
+        private RadioStatus? last;
+        private readonly string recordings;
+        private long recordUntil;                               // Ende der laufenden Aufnahme nach einem Rufton
 
         internal RelayView? View { get; private set; }
 
-        internal RelayPanel(RelayDirectory? directory = null, string? heardFile = null, string? settingFile = null)
+        internal RelayPanel(RelayDirectory? directory = null, string? heardFile = null, string? settingFile = null, string? recordings = null)
         {
             this.directory = directory ?? new RelayDirectory();
             memory = new HeardRelays(heardFile ?? HeardRelays.DefaultFile);
+            this.recordings = recordings ?? RelayRecordings.DefaultFolder;
             this.settingFile = settingFile ?? AppPaths.WindowFile("relaiskennung.txt");
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             SetStyle(ControlStyles.Selectable, false);
@@ -100,6 +107,12 @@ namespace Ft991aBackup
             var item = new ToolStripMenuItem(L.T("Relaiskennung erkennen")) { Checked = on };
             item.Click += (s, e) => { SetOn(!on); item.Checked = on; };
             menu.Items.Add(item);
+            menu.Items.Add(new ToolStripMenuItem(L.T("Aufnahmen nach Rufton zeigen …"), null, (s, e) =>
+            {
+                try { Directory.CreateDirectory(this.recordings); }
+                catch (Exception ex) when (SafeFile.IsFileError(ex)) { return; }
+                Shell.Open(this.recordings);
+            }));
             MouseClick += (s, e) => { menu.BackColor = Theme.Current.Surface; menu.ForeColor = Theme.Current.Text; menu.Show(this, e.Location); };
             tick.Tick += (s, e) => Step();
             Disposed += (s, e) => { tick.Dispose(); listener.Stop(); menu.Dispose(); tip.Dispose(); callFont.Dispose(); placeFont.Dispose(); smallFont.Dispose(); };
@@ -122,18 +135,85 @@ namespace Ft991aBackup
         internal void ShowStatus(RadioStatus? st)
         {
             bool valid = st is { Valid: true } && Real();
-            bool nowFm = valid && st!.Mode is '4' or 'B' && RelayBand(st!.FrequencyHz);
-            long now = nowFm ? st!.FrequencyHz : 0;
             bool tx = valid && st!.Transmitting;
+            if (valid && fm)
+            {
+                // Beim Senden meldet das Gerät die Sendefrequenz, und PTT und Rufton gehen in FM-D hinaus. Das ist kein Wechsel: Gleich danach
+                // kommt oft die Kennung, und dann muss schon mitgehört werden.
+                if (tx)
+                {
+                    (lastSent, sentHz) = (Environment.TickCount64, st!.FrequencyHz);
+                    if (!sending) { sending = true; listener.Forget(); }
+                    return;
+                }
+                sending = false;
+                bool same = Math.Abs(st!.FrequencyHz - hz) <= RelayDirectory.ToleranceKhz * 1000;
+                if (same ? st.Mode == 'A' : st.FrequencyHz == sentHz && Environment.TickCount64 - lastSent < SettleMs) return;
+            }
+            else sending = false;
+            bool nowFm = valid && !tx && st!.Mode is '4' or 'B' && RelayBand(st!.FrequencyHz);
+            long now = nowFm ? st!.FrequencyHz : 0;
+            if (nowFm) last = st;
             if (nowFm != fm || Math.Abs(now - hz) > RelayDirectory.ToleranceKhz * 1000)
             {
+                SaveRecording();
+                sentHz = 0;
+                nextInput = default;                            // gleich mithören, nicht erst beim nächsten Nachsehen
                 (fm, hz, since) = (nowFm, now, Environment.TickCount64);
                 Forget();
                 remembered = fm && on ? memory.On(hz) : null;
             }
-            // Beim Senden kommt kein Relais an, und der Ton davor und danach gehört nicht zusammen
-            if (tx != sending) { sending = tx; listener.Forget(); }
             if (tick.Enabled != fm) { tick.Enabled = fm; Step(); }
+        }
+
+        /// <summary>Ein Durchgang mit Rufton beginnt bzw. ist beendet. Aufgenommen wird schon ab dem Beginn, damit der Anfang der Antwort nicht fehlt.</summary>
+        internal void RepeaterCall(bool begins, bool keyed)
+        {
+            if (begins)
+            {
+                SaveRecording();
+                if (!fm || !on) return;
+                recordUntil = long.MaxValue;
+                listener.Recording = new RelayRecording(DateTime.Now);
+            }
+            else if (!keyed) { listener.Recording = null; recordUntil = 0; }
+            else if (recordUntil != 0)
+            {
+                // Rufton mitten in einem langen Durchgang: erst ab dem Ende aufnehmen
+                if (Recording is { } r && DateTime.Now - r.Start > TimeSpan.FromSeconds(8)) listener.Recording = new RelayRecording(DateTime.Now);
+                recordUntil = Environment.TickCount64 + (long)(RelayRecording.Seconds * 1000);
+            }
+        }
+
+        internal RelayRecording? Recording => listener.Recording;
+
+        private void SaveRecording()
+        {
+            if (listener.Recording is not { } recording) return;
+            listener.Recording = null;
+            recordUntil = 0;
+            long where = hz;
+            string notes = Notes(recording);
+            System.Threading.Tasks.Task.Run(() => RelayRecordings.Save(recordings, recording, where, notes));
+        }
+
+        private string Notes(RelayRecording recording)
+        {
+            var listed = directory.On(hz, DateTime.UtcNow);
+            string[] calls = listed == null ? [] : [.. listed.Select(r => r.Call)];
+            var text = new StringBuilder();
+            void Line(string name, string value) => text.Append(name).Append(": ").Append(value).Append("\r\n");
+            Line("Aufnahme nach Rufton", recording.Start.ToString("yyyy-MM-dd HH:mm:ss"));
+            Line("Programm", AppInfo.Version);
+            Line("Frequenz", (hz / 1e6).ToString("0.00000") + " MHz");
+            Line("Ablage", last?.Shift is { Active: true } shift ? shift.Name + (shift.TxHz > 0 ? ", Senden auf " + (shift.TxHz / 1e6).ToString("0.00000") + " MHz" : "") : "keine oder unbekannt");
+            Line("Betriebsart", RigProfiles.ModeName(last?.Mode ?? '4') + (last is { Filter.Length: > 0 } ? ", Filter " + last.Filter : "") + (last is { FilterHz: > 0 } ? ", " + last.FilterHz + " Hz" : ""));
+            Line("Toneingang", (listener.Device?.Name ?? "keiner") + ", " + recording.Rate + " Hz");
+            Line("Laut Liste", listed == null ? "nicht bekannt" : string.Join(", ", calls));
+            Line("Erkannt", evidence.Judge(calls) is { } v ? v.Call + (v.Sure ? "" : " (undeutlich)") + ", " + v.Count + "-mal" : "nichts");
+            foreach (var (utc, hit) in evidence.Hits)
+                Line("  " + utc.ToLocalTime().ToString("HH:mm:ss"), FormattableString.Invariant($"{hit.Call}, {hit.ToneHz:0} Hz, {hit.Wpm:0.0} WpM, Güte {hit.Score:0.00}"));
+            return text.ToString();
         }
 
         private void Forget()
@@ -149,6 +229,7 @@ namespace Ft991aBackup
         {
             if (IsDisposed) return;
             var now = DateTime.UtcNow;
+            if (recordUntil != 0 && Environment.TickCount64 >= recordUntil) SaveRecording();
             if (!fm || !on) listener.Stop();
             else Listen(now);
             if (fm && on)
