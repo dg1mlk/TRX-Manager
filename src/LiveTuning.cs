@@ -164,11 +164,33 @@ namespace Ft991aBackup
         }
 
         private bool relayBelow;
+        private const int LineHeight = 42;
+
+        /// <summary>Schmales Fenster: Schrittweite, Band und Betriebsart gemeinsam in eine zweite Zeile, statt rechts abgeschnitten zu sein.</summary>
+        private void WrapRow()
+        {
+            int width = ClientSize.Width - Padding.Horizontal - inner.Padding.Horizontal;
+            int needed = rowFreq.Controls.Cast<Control>().Where(c => c != Relay).Sum(c => c.Width + c.Margin.Horizontal);
+            bool two = width > 0 && needed > width;
+            if (rowFreq.WrapContents == two) return;
+            rowFreq.WrapContents = two;
+            rowFreq.SetFlowBreak(apply, two);
+            rowFreq.Height = two ? 2 * LineHeight : LineHeight;
+            FitHeight();
+        }
+
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            WrapRow(); // vor dem Andocken, damit die Höhe schon in diesem Durchgang gilt
+            base.OnLayout(e);
+        }
+
 
         private void PlaceRelay()
         {
             bool shown = Relay.View != null;
-            int free = rowFreq.ClientSize.Width - more.Right - Relay.Margin.Horizontal;
+            // Ist die Zeile schon geteilt, steht das Relais immer darunter
+            int free = rowFreq.WrapContents ? 0 : rowFreq.ClientSize.Width - more.Right - Relay.Margin.Horizontal;
             relayBelow = shown && free < RelayPanel.MinWidth;
             Control host = relayBelow ? rowRelay : rowFreq;
             if (Relay.Parent != host) host.Controls.Add(Relay);

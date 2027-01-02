@@ -553,7 +553,7 @@ namespace Ft991aBackup
         private void BuildLayout()
         {
             // Seite Speicherkanäle
-            var memTop = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, WrapContents = false, Padding = new Padding(0, 2, 0, 6) };
+            var memTop = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, MinimumSize = new Size(0, 42), Padding = new Padding(0, 2, 0, 6) };
             memTop.Controls.Add(Muted(L.T("Suchen"), new Padding(0, 7, 8, 0)));
             memTop.Controls.Add(txtMemSearch);
             if (rigView == null) memTop.Controls.Add(chkOnlyUsed);
@@ -573,7 +573,7 @@ namespace Ft991aBackup
             if (rigView != null && !noMemories) emptyHints.Add(ReadHint(L.T("Hier stehen die Speicherkanäle des Geräts."), rigView.Memories)); // FT-991A: leere Zeilen zum Ausfüllen
 
             // Seite Menü
-            var menuTop = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, WrapContents = false, Padding = new Padding(0, 2, 0, 6) };
+            var menuTop = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, MinimumSize = new Size(0, 42), Padding = new Padding(0, 2, 0, 6) };
             menuTop.Controls.Add(Muted(L.T("Suchen"), new Padding(0, 7, 8, 0)));
             menuTop.Controls.Add(txtMenuSearch);
             if (rigView != null) chkOnlyChanged.Text = L.T("Nur vom Werk abweichende");

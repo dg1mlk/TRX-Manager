@@ -57,6 +57,8 @@ namespace Ft991aBackup
             new(1, "Eigene Station", OwnStationSelfTest.Run),
             new(1, "Fensterlage", WindowPlacementSelfTest.Run),
             new(1, "Wachhalten", KeepAwakeSelfTest.Run),
+            // alle Reiter in den üblichen Fenstergrößen und allen Sprachen: nichts abgeschnitten
+            new(1, "Fenstergrößen", WindowSizesSelfTest.Run),
             // Satelliten: Bahnrechnung, Dopplerkorrektur, Daten, Seite mit simuliertem Gerät
             new(1, "Satelliten", Satellites.SatelliteSelfTest.Run),
             new(1, "Bildfenster", Digital.ImageViewSelfTest.Run),

@@ -68,8 +68,11 @@ namespace Ft991aBackup
             foreach (var b in buttons) { row += b.Width + Gap; high = Math.Max(high, b.Height); }
             bool stacked = row - Gap > ClientSize.Width - 24;
             int block = text + 14 + (stacked ? buttons.Length * (high + Gap) : high);
+            bool low = block > ClientSize.Height - 8; // kaum Höhe: Die Schaltflächen sind wichtiger als der Satz
+            label.Visible = !low;
+            if (low) { block -= text + 14; text = -14; }
             int y = Math.Max(4, (ClientSize.Height - block) / 3);
-            label.SetBounds((ClientSize.Width - width) / 2, y, width, text);
+            label.SetBounds((ClientSize.Width - width) / 2, y, width, Math.Max(0, text));
             y += text + 14;
             int x = (ClientSize.Width - row + Gap) / 2;
             foreach (var b in buttons)

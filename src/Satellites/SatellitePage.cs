@@ -34,7 +34,7 @@ namespace Ft991aBackup.Satellites
         private readonly TextBox locator = new() { Width = 76, BorderStyle = BorderStyle.FixedSingle, CharacterCasing = CharacterCasing.Upper, MaxLength = 6 };
         private readonly Panel header = new() { Dock = DockStyle.Top, Height = 26 };
         private readonly ListBox list = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 28, BorderStyle = BorderStyle.None, IntegralHeight = false, Font = new Font("Segoe UI", 9.5f) };
-        private readonly Label hint = new() { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, UseMnemonic = false };
+        private readonly HintLabel hint = new();
         private readonly PassDetail detail = new();
         private readonly CardPanel card = new();
         private readonly EmptyHint noLocator, noOrbits, noPasses;

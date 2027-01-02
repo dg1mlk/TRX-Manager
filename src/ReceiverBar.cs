@@ -239,6 +239,7 @@ namespace Ft991aBackup
         /// <summary>Breite der Sendeseite vor dem Andocken festlegen: Ändert sie sich erst dabei, bleibt der linke Rand stehen und sie ragt rechts hinaus.</summary>
         protected override void OnLayout(LayoutEventArgs e)
         {
+            if (textWidth.Count > 0) FitHeight(); // mit den Abständen der neuen Fensterbreite, nicht mit den bisherigen
             FitTxWidth();
             base.OnLayout(e);
         }
