@@ -1716,3 +1716,21 @@ Sendet {0:0.0} Sekunden lang 1750 Hz zum Öffnen eines Relais und geht von selbs
 CTCSS-Ton beim Senden ein oder aus, am Gerät. Ein Speicherkanal wird dadurch nicht geändert.¦Turns the CTCSS tone on transmit on or off, at the radio. This does not change a memory channel.¦Active ou coupe la tonalité CTCSS à l'émission, sur l'appareil. Un canal mémoire n'est pas modifié.¦Activa o desactiva el tono CTCSS al transmitir, en el equipo. Un canal de memoria no se modifica.¦Attiva o disattiva il tono CTCSS in trasmissione, sull'apparato. Un canale di memoria non viene modificato.
 CTCSS-Ton beim Senden. Ein Speicherkanal wird dadurch nicht geändert.¦CTCSS tone on transmit. This does not change a memory channel.¦Tonalité CTCSS à l'émission. Un canal mémoire n'est pas modifié.¦Tono CTCSS al transmitir. Un canal de memoria no se modifica.¦Tono CTCSS in trasmissione. Un canale di memoria non viene modificato.
 Nicht gesendet: Den Rufton gibt es nur in FM, nicht in {0}.¦Not transmitted: the 1750 Hz tone is only available in FM, not in {0}.¦Non émis : la tonalité 1750 Hz n'existe qu'en FM, pas en {0}.¦No transmitido: el tono de 1750 Hz solo existe en FM, no en {0}.¦Non trasmesso: il tono a 1750 Hz è disponibile solo in FM, non in {0}.
+# ---------- Relaiskennung (Live-Betrieb)
+Relaiskennung erkennen¦Detect repeater ID¦Détecter l'indicatif du relais¦Detectar el indicativo del repetidor¦Riconosci il nominativo del ripetitore
+Relaiskennung aus¦Repeater ID off¦Indicatif du relais désactivé¦Indicativo del repetidor desactivado¦Nominativo del ripetitore disattivato
+Anklicken zum Einschalten¦Click to turn on¦Cliquer pour activer¦Haga clic para activar¦Fare clic per attivare
+steht nicht in der Relaisliste¦not in the repeater list¦absent de la liste des relais¦no está en la lista de repetidores¦non è nell'elenco dei ripetitori
+undeutlich gehört, wartet auf die nächste Kennung¦heard unclearly, waiting for the next ID¦mal entendu, attend le prochain indicatif¦oído con dudas, espera el próximo indicativo¦sentito male, attende il prossimo nominativo
+Kennung gehört um {0}, {1}-mal¦ID heard at {0}, {1} times¦Indicatif entendu à {0}, {1} fois¦Indicativo oído a las {0}, {1} veces¦Nominativo sentito alle {0}, {1} volte
+Kennung gehört um {0}¦ID heard at {0}¦Indicatif entendu à {0}¦Indicativo oído a las {0}¦Nominativo sentito alle {0}
+hier zuletzt am {0} gehört¦last heard here on {0}¦entendu ici pour la dernière fois le {0}¦oído aquí por última vez el {0}¦sentito qui l'ultima volta il {0}
+Kennung noch nicht gehört¦ID not heard yet¦indicatif pas encore entendu¦indicativo aún no oído¦nominativo non ancora sentito
+kein Ton am PC, Kennung nicht lesbar¦no audio at the PC, ID cannot be read¦pas de son sur le PC, indicatif illisible¦sin audio en el PC, no se puede leer el indicativo¦nessun audio sul PC, nominativo non leggibile
+Relaisliste nicht erreichbar¦Repeater list not reachable¦Liste des relais inaccessible¦Lista de repetidores no disponible¦Elenco dei ripetitori non raggiungibile
+laut Liste¦according to the list¦selon la liste¦según la lista¦secondo l'elenco
+eines von {0} laut Liste¦one of {0} in the list¦un des {0} de la liste¦uno de {0} de la lista¦uno di {0} nell'elenco
+{0} Relais laut Liste¦{0} repeaters in the list¦{0} relais dans la liste¦{0} repetidores en la lista¦{0} ripetitori nell'elenco
+etwa {0} km¦about {0} km¦environ {0} km¦unos {0} km¦circa {0} km
+Relaisdaten bereitgestellt von 12db.de¦Repeater data provided by 12db.de¦Données des relais fournies par 12db.de¦Datos de repetidores de 12db.de¦Dati dei ripetitori forniti da 12db.de
+Das Programm liest die CW-Kennung des Relais aus dem Ton am PC. An 12db.de geht dabei nur die Frequenz. Klick: ein- oder ausschalten.¦The program reads the repeater's CW ID from the audio at the PC. Only the frequency is sent to 12db.de. Click: turn on or off.¦Le programme lit l'indicatif CW du relais dans le son du PC. Seule la fréquence est envoyée à 12db.de. Clic : activer ou désactiver.¦El programa lee el indicativo CW del repetidor en el audio del PC. A 12db.de solo se envía la frecuencia. Clic: activar o desactivar.¦Il programma legge il nominativo CW del ripetitore dall'audio del PC. A 12db.de viene inviata solo la frequenza. Clic: attivare o disattivare.

@@ -180,6 +180,14 @@ Bedienung:
 - Gesendet wird nur mit Rufzeichen, nur in Amateurfunkbändern und höchstens 3 Minuten. **Esc**, ein anderes Fenster oder ein anderer Reiter beenden das Senden sofort. Der Lautsprecher am PC ist beim Senden stumm.
 - Der Knopf **TX** im Kopf sendet weiter mit dem Mikrofon am Gerät.
 
+**Relaiskennung (nur in FM):** Viele Relais geben ihr Rufzeichen ab und zu in CW durch. Auf 2 m, 70 cm, 23 cm sowie im oberen Teil von 10 m und 6 m liest das Programm diese Kennung von selbst mit und zeigt sie bei der Frequenz. Dafür muss der Ton des Geräts am PC ankommen (USB oder WLAN), der Reiter Digital muss nicht offen sein.
+- **Grüner Punkt:** Die Kennung wurde gehört. Dahinter stehen Standort, Uhrzeit und wie oft. Die Anzeige erscheint etwa 10 bis 15 Sekunden nach der Durchgabe.
+- **Grauer Kreis:** Das Relais steht für diese Frequenz in der Liste, seine Kennung wurde aber noch nicht gehört. Auf vielen Frequenzen arbeiten mehrere Relais, es kann also auch ein anderes sein.
+- **Orange mit Fragezeichen:** Undeutlich gehört. Das Programm wartet auf die nächste Durchgabe.
+- Den Standort liefert die Relaisliste von 12db.de. Dorthin geht nur die Frequenz. Entfernung und Richtung rechnet das Programm selbst aus deinem Locator; nicht jedes Relais hat dort eine Position. Ohne Internet erscheint nur das Rufzeichen.
+- Der Ton bleibt nur wenige Sekunden im Arbeitsspeicher, wird beim Frequenzwechsel verworfen und nie gespeichert. Gemerkt werden nur Frequenz, Rufzeichen und Standort eines gehörten Relais.
+- Erkannt werden deutsche Relaisrufzeichen (DB0…, DM0… usw.). Ein Klick auf die Anzeige schaltet die Erkennung aus und wieder ein.
+
 Der Live-Betrieb startet nach dem Programmstart von selbst, sobald die Verbindung steht. Der Knopf **„⏸ Live“** oben rechts neben ⏻ pausiert ihn und gibt den COM-Port frei, z. B. für WSJT-X; **„▶ Live“** verbindet wieder. Der Schalter ⏻ darunter zeigt bei laufendem Live-Betrieb, ob das Gerät ein- oder ausgeschaltet ist, und schaltet es um. Ohne Live-Betrieb steht dort nur das Symbol in Grau, weil der Zustand dann nicht bekannt ist. Beim Lesen und Schreiben einer Sicherung pausiert Live automatisch.
 
 ## DX-Cluster

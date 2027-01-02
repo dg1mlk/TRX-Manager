@@ -58,6 +58,9 @@ namespace Ft991aBackup
         private readonly ModernCombo modePick = new ModernCombo { Width = 100, Margin = new Padding(0, 6, 6, 0), MaxDropDownItems = 16 };
         private readonly ModernButton more = new ModernButton("▾") { Width = 34, Margin = new Padding(0, 3, 0, 0) };
         private bool picking;
+        /// <summary>Gehörtes Relais: rechts in der Zeile, im schmalen Fenster darunter. Nur in FM sichtbar.</summary>
+        internal readonly RelayPanel Relay = new RelayPanel { Margin = new Padding(18, 0, 0, 0) };
+        private readonly Panel rowRelay = new Panel { Dock = DockStyle.Top, Height = RelayPanel.RowHeight, Visible = false };
         /// <summary>Knopfreihen für Betriebsart und Band zeigen (gilt bis zum Programmende).</summary>
         public static bool Expanded;
         private readonly List<ModernButton> modeButtons = new List<ModernButton>();
@@ -110,6 +113,7 @@ namespace Ft991aBackup
 
             inner.Controls.Add(rowBand);
             inner.Controls.Add(rowMode);
+            inner.Controls.Add(rowRelay);
             inner.Controls.Add(rowFreq);
             inner.Controls.Add(head);
             Controls.Add(inner);
@@ -129,6 +133,8 @@ namespace Ft991aBackup
             rig.FrequencyPreview += hz => ShowFrequency(hz, true);
             rowMode.SizeChanged += (s, e) => FitHeight();
             rowBand.SizeChanged += (s, e) => FitHeight();
+            rowFreq.SizeChanged += (s, e) => PlaceRelay();
+            Relay.Changed += PlaceRelay;
             LoadStack();
             Disposed += (s, e) => SaveStack();
             SetConnected(false);
@@ -149,9 +155,26 @@ namespace Ft991aBackup
             FitHeight();
         }
 
+        private bool relayBelow;
+
+        private void PlaceRelay()
+        {
+            bool shown = Relay.View != null;
+            int free = rowFreq.ClientSize.Width - more.Right - Relay.Margin.Horizontal;
+            relayBelow = shown && free < RelayPanel.MinWidth;
+            Control host = relayBelow ? rowRelay : rowFreq;
+            if (Relay.Parent != host) host.Controls.Add(Relay);
+            // In der eigenen Zeile angedockt: Deren Breite steht erst fest, wenn sie sichtbar ist
+            Relay.Dock = relayBelow ? DockStyle.Fill : DockStyle.None;
+            if (!relayBelow) Relay.Size = new Size(Math.Max(RelayPanel.MinWidth, free), RelayPanel.RowHeight);
+            Relay.Visible = shown;
+            rowRelay.Visible = relayBelow;
+            FitHeight();
+        }
+
         private void FitHeight()
         {
-            Height = Padding.Vertical + inner.Padding.Vertical + (head.Visible ? head.Height : 0) + rowFreq.Height + (Expanded ? rowMode.Height + rowBand.Height : 0) + 4;
+            Height = Padding.Vertical + inner.Padding.Vertical + (head.Visible ? head.Height : 0) + rowFreq.Height + (relayBelow ? rowRelay.Height : 0) + (Expanded ? rowMode.Height + rowBand.Height : 0) + 4;
         }
 
         private void Commit()
@@ -179,6 +202,7 @@ namespace Ft991aBackup
         public void ShowStatus(RadioStatus st)
         {
             bool on = st != null && st.Valid;
+            Relay.ShowStatus(st);
             SetConnected(on);
             if (!on) return;
             currentMode = MemoryFields.ModeText(st.Mode);
@@ -198,7 +222,7 @@ namespace Ft991aBackup
 
         private void SetConnected(bool on)
         {
-            foreach (Control c in rowFreq.Controls) if (c != freq && c != unit && c != step) c.Enabled = on;
+            foreach (Control c in rowFreq.Controls) if (c != freq && c != unit && c != step && c != Relay) c.Enabled = on;
             foreach (var b in modeButtons.Concat(bandButtons)) b.Enabled = on;
             bandPick.Enabled = modePick.Enabled = on;
         }
@@ -269,13 +293,14 @@ namespace Ft991aBackup
         {
             var t = Theme.Current;
             BackColor = t.Bg;
-            inner.BackColor = rowFreq.BackColor = rowMode.BackColor = rowBand.BackColor = t.Surface;
+            inner.BackColor = rowRelay.BackColor = rowFreq.BackColor = rowMode.BackColor = rowBand.BackColor = t.Surface;
             head.ForeColor = t.Text; head.BackColor = t.Surface;
             unit.ForeColor = t.Muted; unit.BackColor = t.Surface;
             freq.BackColor = t.Surface2; freq.ForeColor = t.Text;
             step.BackColor = t.Surface2; step.ForeColor = t.Text;
             bandPick.BackColor = modePick.BackColor = t.Surface2; bandPick.ForeColor = modePick.ForeColor = t.Text;
             more.Invalidate();
+            Relay.Invalidate();
             foreach (var b in modeButtons.Concat(bandButtons)) b.Invalidate();
         }
 
@@ -286,6 +311,12 @@ namespace Ft991aBackup
             SetConnected(true);
             currentMode = mode; var band = HamBand.Of(hz); currentBand = band != null ? band.Name : "";
             ShowFrequency(hz, true); Mark();
+            switch (Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_RELAIS"))
+            {
+                case "GEHOERT": Relay.Show(new RelayView(RelayView.Sign.Heard, "DB0ZU", "Zugspitze", L.F("etwa {0} km", 91) + " · 207° " + RelayView.Compass(207), L.F("Kennung gehört um {0}, {1}-mal", "09:41", 2), true)); break;
+                case "LISTE": Relay.Show(new RelayView(RelayView.Sign.Expected, "DB0ZU", "Zugspitze", L.F("etwa {0} km", 91) + " · 207° " + RelayView.Compass(207), L.T("laut Liste") + " · " + L.T("Kennung noch nicht gehört"), true)); break;
+                case "UNSICHER": Relay.Show(new RelayView(RelayView.Sign.Unsure, "DB0ZV?", L.T("steht nicht in der Relaisliste"), "", L.T("undeutlich gehört, wartet auf die nächste Kennung"))); break;
+            }
         }
     }
 }

@@ -14,6 +14,9 @@ veröffentlichten Näherungstabellen für den FT-991.
 Der KW-Hörplan verwendet Daten aus dem EiBi-Kurzwellensendeplan von
 Eike Bierwirth (www.eibispace.de), frei verwendbar mit Quellenangabe.
 
+Standorte von FM-Relais fragt das Programm je Frequenz bei 12db.de ab:
+Relaisdaten bereitgestellt von 12db.de. Die Liste wird nicht mitgeliefert.
+
 Der Reiter Satelliten lädt Bahndaten von AMSAT (orbdata.amsat.org) und Empfangsmeldungen von
 AMSAT, https://status.amsat.org (Creative Commons Attribution 4.0,
 https://creativecommons.org/licenses/by/4.0/), je Satellit zusammengezählt. Die Frequenzen folgen den

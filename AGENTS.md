@@ -93,6 +93,9 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
   Bedienung (Entscheidung DG1MLK 2027-01-02): Klick schaltet ein und aus, die Leertaste nur mit dem Zeiger auf PTT. Fenster- und Reiterwechsel, Trennung und Esc beenden immer.
 - **Relais (Rufton, CTCSS; Entscheidung DG1MLK 2027-01-02):** Der Rufton 1750 Hz kommt vom PC über denselben Weg wie PTT (`TxJob.RepeaterCall`, 1,5 Sekunden, nur FM, gleiche Sperren),
   Icom hat dafür keinen CI-V-Befehl. CTCSS über 16 5D und 1B 00/01 (`RelayTone`), nur nach Klick und nie in einen Speicherkanal.
+- **Relaiskennung (`RelayPanel`, `RelayListener`, `RelayIdFinder`; Entscheidung DG1MLK 2027-01-02):** Der Ton bleibt nur im Arbeitsspeicher und wird beim Frequenzwechsel verworfen, nie speichern
+  (Gespräche Dritter). An 12db.de geht nur die Frequenz, Antworten 1 Stunde halten, Hinweis „Relaisdaten bereitgestellt von 12db.de“ zeigen, die Liste nie mitliefern. Gehört, „laut Liste“ und
+  undeutlich immer klar unterscheiden. Im Selbsttest nie 12db.de abfragen.
 - **Menüänderung per Knopf = rücksetzbar** (Dauerregel DG1MLK 2026-12-29): neue Knöpfe dafür immer in `RigProfile.MenuSwitches` eintragen,
   Werkswert nur aus dem Handbuch, sonst `null`. Merken und Zurücksetzen laufen dann von selbst (`MenuChanges`, `MenuChangesDialog`).
 - Sichtbare Texte immer über `L.T("deutscher Text")` bzw. `L.F("… {0} …", wert)` und eine Zeile in
