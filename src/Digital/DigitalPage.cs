@@ -236,6 +236,8 @@ internal sealed class DigitalPage : Panel
             StopRunner();
             PrepareStep(true);
         };
+        qso.OwnTextClicked += InsertOwnText;
+        qso.EditTextClicked += () => EditOwnText(qso.OwnTextChosen);
         // Gerade neu gefüllt: Der zweite Klick eines Doppelklicks träfe eine andere Zeile
         QsoPanel.OnItemClick(ftxList, spot => { if (Environment.TickCount64 - refilled > SystemInformation.DoubleClickTime) AnswerSpot(spot); });
         ftxList.Cursor = Cursors.Hand;
@@ -1065,10 +1067,42 @@ internal sealed class DigitalPage : Panel
         WarnWorkedBefore();
     }
 
+    /// <summary>Eigenen Text in das Sendefeld setzen; ist noch keiner gespeichert, zuerst eingeben lassen.</summary>
+    private void InsertOwnText()
+    {
+        if (OwnText.Load() is not { Length: > 0 } saved) { EditOwnText(true); return; }
+        if (!transmit.CheckReady()) return;
+        transmit.Prepare(saved, true);
+        if (transmit.ProblemOf(saved) is { Length: > 0 } problem) transmit.Warn(problem);
+        qso.OwnTextChosen = true;
+        qso.ShowFlow();
+    }
+
+    /// <summary>Für den Selbsttest und Bilder: Eingabe statt des Fensters; null = abgebrochen.</summary>
+    internal Func<string, string?>? TestOwnText;
+
+    private void EditOwnText(bool insert)
+    {
+        // Während einer Sendung kein Fenster davor: Esc muss sie beenden können
+        if (transmit.Active) { transmit.CheckReady(); return; }
+        string? value;
+        if (TestOwnText is { } test) value = test(OwnText.Load());
+        else
+        {
+            using var dialog = new OwnTextDialog(OwnText.Load(), transmit.ProblemOf);
+            value = dialog.ShowDialog(FindForm()) == DialogResult.OK ? dialog.Value : null;
+        }
+        if (value is null) return;
+        try { OwnText.Save(value); }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { transmit.Warn(L.F("Der Text wurde nicht gespeichert: {0}", ex.Message)); return; }
+        if (insert && OwnText.Load().Length > 0) InsertOwnText();
+    }
+
     /// <summary>Text des aktuellen Schritts in das Sendefeld. replace: auch selbst Geschriebenes ersetzen (nach einem Klick).</summary>
     private void PrepareStep(bool replace)
     {
         SetDxpeditionTone();
+        qso.OwnTextChosen = false;
         transmit.Prepare(flow.Text(flow.Step, TxGuard.Callsign, ShortwaveInfo.MyLocator), replace);
         qso.ShowFlow();
         tiles.Renew();
@@ -1116,6 +1150,7 @@ internal sealed class DigitalPage : Panel
         {
             text.Text = "CQ CQ CQ DE K1ABC K1ABC K1ABC PSE K\r\nW9XYZ DE G4ABC G4ABC PSE K\r\n";
             AnswerText(text.Text.LastIndexOf("G4ABC", StringComparison.Ordinal));
+            if (Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_EIGENTEXT") == "1") InsertOwnText();
             return;
         }
         var t0 = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
@@ -1362,7 +1397,7 @@ internal sealed class DigitalPage : Panel
         next = transmit.WithVariant(next.ForRadioMode(lastTuning?.Mode));
         if (selection == next) return;
         if (next.Mode != "FT8") modeBar.Dxpedition = false;
-        if (next.Mode != selection.Mode) { StopRunner(); flow.Reset(next.Mode); tiles.Clear(); sstvFormat.SelectedIndex = 0; }
+        if (next.Mode != selection.Mode) { StopRunner(); qso.OwnTextChosen = false; flow.Reset(next.Mode); tiles.Clear(); sstvFormat.SelectedIndex = 0; }
         // Der Text des bisherigen Decoders gehört nicht zur neuen Betriebsart; Meldungen zum Empfang selbst bleiben.
         // Vor UpdateResultTabs, denn JS8 zeigt dort gleich die Zahl der Stationen.
         if (next.Mode != selection.Mode && statusOfMode) ShowReception(ReceptionText());

@@ -561,12 +561,17 @@ internal sealed class DigitalTransmitPanel : Panel, IBarSurface
     /// <summary>Vorbereitete Meldung senden wie mit „Senden“, mit allen Prüfungen. Eine laufende Sendung bleibt unberührt.</summary>
     internal void SendPrepared() { if (!transmitter.Active) Send(); }
 
+    private TxRequest Request(string message) => new(selection.Mode, message, (double)tone.Value, (int)speed.Value,
+        selection.RttyBaudX100 > 0 ? selection.RttyBaudX100 : 4545, selection.RttyShiftHz > 0 ? selection.RttyShiftHz : 170, selection.Variant, js8Speed);
+
+    /// <summary>Warum sich dieser Text mit den jetzigen Einstellungen nicht senden lässt, sonst leer.</summary>
+    internal string ProblemOf(string message) { TxSignal.Create(Request(message), TxGuard.Callsign, out string error); return error; }
+
     private void Send()
     {
         if (!TxGuard.TxEnabled || LocatorMissing && text.Text.Trim().Length == 0) { AskStation(); return; }
         string error;
-        var signal = Sstv ? Picture.CreateSignal(out error) : TxSignal.Create(new TxRequest(selection.Mode, text.Text, (double)tone.Value, (int)speed.Value,
-            selection.RttyBaudX100 > 0 ? selection.RttyBaudX100 : 4545, selection.RttyShiftHz > 0 ? selection.RttyShiftHz : 170, selection.Variant, js8Speed), TxGuard.Callsign, out error);
+        var signal = Sstv ? Picture.CreateSignal(out error) : TxSignal.Create(Request(text.Text), TxGuard.Callsign, out error);
         if (signal is null) { ShowStatus(error, true); return; }
         if (shift?.Problem is not null) { Run(signal, -1); return; } // sendet nicht, sagt nur warum
         if (dxpedition && signal.Text.StartsWith("CQ ", StringComparison.Ordinal)) { ShowStatus(L.T("Im DXpedition-Modus ruft nur die DXpedition CQ. Klick eine ihrer Meldungen an."), true); return; }
