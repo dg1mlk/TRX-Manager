@@ -38,7 +38,17 @@ namespace Ft991aBackup
                 Repeater();
                 Meters();
                 Tones();
-                if (OperatingSystem.IsWindows()) { ScopePanel(); AudioPanel(); DtmfKeypad(); NothingCut(); }
+                if (OperatingSystem.IsWindows()) 
+                {
+                    ScopePanel();
+                    AudioPanel();
+                    output.WriteLine("DTMF, Wechsel zwischen Haupt- und kleinem Fenster: " + (DtmfKeypad() ? "geprüft" : "übersprungen, Windows aktiviert hier kein Fenster (Bildschirm gesperrt?)"));
+                    OnHiddenDesktop(AudioPanel);
+                    bool activated = false;
+                    OnHiddenDesktop(() => activated = DtmfKeypad());
+                    output.WriteLine("DTMF und PTT auf unsichtbarem Desktop (wie gesperrt): geprüft, " + (activated ? "Fenster ließen sich dort aktivieren" : "kein Fenster aktiv"));
+                    NothingCut();
+                }
                 output.WriteLine("Live-Reiter: Referenz-Automatik, Ton am PC, PTT (Datenmodus, Nachlauf, Abbruch, Sperren), Rufton, CTCSS, DTMF OK");
                 return true;
             }
@@ -769,8 +779,52 @@ namespace Ft991aBackup
             sim.Mode = CivMode.Usb; sim.FrequencyHz = 14200000;
         }
 
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, int flags, uint access, IntPtr security);
+        [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SetThreadDesktop(IntPtr desktop);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool CloseDesktop(IntPtr desktop);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr SetActiveWindow(IntPtr window);
+
+        /// <summary>Prüfung auf einem unsichtbaren Desktop ausführen. Dort ist wie bei gesperrtem Bildschirm kein Fenster im Vordergrund (Form.ActiveForm = null).</summary>
+        private static void OnHiddenDesktop(Action test)
+        {
+            IntPtr desktop = CreateDesktop("TRX-Manager-Selbsttest-" + Environment.ProcessId, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero); // GENERIC_ALL
+            Check(desktop != IntPtr.Zero, "Unsichtbarer Desktop: nicht angelegt, Fehler " + System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+            Exception? error = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    Check(SetThreadDesktop(desktop), "Unsichtbarer Desktop: nicht gewechselt, Fehler " + System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+                    test();
+                }
+                catch (Exception ex) { error = new InvalidOperationException("Ohne aktives Fenster: " + ex.Message, ex); }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+            CloseDesktop(desktop);
+            if (error != null) throw error;
+        }
+
+        /// <summary>Ein Fenster verliert den Fokus an ein fremdes: Danach ist keines der eigenen aktiv. Das Ereignis wird selbst ausgelöst, Windows schickt es nicht überall.</summary>
+        private static void LoseFocus(Form from)
+        {
+            var foreign = new NativeWindow(); // gehört zu keinem Steuerelement, zählt also wie das Fenster eines anderen Programms
+            foreign.CreateHandle(new CreateParams { Caption = "fremd", Style = unchecked((int)0x90000000), Width = 20, Height = 20 }); // WS_POPUP | WS_VISIBLE
+            SetActiveWindow(foreign.Handle);
+            Check(Form.ActiveForm == null, "fremdes Fenster: ein eigenes ist noch aktiv");
+            typeof(Form).GetMethod("OnDeactivate", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(from, [EventArgs.Empty]);
+            Until(() => false, 50);
+            foreign.DestroyHandle();
+        }
+
         /// <summary>DTMF-Tastatur als Karte und im kleinen Fenster: eintippen, senden, sofort senden bei PTT, Stopp.</summary>
-        private static void DtmfKeypad()
+        /// <returns>true = Der Wechsel zwischen beiden Fenstern ließ sich prüfen; dafür muss Windows die Fenster aktivieren.</returns>
+        private static bool DtmfKeypad()
         {
             RigProfiles.Current = RigProfiles.Ic7110;
             IcomNetAudio.Selected = true;
@@ -795,6 +849,9 @@ namespace Ft991aBackup
                 void Mode(char mode) { panel.ShowStatus(new RadioStatus { Valid = true, Mode = mode, State = '0' }); Application.DoEvents(); }
                 MouseButton Key(char c) => panel.Dtmf.Keys.Single(k => k.Text == c.ToString());
                 bool Ready() => Until(() => !sim.Transmitting && !panel.Sending && panel.Key.Shown == PttKey.State.Ready && panel.Dtmf.Send.Kind == ButtonKind.Primary);
+                // was das Öffnen und Schließen von Fenstern noch auslöst, erst abarbeiten: Das gehört nicht zum folgenden Senden
+                void Settle() => Until(() => false, 50);
+                bool switched = false;
                 panel.Width = 1110;
                 Mode('2');
                 Check(Until(() => panel.Key.Enabled && !panel.DtmfKey.Visible && !panel.Dtmf.Visible) && panel.Column(1110) == 555, "DTMF: außerhalb von FM zu sehen");
@@ -828,11 +885,29 @@ namespace Ft991aBackup
                 panel.DtmfKey.Press();
                 Check(Until(() => panel.DtmfPopup.Visible && panel.Dtmf.Visible) && panel.Dtmf.Code.Text == "12A5" && panel.DtmfPopup.Bottom <= panel.Key.PointToScreen(System.Drawing.Point.Empty).Y + panel.Key.Height + panel.DtmfPopup.Height, "DTMF: kleines Fenster");
                 foreach (Control c in panel.Dtmf.Controls) Check(panel.Dtmf.ClientRectangle.Contains(c.Bounds) && panel.DtmfPopup.ClientRectangle.Contains(panel.Dtmf.Bounds), $"DTMF: {c.GetType().Name} „{c.Text}“ ragt heraus");
+                Settle();
                 panel.Dtmf.Send.Press();
                 Check(Until(() => sim.Transmitting), "DTMF: kleines Fenster sendet nicht");
-                form.Activate(); // vom kleinen ins Hauptfenster: weiter senden
-                Check(!Until(() => !sim.Transmitting, 300), "DTMF: Wechsel ins Hauptfenster bricht ab");
                 Check(Ready() && Heard() == "12A5", "DTMF: aus dem kleinen Fenster falsche Folge");
+                if (Form.ActiveForm == panel.DtmfPopup)
+                {
+                    panel.Dtmf.Send.Press();
+                    Check(Until(() => sim.Transmitting), "DTMF vor dem Fensterwechsel");
+                    foreach (var next in new Form[] { form, panel.DtmfPopup }) // hin und zurück: weiter senden
+                    {
+                        next.Activate();
+                        bool kept = !Until(() => !sim.Transmitting, 300);
+                        switched = Form.ActiveForm == next;
+                        if (!switched) break; // ein anderes Programm kam dazwischen
+                        Check(kept, "DTMF: Wechsel zwischen Haupt- und kleinem Fenster bricht ab");
+                    }
+                    Check(Ready() && (Heard() == "12A5" || !switched), "DTMF: nach dem Fensterwechsel falsche Folge");
+                }
+                panel.Dtmf.Send.Press();
+                Check(Until(() => sim.Transmitting), "DTMF vor dem fremden Fenster");
+                LoseFocus(panel.DtmfPopup);
+                Check(Ready() && Heard().Length < 4, "DTMF: fremdes Fenster aktiv, sendet weiter");
+                Settle();
                 panel.Dtmf.Send.Press();
                 Check(Until(() => sim.Transmitting), "DTMF vor dem Schließen");
                 panel.DtmfPopup.Close();
@@ -841,12 +916,19 @@ namespace Ft991aBackup
                 Check(Until(() => panel.DtmfPopup.Visible), "DTMF: Fenster öffnet kein zweites Mal");
                 panel.Width = 1110;
                 Check(Until(() => !panel.DtmfPopup.Visible && panel.Dtmf.Visible && panel.Dtmf.FindForm() == form), "DTMF: im breiten Fenster nicht zurück in die Karte");
+                Settle();
                 Heard();
+                panel.Dtmf.Send.Press();
+                Check(Until(() => sim.Transmitting), "DTMF vor dem Fokusverlust");
+                LoseFocus(form);
+                Check(Ready() && Heard().Length < 4, "DTMF: Hauptfenster ohne Fokus, sendet weiter");
+                Settle();
                 panel.Dtmf.Send.Press();
                 Check(Until(() => sim.Transmitting), "DTMF vor dem Reiterwechsel");
                 panel.Visible = false;
                 Check(Until(() => !sim.Transmitting && !live.Transmitting), "DTMF: Reiter gewechselt, sendet weiter");
                 Check(NothingStored(sim), "DTMF: Speicher oder Menü geschrieben");
+                return switched;
             }
             finally { live.Stop(); form.Close(); }
         }
@@ -866,6 +948,7 @@ namespace Ft991aBackup
                 while (!token.WaitHandle.WaitOne(10)) samples(Enumerable.Repeat((short)3000, 441).ToArray());
                 Interlocked.Decrement(ref open);
             });
+            using var ui = new UiContext();
             using var form = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Width = 1000, Height = 500 };
             using var field = new TextBox { Dock = DockStyle.Bottom };
             var settings = new LiveAudioSettings(null);
