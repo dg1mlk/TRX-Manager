@@ -182,13 +182,52 @@ internal static class TransmitSelfTest
         // Bandgrenzen gelten für das ausgesendete Signal, nicht für die Anzeige
         Check(Plan('C', 14348600, ft8).Error != null && Plan('C', 13998600, ft8).Error == null && Plan('1', 7001000, rtty).Error != null
             && Plan('1', 4585000, rtty).Error != null && Plan('C', 27000000, ft8).Error != null && Plan('C', 5357000, ft8).Error == null, "Bandgrenzen");
-        foreach (var p in DigitalPresets.All.Where(p => p.Band != "DWD" && TxSignal.CanSend(p.Mode)))
+        foreach (var p in DigitalPresets.All.Where(p => p.Band != "DWD" && TxSignal.CanSend(p.Mode) && p.RigMode != "FM"))
         {
             var s = p.Mode == "SSTV" ? TxSignal.Picture(SstvEncoder.Find("Martin M1")!, []) : Signal(p.Mode, p.Mode == "WSPR" ? Call + " JO31 37" : p.Mode.StartsWith("FT", StringComparison.Ordinal) ? "CQ " + Call : "TEST", p.Mode == "CW" ? 700 : p.AudioCenterHz);
             char mode = RigControl.ModeCode(p.RigMode, p.DialHz);
             var plan = Plan(mode, p.DialHz, new TxJob { Name = p.Mode, LowHz = s.LowHz, HighHz = s.HighHz, UsbOnly = s.UsbOnly, CwToneHz = s.CwToneHz });
             Check(plan.Error == null, $"Frequenzliste {p.Mode} {p.DialHz}: {plan.Error}");
+            Check(Logbook.Adif.BandOf(p.DialHz) == p.Band.Replace(" ", "", StringComparison.Ordinal), $"Frequenzliste {p.Mode} {p.DialHz}: Band im Logbuch");
         }
+        PresetsPerRig();
+    }
+
+    /// <summary>2 m und 70 cm nur bei Geräten, die dort empfangen; der Klick stellt Band und Betriebsart wirklich ein.</summary>
+    private static void PresetsPerRig()
+    {
+        bool Until(Func<bool> done) => SpinWait.SpinUntil(done, 8000);
+        var ft8 = new TxJob { Name = "FT8", LowHz = 1500, HighHz = 1550, UsbOnly = true };
+        foreach (var fm in DigitalPresets.All.Where(p => p.RigMode == "FM")) Check(TxPlan.For(new RadioStatus { Valid = true, Mode = '4', FrequencyHz = fm.DialHz, State = '0' }, ft8).Error != null && fm.Note.Contains("nur Empfang", StringComparison.Ordinal), "FM: nur Empfang");
+        var keep = RigProfiles.Current;
+        try
+        {
+            foreach (var rig in RigProfiles.All)
+            {
+                RigProfiles.Current = rig;
+                string[] offered = DigitalPresets.For("FT8").Select(p => p.Band).ToArray();
+                Check(offered.Contains("2 m") == rig.InRxRange(144174000) && offered.Contains("70 cm") == rig.InRxRange(432174000) && offered.Contains("20 m") == rig.InRxRange(14074000), "Frequenzliste " + rig.Id);
+            }
+            Check(!RigProfiles.Ic7300.InRxRange(144174000) && !RigProfiles.Ts590s.InRxRange(432174000) && RigProfiles.Ic7110.InRxRange(432174000), "Bänder der Geräte");
+            RigProfiles.Current = RigProfiles.Ic7110;
+            var sim = new SimulatedCivRadio(0xBA, 4, true) { FrequencyHz = 14074000 };
+            RadioStatus? now = null;
+            var live = new LiveController(() => new CivCatBridge(sim, RigProfiles.Ic7110), _ => { }, RigProfiles.Ic7110);
+            live.StatusChanged += s => Volatile.Write(ref now, s);
+            var control = new RigControl(() => live);
+            live.Start();
+            try
+            {
+                Check(Until(() => Volatile.Read(ref now) is { Valid: true }), "2 m/70 cm: kein Gerätestand");
+                foreach (long hz in new[] { 144174000L, 432174000, 14074000 })
+                {
+                    var p = DigitalPresets.For("FT8").Single(x => x.DialHz == hz);
+                    Check(control.Tune(p.DialHz, p.RigMode, "FT8", digital: true) && Until(() => sim.FrequencyHz == hz && Volatile.Read(ref now) is { Mode: 'C' } s && s.FrequencyHz == hz), "Bandwechsel auf " + p.Band);
+                }
+            }
+            finally { live.Stop(); }
+        }
+        finally { RigProfiles.Current = keep; }
     }
 
     private static void Texts()
@@ -914,7 +953,7 @@ internal static class TransmitSelfTest
         Check(Alc(80, 80, 80, 80, 0, 0, 0, 0) is { HighAlc: false, HadHighAlc: true }, "Hinweis ALC hoch geht nicht weg");
         Check(DigitalPresets.TxHint("WSPR", 21094600, 1500) == null && DigitalPresets.TxHint("FT8", 14074000, 200) == null && DigitalPresets.TxHint("CW", 21340000, 700) == null
             && DigitalPresets.TxHint("WSPR", 0, 1500) == null, "Frequenz passt, trotzdem Hinweis");
-        Check(DigitalPresets.TxHint("WSPR", 21340000, 1500)?.Contains("15 m") == true && DigitalPresets.TxHint("WSPR", 21074000, 1500) != null && DigitalPresets.TxHint("FT8", 144174000, 1500) != null, "Hinweis bei unüblicher Frequenz fehlt");
+        Check(DigitalPresets.TxHint("WSPR", 21340000, 1500)?.Contains("15 m") == true && DigitalPresets.TxHint("WSPR", 21074000, 1500) != null && DigitalPresets.TxHint("FT8", 144300000, 1500)?.Contains("2 m") == true && DigitalPresets.TxHint("FT8", 144174000, 1500) == null && DigitalPresets.TxHint("WSPR", 432300000, 1500) == null, "Hinweis bei unüblicher Frequenz fehlt");
     }
 
     /// <summary>Während der eigenen Sendung bekommen die Decoder Stille: Sie dürfen dabei nichts ausgeben und müssen danach weiter empfangen.</summary>
