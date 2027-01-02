@@ -136,7 +136,8 @@ namespace Ft991aBackup
             }
 
             bandFilter.Items.Add(L.T("Alle Bänder"));
-            foreach (var band in new[] { "160 m", "80 m", "60 m", "40 m", "30 m", "20 m", "17 m", "15 m", "12 m", "10 m", "6 m", "DWD" }) bandFilter.Items.Add(band);
+            foreach (var band in HamBand.All.Where(b => RigControl.InRxRange(b.DefaultHz))) bandFilter.Items.Add(band.Name);
+            if (DigitalPresets.For("FAX").Count > 0) bandFilter.Items.Add("DWD");
             bandFilter.SelectedIndex = 0;
             bandFilter.Margin = new Padding(0, 0, 16, 0);
             var bandLabel = Muted(L.T("Band"));
@@ -287,7 +288,9 @@ namespace Ft991aBackup
             ColorBadge();
             MeasureContent();
             string band = bandFilter.SelectedIndex > 0 ? Convert.ToString(bandFilter.SelectedItem) : null;
-            var items = DigitalPresets.For(mode, dxpedition).Where(p => band == null || p.Band == band).ToList();
+            var offered = DigitalPresets.For(mode, dxpedition);
+            if (offered.Count == 0) info.Text = L.T("Das Gerät empfängt keine der üblichen Frequenzen dieser Betriebsart.");
+            var items = offered.Where(p => band == null || p.Band == band).ToList();
             // Band des Geräts zuerst
             string current = DigitalPresets.HamBand(rig.CurrentFrequencyHz);
             if (band == null && current.Length > 0) items = items.OrderBy(p => p.Band == current ? 0 : 1).ToList();

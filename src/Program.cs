@@ -444,7 +444,7 @@ namespace Ft991aBackup
                 // Digital: Frequenzvorschläge je Betriebsart, Frequenzen in den Bändern, Leiste zeichnen und Ereignis beim Wechsel
                 var ps = DigitalPresets.All;
                 bool dOk = DigitalPresets.Modes.All(m => DigitalPresets.For(m[0]).Count > 0)
-                    && ps.All(p => p.DialHz > 1800000 && p.DialHz < 52000000 && RigControl.ModeCode(p.RigMode, p.DialHz) != '\0' && p.NoteText.Length > 0)
+                    && ps.All(p => p.DialHz > 1800000 && (p.DialHz < 52000000 || HamBand.Of(p.DialHz) != null) && RigControl.ModeCode(p.RigMode, p.DialHz) != '\0' && p.NoteText.Length > 0)
                     && ps.Where(p => p.Band != "DWD").All(p => DigitalPresets.HamBand(p.DialHz) == p.Band)
                     && ps.Any(p => p.Mode == "FAX" && p.DialHz == 7878100) && ps.Any(p => p.Mode == "WSPR" && p.DialHz == 14095600)
                     && ps.Any(p => p.Mode == "FT8" && p.DialHz == 7074000 && p.Decodable) && ps.Any(p => p.Mode == "FT4" && p.Decodable)

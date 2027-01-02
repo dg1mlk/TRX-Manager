@@ -8,6 +8,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Bisher nur mit simulierten Geräten geprüft, nicht am Funkgerät.
 
 ### Neu
+- Digital: Die Frequenzliste enthält jetzt auch 2 m und 70 cm, zum Beispiel FT8 auf 144,174 und 432,174 MHz. Sie erscheinen nur bei Geräten mit diesen Bändern; was ein Gerät nicht empfangen kann, steht nicht mehr in der Liste. Auf 70 cm fehlen FT4, JS8, RTTY, MFSK und Olivia, weil es dafür keine belegte Frequenz gibt. SSTV auf 70 cm ist üblicherweise FM, das Programm empfängt es dort nur.
 - Live-Betrieb, Karte „Speicher“: Suchlauf über die Kanäle der gewählten Auswahl (Alle, KW, 2 m, 70 cm). Er hält, sobald die Rauschsperre öffnet, wahlweise „bis Signalende“ (und 3 Sekunden danach) oder fest 3, 15 oder 30 Sekunden. „Überspringen“ oder ein Rechtsklick lässt einen Kanal dauerhaft aus. Der Suchlauf endet mit „Stopp“, Esc, einem Klick auf einen Kanal, beim Drehen am Gerät und beim Senden. Gesendet oder gespeichert wird dabei nichts. Mit simulierten Geräten geprüft, noch nicht am Funkgerät.
 - Live-Betrieb, Karte „Speicher“: Bei FM-Kanälen steht der gespeicherte Ton, zum Beispiel „T 88,5“ (Ton beim Senden), „TSQ 88,5“ (Tonsquelch) oder „DCS 023“. Der FT-991A gibt nur die Art heraus, nicht die Frequenz. Nach dem Update die Kanäle einmal neu lesen, der gemerkte Stand enthält die Töne noch nicht.
 - Betriebsarten DV (D-STAR) und WFM (UKW-Rundfunk, nur Empfang) beim IC-7110 und IC-705, AM-D beim IC-7110, IC-705 und IC-7300.
