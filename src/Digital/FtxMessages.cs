@@ -56,7 +56,9 @@ internal static class FtxLook
         return countries[m.From] = Countries.Of(m.From);
     }
 
+    /// <summary>Größe auf dem Bildschirm; im Bild hat jedes Feld immer 22 × 16 Punkte.</summary>
     internal static readonly Size FlagSize = new(Px(22), Px(16));
+    private static readonly Size FlagField = new(22, 16);
     private static readonly Lazy<Bitmap> flags = new(() =>
     {
         using var stream = typeof(FtxLook).Assembly.GetManifestResourceStream("Ft991aBackup.flaggen.png") ?? throw new InvalidOperationException("flaggen.png");
@@ -68,7 +70,7 @@ internal static class FtxLook
     internal static Rectangle? FlagAt(Country? country)
     {
         if (country?.FlagCode is not { Length: 2 } code) return null;
-        var r = new Rectangle(new Point((code[1] - 'A') * FlagSize.Width, (code[0] - 'A') * FlagSize.Height), FlagSize);
+        var r = new Rectangle(new Point((code[1] - 'A') * FlagField.Width, (code[0] - 'A') * FlagField.Height), FlagField);
         return flags.Value.GetPixel(r.X + r.Width / 2, r.Y + r.Height / 2).A > 0 ? r : null;
     }
 
