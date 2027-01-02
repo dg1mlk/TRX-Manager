@@ -20,7 +20,8 @@ namespace Ft991aBackup.Satellites
     internal sealed class PassDetail : Panel
     {
         private static readonly int Pad = Px(14), MinMap = Px(72), Values = Px(78);
-        private static readonly Font NameFont = new("Bahnschrift", 15f, FontStyle.Bold), FreqFont = new("Bahnschrift", 15f, FontStyle.Bold), Small = new("Segoe UI", 8.5f), Value = new("Segoe UI Semibold", 9.5f), Normal = new("Segoe UI", 9f);
+        private static readonly DigitCells FreqCells = new(new Font("Bahnschrift", 15f, FontStyle.Bold)); // läuft mit dem Doppler
+        private static readonly Font NameFont = new("Bahnschrift", 15f, FontStyle.Bold), Small = new("Segoe UI", 8.5f), Value = new("Segoe UI Semibold", 9.5f), Normal = new("Segoe UI", 9f);
         private const TextFormatFlags Line = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
 
         private readonly ModernCombo channels = new() { Margin = Padding.Empty };
@@ -199,6 +200,8 @@ namespace Ft991aBackup.Satellites
             int w = Width - 2 * Pad, y = Px(10);
             void Put(string text, Font f, Color c, int x, int top, int width, int height, TextFormatFlags more = 0) => TextRenderer.DrawText(g, text, f, new Rectangle(x, top, width, height), c, Line & ~(more == TextFormatFlags.Right ? TextFormatFlags.Left : 0) | more);
 
+            void PutFrequency(string text, Color c, int top) => FreqCells.Draw(g, text, Pad, top + (Px(28) - FreqCells.Height) / 2, c);
+
             bool runs = pass.Running(now), over = now >= pass.Set;
             string count = over ? L.T("vorbei") : runs ? L.F("noch {0}", Span(pass.Set - now)) : L.F("in {0}", Span(pass.Rise - now));
             int cw = TextRenderer.MeasureText(count, Value).Width;
@@ -234,7 +237,7 @@ namespace Ft991aBackup.Satellites
             Put(L.T("Empfang"), Small, t.Muted, Pad, FreqTop, Px(120), Px(15));
             string shift = L.F("Doppler {0} kHz", ((here - atSatellite) / 1000).ToString("+0.00;−0.00;0.00", CultureInfo.CurrentCulture));
             Put(shift, Small, tracking ? t.Success : t.Muted, Pad + Px(100), FreqTop, w - Px(100), Px(15), TextFormatFlags.Right);
-            Put((Math.Round(here / 10) / 1e5).ToString("0.00000", CultureInfo.CurrentCulture) + " MHz  " + channel.Mode, FreqFont, tracking ? t.Success : t.Text, Pad, FreqTop + Px(16), w, Px(28));
+            PutFrequency((Math.Round(here / 10) / 1e5).ToString("0.00000", CultureInfo.CurrentCulture) + " MHz  " + channel.Mode, tracking ? t.Success : t.Text, FreqTop + Px(16));
             if (Linear)
             {
                 Put(L.T("Stelle im Umsetzer"), Small, t.Muted, Pad, SliderTop, Px(150), Px(15));
@@ -247,7 +250,7 @@ namespace Ft991aBackup.Satellites
                 string state = tx.Sending ? L.F("sendet seit {0}", Span(tx.Since)) : tx.Ready ? L.T("bereit, Split an") : tx.Manual ? L.T("am Gerät selbst einstellen") : tx.Busy ? L.T("wird eingestellt …") : L.T("aus");
                 Put(L.T("Senden") + "  ·  " + state, Small, tx.Sending ? t.Danger : tx.Ready ? t.Success : t.Muted, Pad, SendTop, w - Px(110), Px(15));
                 Put(L.F("Doppler {0} kHz", (tx.Shift / 1000).ToString("+0.00;−0.00;0.00", CultureInfo.CurrentCulture)), Small, t.Muted, Pad + Px(100), SendTop, w - Px(100), Px(15), TextFormatFlags.Right);
-                Put((tx.Hz / 1e6).ToString("0.00000", CultureInfo.CurrentCulture) + " MHz  " + up.Mode, FreqFont, color, Pad, SendTop + Px(16), w, Px(28));
+                PutFrequency((tx.Hz / 1e6).ToString("0.00000", CultureInfo.CurrentCulture) + " MHz  " + up.Mode, color, SendTop + Px(16));
                 if (up.Tone > 0) Put(L.F("Ton {0}", SatUplink.ToneText(up.Tone)), Small, t.Muted, Pad + Px(100), SendTop + Px(22), w - Px(100), Px(16), TextFormatFlags.Right);
                 if (Trims)
                 {

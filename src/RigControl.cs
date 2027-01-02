@@ -260,11 +260,11 @@ namespace Ft991aBackup
             if (commas > 1) return 0;
             if (dots >= 2 && commas == 0 && unit == 0)
             {
-                // Geräteformat MHz.kHz.10Hz, z. B. 145.600.00
+                // Geräteformat MHz.kHz.10Hz, z. B. 145.600.00, oder mit einzelnen Hz 145.600.000 (FormatDial)
                 var p = s.Split('.');
-                if (p.Length != 3 || p[1].Length != 3 || p[2].Length > 2 || p[0].Length == 0) return 0;
+                if (p.Length != 3 || p[1].Length != 3 || p[2].Length > 3 || p[0].Length == 0) return 0;
                 if (!long.TryParse(p[0], out long mhz) || mhz >= MaxInputHz / 1000000) return 0;
-                return mhz * 1000000 + long.Parse(p[1]) * 1000 + long.Parse(p[2].PadRight(2, '0')) * 10;
+                return mhz * 1000000 + long.Parse(p[1]) * 1000 + long.Parse(p[2].PadRight(3, '0'));
             }
             if (commas == 1) s = s.Replace(".", "").Replace(',', '.'); // deutsch: Punkt = Tausender, Komma = Dezimal
             else if (dots > 1) return 0;
@@ -301,6 +301,13 @@ namespace Ft991aBackup
                 case "DATA-AM": return 'Z'; // IC-7300, IC-705, IC-7110
                 default: return '\0';
             }
+        }
+
+        /// <summary>Wie am Gerät: MHz.kHz.10 Hz, z. B. 145.625.00. Einzelne Hz stehen als dritte Ziffer dahinter, damit beim Einstellen nichts verloren geht.</summary>
+        public static string FormatDial(long hz)
+        {
+            long rest = hz % 1000;
+            return hz / 1000000 + "." + (hz / 1000 % 1000).ToString("000") + "." + (rest % 10 == 0 ? (rest / 10).ToString("00") : rest.ToString("000"));
         }
 
         public static string FormatMHz(long hz)

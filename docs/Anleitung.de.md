@@ -111,7 +111,7 @@ Oben im Fenster zeigt das Programm laufend den Zustand des Geräts:
   - **MIC GAIN**: Mikrofonverstärkung. Beide Regler lassen sich auch während des Sendens verstellen.
 
 **Frequenz und Betriebsart direkt in der Anzeige:**
-- **Klick auf die Frequenz** öffnet ein Eingabefeld. Eingabe z. B. `7074` (kHz), `7,074` oder `145.500` (MHz), `14.230,5` (kHz) oder mit Einheit (`7074 kHz`). **Enter** stellt ein, **Esc** bricht ab.
+- **Klick auf die Frequenz** öffnet ein Eingabefeld. Eingabe z. B. `7074` (kHz), `7,074` oder `145.500` (MHz), `145.500.00` (wie angezeigt), `14.230,5` (kHz) oder mit Einheit (`7074 kHz`). **Enter** stellt ein, **Esc** bricht ab.
 - **Mausrad über einer Ziffer** stimmt in deren Schritt ab – über der letzten Ziffer 10 Hz, über den kHz-Stellen 1, 10 oder 100 kHz usw. Neben den Ziffern gilt 1 kHz.
 - **Klick auf die Betriebsart** (rechts, mit ▾) öffnet die Auswahl. Angeboten wird nur, was das Gerät kann, mit den Namen vom Gerät:
   - FT-991A: LSB, USB, CW-U, CW-L, FM, FM-N, AM, AM-N, RTTY-LSB, RTTY-USB, DATA-LSB, DATA-USB, DATA-FM, C4FM.
