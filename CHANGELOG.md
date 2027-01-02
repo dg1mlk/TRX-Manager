@@ -2,6 +2,11 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … bis 0.0.18, ab dann zweistellig: 0.19, 0.20, …
 
+## [Unveröffentlicht]
+
+### Neu
+- FT8/FT4 und JS8: Steht die Maus auf der Flagge einer Kachel, erscheint der Name des Landes in der eingestellten Sprache.
+
 ## [0.24] – 2027-01-01
 
 ### Hinweis

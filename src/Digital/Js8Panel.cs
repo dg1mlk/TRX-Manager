@@ -361,6 +361,8 @@ internal sealed class Js8Stations : Control
     private readonly Js8Log log;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 5000 };
     private Js8Station[] order = [];
+    private readonly TileTip tip;
+    private Point? mouse;
     private int hover = -1, page;
     private bool overMore;
 
@@ -378,7 +380,8 @@ internal sealed class Js8Stations : Control
         timer.Tick += (_, _) => Renew();
         VisibleChanged += (_, _) => { timer.Enabled = Visible; Renew(); };
         SizeChanged += (_, _) => Renew();
-        new ModernTip { InitialDelay = 1500, ReshowDelay = 1500, AutoPopDelay = 4000 }.SetToolTip(this, L.T("Klick wählt die Station für das Gespräch. Das Mausrad blättert."));
+        tip = new TileTip(this);
+        UpdateTip();
     }
 
     private int Columns => Math.Max(1, (Width - 2 * Inset + Gap) / (MinTileWidth + Gap));
@@ -399,7 +402,25 @@ internal sealed class Js8Stations : Control
         var sorted = log.Stations.OrderByDescending(s => s.Call == log.Partner).ThenByDescending(s => s.Last).ThenBy(s => s.Call, StringComparer.Ordinal);
         order = hover < 0 ? [.. sorted] : [.. order.Where(log.Stations.Contains), .. sorted.Except(order)];
         page = Math.Min(page, Pages - 1);
+        UpdateTip();
         Invalidate();
+    }
+
+    /// <summary>Hinweis zur Stelle unter der Maus: auf der Flagge das Land, sonst die Bedienung.</summary>
+    private void UpdateTip()
+    {
+        int at = mouse is { } p ? At(p) : -1;
+        tip.Show(at, L.T("Klick wählt die Station für das Gespräch. Das Mausrad blättert."), at >= 0 ? FtxLook.LandAt(Shown(at)!.Land, TileFlag(Tile(at)), mouse!.Value) : null);
+    }
+
+    private static Point TileFlag(Rectangle tile) => new(tile.X + 14, tile.Y + 8);
+
+    /// <summary>Für den Selbsttest: Maus auf die Flagge oder rechts davon auf die Kachel stellen; liefert den Hinweis.</summary>
+    internal string TestTip(int i, bool flag)
+    {
+        var p = TileFlag(Tile(i));
+        OnMouseMove(new MouseEventArgs(MouseButtons.None, 0, p.X + (flag ? 5 : 60), p.Y + 5, 0));
+        return tip.Text;
     }
 
     private int At(Point p)
@@ -408,7 +429,7 @@ internal sealed class Js8Stations : Control
         return -1;
     }
 
-    private void Turn(int step) { page = (page + step + Pages) % Pages; Invalidate(); }
+    private void Turn(int step) { page = (page + step + Pages) % Pages; UpdateTip(); Invalidate(); }
 
     protected override void OnMouseWheel(MouseEventArgs e)
     {
@@ -420,6 +441,8 @@ internal sealed class Js8Stations : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        mouse = e.Location;
+        UpdateTip();
         int at = At(e.Location);
         bool more = Pages > 1 && More.Contains(e.Location);
         if (at == hover && more == overMore) return;
@@ -428,7 +451,7 @@ internal sealed class Js8Stations : Control
         Invalidate();
     }
 
-    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); (hover, overMore) = (-1, false); Renew(); }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); mouse = null; (hover, overMore) = (-1, false); Renew(); }
 
     protected override void OnMouseClick(MouseEventArgs e)
     {
@@ -460,7 +483,7 @@ internal sealed class Js8Stations : Control
         string snr = s.Snr.ToString("+0;-0;0", CultureInfo.InvariantCulture);
         int right = r.Right - 12, snrWidth = FtxLook.Width(g, snr, FtxLook.Bold), left = r.X + 14;
         FtxLook.Text(g, snr, FtxLook.Bold, new Rectangle(right - snrWidth, r.Y + 5, snrWidth + 1, 22), t.Text);
-        if (FtxLook.FlagAt(s.Land) is { } flag) { FtxLook.Flag(g, flag, left, r.Y + 8); left += FtxLook.FlagSize.Width + 7; }
+        if (FtxLook.FlagAt(s.Land) is { } flag) { FtxLook.Flag(g, flag, TileFlag(r)); left += FtxLook.FlagSize.Width + 7; }
         FtxLook.Text(g, s.Call, FtxLook.Title, new Rectangle(left, r.Y + 3, right - snrWidth - 6 - left, 26), color);
         string when = Age(TimeSync.UtcNow - s.Last), what = talk ? L.T("im Gespräch") : s.CallsCq ? L.T("ruft CQ") + (s.Grid.Length > 0 ? " · " + s.Grid : "") : s.Land?.Name ?? s.Grid;
         int y = r.Y + 27 + (r.Height - MinTile) / (r.Height >= ThreeLines ? 2 : 3), whenWidth = FtxLook.Width(g, when, FtxLook.Small);
@@ -470,7 +493,7 @@ internal sealed class Js8Stations : Control
 
     internal static string Age(TimeSpan age) => age.TotalSeconds < 60 ? L.T("jetzt") : L.F("vor {0} min", (int)age.TotalMinutes);
 
-    protected override void Dispose(bool disposing) { if (disposing) timer.Dispose(); base.Dispose(disposing); }
+    protected override void Dispose(bool disposing) { if (disposing) { timer.Dispose(); tip.Dispose(); } base.Dispose(disposing); }
 }
 
 /// <summary>Gespräch mit der gewählten Station: übliche Texte als Knöpfe, darunter der Verlauf, neueste unten.</summary>
