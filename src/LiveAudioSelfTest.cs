@@ -33,11 +33,13 @@ namespace Ft991aBackup
                 Speak();
                 Ends();
                 Burst();
+                DtmfTones();
+                DtmfStore();
                 Repeater();
                 Meters();
                 Tones();
-                if (OperatingSystem.IsWindows()) { ScopePanel(); AudioPanel(); NothingCut(); }
-                output.WriteLine("Live-Reiter: Referenz-Automatik, Ton am PC, PTT (Datenmodus, Nachlauf, Abbruch, Sperren), Rufton, CTCSS OK");
+                if (OperatingSystem.IsWindows()) { ScopePanel(); AudioPanel(); DtmfKeypad(); NothingCut(); }
+                output.WriteLine("Live-Reiter: Referenz-Automatik, Ton am PC, PTT (Datenmodus, Nachlauf, Abbruch, Sperren), Rufton, CTCSS, DTMF OK");
                 return true;
             }
             catch (Exception ex) { output.WriteLine("Live-Reiter Ton/Referenz: FEHLER " + ex); return false; }
@@ -354,6 +356,118 @@ namespace Ft991aBackup
             Check("4AB".All(m => Plan(m) is { Error: null, Mode: 'A' }) && "12357".All(m => Plan(m).Error != null), "Rufton: Betriebsarten");
         }
 
+        /// <summary>DTMF aus dem gesendeten Ton zurücklesen, wie ein Relais es tut: alle 10 ms das stärkste Paar. Ergebnis je Zeichen mit Ton und Pause danach in ms.</summary>
+        private static List<(char Key, int Tone, int Pause)> Decode(IReadOnlyList<short> audio)
+        {
+            const int Step = 480;
+            double[] low = [697, 770, 852, 941], high = [1209, 1336, 1477, 1633];
+            var found = new List<(char Key, int Tone, int Pause)>();
+            for (int at = 0; at + Step <= audio.Count; at += Step)
+            {
+                double Part(double hz)
+                {
+                    double a = 0, b = 0;
+                    for (int i = 0; i < Step; i++) { double w = 2 * Math.PI * hz * i / 48000; a += audio[at + i] * Math.Cos(w); b += audio[at + i] * Math.Sin(w); }
+                    return 2 * Math.Sqrt(a * a + b * b) / Step;
+                }
+                var l = low.Select(Part).ToArray();
+                var h = high.Select(Part).ToArray();
+                bool tone = l.Max() > 3000 && h.Max() > 3000;
+                char key = tone ? "123A456B789C*0#D"[Array.IndexOf(l, l.Max()) * 4 + Array.IndexOf(h, h.Max())] : '\0';
+                if (tone && found.Count > 0 && found[^1].Key == key && found[^1].Pause == 0) found[^1] = (key, found[^1].Tone + 10, 0);
+                else if (tone) found.Add((key, 10, 0));
+                else if (found.Count > 0) found[^1] = found[^1] with { Pause = found[^1].Pause + 10 };
+            }
+            return found;
+        }
+
+        private static void DtmfTones()
+        {
+            Check(Dtmf.Clean(" 12-3a #* x") == "123A#*" && Dtmf.Clean(new string('5', 50)).Length == Dtmf.MaxLength && Dtmf.Pair('1') == (697, 1209) && Dtmf.Pair('0') == (941, 1336) && Dtmf.Pair('D') == (941, 1633) && Dtmf.Pair('9') == (852, 1477), "DTMF: Zeichen oder Tonpaare");
+            var sim = Radio(CivMode.Fm, false, 145600000);
+            sim.MemoryMode = true; sim.Shift = 0x11;
+            var live = Live(sim);
+            try
+            {
+                var sent = new List<short>();
+                int wrong = 0;
+                var voice = new VoiceTransmitter(live.TransmitAsync, () => block =>
+                {
+                    lock (sent) sent.AddRange(block);
+                    if (!sim.Transmitting || !sim.Data || block.Length != IcomNetCivPort.TxBlock) Interlocked.Increment(ref wrong);
+                });
+                int Keyed() => sim.Written.ToArray().Count(w => w == "1C 00 01");
+                short[] Take() { lock (sent) { var all = sent.ToArray(); sent.Clear(); return all; } }
+
+                foreach (int ms in new[] { Dtmf.NormalMs, Dtmf.SlowMs })
+                {
+                    string code = ms == Dtmf.NormalMs ? "123A456B789C*0#D" : "1155";
+                    var done = voice.SendDtmfAsync(code, ms);
+                    Check(SpinWait.SpinUntil(() => voice.DtmfNow is { Number: 2 } now && now.Count == code.Length, 5000) && !voice.DtmfWhileTalking("1", ms) && !voice.CallWhileTalking() && voice.CallLeft == 0, "DTMF: Anzeige, oder ein zweiter Ton mischt sich ein");
+                    Check(done.Wait(9000) && done.Result is { WasKeyed: true, Error: null, MayStillTransmit: false }, "DTMF endet nicht von selbst: " + (done.IsCompleted ? done.Result.Error : "sendet noch"));
+                    var audio = Take();
+                    var heard = Decode(audio);
+                    Check(string.Concat(heard.Select(x => x.Key)) == code, $"DTMF: gesendet {code}, gehört {string.Concat(heard.Select(x => x.Key))}");
+                    Check(heard.All(x => x.Tone >= ms - 20 && x.Tone <= ms) && heard.SkipLast(1).All(x => x.Pause >= ms && x.Pause <= ms + 20), "DTMF: Töne und Pausen ungleich lang");
+                    Check(audio.Take((int)(Dtmf.LeadSeconds * 48000)).All(v => v == 0) && audio.Max(v => Math.Abs((int)v)) is > 20000 and < 23400, "DTMF: Vorlauf oder Pegel");
+                    Check(sim is { Transmitting: false, Data: false, Mode: CivMode.Fm, FrequencyHz: 145600000, Shift: 0x11 } && voice.DtmfNow == null, "DTMF: Betriebsart nicht zurückgestellt");
+                }
+
+                var cut = voice.SendDtmfAsync(new string('7', Dtmf.MaxLength), Dtmf.SlowMs);
+                Check(SpinWait.SpinUntil(() => voice.DtmfNow is { Number: > 1 }, 5000) && voice.Abort() && cut.Wait(1000) && !sim.Transmitting, "DTMF: Abbruch zu langsam");
+                Take();
+
+                using (var talker = new Talker(voice))
+                {
+                    var talk = voice.SendAsync();
+                    Check(SpinWait.SpinUntil(() => voice.Keyed, 5000) && voice.DtmfWhileTalking("4", 100) && voice.DtmfWhileTalking("2", 100), "DTMF während PTT");
+                    Check(SpinWait.SpinUntil(() => voice.DtmfNow == null, 5000) && voice.DtmfWhileTalking("#", 100) && SpinWait.SpinUntil(() => voice.DtmfNow == null, 5000), "DTMF während PTT: dritte Taste");
+                    Thread.Sleep(200);
+                    Check(voice.Active && sim.Transmitting, "DTMF beendet laufendes PTT");
+                    voice.Finish();
+                    Check(talk.Wait(4000), "PTT nach DTMF");
+                }
+                var mixed = Take().Reverse().SkipWhile(v => v == 0).Reverse().ToArray();
+                Check(string.Concat(Decode(mixed).Select(x => x.Key)) == "42#" && mixed[^1] == 4321, "DTMF während PTT: falsche Zeichen oder Mikrofon kommt nicht zurück");
+
+                int before = Keyed();
+                Check(voice.SendDtmfAsync("", 100).Result is { WasKeyed: false, Error: not null }, "DTMF: leere Folge");
+                sim.MemoryMode = false; sim.Shift = 0x10;
+                sim.Mode = CivMode.Usb; sim.FrequencyHz = 14200000;
+                Check(voice.SendDtmfAsync("1", 100).GetAwaiter().GetResult() is { WasKeyed: false, Error: { } why } && why.Contains("DTMF"), "DTMF in USB");
+                sim.Mode = CivMode.Fm; sim.FrequencyHz = 150000000;
+                Check(voice.SendDtmfAsync("1", 100).GetAwaiter().GetResult() is { WasKeyed: false, Error: not null }, "DTMF außerhalb der Bänder");
+                sim.FrequencyHz = 145600000;
+                TxGuard.SetCallsign("");
+                Check(voice.SendDtmfAsync("1", 100).GetAwaiter().GetResult() is { WasKeyed: false, Error: not null }, "DTMF ohne Rufzeichen");
+                TxGuard.SetCallsign("DL0TST");
+                Check(wrong == 0 && Keyed() == before && NothingStored(sim), "DTMF: trotz Sperre getastet oder Speicher geschrieben");
+            }
+            finally { live.Stop(); }
+        }
+
+        private static void DtmfStore()
+        {
+            string file = Path.Combine(Path.GetTempPath(), "trx-dtmf-" + Guid.NewGuid().ToString("N") + ".txt");
+            try
+            {
+                var a = new DtmfMemory(file);
+                a.Load();
+                Check(a.Entries.Count == 0 && a.ToneMs == Dtmf.NormalMs, "DTMF-Speicher: nicht leer");
+                a.Add(" Echo¦link ", "12#");
+                var b = new DtmfMemory(file); // zweites Fenster
+                b.Add("Relais", "*9");
+                b.SetSlow(true);
+                a.Add("echolink", "13#");
+                b.Load();
+                Check(b.ToneMs == Dtmf.SlowMs && b.Entries.SequenceEqual([("echolink", "13#"), ("Relais", "*9")]), "DTMF-Speicher: " + string.Join("|", b.Entries));
+                a.Remove("echolink");
+                b.Load();
+                Check(b.Entries.Count == 1 && b.ToneMs == Dtmf.SlowMs, "DTMF-Speicher: löschen");
+            }
+            finally { File.Delete(file); }
+        }
+
         /// <summary>PTT: Leistung, SWR und ALC kommen an, auch mit verlorenen Antworten; ohne Leistung gibt es einen Hinweis (Befund DG1MLK 2027-01-02).</summary>
         private static void Meters()
         {
@@ -529,7 +643,7 @@ namespace Ft991aBackup
                             Check(lowest <= window.Bottom + 1, at + $"der Bildlauf endet {lowest - window.Bottom} Bildpunkte zu früh");
                             functions.AutoScrollPosition = System.Drawing.Point.Empty;
                             if (audio == null || !network) continue;
-                            var all = new Control[] { audio.Output, audio.Volume, audio.Microphone, audio.Gain, audio.Key, audio.Call, audio.Ctcss, audio.Tone }.Where(c => c.Visible)
+                            var all = new Control[] { audio.Output, audio.Volume, audio.Microphone, audio.Gain, audio.Key, audio.Call, audio.Ctcss, audio.Tone, audio.DtmfKey, audio.Dtmf }.Where(c => c.Visible)
                                 .Concat(page.Sliders).Select(c => (c, r: c.RectangleToScreen(c.ClientRectangle))).ToArray();
                             for (int i = 0; i < all.Length; i++)
                                 for (int k = i + 1; k < all.Length; k++)
@@ -655,6 +769,93 @@ namespace Ft991aBackup
             sim.Mode = CivMode.Usb; sim.FrequencyHz = 14200000;
         }
 
+        /// <summary>DTMF-Tastatur als Karte und im kleinen Fenster: eintippen, senden, sofort senden bei PTT, Stopp.</summary>
+        private static void DtmfKeypad()
+        {
+            RigProfiles.Current = RigProfiles.Ic7110;
+            IcomNetAudio.Selected = true;
+            var sim = Radio(CivMode.Fm, false, 145600000);
+            var live = Live(sim);
+            LiveFuncStrip.Controller = () => live;
+            var sent = new List<short>();
+            string Heard() { lock (sent) { string keys = string.Concat(Decode(sent).Select(x => x.Key)); sent.Clear(); return keys; } }
+            var microphone = new PcMicrophone((device, token, started, samples) =>
+            {
+                started(48000);
+                while (!token.WaitHandle.WaitOne(10)) samples(Enumerable.Repeat((short)3000, 480).ToArray());
+            });
+            // Ohne laufende Nachrichtenschleife nimmt DoEvents den Kontext wieder weg, dann liefe das Ende von „Senden“ in einem fremden Thread statt wie im Programm im Fenster-Thread
+            var before = SynchronizationContext.Current;
+            bool install = WindowsFormsSynchronizationContext.AutoInstall;
+            WindowsFormsSynchronizationContext.AutoInstall = false;
+            using var ui = new WindowsFormsSynchronizationContext();
+            SynchronizationContext.SetSynchronizationContext(ui);
+            using var form = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Width = 900, Height = 500 };
+            using var panel = new LiveAudioPanel(microphone, () => block => { lock (sent) sent.AddRange(block); }, () => [new AudioInputDevice(3, "Headset")], () => [], new LiveAudioSettings(null), new DtmfMemory(null));
+            try
+            {
+                form.Controls.Add(panel);
+                form.Show();
+                panel.SetConnected(true);
+                void Mode(char mode) { panel.ShowStatus(new RadioStatus { Valid = true, Mode = mode, State = '0' }); Application.DoEvents(); }
+                MouseButton Key(char c) => panel.Dtmf.Keys.Single(k => k.Text == c.ToString());
+                bool Ready() => Until(() => !sim.Transmitting && !panel.Sending && panel.Key.Shown == PttKey.State.Ready && panel.Dtmf.Send.Kind == ButtonKind.Primary);
+                panel.Width = 1110;
+                Mode('2');
+                Check(Until(() => panel.Key.Enabled && !panel.DtmfKey.Visible && !panel.Dtmf.Visible) && panel.Column(1110) == 555, "DTMF: außerhalb von FM zu sehen");
+                Mode('4');
+                Check(Until(() => panel.Dtmf.Visible && !panel.DtmfKey.Visible) && panel.Column(1110) < 440, "DTMF: Karte fehlt in FM");
+                Check(!panel.Dtmf.Send.Enabled, "DTMF: Senden ohne Folge möglich");
+                foreach (char c in "12#") Key(c).Press();
+                Check(panel.Dtmf.Code.Text == "12#" && !live.Transmitting && !Until(() => sim.Transmitting, 300), "DTMF: Taste sendet ohne PTT");
+                panel.Dtmf.Erase.Press();
+                panel.Dtmf.Code.Text += " a-5x";
+                Check(panel.Dtmf.Code.Text == "12A5" && Until(() => panel.Dtmf.Send.Enabled), "DTMF: Eingabe nicht bereinigt: " + panel.Dtmf.Code.Text);
+                panel.Dtmf.Send.Press();
+                Check(Until(() => sim.Transmitting && panel.Dtmf.Send.Kind == ButtonKind.Danger && !Key('1').Enabled) && Until(() => Key('A').Kind == ButtonKind.Primary), "DTMF: Senden oder Anzeige");
+                Check(Ready() && Heard() == "12A5" && Key('1').Enabled && panel.Dtmf.Code.Text == "12A5", "DTMF: falsche Folge gesendet");
+
+                panel.Dtmf.Send.Press();
+                Check(Until(() => sim.Transmitting), "DTMF vor Stopp");
+                panel.Dtmf.Send.Press();
+                Check(Ready() && Heard().Length < 4, "DTMF: Stopp");
+
+                panel.Microphone.SelectedIndex = 1;
+                panel.Key.Press();
+                Check(Until(() => sim.Transmitting && panel.Key.Shown == PttKey.State.Sending), "DTMF: PTT");
+                Key('7').Press(); Key('8').Press();
+                Check(Until(() => Key('8').Kind == ButtonKind.Primary) && Until(() => Key('8').Kind == ButtonKind.Normal) && sim.Transmitting && panel.Dtmf.Code.Text == "12A5", "DTMF: Taste bei PTT");
+                panel.Key.Press();
+                Check(Ready() && Heard() == "78", "DTMF: bei PTT falsche Zeichen");
+
+                panel.Width = 860;
+                Check(Until(() => panel.DtmfKey.Visible && panel.DtmfKey.Enabled && !panel.Dtmf.Visible) && panel.Column(860) == 430, "DTMF: Knopf im schmalen Fenster fehlt");
+                panel.DtmfKey.Press();
+                Check(Until(() => panel.DtmfPopup.Visible && panel.Dtmf.Visible) && panel.Dtmf.Code.Text == "12A5" && panel.DtmfPopup.Bottom <= panel.Key.PointToScreen(System.Drawing.Point.Empty).Y + panel.Key.Height + panel.DtmfPopup.Height, "DTMF: kleines Fenster");
+                foreach (Control c in panel.Dtmf.Controls) Check(panel.Dtmf.ClientRectangle.Contains(c.Bounds) && panel.DtmfPopup.ClientRectangle.Contains(panel.Dtmf.Bounds), $"DTMF: {c.GetType().Name} „{c.Text}“ ragt heraus");
+                panel.Dtmf.Send.Press();
+                Check(Until(() => sim.Transmitting), "DTMF: kleines Fenster sendet nicht");
+                form.Activate(); // vom kleinen ins Hauptfenster: weiter senden
+                Check(!Until(() => !sim.Transmitting, 300), "DTMF: Wechsel ins Hauptfenster bricht ab");
+                Check(Ready() && Heard() == "12A5", "DTMF: aus dem kleinen Fenster falsche Folge");
+                panel.Dtmf.Send.Press();
+                Check(Until(() => sim.Transmitting), "DTMF vor dem Schließen");
+                panel.DtmfPopup.Close();
+                Check(Ready() && !panel.DtmfPopup.Visible && !panel.DtmfPopup.IsDisposed, "DTMF: Fenster geschlossen, sendet weiter");
+                panel.DtmfKey.Press();
+                Check(Until(() => panel.DtmfPopup.Visible), "DTMF: Fenster öffnet kein zweites Mal");
+                panel.Width = 1110;
+                Check(Until(() => !panel.DtmfPopup.Visible && panel.Dtmf.Visible && panel.Dtmf.FindForm() == form), "DTMF: im breiten Fenster nicht zurück in die Karte");
+                Heard();
+                panel.Dtmf.Send.Press();
+                Check(Until(() => sim.Transmitting), "DTMF vor dem Reiterwechsel");
+                panel.Visible = false;
+                Check(Until(() => !sim.Transmitting && !live.Transmitting), "DTMF: Reiter gewechselt, sendet weiter");
+                Check(NothingStored(sim), "DTMF: Speicher oder Menü geschrieben");
+            }
+            finally { live.Stop(); form.Close(); SynchronizationContext.SetSynchronizationContext(before); WindowsFormsSynchronizationContext.AutoInstall = install; }
+        }
+
         private static void AudioPanel()
         {
             RigProfiles.Current = RigProfiles.Ic7110;
@@ -680,12 +881,13 @@ namespace Ft991aBackup
                 form.Controls.Add(panel);
                 form.Controls.Add(field);
                 form.Show();
-                foreach (int width in new[] { 1180, 1000, 600, -1180, -1000, -600 }) // negativ: in FM, mit der Zeile „Relais“
+                foreach (int width in new[] { 1180, 1000, 600, -1180, -1100, -1000, -860, -770, -600, -440 }) // negativ: in FM, mit der Zeile „Relais“
                 {
                     form.Width = Math.Abs(width);
                     panel.ShowStatus(new RadioStatus { Valid = true, Mode = width < 0 ? '4' : '2', State = '0' });
                     panel.ShowValue(RelayTone.KindKey, "0");
                     Application.DoEvents();
+                    Check(width > 0 || panel.Dtmf.Visible != panel.DtmfKey.Visible, $"Breite {width}: DTMF weder als Karte noch als Knopf");
                     foreach (var card in panel.Controls.Cast<Control>())
                         foreach (Control c in card.Controls) Check(card.ClientRectangle.Contains(c.Bounds), $"Ton am PC, Breite {width}: {c.GetType().Name} ragt aus der Karte");
                     Check(panel.Call.Visible == width < 0 && panel.Ctcss.Visible == width < 0 && panel.Tone.Visible == width < 0, $"Breite {width}: Zeile „Relais“ falsch sichtbar");

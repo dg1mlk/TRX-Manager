@@ -28,8 +28,8 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
     private TxJob? job;
     private Action<short[]>? link;
     private bool keyed, ending;
-    /// <summary>Werte des Ruftons, die noch zu senden sind.</summary>
-    private int call;
+    /// <summary>Rufton oder DTMF-Folge, die gerade statt des Mikrofons hinausgeht; null = nichts.</summary>
+    private ToneClip? clip;
     private string? error;
     private long lastBlock;
     private RateConverter? converter;
@@ -43,7 +43,24 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
     internal string? Notice { get; private set; }
 
     /// <summary>So lange geht noch der Rufton hinaus, 0 = keiner.</summary>
-    internal double CallLeft { get { lock (gate) return job is null || ending ? 0 : call / (double)IcomNetAudio.SampleRate; } }
+    internal double CallLeft { get { lock (gate) return job is null || ending || clip is not { IsDtmf: false } ? 0 : clip.SecondsLeft; } }
+
+    /// <summary>DTMF geht gerade hinaus: Nummer des Zeichens (0 = noch keins), Anzahl und das Zeichen, das zu hören ist ('\0' = Pause). null = kein DTMF.</summary>
+    internal (int Number, int Count, char Key)? DtmfNow
+    {
+        get { lock (gate) return job is null || ending || clip is not { IsDtmf: true } ? null : (clip.Progress.Number, clip.Progress.Count, clip.Sounding); }
+    }
+
+    /// <summary>DTMF, während PTT läuft: ersetzt so lange das Mikrofon. Weitere Zeichen hängen sich an. false = es läuft kein PTT, es endet gerade oder der Rufton ist dran.</summary>
+    internal bool DtmfWhileTalking(string code, int ms)
+    {
+        lock (gate)
+        {
+            if (job is null || ending || job.ToneBurst || code.Length == 0 || clip is { IsDtmf: false }) return false;
+            if (clip is null) clip = ToneClip.Code(code, ms, false); else clip.Append(code, ms);
+            return true;
+        }
+    }
 
     /// <summary>Rufton 1750 Hz: Läuft PTT schon, ersetzt er so lange das Mikrofon, sonst ein eigener kurzer Durchgang ohne Mikrofon.</summary>
     internal bool CallWhileTalking()
@@ -51,14 +68,24 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
         lock (gate)
         {
             if (job is null || ending || job.ToneBurst) return false;
-            call = (int)(CallSeconds * IcomNetAudio.SampleRate);
+            clip = ToneClip.Call();
             return true;
         }
     }
 
     /// <summary>Senden bis Stop. Der Task endet immer mit einem Ergebnis, nie mit einer Ausnahme.</summary>
     /// <param name="repeaterCall">nur der Rufton, danach von selbst zurück auf Empfang</param>
-    internal async Task<TxResult> SendAsync(bool repeaterCall = false)
+    internal Task<TxResult> SendAsync(bool repeaterCall = false) => repeaterCall ? SendAsync(TxJob.RepeaterCall(), ToneClip.Call()) : SendAsync(TxJob.PcVoice(), null);
+
+    /// <summary>Eine DTMF-Folge senden, ohne Mikrofon, danach von selbst zurück auf Empfang.</summary>
+    internal Task<TxResult> SendDtmfAsync(string code, int ms)
+    {
+        if (code.Length == 0) return Task.FromResult(new TxResult { Error = L.T("Zuerst eine DTMF-Folge eingeben.") });
+        var tones = ToneClip.Code(code, ms, true);
+        return SendAsync(TxJob.Dtmf(tones.SecondsLeft), tones);
+    }
+
+    private async Task<TxResult> SendAsync(TxJob next, ToneClip? tones)
     {
         TxJob mine;
         lock (gate)
@@ -67,13 +94,13 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
             if (!TxGuard.TxEnabled) return new TxResult { Error = L.T("Senden gesperrt – kein gültiges Rufzeichen eingegeben.") };
             try { link = openLink(); }
             catch (Exception ex) { return new TxResult { Error = ex.Message }; }
-            job = mine = repeaterCall ? TxJob.RepeaterCall() : TxJob.PcVoice();
-            call = repeaterCall ? (int)(CallSeconds * IcomNetAudio.SampleRate) : 0;
+            job = mine = next;
+            clip = tones;
             (keyed, ending, error, converter) = (false, false, null, null);
             pending.Clear();
             Notice = null;
             mine.Notice = text => { lock (gate) if (job == mine) Notice = text; };
-            mine.Keyed = () => { lock (gate) { if (job != mine) return; keyed = true; lastBlock = Environment.TickCount64; } if (repeaterCall) _ = Task.Run(() => PlayCall(mine)); };
+            mine.Keyed = () => { lock (gate) { if (job != mine) return; keyed = true; lastBlock = Environment.TickCount64; } if (tones != null) _ = Task.Run(() => PlayTones(mine)); };
         }
         try
         {
@@ -86,7 +113,7 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
             return result;
         }
         catch (Exception ex) { mine.Release(); return new TxResult { Error = ex.Message, WasKeyed = Keyed }; }
-        finally { lock (gate) { job = null; link = null; keyed = false; call = 0; pending.Clear(); } }
+        finally { lock (gate) { job = null; link = null; keyed = false; clip = null; pending.Clear(); } }
     }
 
     /// <summary>Taste losgelassen: das letzte Wort noch hinausgehen lassen. Wurde noch nicht getastet, wird gar nicht gesendet.</summary>
@@ -126,13 +153,13 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
             if (converter is null || converter.From != rate) converter = new RateConverter(rate, IcomNetAudio.SampleRate);
             int from = pending.Count;
             converter.Convert(samples, pending);
-            for (int i = from; i < pending.Count && call > 0; i++) pending[i] = NextCall();
+            for (int i = from; i < pending.Count && clip != null; i++) pending[i] = NextTone();
             Flush();
         }
     }
 
-    /// <summary>Den Rufton im Takt der PC-Uhr hinausgeben, 80 ms im Voraus wie bei den digitalen Betriebsarten.</summary>
-    private void PlayCall(TxJob mine)
+    /// <summary>Rufton oder DTMF-Folge im Takt der PC-Uhr hinausgeben, 80 ms im Voraus wie bei den digitalen Betriebsarten.</summary>
+    private void PlayTones(TxJob mine)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         for (int at = 0; ; at += IcomNetCivPort.TxBlock)
@@ -142,9 +169,9 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
             lock (gate)
             {
                 if (job != mine || !keyed || ending) return;
-                if (call <= 0) break;
+                if (clip == null) break;
                 lastBlock = Environment.TickCount64;
-                for (int i = 0; i < IcomNetCivPort.TxBlock; i++) pending.Add(NextCall());
+                for (int i = 0; i < IcomNetCivPort.TxBlock; i++) pending.Add(NextTone());
                 Flush();
             }
         }
@@ -153,13 +180,13 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
         Finish();
     }
 
-    /// <summary>Nächster Wert des Ruftons, Anfang und Ende 5 ms weich.</summary>
-    private short NextCall()
+    /// <summary>Nächster Wert des Tons; nach dem letzten ist wieder das Mikrofon dran.</summary>
+    private short NextTone()
     {
-        if (call <= 0) return 0;
-        int total = (int)(CallSeconds * IcomNetAudio.SampleRate), at = total - call--;
-        double edge = Math.Min(1, Math.Min(at, total - 1 - at) / (0.005 * IcomNetAudio.SampleRate));
-        return (short)(32767 * Math.Pow(10, CallDb / 20) * edge * Math.Sin(2 * Math.PI * CallHz * at / IcomNetAudio.SampleRate));
+        if (clip == null) return 0;
+        short value = clip.Next();
+        if (clip.Done) clip = null;
+        return value;
     }
 
     private void Flush()

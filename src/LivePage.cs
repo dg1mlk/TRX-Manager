@@ -419,7 +419,7 @@ namespace Ft991aBackup
         private void SizeCards()
         {
             // Spaltenbreite minus Außenabstand (8) und Innenabstand (2 × 10) der Gruppenkarte
-            int room = audio == null ? right.ClientSize.Width - SystemInformation.VerticalScrollBarWidth : BesideAudio ? area.Width / 2 : area.Width;
+            int room = audio == null ? right.ClientSize.Width - SystemInformation.VerticalScrollBarWidth : BesideAudio ? audio.Column(area.Width) : area.Width;
             int columns = Math.Max(1, Math.Min(cards.Count, room / (Px(150) + Px(8) + Px(20) + Px(4)))); // im schmalen Fenster Karten untereinander, statt sie abzuschneiden
             if (groups.ColumnCount != columns)
             {
@@ -1005,6 +1005,7 @@ namespace Ft991aBackup
             right.Controls.SetChildIndex(area, 0); // zuerst in der Liste = zuletzt angedockt = ganz unten
             audio = panel;
             panel.OfferedChanged += inner_resize;
+            panel.ColumnsChanged += inner_resize;
             panel.SizeChanged += (s, e) => PlaceAudio();
             area.Resize += (s, e) => inner_resize();
             inner_resize();
