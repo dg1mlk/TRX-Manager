@@ -337,6 +337,7 @@ namespace Ft991aBackup
         private RadioStatus status;
         private string modeText = "", filter = "";
         private readonly Font big = new Font("Bahnschrift SemiBold", 22f);
+        private readonly DigitCells cells;
         private readonly Font small = new Font("Bahnschrift", 9f);
         private readonly Font tag = new Font("Bahnschrift SemiBold", 8.5f);
         /// <summary>Für lange Betriebsarten wie „DATA-USB“, die sonst am Rand abgeschnitten wären.</summary>
@@ -347,10 +348,11 @@ namespace Ft991aBackup
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             staleTx.Tick += (s, e) => TxOff();
             Disposed += (s, e) => staleTx.Dispose();
+            cells = new DigitCells(big);
             // so schmal wie möglich: links VFO/MEM, rechts Betriebsart, dazwischen die längste Frequenz des Geräts
             var rig = RigProfiles.Current;
             string longest = rig.InRxRange(1296000000) ? "0000.000.00" : rig.InRxRange(145000000) ? "000.000.00" : "00.000.00";
-            Size = new Size(LeftPart + "0123456789".Max(d => TextRenderer.MeasureText(longest.Replace('0', d), big, Size.Empty, TextFormatFlags.NoPadding).Width) + RightPart, HeaderBoxHeight);
+            Size = new Size(LeftPart + cells.Width(longest) + RightPart, HeaderBoxHeight);
         }
 
         public void SetStatus(RadioStatus s, string mode)
@@ -425,20 +427,16 @@ namespace Ft991aBackup
         private Rectangle FreqRect { get { return new Rectangle(Px(60), 0, Width - Px(60) - Px(58), Height); } }
 
         /// <summary>Schrittweite (Hz) der Ziffer unter x im Frequenztext „145.600.00“; 0 = keine Ziffer.</summary>
-        private long StepAt(int x)
+        internal long StepAt(int x)
         {
             if (shownFreq.Length == 0) return 0;
-            using (var g = CreateGraphics())
+            int digitsRight = shownFreq.Count(char.IsDigit);
+            for (int i = 0; i < shownFreq.Length; i++)
             {
-                int digitsRight = shownFreq.Count(char.IsDigit);
-                for (int i = 0; i < shownFreq.Length; i++)
-                {
-                    if (!char.IsDigit(shownFreq[i])) continue;
-                    digitsRight--;
-                    int x0 = freqX + (i == 0 ? 0 : TextRenderer.MeasureText(g, shownFreq.Substring(0, i), big, Size.Empty, TextFormatFlags.NoPadding).Width);
-                    int x1 = freqX + TextRenderer.MeasureText(g, shownFreq.Substring(0, i + 1), big, Size.Empty, TextFormatFlags.NoPadding).Width;
-                    if (x >= x0 - Px(2) && x < x1 + Px(2)) return (long)Math.Pow(10, digitsRight + 1); // letzte Ziffer = 10 Hz
-                }
+                if (!char.IsDigit(shownFreq[i])) continue;
+                digitsRight--;
+                int x0 = freqX + cells.Left(shownFreq, i);
+                if (x >= x0 && x < x0 + cells.Cell) return (long)Math.Pow(10, digitsRight + 1); // letzte Ziffer = 10 Hz
             }
             return 0;
         }
@@ -519,7 +517,7 @@ namespace Ft991aBackup
             editor = new TextBox
             {
                 Font = new Font("Bahnschrift SemiBold", 16f), BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Right,
-                BackColor = Color.FromArgb(20, 24, 30), ForeColor = Color.White, Text = RigControl.FormatMHz(ShownHz)
+                BackColor = Color.FromArgb(20, 24, 30), ForeColor = Color.White, Text = RigControl.FormatDial(ShownHz)
             };
             editor.SetBounds(Px(64), (Height - Px(34)) / 2, Width - Px(64) - Px(62), Px(34));
             editor.KeyDown += (s, e) =>
@@ -594,10 +592,9 @@ namespace Ft991aBackup
 
             // Mitte: Frequenz im Gerätestil 145.600.00
             string f = on ? FormatFreq(SendsShifted ? status.Shift.TxHz : ShownHz) : "---.---.--";
-            var sz = TextRenderer.MeasureText(g, f, big, Size.Empty, TextFormatFlags.NoPadding);
-            int fx = Width - RightPart - sz.Width;
-            shownFreq = on ? f : ""; freqX = fx; freqY = (Height - sz.Height) / 2;
-            TextRenderer.DrawText(g, f, big, new Point(fx, (Height - sz.Height) / 2), fg, TextFormatFlags.NoPadding);
+            int fx = Width - RightPart - cells.Width(f);
+            shownFreq = on ? f : ""; freqX = fx; freqY = (Height - cells.Height) / 2;
+            cells.Draw(g, f, fx, freqY, fg);
 
             // klein darüber: Ablage oder Split mit der Sendefrequenz (Wunsch DG1MLK 2026-12-30). Beim Abstimmen gilt die alte Sendefrequenz nicht mehr
             ShiftText = ShiftLine();
@@ -647,8 +644,7 @@ namespace Ft991aBackup
 
         private static string FormatFreq(long hz)
         {
-            long mhz = hz / 1000000, khz = hz / 1000 % 1000, rest = hz % 1000 / 10;
-            return mhz + "." + khz.ToString("000") + "." + rest.ToString("00");
+            return RigControl.FormatDial(hz / 10 * 10); // immer auf 10 Hz, der Platz im Kopf ist knapp
         }
     }
 

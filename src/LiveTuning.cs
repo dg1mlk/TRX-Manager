@@ -47,7 +47,8 @@ namespace Ft991aBackup
         private readonly FlowLayoutPanel rowFreq = new FlowLayoutPanel { Dock = DockStyle.Top, Height = Px(42), WrapContents = false };
         private readonly FlowLayoutPanel rowMode = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true };
         private readonly FlowLayoutPanel rowBand = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true };
-        private readonly TextBox freq = new TextBox { Width = Px(170), Font = new Font("Bahnschrift SemiBold", 15f), BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Right, Margin = new Padding(0, Px(2), Px(6), 0) };
+        // Segoe UI: alle Ziffern gleich breit, in Bahnschrift springt die Zahl beim Suchlauf
+        private readonly TextBox freq = new TextBox { Width = Px(170), Font = new Font("Segoe UI Semibold", 15f), BorderStyle = BorderStyle.FixedSingle, TextAlign = HorizontalAlignment.Right, Margin = new Padding(0, Px(2), Px(6), 0) };
         private readonly Label unit = new Label { Text = "MHz", AutoSize = true, Margin = new Padding(0, Px(11), Px(10), 0) };
         private readonly ModernButton apply = new ModernButton(L.T("Einstellen"), ButtonKind.Primary) { Margin = new Padding(0, Px(3), Px(18), 0) };
         private readonly ModernButton down = new ModernButton("−") { Width = Px(40), Margin = new Padding(0, Px(3), Px(4), 0) };
@@ -275,7 +276,7 @@ namespace Ft991aBackup
         {
             if (hz <= 0 || (hz == shownHz && !force) || (freq.Focused && !force)) return;
             shownHz = hz;
-            freq.Text = RigControl.FormatMHz(hz);
+            freq.Text = RigControl.FormatDial(hz);
         }
 
         private void SetConnected(bool on)

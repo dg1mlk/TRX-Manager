@@ -492,6 +492,13 @@ namespace Ft991aBackup
                     && HamBand.Of(14074000).Name == "20 m" && HamBand.Of(145500000).Name == "2 m" && HamBand.Of(9500000) == null
                     && HamBand.All.All(b => b.Contains(b.DefaultHz) && RigControl.ModeCode(b.DefaultMode, b.DefaultHz) != '\0')
                     && MemoryFields.ModeTexts.All(m => RigControl.ModeCode(m, 7000000) != '\0');
+                // jede Schreibweise derselben Frequenz ergibt dasselbe; was das Feld zeigt, wird genauso wieder eingestellt
+                foreach (var (hz, texts) in new[] { (145625000L, new[] { "145,625", "145.625", "145625", "145.625.00", "145.625.000", "145,6250", "145.6250" }), (7074000L, new[] { "7,074", "7.074", "7074", "7.074.00", "7.074.000" }),
+                    (7074150L, new[] { "7,07415", "7.07415", "7074,15", "7.074.15", "7.074.150" }), (7074123L, new[] { "7.074.123" }), (1296200000L, new[] { "1296.200.00", "1296,2 MHz" }), (474200L, new[] { "0.474.20", "474,2 kHz" }) })
+                    foreach (string text in texts.Append(RigControl.FormatDial(hz)))
+                        if (pf(text) != hz) { tOk = false; Console.WriteLine("  Frequenzeingabe FEHLER: „" + text + "“ ergibt " + pf(text)); }
+                tOk &= RigControl.FormatDial(145625000) == "145.625.00" && RigControl.FormatDial(7074000) == "7.074.00" && RigControl.FormatDial(7074005) == "7.074.005" && RigControl.FormatDial(1296000050) == "1296.000.05"
+                    && pf("145.625.0000") == 0 && pf("145.62.00") == 0 && pf("145.625.") == 145625000;
                 // überlange Eingaben und fremde Ziffern: ungültig statt Absturz oder Überlauf
                 foreach (string far in new[] { "99999999999999999999.000.00", "9999999999999.000.00", new string('9', 400), new string('9', 30) + " MHz", "1844674407370956.16 kHz", "18446744073709,55161 MHz", "\u0667.000.00" })
                 {
