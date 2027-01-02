@@ -1443,6 +1443,7 @@ namespace Ft991aBackup
 
         private void Loop(Session s)
         {
+            string ended = null; // Grund, wenn die Sitzung von selbst endet
             Ft991a radio = null;
             try
             {
@@ -1624,12 +1625,12 @@ namespace Ft991aBackup
             catch (UnauthorizedAccessException)
             {
                 log(L.T("Live-Betrieb: COM-Port ist belegt – läuft ein anderes CAT-Programm (WSJT-X, Log)?"));
-                Raise(s, false, "Port belegt");
+                s.LiveOk = false; ended = "Port belegt";
             }
             catch (Exception ex)
             {
                 log(L.T("Live-Betrieb beendet: ") + ex.Message);
-                Raise(s, false, "getrennt");
+                s.LiveOk = false; ended = "getrennt";
             }
             finally
             {
@@ -1641,6 +1642,7 @@ namespace Ft991aBackup
                 FailPending(s);
                 s.Done.TrySetResult(true);
                 FailTransmit(s);
+                if (ended != null && !s.Stop) Raise(s, false, ended); // erst jetzt: Running ist dann schon false, die Taste „Live“ zeigt „starten“
             }
         }
 

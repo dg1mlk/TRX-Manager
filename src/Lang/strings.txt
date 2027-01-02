@@ -1839,8 +1839,6 @@ Nicht gesendet: Beim Umschalten auf {0} hat das Gerät die Ablage geändert, vor
 Abgebrochen: Das Gerät sendet auf {0} MHz, mit {1} müssten es {2} MHz sein. Bitte am Gerät prüfen.¦Aborted: the radio transmits on {0} MHz; with {1} it should be {2} MHz. Please check the radio.¦Interrompu : l'appareil émet sur {0} MHz ; avec {1}, ce devrait être {2} MHz. Veuillez vérifier l'appareil.¦Cancelado: el equipo transmite en {0} MHz; con {1} deberían ser {2} MHz. Compruebe el equipo.¦Interrotto: l'apparato trasmette su {0} MHz; con {1} dovrebbero essere {2} MHz. Controllare l'apparato.
 vom Gerät bestätigt¦confirmed by the radio¦confirmé par l'appareil¦confirmado por el equipo¦confermato dall'apparato
 keine¦none¦aucun¦ninguno¦nessuno
-○ Nicht verbunden¦○ Not connected¦○ Non connecté¦○ No conectado¦○ Non connesso
-○ Live aus¦○ Live off¦○ Direct arrêté¦○ En vivo apagado¦○ Live spento
 Das Gerät ist nicht auf {0} gewechselt. Bitte noch einmal wählen.¦The radio did not change to {0}. Please choose again.¦L'appareil n'est pas passé sur {0}. Veuillez choisir à nouveau.¦El equipo no ha cambiado a {0}. Elija de nuevo.¦L'apparato non è passato a {0}. Scegliere di nuovo.
 Karte¦Map¦Carte¦Mapa¦Mappa
 Karte vergrößern¦Enlarge map¦Agrandir la carte¦Ampliar mapa¦Ingrandisci mappa
@@ -1866,3 +1864,6 @@ Nur die neuesten {0} geladen.¦Only the latest {0} loaded.¦Seuls les {0} plus r
 {0} Minuten¦{0} minutes¦{0} minutes¦{0} minutos¦{0} minuti
 Zeitraum für Liste und Karte, gerechnet ab dem Ende der Sendung. Die Empfänger melden erst einige Minuten später, kurze Zeiträume sind deshalb oft leer.¦Period for list and map, counted from the end of the transmission. Receivers report a few minutes later, so short periods are often empty.¦Période pour la liste et la carte, comptée à partir de la fin de l'émission. Les récepteurs signalent quelques minutes plus tard, les courtes périodes sont donc souvent vides.¦Periodo para la lista y el mapa, contado desde el final de la emisión. Los receptores informan unos minutos después, por eso los periodos cortos suelen estar vacíos.¦Periodo per elenco e mappa, calcolato dalla fine della trasmissione. I ricevitori segnalano alcuni minuti dopo, perciò i periodi brevi sono spesso vuoti.
 Die letzte gehörte Sendung begann um {0} UTC auf {1}.¦The last transmission heard started at {0} UTC on {1}.¦La dernière émission entendue a commencé à {0} UTC sur {1}.¦La última emisión escuchada empezó a las {0} UTC en {1}.¦L'ultima trasmissione ascoltata è iniziata alle {0} UTC su {1}.
+Keine Antwort¦No answer¦Sans réponse¦Sin respuesta¦Non risponde
+Live-Betrieb startet …¦Live operation is starting …¦Démarrage du direct …¦Iniciando la operación en vivo …¦Avvio del funzionamento live …
+Klick: ¦Click: ¦Clic : ¦Clic: ¦Clic: 

@@ -32,8 +32,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Zur Auswahl stehen nur noch Betriebsarten, die das Gerät kann: bei Icom und Kenwood zum Beispiel kein C4FM und (außer beim IC-R8500) kein AM-N. Die Namen sind die vom Gerät, etwa CW-R und USB-D bei Icom oder FSK beim TS-590S.
 - Live-Betrieb, IC-7110 und IC-705: Die Filter stehen jetzt mit in der Karte „Empfang“, „Ton am PC: Senden“ rechts daneben. IF-Shift braucht nur noch eine Zeile, ein Klick auf den Wert stellt ihn auf 0. Ausgabe, Lautstärke und Pegel stehen kompakter.
 - IC-705 und IC-7110: Auf 2 m und 70 cm wird P.AMP2 nicht mehr angeboten, der Knopf heißt dort „P.AMP“ und schaltet nur ein und aus (so steht es im CI-V-Handbuch). Beim IC-705 ist dort auch ATT gesperrt, ihn gibt es nur bis 50 MHz.
-- Reiterzeile: „Speicherkanäle“ und „Menü-Einstellungen“ stehen jetzt ganz rechts, neben „● Live“. In schmalen Fenstern rücken sie an die anderen Reiter heran.
-- Live-Betrieb: Das Feld „Funktion suchen“ ist entfallen. Der Zustand steht jetzt kurz ganz rechts in der Reiterzeile („● Live“), in jedem Reiter sichtbar, der ganze Satz als Kurzhilfe. Die Zeile im Reiter erscheint nur noch, wenn kein Gerät läuft und etwas zu tun ist.
+- Reiterzeile: „Speicherkanäle“ und „Menü-Einstellungen“ stehen jetzt ganz rechts. In schmalen Fenstern rücken sie an die anderen Reiter heran.
+- Live-Betrieb: Das Feld „Funktion suchen“ ist entfallen. Die Taste „Live“ oben rechts zeigt jetzt in jedem Reiter den Zustand: grün = verbunden, blau = aus, orange „Keine Antwort“ = das Gerät meldet sich nicht. In der Simulation steht „Simulation“ darauf. Der ganze Satz erscheint als Kurzhilfe. Die Zeile im Reiter erscheint nur noch, wenn kein Gerät läuft und etwas zu tun ist.
 
 ### Behoben
 - Fenster „Info“: Der letzte Absatz zu den Marken war abgeschnitten.

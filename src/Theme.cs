@@ -80,7 +80,7 @@ namespace Ft991aBackup
             return Color.FromArgb((int)(a.R + (b.R - a.R) * amount), (int)(a.G + (b.G - a.G) * amount), (int)(a.B + (b.B - a.B) * amount));
         }
 
-        private static Color Hex(string h) { return ColorTranslator.FromHtml(h); }
+        internal static Color Hex(string h) { return ColorTranslator.FromHtml(h); }
 
         /// <summary>Windows-Einstellung „App-Modus dunkel“?</summary>
         public static bool WindowsUsesDark()
@@ -157,7 +157,8 @@ namespace Ft991aBackup
         public override Color SeparatorLight { get { return T.Border; } }
     }
 
-    public enum ButtonKind { Normal, Primary, Warn, Tab, Ghost, Segment, Danger }
+    /// <summary>Start, Running und Silent: Taste „Live“ (startet, verbunden, keine Antwort), Farben in jedem Design gleich und gut lesbar.</summary>
+    public enum ButtonKind { Normal, Primary, Warn, Tab, Ghost, Segment, Danger, Start, Running, Silent }
 
     /// <summary>Flache Schaltfläche mit abgerundeten Ecken.</summary>
     public class ModernButton : Button
@@ -190,6 +191,8 @@ namespace Ft991aBackup
             Width = TextRenderer.MeasureText(Text, Font).Width + (Kind == ButtonKind.Tab ? TabPadding : Px(30));
         }
 
+        private static readonly Color RunningFace = Theme.Hex("#187A43"), RunningHover = Theme.Hex("#1E8A4D"), SilentText = Theme.Hex("#121417");
+
         private const TextFormatFlags TextFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
 
         /// <summary>Sichtbarer Rand der Schrift im Knopf, von dessen linker Kante aus (Right = Spalte hinter dem letzten Bildpunkt).</summary>
@@ -214,6 +217,10 @@ namespace Ft991aBackup
             {
                 case ButtonKind.Primary: bg = hover ? t.AccentHover : t.Accent; fg = Color.White; break;
                 case ButtonKind.Warn: bg = hover ? t.WarnHover : t.Warn; fg = Color.White; break;
+                // im Gerätedesign kann der Akzent grün oder orange sein: „Start“ bleibt dort blau
+                case ButtonKind.Start: bg = t.RadioStyle ? (hover ? Theme.Dark.AccentHover : Theme.Dark.Accent) : hover ? t.AccentHover : t.Accent; fg = Color.White; break;
+                case ButtonKind.Running: bg = hover ? RunningHover : RunningFace; fg = Color.White; break;
+                case ButtonKind.Silent: bg = hover ? Theme.Dark.WarnHover : Theme.Dark.Warn; fg = SilentText; break;
                 case ButtonKind.Danger: bg = t.Danger; fg = Color.White; break;
                 case ButtonKind.Tab: bg = Checked ? t.Selection : hover ? t.Surface2 : Color.Transparent; fg = Checked ? (t.IsDark ? Theme.Mix(t.Accent, Color.White, 0.55f) : t.Accent) : hover ? t.Text : t.Muted; break;
                 case ButtonKind.Ghost: bg = hover ? t.Surface2 : Color.Transparent; fg = Tag is Color tagColor ? tagColor : t.Text; break; // Tag = eigene Schriftfarbe (z. B. ⏻)
