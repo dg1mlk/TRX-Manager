@@ -86,7 +86,7 @@ namespace Ft991aBackup
         {
             get
             {
-                if (T is FixedFilters) return L.T("fest – schmal/breit über FIL");
+                if (T is FixedFilters) return RigProfiles.Current.LiveFuncs.Any(f => f.Key == "FIL") ? L.T("fest – schmal/breit über FIL") : L.T("fest – am Gerät wählen");
                 if (Mode == '0') return "";
                 if (Group(Mode) == null) return L.T("AM/FM: nur NAR");
                 if (!UsesNarrow) return RangeText(Mode, false);

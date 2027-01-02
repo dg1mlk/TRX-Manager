@@ -28,6 +28,8 @@ namespace Ft991aBackup
         public readonly DataGridView Menus, Memories;
         /// <summary>Erklärung statt der Tabelle, wenn das Gerät keine Menüs herausgibt; sonst null.</summary>
         public readonly Label MenusUnavailable;
+        /// <summary>Statt der Kanaltabelle, wenn das Gerät seine Kanäle nicht herausgibt; sonst null.</summary>
+        public readonly Label MemoriesUnavailable;
         /// <summary>Angezeigte Daten; null = noch nichts geladen.</summary>
         public BackupData Data { get; private set; }
         /// <summary>Zahl der Menüpunkte mit Wert (ohne die Zeilen „nicht vorhanden“ und „keine Antwort“).</summary>
@@ -61,8 +63,13 @@ namespace Ft991aBackup
             Memories.Columns.AddRange(ch, fq, Column("MODE", 100), Column("NAME", 220), last);
 
             foreach (var g in new[] { Menus, Memories }) g.ReadOnly = true;
-            if (rig.MenusUnavailableText != null)
-                MenusUnavailable = new Label { Text = rig.MenusUnavailableText, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 11f) };
+            MenusUnavailable = Unavailable(rig.MenusUnavailableText);
+            MemoriesUnavailable = Unavailable(rig.MemoriesUnavailableText);
+        }
+
+        private static Label Unavailable(string text)
+        {
+            return text == null ? null : new Label { Text = text, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 11f) };
         }
 
         private static DataGridViewTextBoxColumn Column(string title, int width) { return new DataGridViewTextBoxColumn { HeaderText = title, Width = width, ReadOnly = true }; }
@@ -75,7 +82,7 @@ namespace Ft991aBackup
             colFactory.DefaultCellStyle.ForeColor = t.Muted;
             MenuPanel.ApplyTheme(t);
             foreach (DataGridViewRow r in Menus.Rows) MarkChanged(r);
-            if (MenusUnavailable != null) { MenusUnavailable.ForeColor = t.Muted; MenusUnavailable.BackColor = t.Surface; }
+            foreach (var l in new[] { MenusUnavailable, MemoriesUnavailable }) if (l != null) { l.ForeColor = t.Muted; l.BackColor = t.Surface; }
             Theme.ApplyScrollbars(Menus, t.IsDark);
             Theme.ApplyScrollbars(Memories, t.IsDark);
         }

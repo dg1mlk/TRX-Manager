@@ -550,9 +550,10 @@ namespace Ft991aBackup
                 btnTransfer.Click += (s, e) => { if (to) TransferFromFile(null); else TransferToOtherRig(); };
                 memTop.Controls.Add(btnTransfer);
             }
-            memPage.Controls.Add(Card(rigView != null ? rigView.Memories : gridMem));
-            memPage.Controls.Add(memTop);
-            if (rigView != null) emptyHints.Add(ReadHint(L.T("Hier stehen die Speicherkanäle des Geräts."), rigView.Memories)); // FT-991A: leere Zeilen zum Ausfüllen
+            bool noMemories = rigView != null && rigView.MemoriesUnavailable != null;
+            memPage.Controls.Add(Card(noMemories ? rigView.MemoriesUnavailable : rigView != null ? rigView.Memories : gridMem));
+            if (!noMemories) memPage.Controls.Add(memTop);
+            if (rigView != null && !noMemories) emptyHints.Add(ReadHint(L.T("Hier stehen die Speicherkanäle des Geräts."), rigView.Memories)); // FT-991A: leere Zeilen zum Ausfüllen
 
             // Seite Menü
             var menuTop = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, WrapContents = false, Padding = new Padding(0, 2, 0, 6) };
@@ -614,6 +615,7 @@ namespace Ft991aBackup
             btnSave.Click += (s, e) => Save(false);
             btnSaveAs.Click += (s, e) => Save(true);
             btnCsv.Click += (s, e) => ExportCsv();
+            foreach (var b in new[] { btnRead, btnWrite, btnOpen, btnSave, btnSaveAs, btnCsv }) b.Visible = RigProfiles.Current.SupportsBackup;
             btnRead.Click += (s, e) => ReadFromRadio();
             btnWrite.Click += (s, e) => WriteToRadio();
             btnCancel.Click += (s, e) => { updateCancel?.Cancel(); var c = opController; if (c != null) { c.CancelExclusive(); Log(L.T("Abbruch angefordert …")); } };
@@ -1816,6 +1818,7 @@ namespace Ft991aBackup
         private void ReadFromIcom()
         {
             if (!ConfirmDiscard()) return;
+            if (!RigProfiles.Current.SupportsBackup) { Log(RigProfiles.Current.MemoriesUnavailableText); return; }
             bool menus, mems, noMenus = rigView.MenusUnavailable != null;
             if (!AskAreas(L.T("Aus Gerät lesen"), L.F("Was soll aus dem Gerät {0} gelesen werden?\nAlle Speicherkanäle zu lesen kann mehrere Minuten dauern.", RigProfiles.Current.Name),
                           "Lesen", out menus, out mems, noMenus ? 0 : -1, -1, currentPage != 3, currentPage == 3 || noMenus)) return;
@@ -2295,16 +2298,16 @@ namespace Ft991aBackup
             btnLive.Invalidate();
             bool on = running && live.RadioOn != false;
             btnPower.Visible = true;
-            btnPower.Ready = running; // ohne Live-Betrieb keine Verbindung zum Schalten
+            btnPower.Ready = running && RigProfiles.Current.CanSwitchPower; // ohne Live-Betrieb keine Verbindung zum Schalten
             btnPower.On = on;
             btnPower.Invalidate();
-            powerTip.SetToolTip(btnPower, !running ? L.T("Gerät ein- und ausschalten: erst „Live“ starten") : on ? RigProfiles.Brand(L.T("FT-991A ausschalten")) : RigProfiles.Brand(L.T("FT-991A einschalten")));
+            powerTip.SetToolTip(btnPower, !RigProfiles.Current.CanSwitchPower ? L.F("Der {0} lässt sich nur am Gerät ein- und ausschalten", RigProfiles.Current.Name) : !running ? L.T("Gerät ein- und ausschalten: erst „Live“ starten") : on ? RigProfiles.Brand(L.T("FT-991A ausschalten")) : RigProfiles.Brand(L.T("FT-991A einschalten")));
             PlaceHeader();
         }
 
         private void TogglePower()
         {
-            if (live == null || !live.Running) return;
+            if (live == null || !live.Running || !RigProfiles.Current.CanSwitchPower) return;
             if (live.RadioOn == false)
             {
                 Log(RigProfiles.Brand(L.T("FT-991A wird eingeschaltet – das dauert einige Sekunden …")));

@@ -467,6 +467,7 @@ namespace Ft991aBackup
             {
                 editor.BackColor = Color.FromArgb(90, 24, 24);
                 var i = Info; if (i != null) i(RigProfiles.Current == RigProfiles.IcR8500 ? L.F("Ungültige Frequenz: „{0}“ – Empfangsbereich 0,1–2000 MHz; ab 1000 MHz mit Einheit eingeben (z. B. „1296 MHz“).", editor.Text)
+                    : RigProfiles.Current == RigProfiles.Ic910h ? L.F("Ungültige Frequenz: „{0}“ – Empfangsbereich 136–174 MHz, 420–480 MHz und mit der Einheit UX-910 1240–1320 MHz.", editor.Text)
                     : L.F("Ungültige Frequenz: „{0}“ – Empfangsbereich 0,03–56 MHz, 118–164 MHz, 420–470 MHz.", editor.Text));
                 return;
             }

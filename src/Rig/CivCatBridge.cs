@@ -39,7 +39,7 @@ namespace Ft991aBackup
         {
             this.port = port;
             this.profile = profile;
-            if (profile.IsR8500) TimeoutMs = 600; // älteres Gerät, langsamere Baudraten, Netzwerk dazwischen
+            if (profile.IsR8500 || profile.IsIc910) TimeoutMs = 600; // älteres Gerät, langsamere Baudraten, Netzwerk dazwischen
         }
 
         public bool IsSimulation { get { return port.IsSimulation; } }
@@ -77,6 +77,7 @@ namespace Ft991aBackup
         /// <summary>Einschalten: Weckzeichen FE und 18 01. Keine Antwort abwarten, das Gerät startet erst. // ungeprüft am Gerät</summary>
         public void PowerOn()
         {
+            if (!profile.CanSwitchPower) return;
             DiscardInput();
             memoryMode = false; memoryGroup = -1; MemoryKey = null; lastHz = -1; known.Clear();
             var frame = CivFrame.Build(profile.Address, CivFrame.Controller, 0x18, 0x01);
@@ -85,7 +86,7 @@ namespace Ft991aBackup
         }
 
         /// <summary>Ausschalten: 18 00. // ungeprüft am Gerät</summary>
-        public void PowerOff() { memoryMode = false; memoryGroup = -1; MemoryKey = null; known.Clear(); Set(0x18, 0x00); }
+        public void PowerOff() { if (!profile.CanSwitchPower) return; memoryMode = false; memoryGroup = -1; MemoryKey = null; known.Clear(); Set(0x18, 0x00); }
 
         // ------------------------------------------------------------ CI-V-Austausch
 
@@ -197,6 +198,7 @@ namespace Ft991aBackup
         private string Handle(string c)
         {
             if (profile.IsR8500) return HandleR8500(c); // eigener, kleinerer Befehlssatz
+            if (profile.IsIc910) return HandleIc910(c); // eigener Befehlssatz, 1A mit anderer Bedeutung
             if (c == "ID")
             {
                 var d = QueryTwice(0x19, 0x00); // Geräte-ID = CI-V-Adresse
@@ -303,7 +305,7 @@ namespace Ft991aBackup
 
         private long CurrentHz(bool fresh)
         {
-            if (profile.IsIc7110 && (fresh || lastHz < 0)) ReadFrequency();
+            if ((profile.IsIc7110 || profile.IsIc910) && (fresh || lastHz < 0)) ReadFrequency();
             return lastHz;
         }
 
