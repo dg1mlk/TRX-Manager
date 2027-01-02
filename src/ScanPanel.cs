@@ -14,17 +14,18 @@ namespace Ft991aBackup
     /// <summary>Haltewahl und übersprungene Kanäle eines Geräts. Ohne Datei (Simulation, Test) nur im Speicher.</summary>
     internal sealed class ScanSettings
     {
-        private const string HoldLine = "halten=3s";
+        /// <summary>Zeile „halten=15s“, sonst „halten=frei“.</summary>
+        private static string HoldLine(int hold) { return hold == ScanHold.UntilClear ? "halten=frei" : "halten=" + hold.ToString(CultureInfo.InvariantCulture) + "s"; }
         private readonly string? file;
         private readonly HashSet<string> skipped = new();
-        internal ScanHold Hold { get; private set; } = ScanHold.UntilClear;
+        internal int Hold { get; private set; } = ScanHold.UntilClear;
 
         internal ScanSettings(string? file)
         {
             this.file = file;
             if (file == null) return;
             foreach (string line in SafeFile.ReadLinesOrEmpty(file))
-                if (line == HoldLine) Hold = ScanHold.ThreeSeconds;
+                if (ScanHold.Seconds.FirstOrDefault(s => line == HoldLine(s)) is var hold and > 0) Hold = hold;
                 else if (line.Contains(';')) skipped.Add(line);
         }
 
@@ -34,12 +35,12 @@ namespace Ft991aBackup
         private static string Id(MemItem m) { return m.Key + ";" + m.FrequencyHz.ToString(CultureInfo.InvariantCulture); }
         internal bool Skips(MemItem m) { return skipped.Contains(Id(m)); }
         internal void Skip(MemItem m, bool on) { if (on ? skipped.Add(Id(m)) : skipped.Remove(Id(m))) Save(); }
-        internal void SetHold(ScanHold hold) { if (Hold == hold) return; Hold = hold; Save(); }
+        internal void SetHold(int hold) { if (Hold == hold) return; Hold = hold; Save(); }
 
         private void Save()
         {
             if (file == null) return;
-            try { SafeFile.WriteAllLines(file, skipped.OrderBy(x => x, StringComparer.Ordinal).Prepend(Hold == ScanHold.ThreeSeconds ? HoldLine : "halten=frei").ToArray()); }
+            try { SafeFile.WriteAllLines(file, skipped.OrderBy(x => x, StringComparer.Ordinal).Prepend(HoldLine(Hold)).ToArray()); }
             catch (Exception ex) when (SafeFile.IsFileError(ex)) { } // gilt dann bis zum Beenden
         }
     }
@@ -98,8 +99,9 @@ namespace Ft991aBackup
         private readonly Panel scanGap = new() { Dock = DockStyle.Bottom, Height = 6 };
         private readonly FlowLayoutPanel holdBar = new() { Dock = DockStyle.Bottom, Height = 30, WrapContents = false };
         private readonly Label lblHold = new() { AutoSize = true, Text = L.T("Bei Signal:"), Margin = new Padding(0, 7, 4, 0) };
-        private readonly ModernButton btnHoldClear = new(L.T("bis Signalende"), ButtonKind.Tab) { Height = 30, Margin = new Padding(0, 0, 2, 0) };
-        private readonly ModernButton btnHold3 = new(L.T("3 s"), ButtonKind.Tab) { Height = 30, Margin = Padding.Empty };
+        /// <summary>„bis Signalende“ und je feste Zeit ein Knopf (Tag = Wert).</summary>
+        private readonly ModernButton[] holdButtons = ScanHold.Seconds.Prepend(ScanHold.UntilClear)
+            .Select(h => new ModernButton(h == ScanHold.UntilClear ? L.T("bis Signalende") : h + " s", ButtonKind.Tab) { Height = 30, Margin = Padding.Empty, Tag = h }).ToArray();
         private readonly ModernButton btnScan = new(L.T("▶  Suchlauf"), ButtonKind.Primary);
         private readonly ModernButton btnScanNext = new(L.T("Weiter")) { Visible = false }, btnScanSkip = new(L.T("Überspringen")) { Visible = false };
         private readonly ContextMenuStrip scanMenu = new();
@@ -112,13 +114,17 @@ namespace Ft991aBackup
             btnScan.Click += (_, _) => { if (scan != null) StopScan(); else StartScan(); };
             btnScanNext.Click += (_, _) => Controller?.ScanNext();
             btnScanSkip.Click += (_, _) => { if (memories.Find(m => m.Key == scan?.Key) is { } m) SetSkipped(m, true); };
-            btnHoldClear.Click += (_, _) => SetHold(ScanHold.UntilClear);
-            btnHold3.Click += (_, _) => SetHold(ScanHold.ThreeSeconds);
+            foreach (var b in holdButtons)
+            {
+                int hold = (int)b.Tag!;
+                b.Click += (_, _) => SetHold(hold);
+                tip.SetToolTip(b, hold == ScanHold.UntilClear ? L.T("Bleibt auf dem Kanal, solange er belegt ist, und 3 Sekunden danach.") : L.F("Geht nach {0} Sekunden weiter, auch wenn der Kanal noch belegt ist.", hold));
+            }
             tip.SetToolTip(btnScan, L.T("Ruft die Kanäle der Liste der Reihe nach auf und hält, sobald die Rauschsperre öffnet."));
-            tip.SetToolTip(btnHoldClear, L.T("Bleibt auf dem Kanal, solange er belegt ist, und 3 Sekunden danach."));
-            tip.SetToolTip(btnHold3, L.T("Geht nach 3 Sekunden weiter, auch wenn der Kanal noch belegt ist."));
             tip.SetToolTip(btnScanSkip, L.T("Diesen Kanal ab jetzt auslassen. Rechtsklick auf den Kanal nimmt ihn wieder auf."));
-            holdBar.Controls.AddRange(new Control[] { lblHold, btnHoldClear, btnHold3 });
+            holdBar.Controls.Add(lblHold);
+            holdBar.Controls.AddRange(holdButtons);
+            holdBar.Resize += (_, _) => PlaceHold();
             scanMenu.Renderer = new ToolStripProfessionalRenderer(new ThemedColorTable());
             list.MouseUp += (_, e) =>
             {
@@ -139,14 +145,27 @@ namespace Ft991aBackup
         /// <summary>Einstellungen des gewählten Geräts übernehmen.</summary>
         internal void UseScanSettings(ScanSettings s) { scanSettings = s; ShowHold(); list.Invalidate(); UpdateScan(); }
 
-        private void SetHold(ScanHold hold) { scanSettings.SetHold(hold); Controller?.SetScanHold(hold); ShowHold(); UpdateScan(); }
+        private void SetHold(int hold) { scanSettings.SetHold(hold); Controller?.SetScanHold(hold); ShowHold(); UpdateScan(); }
 
         private void ShowHold()
         {
-            btnHoldClear.Checked = scanSettings.Hold == ScanHold.UntilClear;
-            btnHold3.Checked = !btnHoldClear.Checked;
-            btnHoldClear.Invalidate(); btnHold3.Invalidate();
+            foreach (var b in holdButtons) { b.Checked = (int)b.Tag! == scanSettings.Hold; b.Invalidate(); }
         }
+
+        /// <summary>In einer schmalen Karte werden die Ränder der Knöpfe knapper, dann entfällt die Beschriftung.</summary>
+        private void PlaceHold()
+        {
+            int[] text = holdButtons.Select(b => TextRenderer.MeasureText(b.Text, b.Font).Width).ToArray();
+            int room = holdBar.ClientSize.Width, label = lblHold.PreferredWidth + lblHold.Margin.Horizontal;
+            lblHold.Visible = label + text.Sum() + holdButtons.Length * 14 <= room;
+            if (lblHold.Visible) room -= label;
+            int pad = Math.Clamp((room - text.Sum()) / holdButtons.Length, 4, ModernButton.TabPadding);
+            for (int i = 0; i < text.Length; i++) holdButtons[i].Width = text[i] + pad;
+        }
+
+        /// <summary>Für den Selbsttest: Knöpfe der Haltewahl (Text, gewählt) und ob sie in die Karte passen.</summary>
+        internal (string Text, bool On)[] HoldChoices { get { return holdButtons.Select(b => (b.Text, b.Checked)).ToArray(); } }
+        internal int HoldWidth(int room) { holdBar.Dock = DockStyle.None; holdBar.Width = room; PlaceHold(); int w = holdButtons.Sum(b => b.Width); holdBar.Dock = DockStyle.Bottom; return w; }
 
         private IEnumerable<string> SkippedKeys { get { return memories.Where(scanSettings.Skips).Select(m => m.Key); } }
 
@@ -224,7 +243,7 @@ namespace Ft991aBackup
                 string label = memories.Find(m => m.Key == s.Key)?.Label ?? s.Key ?? "";
                 values.TryGetValue("SQL", out string? sql);
                 string note = int.TryParse(sql, out int level) && level == 0 ? L.T("SQL steht auf 0: Der Suchlauf hält auf jedem Kanal.")
-                    : scanSettings.Hold == ScanHold.ThreeSeconds ? L.T("Weiter nach 3 s, auch wenn noch Signal da ist") : L.T("Weiter 3 s, nachdem der Kanal frei ist");
+                    : scanSettings.Hold != ScanHold.UntilClear ? L.F("Weiter nach {0} s, auch wenn noch Signal da ist", scanSettings.Hold) : L.T("Weiter 3 s, nachdem der Kanal frei ist");
                 if (s.Held) scanStatus.Display(true, L.F("Hält auf {0}", label), scanS >= 0 ? MeterCal.SText(scanS) : "", note, 0);
                 else scanStatus.Display(false, L.T("Suchlauf") + (bandFilter == "Alle" ? "" : " " + bandFilter), s.Index > 0 ? L.F("{0} von {1}", s.Index, s.Count) : "", null, s.Count == 0 ? 0 : s.Index / (double)s.Count);
             }
