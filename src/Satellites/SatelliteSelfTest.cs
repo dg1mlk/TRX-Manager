@@ -165,7 +165,7 @@ namespace Ft991aBackup.Satellites
             var pass = PassFinder.Find(orbit, home, Utc(31, 17, 30), Utc(31, 18, 0), 10).Single();
             double Rate(DateTime t) => orbit.At(t, home)!.Value.RateKmS;
             double start = sat.Channels[0].Middle;
-            var fixedFm = new SatChannel("FM", "FM", 436795000, 436795000, "", "");
+            var fixedFm = new SatChannel("FM", "FM", 436795000, 436795000, null, "");
 
             // Gerät: übernimmt Befehle sofort, meldet sie aber erst eine Sekunde später
             DopplerTracker t = null!;

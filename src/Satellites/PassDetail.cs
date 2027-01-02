@@ -6,9 +6,15 @@ using System.Windows.Forms;
 
 namespace Ft991aBackup.Satellites
 {
+    /// <summary>Was die Seite zum Senden zeigt. Ready: Sendeweg am Gerät eingestellt (Split an), Sending: Gerät sendet.</summary>
+    /// <param name="Hz">Sendefrequenz mit Doppler und Abgleich.</param>
+    /// <param name="Why">warum gerade nicht gesendet werden kann, sonst leer</param>
+    internal sealed record SatTxView(bool Ready, bool Sending, bool Busy, long Hz, double Shift, int Trim, TimeSpan Since, string Why, bool FullDuplex);
+
     /// <summary>
     /// Rechte Seite im Reiter „Satelliten“: Erdkugel, Himmelskarte und Zeiten des gewählten Überflugs, darunter Empfangsfrequenz mit Doppler, Stelle im Umsetzer und
     /// der Knopf zum Einstellen. Wird es zu niedrig, entfallen der Reihe nach Karte, Zeiten, Sendeweg, Regler und Auswahl.
+    /// Während der Korrektur kommt das Senden dazu, wenn Gerät und Satellit es können: Sendefrequenz, Abgleich, PTT.
     /// </summary>
     internal sealed class PassDetail : Panel
     {
@@ -20,6 +26,9 @@ namespace Ft991aBackup.Satellites
         private readonly MiniSlider place = new() { Min = 0, Step = 1 };
         private readonly ModernButton tune = new("", ButtonKind.Primary);
         private readonly PassMap map = new();
+        private readonly MiniSlider trim = new() { Min = -SatLink.MaxTrim / SatLink.TrimStep, Max = SatLink.MaxTrim / SatLink.TrimStep, Step = 1 };
+        private readonly ModernButton arm = new("", ButtonKind.Normal), ptt = new("PTT", ButtonKind.Primary), wake = new("", ButtonKind.Normal);
+        private SatTxView? tx;
         private bool filling;
 
         private Satellite? satellite;
@@ -34,6 +43,13 @@ namespace Ft991aBackup.Satellites
         /// <summary>Andere Stelle im Umsetzer (Hz am Satelliten).</summary>
         internal event Action<double>? Moved;
         internal event Action? TunePressed;
+        /// <summary>Senden vorbereiten bzw. beenden.</summary>
+        internal event Action? ArmPressed;
+        internal event Action? PttPressed;
+        /// <summary>Umsetzer mit seinem Ton einschalten (SO-50).</summary>
+        internal event Action? WakePressed;
+        /// <summary>Anderer Abgleich des Sendewegs in Hz.</summary>
+        internal event Action<int>? Trimmed;
 
         internal PassDetail()
         {
@@ -45,7 +61,14 @@ namespace Ft991aBackup.Satellites
             place.Changing += v => { if (channel != null) Moved?.Invoke(channel.Low + v * 100.0); };
             tune.Click += (_, _) => TunePressed?.Invoke();
             new ModernTip().SetToolTip(place, L.T("Stelle im Umsetzer wählen. Während der Korrektur geht das auch mit dem Abstimmknopf am Gerät."));
-            Controls.AddRange(new Control[] { map, channels, place, tune });
+            trim.Changing += v => Trimmed?.Invoke(v * SatLink.TrimStep);
+            arm.Click += (_, _) => ArmPressed?.Invoke();
+            ptt.Click += (_, _) => PttPressed?.Invoke();
+            wake.Click += (_, _) => WakePressed?.Invoke();
+            var tips = new ModernTip();
+            tips.SetToolTip(trim, L.T("Verschiebt nur den Sendeweg, bis deine Stimme auf der Empfangsfrequenz richtig klingt. Ohne zweiten Empfänger sagt es dir die Gegenstation."));
+            tips.SetToolTip(arm, L.T("Stellt den Sendeweg auf VFO B ein und schaltet Split ein. Beim Ausschalten, am Ende des Überflugs und beim Trennen kommt alles zurück."));
+            Controls.AddRange(new Control[] { map, channels, place, tune, trim, arm, ptt, wake });
         }
 
         internal PassMap Map => map;
@@ -73,26 +96,49 @@ namespace Ft991aBackup.Satellites
         }
 
         /// <summary>Laufende Werte, jede Sekunde.</summary>
-        internal void Show(DateTime now, Look? look, double atSatellite, double rate, bool tracking, string? button)
+        internal void Show(DateTime now, Look? look, double atSatellite, double rate, bool tracking, string? button, SatTxView? tx = null)
         {
+            bool other = (this.tx == null, this.tx?.Ready) != (tx == null, tx?.Ready);
+            this.tx = tx;
+            if (other) PerformLayout();
+            if (tx != null)
+            {
+                if (!trim.Dragging) trim.Value = tx.Trim / SatLink.TrimStep;
+                arm.Text = tx.Ready ? L.T("Senden aus") : L.T("Senden vorbereiten");
+                arm.Enabled = !tx.Busy && !tx.Sending && (tx.Ready || tx.Why.Length == 0);
+                ptt.Text = tx.Sending ? L.T("Senden beenden") : L.T("PTT");
+                ptt.Kind = tx.Sending ? ButtonKind.Danger : ButtonKind.Primary;
+                ptt.Enabled = tx.Sending || !tx.Busy && tx.Why.Length == 0;
+                wake.Text = L.F("Umsetzer einschalten ({0}, 2 s)", SatUplink.ToneText(channel?.Up?.ArmTone ?? 0));
+                wake.Enabled = ptt.Enabled && !tx.Sending;
+                foreach (var b in new[] { arm, ptt, wake }) b.Invalidate();
+            }
             (this.now, this.look, this.atSatellite, this.rate, this.tracking) = (now, look, atSatellite, rate, tracking);
             if (channel != null && !place.Dragging) place.Value = (int)Math.Round((atSatellite - channel.Low) / 100);
-            string text = tracking ? L.T("Doppler folgt  ·  Anhalten") : button ?? L.F("Am {0} einstellen", RigProfiles.Current.Name);
+            string text = tracking ? tx != null ? L.T("Anhalten") : L.T("Doppler folgt  ·  Anhalten") : button ?? L.F("Am {0} einstellen", RigProfiles.Current.Name);
             if (tune.Text != text) tune.Text = text;
             tune.Kind = tracking ? ButtonKind.Normal : ButtonKind.Primary;
             tune.Enabled = tracking || button == null;
             Invalidate();
             tune.Invalidate();
+            if (other) PerformLayout(); // die Aufschrift ändert die Breite der Knöpfe
         }
 
-        // Von unten nach oben: Knopf, Sendeweg, Regler, Empfang, Auswahl
+        // Von unten nach oben: Knöpfe, Hinweis, Abgleich bzw. Einschalten, Senden, Regler, Empfang, Auswahl; ohne Senden nur die Angabe zum Sendeweg
+        private const int TxNote = 38, TxFreq = 52, TxExtra = 46;
         private int ButtonTop => Height - Pad - 36;
-        /// <summary>Kopf, Empfang und Knopf stehen immer da; was darüber hinaus frei ist, bekommen Auswahl, Regler und Sendeweg.</summary>
-        private int Spare => Height - Pad - 36 - 8 - 52 - 40;
+        /// <summary>Kopf, Empfang und Knopf stehen immer da, beim Senden auch dessen Werte; was darüber hinaus frei ist, bekommen Auswahl, Regler und Sendeweg.</summary>
+        private int Spare => Height - Pad - 36 - 8 - 52 - 40 - (Sends ? TxNote + TxFreq : 0);
+        private bool Sends => tx != null && channel?.Up != null;
+        private bool Ready => Sends && tx!.Ready;
         private bool Choice => satellite is { Channels.Length: > 1 } && Spare >= 38;
         private bool Linear => channel is { Linear: true } && Spare >= 48 + (Choice ? 38 : 0);
-        private bool HasUplink => channel is { Uplink.Length: > 0 } && Spare >= 18 + (Choice ? 38 : 0) + (Linear ? 48 : 0);
-        private int UplinkTop => ButtonTop - (HasUplink ? 26 : 8);
+        private bool Trims => Ready && channel is { Linear: true } && Spare >= TxExtra + 48 + (Choice ? 38 : 0);
+        private bool Wakes => Ready && channel is { Up.ArmTone: > 0 } && Spare >= TxExtra + (Choice ? 38 : 0);
+        private bool HasUplink => !Sends && channel is { Up: not null } && Spare >= 18 + (Choice ? 38 : 0) + (Linear ? 48 : 0);
+        private int ExtraTop => ButtonTop - TxNote - TxExtra;
+        private int SendTop => ButtonTop - TxNote - (Trims || Wakes ? TxExtra : 0) - TxFreq;
+        private int UplinkTop => Sends ? SendTop : ButtonTop - (HasUplink ? 26 : 8);
         private int SliderTop => UplinkTop - (Linear ? 48 : 0);
         private int FreqTop => SliderTop - 52;
         private int ComboTop => FreqTop - (Choice ? 38 : 0);
@@ -110,7 +156,16 @@ namespace Ft991aBackup.Satellites
             tune.SetBounds(Pad, ButtonTop, w, 36);
             place.SetBounds(Pad, SliderTop + 20, w, 22);
             channels.SetBounds(Pad, ComboTop + 2, w, 30);
-            tune.Visible = any;
+            trim.SetBounds(Pad, ExtraTop + 17, w, 22);
+            wake.SetBounds(Pad, ExtraTop + 6, w, 32);
+            if (Sends)
+            {
+                int off = Math.Max(96, w * 30 / 100);
+                if (Ready) { ptt.SetBounds(Pad, ButtonTop, w - 8 - off, 36); arm.SetBounds(Pad + w - off, ButtonTop, off, 36); }
+                else { tune.SetBounds(Pad, ButtonTop, off, 36); arm.SetBounds(Pad + off + 8, ButtonTop, w - off - 8, 36); }
+            }
+            (arm.Visible, ptt.Visible, trim.Visible, wake.Visible) = (any && Sends, any && Ready, any && Trims, any && Wakes);
+            tune.Visible = any && !Ready;
             place.Visible = any && Linear;
             channels.Visible = any && Choice;
             int top = ValuesTop(false), room = ComboTop - Values - top - 8;
@@ -122,7 +177,7 @@ namespace Ft991aBackup.Satellites
         {
             var t = Theme.Current;
             BackColor = t.Surface; ForeColor = t.Text;
-            place.BackColor = t.Surface;
+            place.BackColor = trim.BackColor = t.Surface;
             channels.BackColor = t.Surface2; channels.ForeColor = t.Text;
             Invalidate(true);
         }
@@ -177,6 +232,24 @@ namespace Ft991aBackup.Satellites
                 Put(L.T("Stelle im Umsetzer"), Small, t.Muted, Pad, SliderTop, 150, 15);
                 Put((atSatellite / 1e6).ToString("0.0000", CultureInfo.CurrentCulture) + " MHz", Small, t.Muted, Pad + 100, SliderTop, w - 100, 15, TextFormatFlags.Right);
             }
+            if (Sends)
+            {
+                var up = channel.Up!;
+                var color = tx!.Sending ? t.Danger : tx.Ready ? t.Text : t.Muted;
+                string state = tx.Sending ? L.F("sendet seit {0}", Span(tx.Since)) : tx.Ready ? L.T("bereit, Split an") : L.T("aus");
+                Put(L.T("Senden") + "  ·  " + state, Small, tx.Sending ? t.Danger : tx.Ready ? t.Success : t.Muted, Pad, SendTop, w - 110, 15);
+                Put(L.F("Doppler {0} kHz", (tx.Shift / 1000).ToString("+0.00;−0.00;0.00", CultureInfo.CurrentCulture)), Small, t.Muted, Pad + 100, SendTop, w - 100, 15, TextFormatFlags.Right);
+                Put((tx.Hz / 1e6).ToString("0.00000", CultureInfo.CurrentCulture) + " MHz  " + up.Mode, FreqFont, color, Pad, SendTop + 16, w, 28);
+                if (up.Tone > 0) Put(L.F("Ton {0}", SatUplink.ToneText(up.Tone)), Small, t.Muted, Pad + 100, SendTop + 22, w - 100, 16, TextFormatFlags.Right);
+                if (Trims)
+                {
+                    Put(L.T("Abgleich des Sendewegs"), Small, t.Muted, Pad, ExtraTop, w - 70, 15);
+                    Put(tx.Trim.ToString("+0;−0;0", CultureInfo.CurrentCulture) + " Hz", Small, t.Muted, Pad + 100, ExtraTop, w - 100, 15, TextFormatFlags.Right);
+                }
+                string note = tx.Why.Length > 0 ? tx.Why : !tx.Ready ? L.T("Gesendet wird erst, wenn du PTT drückst.")
+                    : (tx.FullDuplex ? "" : L.T("Beim Senden ist der Empfänger stumm.") + " ") + (channel.Linear ? L.T("Kleine Leistung wählen, sonst leiden die anderen.") : L.T("Erst hören, dann kurz sprechen."));
+                TextRenderer.DrawText(g, note, Small, new Rectangle(Pad, ButtonTop - TxNote + 1, w, TxNote - 4), tx.Why.Length > 0 ? t.Warn : t.Muted, TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            }
             if (HasUplink) Put(L.F("Sendeweg (nur Angabe): {0}", UplinkText(channel)), Small, t.Muted, Pad, UplinkTop + 2, w, 16);
         }
 
@@ -191,6 +264,6 @@ namespace Ft991aBackup.Satellites
         private static readonly string[] Names = { "N", "NO", "O", "SO", "S", "SW", "W", "NW" };
         internal static string Compass(double azimuth) => Names[(int)Math.Round(azimuth / 45) % 8];
         /// <summary>Angabe zum Senden mit dem Komma bzw. Punkt der Sprache.</summary>
-        internal static string UplinkText(SatChannel c) => c.Uplink.Replace(",", CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator);
+        internal static string UplinkText(SatChannel c) => c.Up?.Text ?? "–";
     }
 }

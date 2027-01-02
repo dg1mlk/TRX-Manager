@@ -122,7 +122,7 @@ namespace Ft991aBackup.Satellites
             Controls.Add(top);
             Controls.Add(viewRow);
 
-            hint.Text = "  " + L.T("Zeiten in Ortszeit") + "   ·   " + L.T("Doppelklick = einstellen, Stern = Merkliste") + "   ·   " + L.T("Nur Empfang, das Programm sendet hier nichts") + "   ·   " + L.T("Gehört: Meldungen der letzten 24 Stunden, AMSAT, status.amsat.org (CC BY 4.0)");
+            hint.Text = "  " + L.T("Zeiten in Ortszeit") + "   ·   " + L.T("Doppelklick = einstellen, Stern = Merkliste") + "   ·   " + L.T("Gesendet wird nur mit PTT") + "   ·   " + L.T("Gehört: Meldungen der letzten 24 Stunden, AMSAT, status.amsat.org (CC BY 4.0)");
 
             elevation.SelectedIndexChanged += (_, _) => { minElevation = Elevations[elevation.SelectedIndex]; SaveSettings(); Compute(); };
             locator.TextChanged += (_, _) =>
@@ -342,8 +342,18 @@ namespace Ft991aBackup.Satellites
             var at = now < r.Pass.Rise ? orbit.At(r.Pass.Rise, observer) : look;
             bool tracks = TracksSelected;
             detail.Map.Show(now, look, orbit.Below(now), r.Pass.Running(now));
-            detail.Show(now, look, tracks ? tracker!.AtSatellite : Place(c), at?.RateKmS ?? 0, tracks, c.Receivable ? null : L.F("{0} empfängt hier nicht", RigProfiles.Current.Name));
+            detail.Show(now, look, tracks ? tracker!.AtSatellite : Place(c), at?.RateKmS ?? 0, tracks, c.Receivable ? null : L.F("{0} empfängt hier nicht", RigProfiles.Current.Name), tracks && at is { } a ? TxView(c, a) : null);
         }
+
+        /// <summary>Anzeige zum Senden; null = dieses Gerät oder dieser Satellit kann es nicht.</summary>
+        private SatTxView? TxView(SatChannel c, Look at)
+        {
+            if (c.Up == null || demoTx == null) return null;
+            double want = SatLink.AtSatellite(c, tracker!.AtSatellite, demoTx.Trim);
+            long hz = SatLink.Transmit(want, at.RateKmS);
+            return demoTx with { Hz = hz, Shift = hz - want, Why = SatLink.Refuse(c, tracker.AtSatellite, demoTx.Trim, at.Elevation, at.RateKmS) ?? "" };
+        }
+        private SatTxView? demoTx;
 
         // ------------------------------------------------------------ Einstellen und Doppler
 
@@ -538,18 +548,21 @@ namespace Ft991aBackup.Satellites
             demoLocator = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_SATELLIT") == "LEER" ? "" : "JO50";
             (view, minElevation) = (0, 10);
             favorites.Clear(); favorites.UnionWith(new[] { 44909, 27607 });
-            bool running = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_SATELLIT") == "LAUF";
-            fixedTime = running ? new DateTime(2026, 12, 31, 17, 56, 0, DateTimeKind.Utc) : new DateTime(2026, 12, 31, 16, 40, 0, DateTimeKind.Utc);
+            string shot = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_SATELLIT") ?? "";
+            // LAUF: Korrektur läuft · VORHER, BEREIT, SENDET: dazu das Senden über RS-44, SO50: über SO-50
+            bool fm = shot == "SO50", running = fm || shot is "LAUF" or "VORHER" or "BEREIT" or "SENDET";
+            fixedTime = fm ? new DateTime(2026, 12, 31, 19, 7, 30, DateTimeKind.Utc) : running ? new DateTime(2026, 12, 31, 17, 56, 0, DateTimeKind.Utc) : new DateTime(2026, 12, 31, 16, 40, 0, DateTimeKind.Utc);
             feed.Use(SatelliteSelfTest.Samples, SatelliteSelfTest.SampleReports, new DateTime(2026, 12, 31, 12, 9, 0, DateTimeKind.Utc));
             TakeLocator();
             TakeOrbits();
             if (!running) return;
-            int i = list.Items.Cast<Row>().ToList().FindIndex(r => r.Satellite.Name == "RS-44");
+            int i = list.Items.Cast<Row>().ToList().FindIndex(r => r.Satellite.Name == (fm ? "SO-50" : "RS-44"));
             if (i < 0) return;
             list.SelectedIndex = i;
             var (s, pass) = (Row)list.Items[i];
             var c = Channel(s);
-            tracker = new DopplerTracker(s, c, pass, c.Middle + 4200, utc => orbits[s.Norad].At(utc, observer!)?.RateKmS);
+            tracker = new DopplerTracker(s, c, pass, c.Linear ? c.Middle + 4200 : c.Middle, utc => orbits[s.Norad].At(utc, observer!)?.RateKmS);
+            if (shot != "LAUF") demoTx = new SatTxView(shot != "VORHER", shot == "SENDET", false, 0, 0, c.Linear && shot != "VORHER" ? 130 : 0, TimeSpan.FromSeconds(9), "", false);
             ShowNow();
         }
     }
