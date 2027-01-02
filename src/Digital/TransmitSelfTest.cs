@@ -1794,18 +1794,19 @@ internal static class TransmitSelfTest
                 L.Set(lang);
                 string[] tabs = [L.T("Live-Betrieb"), "DX-Cluster", "Digital", L.T("Logbuch"), L.T("KW-Hörplan"), L.T("Baken"), L.T("Speicherkanäle  ") + "505", L.T("Menü-Einstellungen  ") + "430"];
                 var fit = MainForm.TabFit(tabs, 900 - 16 - 36); // Fensterrand, Innenabstand
-                using var bold = new System.Drawing.Font("Segoe UI Semibold", 9.5f);
                 string[] all = [.. tabs, L.T("Satelliten"), L.T("Conteste")];
                 var wideFit = MainForm.TabFit(all, 1400);
                 using var tabFont = new System.Drawing.Font("Segoe UI", wideFit.Size);
                 int[] widths = [.. all.Select(s => System.Windows.Forms.TextRenderer.MeasureText(s, tabFont).Width + wideFit.Padding)];
                 int used = widths.Sum(w => w + 4);
                 Check(used <= 1400 && MainForm.TabPush(widths, used + 200) == 200 && MainForm.TabPush(widths, used + 23) == 0 && MainForm.TabPush(widths, used - 5) == 0, $"Reiterzeile {lang}: Lücke vor Speicherkanäle");
-                foreach (var state in new[] { "● Live", "● Simulation", L.T("○ Live aus"), L.T("○ Nicht verbunden") })
-                {
-                    Check(MainForm.LiveFit(state, all, 1480, bold, out int wide) == state && wide > 0, $"Reiterzeile {lang}: „{state}“ bei breitem Fenster gekürzt");
-                    Check(MainForm.LiveFit(state, all, 848, bold, out int dot).Length == 1 && dot < 48, $"Reiterzeile {lang}: Zustand nimmt den Reitern bei schmalem Fenster {dot} Bildpunkte");
-                }
+                // Taste „Live“: vier Zustände, jeder passt hinein, die Breite bleibt gleich
+                using var keyFont = new System.Drawing.Font("Segoe UI Semibold", 9f);
+                int keyWidth = MainForm.LiveKeyWidth(keyFont);
+                var keys = new[] { MainForm.LiveKey(false, null, false), MainForm.LiveKey(true, true, false), MainForm.LiveKey(true, false, false), MainForm.LiveKey(true, true, true) };
+                Check(keys.Select(k => k.Kind).SequenceEqual([ButtonKind.Start, ButtonKind.Running, ButtonKind.Silent, ButtonKind.Normal]) && keys.Select(k => k.Text).Distinct().Count() == 4
+                    && MainForm.LiveKey(false, false, true).Kind == ButtonKind.Start && MainForm.LiveKey(true, null, false).Kind == ButtonKind.Normal && MainForm.LiveKey(true, false, true).Kind == ButtonKind.Silent, $"Taste Live {lang}: Zustände");
+                Check(keys.All(k => System.Windows.Forms.TextRenderer.MeasureText(k.Text, keyFont).Width <= keyWidth) && keyWidth <= 112, $"Taste Live {lang}: {keyWidth} Bildpunkte breit");
                 Check(fit.Size > 10, $"Reiterzeile {lang}: Schrift nur {fit.Size} Punkt");
             }
         }

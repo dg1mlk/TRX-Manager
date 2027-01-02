@@ -88,9 +88,6 @@ namespace Ft991aBackup
         private readonly Label lblConn = new Label { AutoSize = true, Margin = new Padding(Px(10), Px(9), 0, 0), Text = L.T("○  nicht geprüft") };
 
         private readonly TabStrip tabBar = new TabStrip { Dock = DockStyle.Fill, Padding = new Padding(Px(16), Px(2), Px(20), 0) };
-        /// <summary>Ganz rechts in der Reiterzeile: „● Live“, der ganze Satz als Kurzhilfe (Wunsch DG1MLK 2027-01-02). Ist es eng, bleibt nur der Punkt.</summary>
-        private readonly Label lblLive = new Label { Dock = DockStyle.Right, AutoSize = false, Width = 0, TextAlign = ContentAlignment.MiddleRight, Font = new Font("Segoe UI Semibold", 9.5f), Padding = new Padding(0, 0, Px(14), 0) };
-        private string liveText = "";
         private readonly ModernButton tabLive = new ModernButton(L.T("Live-Betrieb"), ButtonKind.Tab) { Checked = true };
         private readonly ModernButton tabDx = new ModernButton("DX-Cluster", ButtonKind.Tab);
         private readonly ModernButton tabDigital = new ModernButton("Digital", ButtonKind.Tab);
@@ -388,8 +385,7 @@ namespace Ft991aBackup
             header.Controls.Add(btnLive);
             btnLive.Height = Px(28);
             btnLive.Font = new Font("Segoe UI Semibold", 9f);
-            btnLive.Text = L.T("▶  Live"); btnLive.Kind = ButtonKind.Primary;
-            btnLive.Width = TextRenderer.MeasureText(btnLive.Text, btnLive.Font).Width + Px(28);
+            liveWidth = LiveKeyWidth(btnLive.Font);
             btnLive.Click += async (s, e) => { if (liveStopping) return; if (live != null && live.Running) await StopLiveAsync(); else StartLive(); };
             btnStation.Height = Px(34);
             btnStation.Font = new Font("Segoe UI Semibold", 9.5f);
@@ -428,7 +424,6 @@ namespace Ft991aBackup
             foreach (var b in new[] { btnLang, btnInfo, btnHelp }) { b.Font = new Font("Segoe UI", 9f); b.Height = Px(20); header.Controls.Add(b); }
             btnTheme.Kind = ButtonKind.Ghost;
             actionsRow.Controls.Add(tabBar);       // füllt den Rest
-            actionsRow.Controls.Add(lblLive);
             actionsRow.Controls.Add(actionsRight); // zuletzt hinzugefügt = zuerst angedockt -> rechts
 
             cbBaud.Items.AddRange(RigProfiles.Current.Bauds); // FT-991A: 4800, 9600, 19200, 38400 wie bisher
@@ -471,8 +466,6 @@ namespace Ft991aBackup
             }
             btnCancel.Height = btnUpdate.Height = TabStrip.BarHeight - Px(8);
             tabBar.SizeChanged += (s, e) => FitTabs();
-            actionsRow.SizeChanged += (s, e) => FitLive();
-            actionsRight.SizeChanged += (s, e) => FitLive();
             tabLive.Margin = tabDx.Margin = tabDigital.Margin = tabLog.Margin = tabKw.Margin = tabBeacon.Margin = tabSat.Margin = tabContest.Margin = tabMem.Margin = tabMenu.Margin = new Padding(0, 0, Px(4), 0);
         }
 
@@ -910,8 +903,7 @@ namespace Ft991aBackup
             ForeColor = t.Text;
             header.BackColor = t.Bg;
             receiverBar.ApplyTheme(header.BackColor);
-            actionsRight.BackColor = actionsRow.BackColor = tabBar.BackColor = lblLive.BackColor = t.Bg;
-            lblLive.ForeColor = lblLive.Tag is true ? t.Success : t.Muted;
+            actionsRight.BackColor = actionsRow.BackColor = tabBar.BackColor = t.Bg;
             actions.BackColor = t.Bg;
             connBar.BackColor = t.Bg;
             tabBar.Invalidate(); actionsRight.Invalidate();
@@ -1054,38 +1046,6 @@ namespace Ft991aBackup
             return (9f, Px(3)); // kleinstes Fenster mit langen Wörtern (Spanisch, Italienisch): enger, statt den letzten Reiter abzuschneiden
         }
 
-        private void ShowLive(string text, string sentence, bool on)
-        {
-            liveText = on && chkSim.Checked ? "● Simulation" : text;
-            lblLive.Tag = on;
-            lblLive.ForeColor = on ? Theme.Current.Success : Theme.Current.Muted;
-            powerTip.SetToolTip(lblLive, sentence);
-            lblLive.AccessibleName = sentence;
-            FitLive();
-        }
-
-        /// <summary>Zustand nur so lang, dass die Reiter noch in eine Zeile passen.</summary>
-        internal static string LiveFit(string text, IEnumerable<string> tabs, int room, Font font, out int width)
-        {
-            using (var small = new Font("Segoe UI", 9.5f))
-            {
-                int spare = room - tabs.Sum(s => TextRenderer.MeasureText(s, small).Width + TabGap + Px(8));
-                width = text.Length == 0 ? 0 : TextRenderer.MeasureText(text, font).Width + Px(18);
-                if (text.Length == 0 || width <= spare) return text;
-                text = text.Substring(0, 1);
-                width = TextRenderer.MeasureText(text, font).Width + Px(18);
-                return text;
-            }
-        }
-
-        private void FitLive()
-        {
-            int width, room = actionsRow.ClientSize.Width - actionsRow.Padding.Horizontal - (actionsRight.Visible ? actionsRight.Width : 0) - tabBar.Padding.Horizontal - (RunningContests > 0 ? ModernButton.BadgeWidth : 0);
-            string text = LiveFit(liveText, tabBar.Controls.OfType<ModernButton>().Select(b => b.Text), room, lblLive.Font, out width);
-            if (lblLive.Text != text) lblLive.Text = text;
-            if (lblLive.Width != width) lblLive.Width = width;
-        }
-
         /// <summary>
         /// Lücke vor „Speicherkanäle“: Speicher und Einstellungen stehen ganz rechts (Wunsch DG1MLK 2027-01-02).
         /// Bleibt kaum Platz, keine: eine schmale Lücke sähe nach einem Versehen aus.
@@ -1120,7 +1080,6 @@ namespace Ft991aBackup
         private void ShowContests()
         {
             FitTabs();
-            FitLive();
             string key = L.F("Strg+{0}", (tabBar.Controls.IndexOf(tabContest) + 1) % 10);
             powerTip.SetToolTip(tabContest, contestPage.Running == 0 ? key : key + "\n" + L.F("Gerade laufende Conteste: {0}", contestPage.Running));
         }
@@ -1183,7 +1142,7 @@ namespace Ft991aBackup
                 connLeft = lblConn.Left;
             }
             // ▶/⏸ Live und ⏻ übereinander links neben dem Geräteknopf, im Raster der Tasten daneben (Stumm, Ton am PC, TX, VOX)
-            int colW = Px(66);
+            int colW = liveWidth; // fest für alle Zustände: Der Kopf springt nicht
             btnLive.Size = new Size(colW, btnH);
             btnPower.Size = new Size(colW, btnH);
             int colX = Math.Min(connLeft - Px(14), topX - Px(4)) - colW; // Live reicht bis in die Höhe der oberen Zeile: links davon bleiben
@@ -1202,6 +1161,9 @@ namespace Ft991aBackup
             int x = meter.Right + Px(12);
             meterBars.Location = new Point(x, meter.Top);
             meterBars.Width = Math.Max(Px(120), Math.Min(Px(170), room - x)); // schmales Fenster: lieber schmalere Balken als keine
+            // Fehlt dem Audio-Scope nur wenig, geben die Balken es ab
+            int spared = room - x - Px(12) - (4 * Px(70) + Px(12));
+            if (spared >= Px(135) && spared < meterBars.Width) meterBars.Width = spared;
             bool showBars = showMeter && meter.MeterStyle != SMeterControl.BarStyle && meterBars.Right <= room;
             meterBars.Visible = showBars;
             if (showBars) x = meterBars.Right + Px(12);
@@ -2223,6 +2185,7 @@ namespace Ft991aBackup
             if (liveSubscription != null) liveSubscription.Dispose(); // Handler der abgelösten Sitzung lösen
             liveSubscription = BindLive(live, simulate);
             livePage.Controller = live;
+            liveOk = null; // bis zur ersten Antwort
             live.Start();
             UpdatePowerButton();
             if (!waterfall.UserOff) waterfall.Start();
@@ -2337,8 +2300,9 @@ namespace Ft991aBackup
             bool done = await WaitLiveStoppedAsync();
             if (!done)
             {
-                Log(L.T("Der Live-Betrieb beendet sich noch (Verbindung antwortet nicht) – bitte einen Moment warten und dann erneut versuchen."));
-                UpdatePowerButton();
+                string ending = L.T("Der Live-Betrieb beendet sich noch (Verbindung antwortet nicht) – bitte einen Moment warten und dann erneut versuchen.");
+                Log(ending);
+                ShowLive(ending, false);
                 return false;
             }
             livePage.SetLive(false, null);
@@ -2386,12 +2350,48 @@ namespace Ft991aBackup
         }
 
         /// <summary>⏻-Knopf: Beschriftung je nach Gerätezustand, ohne Live-Betrieb nur das Symbol.</summary>
+        /// <summary>Was das Gerät zuletzt gemeldet hat: läuft, antwortet nicht, noch nichts (null); dazu der ganze Satz für die Kurzhilfe.</summary>
+        private bool? liveOk;
+        private string liveSentence = "";
+        private int liveWidth;
+
+        private void ShowLive(string sentence, bool on)
+        {
+            liveOk = on;
+            liveSentence = sentence;
+            if (liveWidth > 0) UpdatePowerButton(); // der Kopf steht erst nach BuildHeader
+        }
+
+        /// <summary>
+        /// Die Taste „Live“ zeigt den Zustand (Entscheidung DG1MLK 2027-01-02): grün = verbunden, blau = aus, orange = läuft, aber das Gerät meldet sich nicht.
+        /// Die Simulation steht ausdrücklich da und wird nicht grün, damit niemand sie für echten Betrieb hält.
+        /// </summary>
+        internal static (string Text, ButtonKind Kind) LiveKey(bool running, bool? ok, bool simulate)
+        {
+            if (!running) return (L.T("▶  Live"), ButtonKind.Start);
+            if (ok == false) return (L.T("Keine Antwort"), ButtonKind.Silent);
+            return simulate ? ("⏸ " + L.T("Simulation"), ButtonKind.Normal) : (L.T("⏸  Live"), ok == true ? ButtonKind.Running : ButtonKind.Normal);
+        }
+
+        /// <summary>Breite für den längsten Zustand in der gewählten Sprache.</summary>
+        internal static int LiveKeyWidth(Font font)
+        {
+            return new[] { LiveKey(false, null, false), LiveKey(true, true, false), LiveKey(true, true, true), LiveKey(true, false, false) }
+                .Max(k => TextRenderer.MeasureText(k.Text, font).Width) + Px(6);
+        }
+
         private void UpdatePowerButton()
         {
             bool running = live != null && live.Running;
-            btnLive.Text = running ? L.T("⏸  Live") : L.T("▶  Live");
-            btnLive.Kind = running ? ButtonKind.Normal : ButtonKind.Primary;
-            powerTip.SetToolTip(btnLive, running ? L.T("Live-Betrieb pausieren – der COM-Port wird frei (z. B. für WSJT-X)") : L.T("Live-Betrieb starten – Werte laufend vom Gerät lesen"));
+            bool shown = running || liveOk == true; // ohne Gerät nur für Bildschirmfotos
+            var (liveText, liveKind) = LiveKey(shown, liveOk, chkSim.Checked);
+            btnLive.Text = liveText;
+            btnLive.Kind = liveKind;
+            string click = shown ? L.T("Live-Betrieb pausieren – der COM-Port wird frei (z. B. für WSJT-X)") : L.T("Live-Betrieb starten – Werte laufend vom Gerät lesen");
+            string state = shown && liveOk == null ? L.T("Live-Betrieb startet …") : liveSentence;
+            powerTip.SetToolTip(btnLive, state.Length == 0 ? click : state + "\n" + L.T("Klick: ") + click);
+            btnLive.AccessibleName = liveText.TrimStart('▶', '⏸', ' ');
+            btnLive.AccessibleDescription = state;
             btnLive.Invalidate();
             bool on = running && live.RadioOn != false;
             btnPower.Visible = true;
@@ -2549,6 +2549,12 @@ namespace Ft991aBackup
             foreach (var f in LiveFuncs.All) if (f.SimDefault != null) livePage.ShowValue(f.Key, f.SimDefault);
             livePage.ShowValue("PWR", "050");
             livePage.SetLive(true, null);
+            string liveDemo = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_LIVE"); // Zustand der Taste: „sim“, „stumm“, „aus“
+            if (liveDemo != null)
+            {
+                var k = LiveKey(liveDemo != "aus", liveDemo != "stumm", liveDemo == "sim");
+                btnLive.Text = k.Text; btnLive.Kind = k.Kind; PlaceHeader();
+            }
             string demo = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_MODUS") ?? "4"; // interner Modecode und Filter, z. B. „B2“ = FM-N mit FIL2, „22“ = USB mit FIL2
             string demoFilter = demo.Length > 1 ? demo.Substring(1) : RigProfiles.Current.FilterFunc?.SimDefault;
             if (demo[0] == '2') foreach (var w in new[] { ("1", 3000), ("3", 1800), ("2", 2400) }) FilterWidth.Remember(new RadioStatus { Valid = true, Mode = '2', Filter = w.Item1, FilterHz = w.Item2 });

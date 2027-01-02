@@ -87,7 +87,8 @@ namespace Ft991aBackup
         private string savedCall = "";
         private long lastSent, sentHz;                          // zuletzt auf Senden gesehen und dabei gemeldete Frequenz
         private RadioStatus? last;
-        private readonly string recordings;
+        private readonly string recordings, recordFile;
+        private bool record;                                    // Ton nach einem Rufton aufnehmen; ab Werk aus (Entscheidung DG1MLK 2027-01-02)
         private long recordUntil;                               // Ende der laufenden Aufnahme nach einem Rufton
 
         internal RelayView? View { get; private set; }
@@ -98,6 +99,7 @@ namespace Ft991aBackup
             memory = new HeardRelays(heardFile ?? HeardRelays.DefaultFile);
             this.recordings = recordings ?? RelayRecordings.DefaultFolder;
             this.settingFile = settingFile ?? AppPaths.WindowFile("relaiskennung.txt");
+            recordFile = settingFile == null ? AppPaths.WindowFile("relaiston.txt") : settingFile + ".ton";
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             SetStyle(ControlStyles.Selectable, false);
             Height = RowHeight;
@@ -107,6 +109,14 @@ namespace Ft991aBackup
             var item = new ToolStripMenuItem(L.T("Relaiskennung erkennen")) { Checked = on };
             item.Click += (s, e) => { SetOn(!on); item.Checked = on; };
             menu.Items.Add(item);
+            try { record = File.Exists(recordFile) && File.ReadAllText(recordFile).Trim() == "ein"; }
+            catch (Exception ex) when (SafeFile.IsFileError(ex)) { }
+            menu.Items.Add(new ToolStripSeparator());
+            var tape = new ToolStripMenuItem(L.T("Nach Rufton 1750 Hz Ton aufnehmen"));
+            tape.Click += (s, e) => SetRecord(!record);
+            menu.Items.Add(tape);
+            menu.Items.Add(new ToolStripMenuItem(L.F("Speichert {0} Sekunden Empfangston als WAV nur auf diesem PC, die letzten {1} bleiben.", RelayRecording.Seconds, RelayRecordings.Keep)) { Enabled = false });
+            menu.Opening += (s, e) => (tape.Checked, tape.Enabled) = (record, on);
             menu.Items.Add(new ToolStripMenuItem(L.T("Aufnahmen nach Rufton zeigen …"), null, (s, e) =>
             {
                 try { Directory.CreateDirectory(this.recordings); }
@@ -129,6 +139,15 @@ namespace Ft991aBackup
             catch (Exception ex) when (SafeFile.IsFileError(ex)) { }
             Forget();
             Step();
+        }
+
+        /// <summary>Aufnahme nach einem Rufton ein oder aus. Die Erkennung läuft unabhängig davon; vorhandene Aufnahmen bleiben.</summary>
+        internal void SetRecord(bool value)
+        {
+            record = value;
+            if (!record) { listener.Recording = null; recordUntil = 0; }
+            try { SafeFile.WriteAllText(recordFile, record ? "ein" : "aus", new UTF8Encoding(false)); }
+            catch (Exception ex) when (SafeFile.IsFileError(ex)) { }
         }
 
         /// <summary>Laufender Gerätestatus; null = nicht verbunden.</summary>
@@ -172,7 +191,7 @@ namespace Ft991aBackup
             if (begins)
             {
                 SaveRecording();
-                if (!fm || !on) return;
+                if (!fm || !on || !record) return;
                 recordUntil = long.MaxValue;
                 listener.Recording = new RelayRecording(DateTime.Now);
             }
