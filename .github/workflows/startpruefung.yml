@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alt: ['0.20', '0.20.1', '0.21', '0.22', '0.23', '0.24']
+        alt: ['0.20', '0.20.1', '0.21', '0.22', '0.23', '0.24', '0.25']
     steps:
       - uses: actions/setup-dotnet@v4
         with:
@@ -162,6 +162,18 @@ jobs:
             [IO.File]::WriteAllText("$data\geraete.txt", "Aktiv=b1`r`n[Gerät]`r`nId=b1`r`nName=IC-910H`r`nModell=IC-910H`r`nCI-V=60`r`nPort=COM9`r`nBaud=19200`r`nStoppbits=1`r`nWLAN-Adresse=`r`nWLAN-Benutzer=`r`nWLAN-Kennwort=`r`n")
             0,2,3,4,8 | ForEach-Object { [IO.File]::WriteAllText("$data\fenster.txt", "20;20;1000;700;0;$_"); Try-Start "$ver IC-910H Reiter $_" $null $true }
             if (-not ((Get-Content "$data\geraete.txt" -Raw) -match 'Modell=IC-910H')) { Write-Host 'FEHLER: IC-910H nicht erhalten'; $script:bad++ }
+            # Neu in 0.26: WSPR-Filter und Kartenfenster, Relaiskennung samt Schalter für die Aufnahme, Suchlauf und gemerkte Kanäle (mit IC-7110, Reiter Live und Digital)
+            [IO.File]::WriteAllText("$data\geraete.txt", $geraet['IC-7110 WLAN'])
+            $n26 = [ordered]@{
+              'gut' = @{ 'wspr-filter.txt' = "180;20 m`r`n"; 'wspr-karte.txt' = "40;40;1000;700;0;0`r`n"; 'relaiskennung.txt' = 'ein'; 'relaiston.txt' = 'ein'; 'relais-gehoert.txt' = "145725;DB0XYZ;Testort;47,5;11;2027-01-01`r`n438800;DB0ABC;Ort;47.5;11.1;2027-01-01`r`n"; 'suchlauf-a1.txt' = "halten=15s`r`n00-01;145600000`r`n"; 'kanaele-a1.json' = '{"Format":"TRX-Manager-Kanalstand","RadioId":"IC-7110","Read":"2027-01-01T10:00:00","Missing":0,"Channels":[{"Key":"00-01","Label":"00-01","Name":"Test","Mode":"FM","FrequencyHz":145600000}]}' }
+              'falsch' = @{ 'wspr-filter.txt' = "7;quatsch;x`r`n"; 'wspr-karte.txt' = "a;b`r`n"; 'relaiskennung.txt' = 'x'; 'relaiston.txt' = 'x'; 'relais-gehoert.txt' = "abc;;;`r`n;;;;;;;`r`n"; 'suchlauf-a1.txt' = "halten=99s`r`n;;`r`nUnsinn`r`n"; 'kanaele-a1.json' = '{"Format":"TRX-Manager-Kanalstand","Groups":null,"Channels":[null,{"Key":null}]}' }
+              'abgeschnitten' = @{ 'kanaele-a1.json' = '{"Format":"TRX-Mana'; 'relais-gehoert.txt' = '1457'; 'wspr-filter.txt' = '180;' }
+              'leer' = @{ 'wspr-filter.txt' = ''; 'wspr-karte.txt' = ''; 'relaiskennung.txt' = ''; 'relaiston.txt' = ''; 'relais-gehoert.txt' = ''; 'suchlauf-a1.txt' = ''; 'kanaele-a1.json' = '' }
+            }
+            foreach ($k in $n26.Keys) {
+              foreach ($f in $n26[$k].Keys) { [IO.File]::WriteAllText("$data\$f", $n26[$k][$f]) }
+              0,2 | ForEach-Object { [IO.File]::WriteAllText("$data\fenster.txt", "20;20;1000;700;0;$_"); Try-Start "$ver Neues $k Reiter $_" $null $true }
+            }
             [IO.File]::WriteAllText("$data\absturz.txt", '')
             Try-Start "$ver nach Absturz" $null $true
             if (Test-Path "$data\absturz.txt") { Write-Host 'FEHLER: absturz.txt nicht entfernt'; $script:bad++ }
