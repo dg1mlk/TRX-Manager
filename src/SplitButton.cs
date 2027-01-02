@@ -120,7 +120,8 @@ namespace Ft991aBackup
         /// <summary>Rechtsbündig unter die Taste, immer ganz im Fenster.</summary>
         public void ShowAt(Form form)
         {
-            var at = form.PointToClient(owner.PointToScreen(new Point(owner.Width, owner.Height)));
+            var at = new Point(owner.Width, owner.Height);
+            for (Control? c = owner; c != null && c != form; c = c.Parent) at.Offset(c.Location); // ohne Umweg über den Bildschirm: gilt auch, bevor das Fenster zu sehen ist
             Location = new Point(Math.Max(Px(4), Math.Min(at.X - Width, form.ClientSize.Width - Width - Px(4))), at.Y + Px(4));
             form.Controls.Add(this);
             BringToFront();
