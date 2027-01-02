@@ -8,6 +8,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Bisher nur mit simulierten Geräten geprüft, nicht am Funkgerät.
 
 ### Neu
+- FT8/FT4: Die Karte des laufenden Kontakts zeigt beide Rapporte, „gegeben“ und „erhalten“, sobald einer bekannt ist. Nach dem Ende stehen sie auch in der Statuszeile.
+- FT8/FT4: Neuer Filter neben „CQ only“. Er trägt das Rufzeichen der Station, zum Beispiel „nur K1ABC“, und zeigt alle Meldungen von ihr und an sie, auch während das Programm wartet, bis sie wieder frei ist. Meldungen an dich bleiben immer sichtbar. Nach dem Ende des Kontakts zeigt die Liste wieder alles.
+- WSPR, FT8, FT4 und JS8: Rechts im Taktbalken steht, ob die Zeit stimmt: „Zeit OK“ nach einer Messung am Zeitserver in den letzten 30 Minuten, „korrigiert“, wenn die PC-Uhr falsch geht und das Programm es ausgleicht, sonst die Abweichung. Einzelheiten zeigt der Mauszeiger. Die PC-Uhr wird jetzt alle 10 Minuten geprüft, bisher nur beim Wechsel der Betriebsart.
 - Digital: Die Frequenzliste enthält jetzt auch 2 m und 70 cm, zum Beispiel FT8 auf 144,174 und 432,174 MHz. Das Band, auf dem das Gerät steht, rückt nach einem Bandwechsel nach oben. Beide Bänder erscheinen nur bei Geräten, die sie haben; was ein Gerät nicht empfangen kann, steht nicht mehr in der Liste. Auf 70 cm fehlen FT4, JS8, RTTY, MFSK und Olivia, weil es dafür keine belegte Frequenz gibt. SSTV auf 70 cm ist üblicherweise FM, das Programm empfängt es dort nur.
 - Live-Betrieb, Karte „Speicher“: Suchlauf über die Kanäle der gewählten Auswahl (Alle, KW, 2 m, 70 cm). Er hält, sobald die Rauschsperre öffnet, wahlweise „bis Signalende“ (und 3 Sekunden danach) oder fest 3, 15 oder 30 Sekunden. „Überspringen“ oder ein Rechtsklick lässt einen Kanal dauerhaft aus. Der Suchlauf endet mit „Stopp“, Esc, einem Klick auf einen Kanal, beim Drehen am Gerät und beim Senden. Gesendet oder gespeichert wird dabei nichts. Mit simulierten Geräten geprüft, noch nicht am Funkgerät.
 - Live-Betrieb, Karte „Speicher“: Bei FM-Kanälen steht der gespeicherte Ton, zum Beispiel „T 88,5“ (Ton beim Senden), „TSQ 88,5“ (Tonsquelch) oder „DCS 023“. Der FT-991A gibt nur die Art heraus, nicht die Frequenz. Nach dem Update die Kanäle einmal neu lesen, der gemerkte Stand enthält die Töne noch nicht.
@@ -17,6 +20,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Live-Betrieb, FM auf 2 m, 70 cm, 23 cm sowie im oberen Teil von 10 m und 6 m: Das Programm liest die CW-Kennung des Relais im Hintergrund mit und zeigt neben der Frequenz Rufzeichen und Standort, mit Entfernung und Richtung, soweit bekannt. Der Ton der letzten Sekunden wird dafür im Arbeitsspeicher gehalten, damit auch eine kurze Kennung unter Sprache lesbar ist; gespeichert wird er nie. Grün heißt gehört, grau „laut Liste“, orange mit Fragezeichen „undeutlich“. Den Standort liefert die Relaisliste von 12db.de, an die nur die Frequenz geht. Nur deutsche Relais. Mit erzeugten Signalen geprüft, noch nicht am Funkgerät.
 
 ### Geändert
+- Scharfe Schrift: Ist in Windows eine Skalierung von 125, 150, 175 oder 200 % eingestellt, zeichnet das Programm jetzt selbst in dieser Größe. Bisher hat Windows das fertige Bild vergrößert, dadurch war alles leicht unscharf. Größe und Aufteilung bleiben gleich. Bei mehreren Bildschirmen gilt die Skalierung des Hauptbildschirms; auf einem Bildschirm mit anderer Skalierung bleibt das Bild wie bisher etwas weicher.
+- Live-Betrieb: Das Band-Scope füllt jetzt den freien Platz. Auf großen Bildschirmen zeigt es dadurch mehr Verlauf, statt dass darunter eine leere Fläche bleibt.
 - Zur Auswahl stehen nur noch Betriebsarten, die das Gerät kann: bei Icom und Kenwood zum Beispiel kein C4FM und (außer beim IC-R8500) kein AM-N. Die Namen sind die vom Gerät, etwa CW-R und USB-D bei Icom oder FSK beim TS-590S.
 - Live-Betrieb, IC-7110 und IC-705: Die Filter stehen jetzt mit in der Karte „Empfang“, „Ton am PC: Senden“ rechts daneben. IF-Shift braucht nur noch eine Zeile, ein Klick auf den Wert stellt ihn auf 0. Ausgabe, Lautstärke und Pegel stehen kompakter.
 - IC-705 und IC-7110: Auf 2 m und 70 cm wird P.AMP2 nicht mehr angeboten, der Knopf heißt dort „P.AMP“ und schaltet nur ein und aus (so steht es im CI-V-Handbuch). Beim IC-705 ist dort auch ATT gesperrt, ihn gibt es nur bis 50 MHz.
@@ -24,6 +29,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Live-Betrieb: Das Feld „Funktion suchen“ ist entfallen. Der Zustand steht jetzt kurz ganz rechts in der Reiterzeile („● Live“), in jedem Reiter sichtbar, der ganze Satz als Kurzhilfe. Die Zeile im Reiter erscheint nur noch, wenn kein Gerät läuft und etwas zu tun ist.
 
 ### Behoben
+- Fenster „Info“: Der letzte Absatz zu den Marken war abgeschnitten.
 - Schmales Fenster, zum Beispiel zwei Fenster nebeneinander: Im Live-Betrieb, bei den Baken, Speicherkanälen und Menü-Einstellungen waren rechts Tasten und Auswahlfelder abgeschnitten. Sie stehen jetzt in einer zweiten Zeile. Lange Hinweise unten in den Listen brechen um.
 - Nach dem Vergrößern des Fensters ragte der Wert von MIC GAIN rechts über den Rand.
 - Live-Betrieb: In niedrigen Fenstern waren unten Zeilen abgeschnitten, zum Beispiel „Relais“. Wird es eng, gibt zuerst das Band-Scope etwas Höhe ab, danach gibt es einen Bildlauf.

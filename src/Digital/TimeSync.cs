@@ -8,6 +8,9 @@ using System.Threading.Tasks;
 
 namespace Ft991aBackup.Digital;
 
+/// <summary>Zeit für den Takt: ungeprüft, in Ordnung, PC-Uhr falsch aber im Programm ausgeglichen, falsch.</summary>
+internal enum ClockState { Unknown, Good, Corrected, Wrong }
+
 internal static class TimeSync
 {
     /// <summary>Zeitserver in dieser Reihenfolge: PTB Braunschweig, dann der weltweite Pool.</summary>
@@ -29,6 +32,36 @@ internal static class TimeSync
     /// <summary>Letzte Messung: Zeitserver minus PC-Uhr in Sekunden (positiv = PC-Uhr geht nach).</summary>
     internal static double? LastOffset { get; private set; }
     internal static DateTime LastCheckUtc { get; private set; } = DateTime.MinValue;
+    private static long lastCheckTick, lastTryTick = long.MinValue;
+
+    /// <summary>So lange gilt eine Messung, danach ist die Zeit wieder ungeprüft.</summary>
+    internal static readonly TimeSpan ValidFor = TimeSpan.FromMinutes(30);
+
+    /// <summary>Wurde die PC-Uhr seit der Messung gestellt, sagt die Messung nichts mehr aus.</summary>
+    private static bool ClockMoved => Math.Abs((DateTime.UtcNow - LastCheckUtc).TotalMilliseconds - (Environment.TickCount64 - lastCheckTick)) > Tolerance * 1000 / 2;
+
+    /// <summary>Wieder messen: alle 10 Minuten, nach einer gestellten PC-Uhr sofort; ohne Antwort der Zeitserver alle 2 Minuten.</summary>
+    internal static bool Due
+    {
+        get
+        {
+            long now = Environment.TickCount64;
+            if (lastTryTick != long.MinValue && now - lastTryTick < 120_000) return false;
+            return LastOffset is null || now - lastCheckTick > 600_000 || ClockMoved;
+        }
+    }
+
+    internal static ClockState State => LastOffset is not { } offset || Environment.TickCount64 - lastCheckTick > ValidFor.TotalMilliseconds || ClockMoved ? ClockState.Unknown
+        : Math.Abs(offset - CorrectionSeconds) >= Tolerance ? ClockState.Wrong
+        : Math.Abs(offset) >= Tolerance ? ClockState.Corrected : ClockState.Good;
+
+    /// <summary>Ergebnis einer Messung übernehmen; age nur für den Selbsttest.</summary>
+    internal static void SetMeasured(double? offset, TimeSpan age = default, double clockMoved = 0)
+    {
+        LastOffset = offset;
+        LastCheckUtc = DateTime.UtcNow - age - TimeSpan.FromSeconds(clockMoved);
+        lastCheckTick = Environment.TickCount64 - (long)age.TotalMilliseconds;
+    }
 
     /// <summary>Abweichung der korrigierten Programmzeit von der Serverzeit; null ohne Messung.</summary>
     internal static double? RemainingError => LastOffset is { } offset ? offset - CorrectionSeconds : null;
@@ -36,6 +69,7 @@ internal static class TimeSync
     /// <summary>Fragt nacheinander die Zeitserver ab (je 2 s Zeitlimit). null, wenn keiner antwortet.</summary>
     internal static async Task<double?> MeasureAsync(CancellationToken cancel = default)
     {
+        lastTryTick = Environment.TickCount64;
         foreach (var server in Servers)
         {
             try
@@ -52,8 +86,7 @@ internal static class TimeSync
                 var t4 = DateTime.UtcNow;
                 if (OffsetFromReply(reply.Buffer, t1, t4) is { } offset)
                 {
-                    LastOffset = offset;
-                    LastCheckUtc = DateTime.UtcNow;
+                    SetMeasured(offset);
                     return offset;
                 }
             }

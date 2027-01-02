@@ -100,6 +100,8 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
   undeutlich immer klar unterscheiden. Im Selbsttest nie 12db.de abfragen.
 - **Menüänderung per Knopf = rücksetzbar** (Dauerregel DG1MLK 2026-12-29): neue Knöpfe dafür immer in `RigProfile.MenuSwitches` eintragen,
   Werkswert nur aus dem Handbuch, sonst `null`. Merken und Zurücksetzen laufen dann von selbst (`MenuChanges`, `MenuChangesDialog`).
+- **Maße immer über `Px(…)`** (`src\Dpi.cs`, Entscheidung DG1MLK 2027-01-02): Jede Zahl, die Bildpunkte meint (Größe, Abstand, Linie, Spalte, Schwelle), steht als Maß für 100 % in `Px(28)`,
+  auch in Malcode. Ausnahmen: 0 und 1, Haarlinien samt ihrem Versatz (`Width - 1`), Schriften in Punkt. In Dateien gespeicherte Maße gelten für 100 % (`Unscale`). Der Selbsttest läuft immer mit 100 %.
 - Sichtbare Texte immer über `L.T("deutscher Text")` bzw. `L.F("… {0} …", wert)` und eine Zeile in
   `src\Lang\strings.txt` (Spalten `de¦en¦fr¦es¦it`). `build\check-lang.ps1` meldet fehlende Zeilen.
   Texte im Selbsttest bleiben deutsch.

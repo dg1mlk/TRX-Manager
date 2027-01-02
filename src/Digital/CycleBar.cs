@@ -64,6 +64,9 @@ internal sealed class CycleBar : Control
     private readonly Func<CycleView> read;
     private CycleView view = new(CyclePhase.Idle, "", 0);
     private int filled;
+    private readonly ModernTip tip = new() { AutoPopDelay = 12000 };
+    private ClockState clock;
+    private string clockText = "";
 
     internal CycleBar(Func<CycleView> read)
     {
@@ -73,6 +76,7 @@ internal sealed class CycleBar : Control
         TabStop = false;
         AccessibleName = L.T("Zyklus und Restzeit");
         timer.Tick += (_, _) => ShowNow();
+        MouseEnter += (_, _) => tip.SetToolTip(this, view.Phase == CyclePhase.Idle ? "" : ClockDetails());
         VisibleChanged += (_, _) => { timer.Enabled = Visible; if (Visible) ShowNow(); };
     }
 
@@ -82,9 +86,38 @@ internal sealed class CycleBar : Control
         var next = read();
         int width = (int)Math.Round(next.Fraction * ClientSize.Width);
         bool changed = next.Text != view.Text || next.Phase != view.Phase || width != filled;
+        string say = ClockText(out var state);
+        changed |= say != clockText || state != clock;
+        (clock, clockText) = (state, say);
         view = next;
         filled = width;
         if (changed) Invalidate();
+    }
+
+    /// <summary>Stimmt die Zeit für den Takt? „OK“ nur nach einer Messung, die nicht zu lange her ist.</summary>
+    internal static string ClockText(out ClockState state)
+    {
+        state = TimeSync.State;
+        return state switch
+        {
+            ClockState.Good => L.T("Zeit OK"),
+            ClockState.Corrected => L.T("Zeit OK · korrigiert"),
+            ClockState.Wrong => TimeSync.RemainingError > 0 ? L.F("PC-Uhr {0:0.0} s nach", TimeSync.RemainingError) : L.F("PC-Uhr {0:0.0} s vor", -TimeSync.RemainingError!),
+            _ => L.T("Zeit nicht geprüft")
+        };
+    }
+
+    internal static string ClockDetails()
+    {
+        var state = TimeSync.State;
+        if (state == ClockState.Unknown) return L.T("Kein Zeitserver hat geantwortet, oder die Messung ist zu alt. Ohne Internet lässt sich die PC-Uhr nicht prüfen. Das Programm versucht es alle paar Minuten wieder.");
+        string text = L.F("Abweichung der PC-Uhr vom Zeitserver: {0:+0.00;-0.00;0.00} s, gemessen vor {1} min.", -TimeSync.LastOffset!, (int)Math.Max(0, (DateTime.UtcNow - TimeSync.LastCheckUtc).TotalMinutes));
+        return state switch
+        {
+            ClockState.Corrected => text + "\n" + L.T("Das Programm gleicht das aus, der Takt stimmt. Die Windows-Uhr bleibt unverändert."),
+            ClockState.Wrong => text + "\n" + L.T("Der Takt stimmt dadurch nicht. „Zeit korrigieren“ gleicht das im Programm aus."),
+            _ => text
+        };
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -104,11 +137,25 @@ internal sealed class CycleBar : Control
         using var font = new Font("Segoe UI Semibold", 9f);
         TextRenderer.DrawText(e.Graphics, view.Text, font, new Rectangle(Px(8), 0, Math.Max(0, ClientSize.Width - Px(16)), ClientSize.Height),
             view.Phase == CyclePhase.Idle ? t.Muted : t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+        if (view.Phase != CyclePhase.Idle) DrawClock(e.Graphics, TextRenderer.MeasureText(e.Graphics, view.Text, font, Size.Empty, TextFormatFlags.NoPadding).Width + Px(8));
+    }
+
+    /// <summary>Rechts im Balken; weicht dem Text, wenn beides nicht nebeneinander passt.</summary>
+    private void DrawClock(Graphics g, int textEnd)
+    {
+        var t = Theme.Current;
+        using var font = new Font("Segoe UI", 9f);
+        int width = TextRenderer.MeasureText(g, clockText, font, Size.Empty, TextFormatFlags.NoPadding).Width, x = ClientSize.Width - Px(10) - width;
+        if (x - Px(14) < textEnd + Px(16)) return;
+        TextRenderer.DrawText(g, clockText, font, new Rectangle(x, 0, width + Px(4), ClientSize.Height), clock == ClockState.Unknown ? t.Muted : t.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using var brush = new SolidBrush(clock switch { ClockState.Unknown => t.Muted, ClockState.Wrong => FtxLook.Own, _ => t.Success });
+        g.FillEllipse(brush, x - Px(14), ClientSize.Height / 2 - Px(4), Px(8), Px(8));
     }
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) timer.Dispose();
+        if (disposing) { timer.Dispose(); tip.Dispose(); }
         base.Dispose(disposing);
     }
 }
