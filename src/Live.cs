@@ -1349,6 +1349,10 @@ namespace Ft991aBackup
                 // je Durchlauf reihum abgefragte Funktionen (das Profil der Sitzung ändert sich nicht)
                 var readable = rig.LiveFuncs.Where(f => f.Kind != LiveKind.Fixed).ToList();
                 char lastMode = '0';
+                // Ton fürs Relais: nach Kanal-, Band- oder Betriebsartwechsel sofort lesen, nicht erst, wenn er an der Reihe ist
+                var toneFuncs = readable.Where(f => f.Prefix == "CT0" || f.Prefix == "CN0").ToArray();
+                object toneAt = null;
+                int toneNext = 0;
                 if (connected) { SetPower(s, true); Raise(s, true, "Live"); log(L.T("Live-Betrieb gestartet – Werte werden laufend vom Gerät gelesen.")); }
                 else
                 {
@@ -1468,11 +1472,13 @@ namespace Ft991aBackup
                     st.Filter = lastFilter; st.FilterHz = lastFilterHz;
                     if (s == session) { var sh = StatusChanged; if (sh != null) sh(st); }
 
+                    object here = (st.State, st.Channel, st.MemoryKey, st.Mode, st.FrequencyHz / 1000000);
+                    if (!here.Equals(toneAt)) { toneAt = here; toneNext = toneFuncs.Length; }
                     // pro Durchlauf drei Funktionen lesen (rundum)
                     for (int i = 0; i < 3 && !s.Stop && s.Commands.IsEmpty && Volatile.Read(ref s.Tx) == null; i++)
                     {
                         Drain(s, radio);
-                        var f = readable[next++ % readable.Count];
+                        var f = toneNext > 0 ? toneFuncs[toneFuncs.Length - toneNext--] : readable[next++ % readable.Count];
                         bool hold;
                         lock (s.HoldUntil) { Deadline until; hold = s.HoldUntil.TryGetValue(f.Key, out until) && !until.Passed; }
                         if (hold) continue;
