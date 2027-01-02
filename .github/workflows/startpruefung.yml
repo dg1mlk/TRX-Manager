@@ -46,11 +46,11 @@ jobs:
   start:
     needs: bauen
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        alt: ['0.20', '0.20.1', '0.21', '0.22', '0.23', '0.24', '0.25']
+        alt: ['0.20', '0.20.1', '0.21', '0.22', '0.23', '0.24', '0.25', '0.26']
     steps:
       - uses: actions/setup-dotnet@v4
         with:
@@ -173,6 +173,16 @@ jobs:
             foreach ($k in $n26.Keys) {
               foreach ($f in $n26[$k].Keys) { [IO.File]::WriteAllText("$data\$f", $n26[$k][$f]) }
               0,2,9 | ForEach-Object { [IO.File]::WriteAllText("$data\fenster.txt", "20;20;1000;700;0;$_"); Try-Start "$ver Neues $k Reiter $_" $null $true }
+            }
+            # Neu in 0.27: eigener Text, RTTY-Contest-Modus und Sprachprozessor fürs PC-Mikrofon (live-ton.txt mit sechs Zeilen), Reiter Live und Digital
+            $n27 = [ordered]@{
+              'gut' = @{ 'digital-eigener-text.txt' = "TEST DE DL0ABC`r`n"; 'rtty-contest.txt' = "contest=arrl-rtty`r`ndok=Z01`r`nhilfe=NON-ASSISTED`r`nleistung=LOW`r`nzone=14`r`n"; 'live-ton.txt' = "Lautsprecher`r`n60`r`nMikrofon`r`n40`r`n1`r`n7`r`n" }
+              'falsch' = @{ 'digital-eigener-text.txt' = "$([char]1)$([char]9)" + ('x' * 2000) + "`r`nzweite`r`n"; 'rtty-contest.txt' = "contest=quatsch`r`n=`r`nzone=abc`r`nUnsinn`r`nleistung=99`r`n"; 'live-ton.txt' = "a`r`n60`r`nb`r`n40`r`nx`r`n9999`r`n" }
+              'leer' = @{ 'digital-eigener-text.txt' = ''; 'rtty-contest.txt' = ''; 'live-ton.txt' = '' }
+            }
+            foreach ($k in $n27.Keys) {
+              foreach ($f in $n27[$k].Keys) { [IO.File]::WriteAllText("$data\$f", $n27[$k][$f]) }
+              0,2 | ForEach-Object { [IO.File]::WriteAllText("$data\fenster.txt", "20;20;1000;700;0;$_"); Try-Start "$ver Neu027 $k Reiter $_" $null $true }
             }
             [IO.File]::WriteAllText("$data\absturz.txt", '')
             Try-Start "$ver nach Absturz" $null $true
