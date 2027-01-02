@@ -567,11 +567,7 @@ namespace Ft991aBackup
             menuPage.Controls.Add(Card(noMenus ? rigView.MenusUnavailable : rigView != null ? rigView.MenuPanel : menuPanel));
             if (!noMenus)
             {
-                groups = new MenuGroupsDraft(RigProfiles.Current.Id, () => rigView != null ? rigView.Hits : gridMenu.Rows.Cast<DataGridViewRow>().Where(r => r.Tag as string != "x" && hitRows.Contains(r)).Select(r => Convert.ToString(r.Cells[mNr.Index].Value)), ApplyMenuFilter);
-                if (rigView != null) rigView.Groups = groups;
-                menuPage.Controls.Add(groups.Bar);
                 menuPage.Controls.Add(menuTop);
-                gridMenu.CellPainting += PaintGroupPath;
                 emptyHints.Add(ReadHint(L.T("Hier stehen die Menü-Einstellungen des Geräts mit Erklärung und Werkseinstellung."), rigView != null ? rigView.Menus : gridMenu));
             }
 
@@ -1632,21 +1628,6 @@ namespace Ft991aBackup
             }
         }
 
-        private MenuGroupsDraft groups;
-        private readonly HashSet<DataGridViewRow> hitRows = new HashSet<DataGridViewRow>();
-        private void PaintGroupPath(object sender, DataGridViewCellPaintingEventArgs e)
-        {
-            if (e.RowIndex < 0 || e.ColumnIndex != mName.Index) return;
-            string path = groups.Path(Convert.ToString(gridMenu.Rows[e.RowIndex].Cells[mNr.Index].Value));
-            if (path.Length == 0) return;
-            e.PaintBackground(e.CellBounds, (e.State & DataGridViewElementStates.Selected) != 0);
-            const TextFormatFlags f = TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
-            var r = new Rectangle(e.CellBounds.X + 6, e.CellBounds.Y + 6, e.CellBounds.Width - 12, 20);
-            TextRenderer.DrawText(e.Graphics, Convert.ToString(e.Value), mName.DefaultCellStyle.Font, r, Theme.Current.Text, f);
-            using (var small = new Font("Segoe UI", 8.25f)) TextRenderer.DrawText(e.Graphics, path, small, new Rectangle(r.X, r.Bottom - 1, r.Width, 18), Theme.Current.Muted, f);
-            e.Handled = true;
-        }
-
         private void ApplyMenuFilter()
         {
             if (rigView != null) { rigView.FilterChanged(chkOnlyChanged.Checked); rigView.FilterMenus(txtMenuSearch.Text); return; }
@@ -1656,11 +1637,8 @@ namespace Ft991aBackup
             {
                 string text = (Convert.ToString(row.Cells[mNr.Index].Value) + " " + Convert.ToString(row.Cells[mName.Index].Value) + " " + Convert.ToString(row.Cells[mHelp.Index].Value)).ToLowerInvariant();
                 bool changed = row.DefaultCellStyle.BackColor != Color.Empty;
-                row.Visible = (!chkOnlyChanged.Checked || changed) && (q.Length == 0 || text.Contains(q) || q.Split(' ').All(w => (text + " " + groups.Path(Convert.ToString(row.Cells[mNr.Index].Value)).ToLowerInvariant()).Contains(w)));
-                if (row.Visible) hitRows.Add(row); else hitRows.Remove(row);
-                if (!groups.Has(Convert.ToString(row.Cells[mNr.Index].Value))) row.Visible = false;
+                row.Visible = (!chkOnlyChanged.Checked || changed) && (q.Length == 0 || text.Contains(q));
             }
-            groups.Refresh();
         }
 
         // ================================================================ Dateien
@@ -2416,8 +2394,6 @@ namespace Ft991aBackup
         {
             ShowPage(i);
             string menu = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_MENUE"); // Nummer des Menüpunkts, „ABWEICHEND“ = nur vom Werk abweichende
-            string suche = Environment.GetEnvironmentVariable("SUCHE"); if (!string.IsNullOrEmpty(suche)) txtMenuSearch.Text = suche;
-            ApplyMenuFilter();
             if (menu == null) return;
             if (rigView == null)
             {
