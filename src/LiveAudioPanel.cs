@@ -165,6 +165,7 @@ namespace Ft991aBackup
             if (!st.Valid) return;
             Relay.Show(st);
             keyed = st.Transmitting;
+            measured = st.Transmitting && st.PoRaw >= 0 ? TxMeters.Text(st.PoRaw, st.SwrRaw, st.AlcRaw) : null;
             if (!voice.Active) mode = st.Mode;
         }
 
@@ -180,6 +181,10 @@ namespace Ft991aBackup
 
         /// <summary>Senden mit PTT sofort beenden (Esc). true = es gab etwas zu beenden.</summary>
         public bool StopTransmission() { return voice.Abort(); }
+
+        /// <summary>Messwerte beim Senden, neben der Taste PTT; null = keine.</summary>
+        private string? measured;
+        private readonly QuietMicrophone quiet = new();
 
         internal bool Sending => voice.Keyed;
         /// <summary>Ein Durchgang mit Rufton beginnt (true) bzw. ist beendet (false); Keyed: Es wurde wirklich gesendet.</summary>
@@ -236,12 +241,14 @@ namespace Ft991aBackup
             if (call > 0) txLevel.Set(VoiceTransmitter.CallDb, null); else txLevel.Set(microphone.LevelDb, microphone.Device == null ? L.T("aus") : null);
             ShowRelay(active, call > 0);
             if (message != null && Environment.TickCount64 > messageUntil) message = null;
+            string? hint = quiet.Feed(keyed && !called, microphone.LevelDb, microphone.Gain, Environment.TickCount64) ?? (keyed ? voice.Notice : null);
             string text = message ?? (!TxGuard.TxEnabled ? ReceiverBar.LockedText
-                : keyed ? call > 0 ? L.T("Sendet den Rufton 1750 Hz über WLAN.") : SendingText()
+                : hint != null ? hint
+                : keyed ? call > 0 ? L.T("Sendet den Rufton 1750 Hz über WLAN.") : (measured == null ? "" : measured + "  ·  ") + SendingText()
                 : chosen == null ? L.T("Zuerst ein Mikrofon wählen.")
                 : Fm ? "" // steht auf der Taste
                 : L.T("Klick auf PTT startet und beendet das Senden. Oder Zeiger auf PTT und Leertaste halten."));
-            var color = message != null ? Theme.Current.Danger : Theme.Current.Muted;
+            var color = message != null || hint != null ? Theme.Current.Danger : Theme.Current.Muted;
             if (txNote.ForeColor != color) txNote.ForeColor = color;
             if (txNote.Text != text) { txNote.Text = text; tip.SetToolTip(txNote, text); }
         }

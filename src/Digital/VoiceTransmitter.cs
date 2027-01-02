@@ -1,5 +1,6 @@
 // Sprechen mit dem Mikrofon am PC über WLAN (Wunsch DG1MLK 2026-12-30).
 #nullable enable
+using System.Globalization;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -38,6 +39,9 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
     /// <summary>Das Gerät sendet.</summary>
     internal bool Keyed { get { lock (gate) return job is not null && keyed; } }
 
+    /// <summary>Hinweis vom Gerät während des Sendens, z. B. keine Leistung; null = keiner.</summary>
+    internal string? Notice { get; private set; }
+
     /// <summary>So lange geht noch der Rufton hinaus, 0 = keiner.</summary>
     internal double CallLeft { get { lock (gate) return job is null || ending ? 0 : call / (double)IcomNetAudio.SampleRate; } }
 
@@ -67,6 +71,8 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
             call = repeaterCall ? (int)(CallSeconds * IcomNetAudio.SampleRate) : 0;
             (keyed, ending, error, converter) = (false, false, null, null);
             pending.Clear();
+            Notice = null;
+            mine.Notice = text => { lock (gate) if (job == mine) Notice = text; };
             mine.Keyed = () => { lock (gate) { if (job != mine) return; keyed = true; lastBlock = Environment.TickCount64; } if (repeaterCall) _ = Task.Run(() => PlayCall(mine)); };
         }
         try
@@ -254,6 +260,37 @@ internal sealed class PcMicrophone(Action<AudioInputDevice, CancellationToken, A
     }
 
     public void Dispose() => Use(null);
+}
+
+/// <summary>Zu leises Mikrofon beim Senden erkennen. In SSB entsteht ohne lauten Ton keine Leistung (Befund DG1MLK 2027-01-02: −35 dBFS, 0 W).</summary>
+internal sealed class QuietMicrophone
+{
+    internal const int AfterMs = 4000;
+    /// <summary>Darunter kommt der Hinweis; Ziel ist die Marke der Pegelanzeige. Unter SilentDb wird wohl nicht gesprochen: dann keinen Wert vorschlagen.</summary>
+    internal const double QuietDb = -24, TargetDb = -12, SilentDb = -50;
+
+    private long start;
+    private double peak;
+    private int gain;
+
+    /// <summary>Regelmäßig aufrufen, solange gesendet wird. Es zählt der lauteste Ton dieser Sendung, Sprechpausen stören also nicht.</summary>
+    internal string? Feed(bool keyed, double db, int gainNow, long now)
+    {
+        if (!keyed) { start = 0; return null; }
+        if (start == 0 || gain != gainNow) (start, peak, gain) = (now, double.NegativeInfinity, gainNow); // nach dem Verstellen neu beurteilen
+        peak = Math.Max(peak, db);
+        return now - start < AfterMs || peak >= QuietDb ? null : Text(peak, gainNow);
+    }
+
+    internal static string Text(double peak, int gain)
+    {
+        if (gain == 0) return L.T("Die Verstärkung des Mikrofons steht auf 0 %.");
+        if (peak < SilentDb) return L.T("Vom Mikrofon kommt fast kein Ton.");
+        int better = gain + (int)Math.Ceiling((TargetDb - peak) / 0.6); // Regler: 0,6 dB je Prozent, siehe PcMicrophone.Factor
+        string level = Math.Round(peak).ToString("0", CultureInfo.CurrentCulture).Replace('-', '−');
+        return better <= 100 ? L.F("Mikrofon zu leise ({0} dBFS). Verstärkung auf etwa {1} % stellen.", level, better)
+            : L.F("Mikrofon zu leise ({0} dBFS). Verstärkung auf 100 % stellen und in Windows die Eingangslautstärke erhöhen.", level);
+    }
 }
 
 /// <summary>Spitzenpegel für die Balken: steigt sofort, fällt mit 20 dB je Sekunde. Aus beliebigen Threads.</summary>
