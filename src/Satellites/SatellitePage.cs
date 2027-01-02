@@ -143,6 +143,9 @@ namespace Ft991aBackup.Satellites
             detail.ChannelPicked += c => { chosen[Selected!.Satellite.Norad] = c; StopTracking(TrackEnd.User); ShowSelected(); list.Invalidate(); };
             detail.Moved += hz => { places[Channel(Selected!.Satellite)] = hz; if (TracksSelected) tracker!.MoveTo(hz); ShowNow(); };
             detail.TunePressed += () => { if (TracksSelected) StopTracking(TrackEnd.User); else StartTracking(); };
+            detail.Map.Swapped += SaveSettings;
+            tip.SetToolTip(detail.Map, L.T("Erdkugel: ziehen dreht, Mausrad vergrößert, Doppelklick stellt zurück. Ein Klick auf die kleine Karte tauscht Erde und Himmel."));
+            inner.Resize += (_, _) => detail.Width = Math.Clamp(inner.Width * 28 / 100, 312, 460);
             tick.Tick += (_, _) => Tick();
             rig.Commanded += hz =>
             {
@@ -173,6 +176,7 @@ namespace Ft991aBackup.Satellites
                 if (p.Length != 2) continue;
                 if (p[0] == "ansicht" && int.TryParse(p[1], out int v) && v >= 0 && v < views.Length) view = v;
                 if (p[0] == "hoehe" && int.TryParse(p[1], out int h) && Elevations.Contains(h)) minElevation = h;
+                if (p[0] == "karte") detail.Map.SkyLarge = p[1] == "himmel";
                 if (p[0] == "merkliste") foreach (string s in p[1].Split(',')) if (int.TryParse(s, out int n) && SatelliteList.ByNorad.ContainsKey(n)) favorites.Add(n);
             }
         }
@@ -180,7 +184,7 @@ namespace Ft991aBackup.Satellites
         private void SaveSettings()
         {
             if (demoLocator != null) return;
-            try { SafeFile.WriteAllLines(AppPaths.DataFile(SettingsName), new[] { "ansicht=" + view, "hoehe=" + minElevation, "merkliste=" + string.Join(",", favorites.OrderBy(n => n)) }); }
+            try { SafeFile.WriteAllLines(AppPaths.DataFile(SettingsName), new[] { "ansicht=" + view, "hoehe=" + minElevation, "merkliste=" + string.Join(",", favorites.OrderBy(n => n)), "karte=" + (detail.Map.SkyLarge ? "himmel" : "erde") }); }
             catch (Exception ex) when (SafeFile.IsFileError(ex)) { }
         }
 
@@ -312,12 +316,20 @@ namespace Ft991aBackup.Satellites
 
         private void ShowSelected()
         {
-            if (Selected is not { } r || observer == null || !orbits.TryGetValue(r.Satellite.Norad, out var orbit)) { detail.Select(null, null, null, Array.Empty<(double, double)>()); return; }
+            if (Selected is not { } r || observer == null || !orbits.TryGetValue(r.Satellite.Norad, out var orbit)) { detail.Select(null, null, null); return; }
             const int n = 60;
             var track = new List<(double, double)>();
             for (int i = 0; i <= n; i++)
                 if (orbit.At(r.Pass.Rise + r.Pass.Duration * i / n, observer) is { } l) track.Add((l.Azimuth, l.Elevation));
-            detail.Select(r.Satellite, r.Pass, Channel(r.Satellite), track.ToArray());
+            detail.Select(r.Satellite, r.Pass, Channel(r.Satellite));
+            GeoPoint[] Ground(DateTime from, DateTime to)
+            {
+                var all = new List<GeoPoint>();
+                for (var at = from; at <= to; at = at.AddSeconds(20)) if (orbit.Below(at) is { } p) all.Add(p);
+                return all.ToArray();
+            }
+            ShortwaveInfo.LocatorToLatLon(observerLocator, out double lat, out double lon);
+            detail.Map.Select(new GeoPoint(lat, lon), track.ToArray(), Ground(r.Pass.Rise, r.Pass.Set), Ground(r.Pass.Rise.AddMinutes(-50), r.Pass.Set.AddMinutes(30)));
             ShowNow();
         }
 
@@ -329,6 +341,7 @@ namespace Ft991aBackup.Satellites
             var look = orbit.At(now, observer);
             var at = now < r.Pass.Rise ? orbit.At(r.Pass.Rise, observer) : look;
             bool tracks = TracksSelected;
+            detail.Map.Show(now, look, orbit.Below(now), r.Pass.Running(now));
             detail.Show(now, look, tracks ? tracker!.AtSatellite : Place(c), at?.RateKmS ?? 0, tracks, c.Receivable ? null : L.F("{0} empfängt hier nicht", RigProfiles.Current.Name));
         }
 
@@ -521,6 +534,7 @@ namespace Ft991aBackup.Satellites
         public void Demo()
         {
             autoUpdate = false;
+            detail.Map.SkyLarge = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_KARTE") == "HIMMEL";
             demoLocator = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_SATELLIT") == "LEER" ? "" : "JO50";
             (view, minElevation) = (0, 10);
             favorites.Clear(); favorites.UnionWith(new[] { 44909, 27607 });
