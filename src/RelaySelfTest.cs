@@ -31,8 +31,9 @@ namespace Ft991aBackup
                 Query().GetAwaiter().GetResult();
                 Memory(Path.Combine(folder, "gehoert.txt"));
                 Views();
+                Recordings(Path.Combine(folder, "ton"));
                 if (OperatingSystem.IsWindows()) Panel(folder);
-                output.WriteLine("Relaiskennung: Erkennung unter Sprache, Tonspeicher, Urteil, Relaisliste, Anzeige OK");
+                output.WriteLine("Relaiskennung: Erkennung unter Sprache, Tonspeicher, Urteil, Relaisliste, Aufnahme nach Rufton, Anzeige OK");
                 return true;
             }
             catch (Exception ex) { output.WriteLine("Relaiskennung: FEHLER " + ex); return false; }
@@ -244,15 +245,59 @@ namespace Ft991aBackup
             Check(RelayPanel.RelayBand(145725000) && RelayPanel.RelayBand(438800000) && !RelayPanel.RelayBand(14200000) && !RelayPanel.RelayBand(100000000), "Relaisbänder");
         }
 
+        private static void Recordings(string folder)
+        {
+            string other = Path.Combine(folder, "eigene.wav");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(other, "");
+            for (int i = 0; i < RelayRecordings.Keep + 2; i++)
+            {
+                var r = new RelayRecording(new DateTime(2027, 1, 2, 10, i, 0));
+                r.Add([1, -2, .. new short[Rate]], Rate);
+                r.Add(new short[100], 48000);                  // andere Abtastrate: gehört nicht dazu
+                Check(RelayRecordings.Save(folder, r, 145612500, "Notiz " + i) != null, "Aufnahme nicht gespeichert");
+            }
+            var files = RelayRecordings.Files(folder);
+            Check(files.Count == RelayRecordings.Keep && files[0].EndsWith("Rufton_2027-01-02_10-02-00_145612.5kHz.wav", StringComparison.Ordinal) && File.Exists(other)
+                && Directory.GetFiles(folder).Length == 2 * RelayRecordings.Keep + 1, "Es bleiben nicht genau die letzten Aufnahmen: " + files.Count);
+            byte[] wave = File.ReadAllBytes(files[0]);
+            Check(wave.Length == 44 + 2 * (Rate + 2) && BitConverter.ToInt32(wave, 24) == Rate && BitConverter.ToInt16(wave, 46) == -2, "WAV falsch");
+            var full = new RelayRecording(DateTime.Now);
+            full.Add(new short[Rate * 2], Rate);
+            Check(RelayRecordings.Save(Path.Combine(other, "x"), full, 145612500, "") == null, "Gesperrter Ordner");
+            Check(RelayRecordings.Save(folder, new RelayRecording(DateTime.Now), 145612500, "") == null, "Leere Aufnahme gespeichert");
+        }
+
         private static void Panel(string folder)
         {
             var service = new Service();
             string setting = Path.Combine(folder, "schalter.txt");
-            using var panel = new RelayPanel(new RelayDirectory(service), Path.Combine(folder, "anzeige.txt"), setting);
+            using var panel = new RelayPanel(new RelayDirectory(service), Path.Combine(folder, "anzeige.txt"), setting, Path.Combine(folder, "rufton"));
             new HeardRelays(Path.Combine(folder, "anzeige.txt")).Remember(145725000, new Relay("DB0ZU", "Zugspitze", null, null), DateTime.Today);
             RadioStatus On(long hz, char mode) => new() { Valid = true, FrequencyHz = hz, Mode = mode };
             panel.ShowStatus(On(145725000, '4'));
             Check(panel.View is { Call: "DB0ZU", Kind: RelayView.Sign.Expected }, "Anzeige: früher gehörtes Relais fehlt");
+            // Rufton: FM-D, dann Senden auf der Eingabe, dann zurück. Die Anzeige bleibt, die Aufnahme läuft durch.
+            int changed = 0;
+            panel.Changed += () => changed++;
+            panel.RepeaterCall(true, false);
+            var recording = panel.Recording;
+            panel.ShowStatus(On(145725000, 'A'));
+            panel.ShowStatus(new() { Valid = true, FrequencyHz = 145125000, Mode = 'A', Transmitting = true });
+            panel.ShowStatus(On(145125000, 'A'));
+            panel.ShowStatus(On(145725000, 'A'));
+            panel.RepeaterCall(false, true);
+            panel.ShowStatus(On(145725000, '4'));
+            Check(recording != null && panel.Recording == recording && changed == 0 && panel.View is { Call: "DB0ZU" }, "Rufton unterbricht das Mithören");
+            recording!.Add(new short[20000], Rate);
+            panel.ShowStatus(On(145600000, '4'));
+            Check(panel.Recording == null, "Aufnahme läuft nach dem Frequenzwechsel weiter");
+            string ton = Path.Combine(folder, "rufton");
+            Check(SpinWait.SpinUntil(() => RelayRecordings.Files(ton).Count == 1 && File.Exists(Path.ChangeExtension(RelayRecordings.Files(ton)[0], ".txt")), 5000)
+                && RelayRecordings.Files(ton)[0].EndsWith("_145725kHz.wav", StringComparison.Ordinal), "Aufnahme nach Rufton fehlt");
+            panel.RepeaterCall(true, false);
+            panel.RepeaterCall(false, false);
+            Check(panel.Recording == null, "Aufnahme, obwohl nicht gesendet wurde");
             panel.ShowStatus(On(145725000, '2'));
             Check(panel.View == null, "Anzeige bleibt in SSB stehen");
             panel.ShowStatus(On(145725000, 'B'));

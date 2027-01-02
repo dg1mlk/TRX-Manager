@@ -1765,6 +1765,7 @@ Nicht gesendet: Den Rufton gibt es nur in FM, nicht in {0}.¦Not transmitted: th
 # ---------- Relaiskennung (Live-Betrieb)
 Relaiskennung erkennen¦Detect repeater ID¦Détecter l'indicatif du relais¦Detectar el indicativo del repetidor¦Riconosci il nominativo del ripetitore
 Relaiskennung aus¦Repeater ID off¦Indicatif du relais désactivé¦Indicativo del repetidor desactivado¦Nominativo del ripetitore disattivato
+Aufnahmen nach Rufton zeigen …¦Show recordings after tone burst …¦Afficher les enregistrements après 1750 Hz …¦Mostrar grabaciones tras el tono de 1750 Hz …¦Mostra registrazioni dopo il tono a 1750 Hz …
 Anklicken zum Einschalten¦Click to turn on¦Cliquer pour activer¦Haga clic para activar¦Fare clic per attivare
 steht nicht in der Relaisliste¦not in the repeater list¦absent de la liste des relais¦no está en la lista de repetidores¦non è nell'elenco dei ripetitori
 undeutlich gehört, wartet auf die nächste Kennung¦heard unclearly, waiting for the next ID¦mal entendu, attend le prochain indicatif¦oído con dudas, espera el próximo indicativo¦sentito male, attende il prossimo nominativo

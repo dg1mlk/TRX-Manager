@@ -17,6 +17,8 @@ internal sealed class RelayEvidence
     private const int Keep = 40;
     private readonly List<(DateTime Utc, RelayIdHit Hit)> _hits = [];
 
+    internal IReadOnlyList<(DateTime Utc, RelayIdHit Hit)> Hits => _hits;
+
     internal void Clear() => _hits.Clear();
 
     /// <summary>Dieselbe Durchgabe kann zweimal gefunden werden: dann zählt die bessere.</summary>
