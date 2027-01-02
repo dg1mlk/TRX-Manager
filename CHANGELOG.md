@@ -33,6 +33,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 - Aufnahme nach dem Rufton, ab Werk aus: Eingeschaltet speichert das Programm nach „Rufton 1750 Hz“ den Empfangston 45 Sekunden lang als WAV auf diesem PC, dazu eine Textdatei mit Frequenz, Filter und erkannter Kennung. Die letzten 10 Aufnahmen bleiben, gesendet wird davon nichts. Damit lässt sich die Erkennung an echten Relais verbessern. Einschalten: Klick auf die Relaiskennung, „Nach Rufton 1750 Hz Ton aufnehmen“.
 
 ### Geändert
+- Frequenzanzeige: Jede Ziffer ist gleich breit, beim Suchlauf und beim Abstimmen springt nichts mehr. Das gilt auch für die Frequenz im Reiter „Satelliten“.
+- Live-Betrieb: Das Frequenzfeld zeigt die Frequenz wie am Gerät, zum Beispiel 145.625.00. Eingeben lässt sie sich weiter in jeder Schreibweise, etwa 145,625, 145.625, 145625 oder 145.625.00.
+- IC-7300, IC-705, IC-7110, IC-910H: Der ALC-Balken bleibt in FM grau. Laut Handbuch des IC-7110 dient die ALC nur in SSB zum Einstellen des Mikrofons, orange sah wie eine Übersteuerung aus.
 - Scharfe Schrift: Ist in Windows eine Skalierung von 125, 150, 175 oder 200 % eingestellt, zeichnet das Programm jetzt selbst in dieser Größe. Bisher hat Windows das fertige Bild vergrößert, dadurch war alles leicht unscharf. Größe und Aufteilung bleiben gleich. Bei mehreren Bildschirmen gilt die Skalierung des Hauptbildschirms; auf einem Bildschirm mit anderer Skalierung bleibt das Bild wie bisher etwas weicher.
 - Live-Betrieb: Das Band-Scope füllt jetzt den freien Platz. Auf großen Bildschirmen zeigt es dadurch mehr Verlauf, statt dass darunter eine leere Fläche bleibt.
 - Baken: Die Spalte „Gehört“ erkennt jetzt auch deutlich schwächere Baken, weil das Programm gezielt nach der Bake sucht, die laut Sendeplan dran ist. War nur ein Teil des Rufzeichens lesbar, steht „(teilweise)“ dabei, bei einem fremden Signal „anderes Signal“ statt einzelner Buchstaben.
