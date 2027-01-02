@@ -67,7 +67,11 @@ internal static class FtxLook
         return flags.Value.GetPixel(r.X + r.Width / 2, r.Y + r.Height / 2).A > 0 ? r : null;
     }
 
-    internal static void Flag(Graphics g, Rectangle source, int x, int y) => g.DrawImage(flags.Value, new Rectangle(new Point(x, y), FlagSize), source, GraphicsUnit.Pixel);
+    internal static void Flag(Graphics g, Rectangle source, Point at) => g.DrawImage(flags.Value, new Rectangle(at, FlagSize), source, GraphicsUnit.Pixel);
+
+    /// <summary>Name des Landes, wenn die Maus auf seiner Flagge steht (mit etwas Spielraum); null = daneben oder ohne Flagge.</summary>
+    internal static string? LandAt(Country? country, Point flag, Point mouse) =>
+        Rectangle.Inflate(new Rectangle(flag, FlagSize), 3, 3).Contains(mouse) && FlagAt(country) is not null ? country!.Name : null;
 
     internal static Color Tint(Color color, float share) => Theme.Mix(Areas.Field, color, share);
 
@@ -296,6 +300,28 @@ internal sealed class FoxActivity
     }
 }
 
+/// <summary>Hinweis über Kacheln: auf der Flagge rasch das Land, sonst erst nach einer Weile die Bedienung, damit er nicht im Weg ist.</summary>
+internal sealed class TileTip(Control owner) : IDisposable
+{
+    private readonly ModernTip tip = new() { AutoPopDelay = 4000 };
+    private (int Tile, string Text)? shown;
+
+    internal string Text => shown?.Text ?? "";
+
+    /// <summary>Ändert sich Kachel oder Text, verschwindet ein sichtbarer Hinweis und die Wartezeit beginnt neu.</summary>
+    internal void Show(int tile, string usage, string? land)
+    {
+        if (shown == (tile, land ?? usage)) return;
+        shown = (tile, land ?? usage);
+        tip.Active = false;
+        tip.InitialDelay = tip.ReshowDelay = land is null ? 1500 : 300;
+        tip.SetToolTip(owner, Text);
+        tip.Active = true;
+    }
+
+    public void Dispose() => tip.Dispose();
+}
+
 /// <summary>
 /// Kacheln der CQ-Rufer. Ein Klick bereitet die Antwort vor wie ein Klick in der Liste. Mausrad oder Klick auf „weitere“ blättert durch alle;
 /// dabei steht die Reihenfolge fest. Eine halbe Minute ohne Maus geht es zurück zur ersten Seite, die von selbst wechselt.
@@ -308,7 +334,8 @@ internal sealed class CqTiles : Control
     private readonly Func<string> partner;
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
     /// <summary>Kurz und erst, wenn die Maus stehen bleibt: Der Hinweis liegt sonst über der nächsten Kachelreihe (DG1MLK 2026-12-29).</summary>
-    private readonly ToolTip tip = new ModernTip { InitialDelay = 1500, ReshowDelay = 1500, AutoPopDelay = 4000 };
+    private readonly TileTip tip;
+    private Point? mouse;
     private int columns = 2, hover = -1, page;
     private CqCallers.Caller[] browsing = [];
     private long left;
@@ -322,11 +349,12 @@ internal sealed class CqTiles : Control
     internal CqTiles(Func<string> partner)
     {
         this.partner = partner;
+        tip = new TileTip(this);
         DoubleBuffered = true;
         ResizeRedraw = true;
         TabStop = false; // mit der Tastatur geht dasselbe in der Liste daneben
         AccessibleName = L.T("Rufen CQ");
-        ShowTip(false);
+        UpdateTip();
         timer.Tick += (_, _) => Renew();
         VisibleChanged += (_, _) => { timer.Enabled = Visible; Renew(); };
         SizeChanged += (_, _) => Renew();
@@ -370,6 +398,7 @@ internal sealed class CqTiles : Control
         if (page >= Pages || page > 0 && !ClientRectangle.Contains(PointToClient(MousePosition)) && Environment.TickCount64 - left > BackAfterMs) page = 0;
         // Beim Blättern bleibt alles stehen; die Meldungen selbst laufen weiter ein
         if (page == 0) callers.Arrange(PerPage, TimeSync.UtcNow, partner(), hover);
+        UpdateTip();
         Invalidate();
     }
 
@@ -408,25 +437,39 @@ internal sealed class CqTiles : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        mouse = e.Location;
+        UpdateTip();
         int at = At(e.Location);
         bool more = !ShowFox() && Pages > 1 && More.Contains(e.Location);
         if (at == hover && more == overMore) return;
         hover = at;
         overMore = more;
-        ShowTip(at >= 0);
         Cursor = at >= 0 || more ? Cursors.Hand : Cursors.Default;
         Invalidate();
     }
 
-    /// <summary>Hinweis zur Stelle unter der Maus; ein schon sichtbarer verschwindet und die Wartezeit beginnt neu.</summary>
-    private void ShowTip(bool onTile)
+    /// <summary>Hinweis zur Stelle unter der Maus: auf der Flagge das Land, sonst die Bedienung.</summary>
+    private void UpdateTip()
     {
-        tip.Active = false;
-        tip.SetToolTip(this, onTile ? L.T("Doppelklick ruft sofort an.") : L.T("Mausrad blättert durch alle Rufer."));
-        tip.Active = true;
+        int at = mouse is { } p ? At(p) : -1;
+        var land = mouse is not { } m ? null
+            : ShowFox() ? FtxLook.LandAt(Countries.Of(partner()), FoxFlag, m)
+            : at >= 0 ? FtxLook.LandAt(FtxLook.Land(Shown(at)!.Spot), TileFlag(Tile(at)), m) : null;
+        tip.Show(at, at >= 0 ? L.T("Doppelklick ruft sofort an.") : L.T("Mausrad blättert durch alle Rufer."), land);
     }
 
-    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = -1; overMore = false; left = Environment.TickCount64; Invalidate(); }
+    private static Point TileFlag(Rectangle tile) => new(tile.X + 16, tile.Y + 8);
+    private Point FoxFlag => new(Inset + 12, Start + 10);
+
+    /// <summary>Für den Selbsttest: Maus auf die Flagge oder rechts davon auf die Kachel stellen; liefert den Hinweis.</summary>
+    internal string TestTip(int i, bool flag)
+    {
+        var p = TileFlag(Tile(i));
+        OnMouseMove(new MouseEventArgs(MouseButtons.None, 0, p.X + (flag ? 5 : 60), p.Y + 5, 0));
+        return tip.Text;
+    }
+
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); mouse = null; hover = -1; overMore = false; left = Environment.TickCount64; Invalidate(); }
 
     protected override void OnMouseClick(MouseEventArgs e)
     {
@@ -494,7 +537,7 @@ internal sealed class CqTiles : Control
         Areas.Fill(g, r, 8, FtxLook.Tint(FtxLook.Own, 0.22f));
         int left = r.X + 12, right = r.Right - 12;
         if (known) { string snr = FtxLook.Snr(Fox.Spot!) + " dB"; int w = FtxLook.Width(g, snr, FtxLook.Bold); FtxLook.Text(g, snr, FtxLook.Bold, new Rectangle(right - w, r.Y, w + 1, r.Height), t.Text); right -= w + 10; }
-        if (FtxLook.FlagAt(Countries.Of(call)) is { } flag) { FtxLook.Flag(g, flag, left, r.Y + 10); left += FtxLook.FlagSize.Width + 7; }
+        if (FtxLook.FlagAt(Countries.Of(call)) is { } flag) { FtxLook.Flag(g, flag, FoxFlag); left += FtxLook.FlagSize.Width + 7; }
         FtxLook.Text(g, call, FtxLook.Title, new Rectangle(left, r.Y, Math.Max(0, right - left), r.Height), FtxLook.Own);
         int y = r.Bottom + 4;
         FtxLook.Text(g, known && Fox.Stations.Count > 0 ? L.T("Antwortet gerade") : L.T("Antwortet gerade niemandem"), FtxLook.Small, new Rectangle(2 + Inset, y, full, 18), t.Muted);
@@ -524,7 +567,7 @@ internal sealed class CqTiles : Control
         FtxLook.Text(g, snr, FtxLook.Bold, new Rectangle(right - snrWidth, r.Y + 5, snrWidth + 1, 22), t.Text);
         FtxLook.Bars(g, caller.Spot.Snr, right - snrWidth - 32, r.Y + 22);
         int left = r.X + 16;
-        if (FtxLook.FlagAt(FtxLook.Land(caller.Spot)) is { } flag) { FtxLook.Flag(g, flag, left, r.Y + 8); left += FtxLook.FlagSize.Width + 7; }
+        if (FtxLook.FlagAt(FtxLook.Land(caller.Spot)) is { } flag) { FtxLook.Flag(g, flag, TileFlag(r)); left += FtxLook.FlagSize.Width + 7; }
         FtxLook.Text(g, caller.Call, FtxLook.Title, new Rectangle(left, r.Y + 3, right - snrWidth - 38 - left, 26), color);
         string locator = DigitalPage.FtxLocator(caller.Spot.Message);
         string place = locator.Length == 0 ? L.T("ohne Locator") : DigitalPage.Distance(locator, out var km, out var bearing) ? $"{locator}  ·  {km}  ·  {bearing}" : locator;

@@ -13,3 +13,10 @@ veröffentlichten Näherungstabellen für den FT-991.
 
 Der KW-Hörplan verwendet Daten aus dem EiBi-Kurzwellensendeplan von
 Eike Bierwirth (www.eibispace.de), frei verwendbar mit Quellenangabe.
+
+Der Reiter Satelliten lädt Bahndaten von AMSAT (orbdata.amsat.org) und Empfangsmeldungen von
+AMSAT, https://status.amsat.org (Creative Commons Attribution 4.0,
+https://creativecommons.org/licenses/by/4.0/), je Satellit zusammengezählt. Die Frequenzen folgen den
+Angaben von AMSAT und ARISS. Küsten und Grenzen der Erdkugel: Natural Earth (www.naturalearthdata.com),
+gemeinfrei, vereinfacht in src\Data\erdkarte.gz. Die Bahnrechnung SGP4 ist eine eigene Umsetzung nach Spacetrack Report
+No. 3 (Hoots, Roehrich 1980) und „Revisiting Spacetrack Report #3“ (Vallado u. a. 2006).

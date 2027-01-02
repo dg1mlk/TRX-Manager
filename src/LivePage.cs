@@ -253,7 +253,7 @@ namespace Ft991aBackup
             new[] { "Empfang", "AF", "DNRL", "NBL", "AGC", "RFIN", "AMP", "ATT", "DNR", "DNF", "NB", "RFG" },
             new[] { "Filter", "FIL", "NAR", "NOTCH", "NOTCHF", "LOCUT", "CONT", "APF", "APFL" },
             new[] { "Senden", "PWR", "MICG", "MONIL", "PROC", "MICEQ", "VOX", "MONI" },
-            new[] { "FM, CW und Anzeige", "SQL", "SPEED", "PITCH", "TONE", "TFREQ", "RPT", "METER", "TUNER", "KEYER", "BKIN", "MOX" },
+            new[] { "FM, CW und Anzeige", "SQL", "AFC", "SPEED", "PITCH", "TONE", "TFREQ", "RPT", "METER", "TUNER", "KEYER", "BKIN", "MOX" },
         };
         /// <summary>Stehen im Filter-Block statt als eigene Zeile.</summary>
         private static readonly string[] InFilterBlock = { "WIDTH", "SHIFT" };
@@ -269,7 +269,8 @@ namespace Ft991aBackup
 
         public LivePage()
         {
-            noMemories = new EmptyHint(L.T("Hier stehen die Speicherkanäle des Geräts, ein Klick ruft sie auf."), (L.T("Aus Gerät lesen …"), () => ReadPressed?.Invoke()));
+            noMemories = RigProfiles.Current.MemoriesUnavailableText is { } none ? new EmptyHint(none)
+                : new EmptyHint(L.T("Hier stehen die Speicherkanäle des Geräts, ein Klick ruft sie auf."), (L.T("Aus Gerät lesen …"), () => ReadPressed?.Invoke()));
             Dock = DockStyle.Fill;
             choiceMenu.Renderer = new ToolStripProfessionalRenderer(new ThemedColorTable());
 

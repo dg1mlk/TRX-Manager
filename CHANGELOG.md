@@ -2,6 +2,21 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … bis 0.0.18, ab dann zweistellig: 0.19, 0.20, …
 
+## [0.25] – 2027-01-02
+
+### Hinweis
+- Die Neuerungen dieser Version sind bisher nur mit simulierten Geräten geprüft, nicht am Funkgerät. Das gilt besonders für den IC-910H und für PTT: Bitte zuerst mit kleiner Leistung oder an einer Kunstantenne senden.
+
+### Neu
+- Reiter „Satelliten“: Überflüge von 15 Amateurfunksatelliten (darunter ISS, SO-50, RS-44, AO-7) in den nächsten 24 Stunden am eigenen Locator, mit Höhe, Verlauf, Frequenzen und der Angabe, wie oft sie zuletzt gehört wurden. Rechts zeigt eine Erdkugel Standort, Bahn, Hörbereich sowie Tag und Nacht, eine Himmelskarte, wohin die Antenne muss. „Am … einstellen“ setzt Empfangsfrequenz und Betriebsart und führt die Frequenz bis zum Untergang dem Doppler nach, auch aus anderen Reitern; Drehen am Abstimmknopf wählt eine andere Stelle im Umsetzer. Nur Empfang, gesendet wird nichts. Bahndaten und Empfangsmeldungen kommen von AMSAT. Mit simuliertem Gerät und Vergleichswerten geprüft, noch nicht am Funkgerät.
+- FT8/FT4 und JS8: Steht die Maus auf der Flagge einer Kachel, erscheint der Name des Landes in der eingestellten Sprache.
+- Menü-Einstellungen: Die Menüpunkte sind in Gruppen geteilt, zwischen denen man mit Tabs über der Tabelle wechselt. Beim FT-991A richten sie sich nach der Betriebsart (SSB, CW, DATA, RTTY, AM, FM …), bei IC-7110, IC-705, IC-7300 und TS-590S nach Themen (Ton & Filter, Senden, PC & Anschlüsse …). „Alle“ zeigt wie bisher die ganze Liste, die Zahl im Tab sagt, wie viele Zeilen dort stehen.
+- Menü-Einstellungen: Die Suche geht immer über alle Gruppen, jeder Tab zeigt seine Treffer. Beim FT-991A findet sie jetzt auch mehrere Wörter (`ssb filter`) und die Bedeutung eines Werts.
+- Neues Gerät Icom IC-910H (2 m, 70 cm, mit UX-910 auch 23 cm), bisher nur mit simuliertem Gerät geprüft: Frequenz, Betriebsarten, S-Meter, Empfangsfunktionen, Leistung und Senden über ein CI-V-Kabel an der Buchse REMOTE, auch im Reiter „Satelliten“. Was das Gerät nicht hergibt (Speicherkanäle, Menü-Einstellungen, Ein/Aus, Band-Scope), ist ausgeblendet oder erklärt. Meldet das Gerät nicht, ob Split oder Ablage eingeschaltet ist, sendet das Programm nicht.
+
+### Geändert
+- Live-Betrieb, PTT mit dem Mikrofon am PC: Ein Klick startet das Senden, der nächste beendet es. Steht der Mauszeiger auf PTT, sendet auch die Leertaste, solange sie gehalten wird. Bisher musste die Maustaste gedrückt bleiben. Esc, ein anderes Fenster, ein anderer Reiter, eine Trennung und die Grenze von 3 Minuten beenden das Senden wie bisher. Mit simuliertem Gerät geprüft, noch nicht am Funkgerät.
+
 ## [0.24] – 2027-01-01
 
 ### Hinweis

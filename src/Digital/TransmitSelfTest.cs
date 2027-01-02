@@ -864,7 +864,10 @@ internal static class TransmitSelfTest
             live.Enqueue("FA007000000;", "Test"); // Befehle während des Sendens werden verworfen
             var clock = Stopwatch.StartNew();
             tx.Stop();
-            Check(task.Wait(3000) && !sim.Transmitting && clock.ElapsedMilliseconds < 1500, "Stopp dauert " + clock.ElapsedMilliseconds + " ms");
+            // Gemessen wird das Gerät. Die Rückmeldung danach kommt über den Thread-Pool, den die Prüfungen nebenan auf GitHub sekundenlang belegen.
+            while (sim.Transmitting && clock.ElapsedMilliseconds < 3000) Thread.Sleep(1);
+            Check(!sim.Transmitting && clock.ElapsedMilliseconds < 1500, "Stopp dauert " + clock.ElapsedMilliseconds + " ms");
+            Check(task.Wait(15000) && !sim.Transmitting, "Stopp: Durchgang nicht beendet oder wieder auf Senden");
             Check(sim.SimFrequencyHz == 14074000, "Frequenz während des Sendens verstellt");
         }
 

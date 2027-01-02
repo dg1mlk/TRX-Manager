@@ -325,6 +325,52 @@ namespace Ft991aBackup
             finally { ui.Close(); live.Stop(); form.Close(); }
         }
 
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool PostMessage(IntPtr window, int message, IntPtr w, IntPtr l);
+
+        /// <summary>Leertaste über die echte Nachrichtenschlange, die Eingabe steht dabei in einem Textfeld.</summary>
+        private static void Space(LiveAudioPanel panel, TextBox field, SimulatedCivRadio sim)
+        {
+            bool over = false;
+            panel.Key.Over = () => over;
+            void Down(bool again = false) { PostMessage(field.Handle, 0x100, 0x20, again ? 0x40390001 : 0x00390001); Application.DoEvents(); }
+            void Up() { PostMessage(field.Handle, 0x101, 0x20, unchecked((int)0xC0390001)); Application.DoEvents(); }
+            int Keyed() => sim.Written.ToArray().Count(w => w == "1C 00 01");
+            bool Ready() => Until(() => !sim.Transmitting && !panel.Sending && panel.Key.Shown == PttKey.State.Ready);
+
+            int before = Keyed();
+            Down(); Down(true); Up();
+            Check(!Until(() => panel.Key.Shown != PttKey.State.Ready, 300) && field.Text == "  ", "Leertaste: schreibt neben PTT nicht wie gewohnt");
+            Down(true); // schon gehalten, dann Zeiger auf PTT bewegt
+            over = true;
+            Down(true);
+            Check(!Until(() => panel.Key.Shown != PttKey.State.Ready, 300) && field.Text == "   ", "Leertaste: sendet durch bloßes Darüberfahren");
+            Up();
+
+            Down();
+            Check(Until(() => sim.Transmitting), "Leertaste auf PTT: sendet nicht");
+            for (int i = 0; i < 20; i++) { Down(true); Thread.Sleep(10); }
+            Check(sim.Transmitting && Keyed() == before + 1, "Leertaste: Wiederholung tastet neu");
+            Up();
+            Check(Ready(), "Leertaste losgelassen: sendet weiter");
+
+            Down();
+            Check(Until(() => sim.Transmitting), "Leertaste zum zweiten Mal");
+            over = false;
+            Check(Ready(), "Zeiger weg: sendet weiter");
+            Down(true);
+            over = true;
+            Down(true);
+            Up();
+            Check(Ready() && Keyed() == before + 2 && field.Text == "   ", "Leertaste nach dem Verlassen: schreibt oder sendet erneut");
+
+            panel.Key.Press();
+            Check(Until(() => sim.Transmitting), "Klick vor der Leertaste");
+            Down(); Up();
+            Check(Ready() && Keyed() == before + 3, "Leertaste beendet das Senden per Klick nicht");
+            over = false;
+        }
+
         private static void AudioPanel()
         {
             RigProfiles.Current = RigProfiles.Ic7110;
@@ -341,11 +387,13 @@ namespace Ft991aBackup
                 Interlocked.Decrement(ref open);
             });
             using var form = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Width = 1000, Height = 500 };
+            using var field = new TextBox { Dock = DockStyle.Bottom };
             var settings = new LiveAudioSettings(null);
             using var panel = new LiveAudioPanel(microphone, () => _ => Interlocked.Increment(ref blocks), () => [new AudioInputDevice(3, "Headset")], () => [new AudioOutputDevice(2, "Kopfhörer")], settings);
             try
             {
                 form.Controls.Add(panel);
+                form.Controls.Add(field);
                 form.Show();
                 foreach (int width in new[] { 1180, 1000, 600 })
                 {
@@ -359,19 +407,19 @@ namespace Ft991aBackup
                 panel.ShowStatus(new RadioStatus { Valid = true, Mode = '2' });
                 Check(!Until(() => open > 0, 400), "Mikrofon läuft, ohne gewählt zu sein");
                 panel.Key.Press();
-                panel.Key.Release();
                 Check(!sim.Transmitting && !live.Transmitting, "PTT ohne Mikrofon");
                 panel.Microphone.SelectedIndex = 1;
                 Check(settings.Microphone == "Headset" && Until(() => open == 1), "Mikrofon läuft nach der Wahl nicht");
                 Check(Until(() => panel.Key.Enabled), "PTT gesperrt");
                 panel.Key.Press();
-                Check(WlanAudioPlayer.Muted && Until(() => sim.Transmitting && blocks > 5 && panel.Key.Shown == PttKey.State.Sending), "PTT gedrückt: sendet nicht");
-                panel.Key.Release();
-                Check(Until(() => !sim.Transmitting && !panel.Sending && !WlanAudioPlayer.Muted && panel.Key.Shown == PttKey.State.Ready), "PTT losgelassen: sendet weiter");
+                Check(WlanAudioPlayer.Muted && Until(() => sim.Transmitting && blocks > 5 && panel.Key.Shown == PttKey.State.Sending), "PTT angeklickt: sendet nicht");
+                Check(!Until(() => !sim.Transmitting, 300), "PTT: Senden endet ohne zweiten Klick");
+                panel.Key.Press();
+                Check(Until(() => !sim.Transmitting && !panel.Sending && !WlanAudioPlayer.Muted && panel.Key.Shown == PttKey.State.Ready), "PTT zum zweiten Mal angeklickt: sendet weiter");
+                Space(panel, field, sim);
                 panel.Key.Press();
                 Check(Until(() => sim.Transmitting), "PTT zum zweiten Mal");
                 Check(panel.StopTransmission() && Until(() => !sim.Transmitting && !live.Transmitting && !WlanAudioPlayer.Muted && panel.Key.Shown == PttKey.State.Ready), "Esc beendet PTT nicht"); // erst dann nimmt die Taste den nächsten Druck an
-                panel.Key.Release();
                 panel.Key.Press();
                 Check(Until(() => sim.Transmitting), "PTT zum dritten Mal");
                 panel.Visible = false; // Reiter gewechselt

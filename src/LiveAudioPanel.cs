@@ -15,8 +15,8 @@ namespace Ft991aBackup
 {
     /// <summary>
     /// Zwei Karten unter den Funktionen, nur bei „Port: WLAN“. Links Ausgabe, Lautstärke und Pegel des Empfangstons (ein und aus mit „Ton am PC“ im Kopf),
-    /// rechts Mikrofon, Verstärkung, Pegel und PTT. Gesendet wird nur, solange PTT gedrückt ist; Esc, ein anderes Fenster, ein anderer Reiter oder eine
-    /// Trennung beenden es sofort. Das Mikrofon wird nie von selbst gewählt und läuft nur, solange dieser Reiter zu sehen und das Gerät verbunden ist.
+    /// rechts Mikrofon, Verstärkung, Pegel und PTT. Ein Klick auf PTT sendet, der nächste beendet; Esc, ein anderes Fenster, ein anderer Reiter oder eine
+    /// Trennung beenden es sofort, die Zeitgrenze des LiveControllers spätestens. Das Mikrofon wird nie von selbst gewählt und läuft nur, solange dieser Reiter zu sehen und das Gerät verbunden ist.
     /// </summary>
     internal sealed class LiveAudioPanel : Panel
     {
@@ -102,12 +102,12 @@ namespace Ft991aBackup
                 settings.Save();
                 UpdateState();
             };
-            Key.Pressed += Begin;
+            Key.Toggled += () => { if (voice.Active) voice.Finish(); else Begin(); };
             Key.Released += voice.Finish;
 
             foreach (var slider in new[] { Volume, Gain }) tip.SetToolTip(slider, MiniSlider.KeyHint);
             tip.SetToolTip(Gain, L.T("Verstärkung des Mikrofons im Programm: 50 % lässt den Ton, wie er ist. Am besten so, dass die ALC beim Sprechen gerade nicht anzeigt.") + "\n" + MiniSlider.KeyHint);
-            tip.SetToolTip(Key, L.F("Senden mit dem Mikrofon am PC, solange die Taste gedrückt ist. Nur mit Rufzeichen und in Amateurfunkbändern, höchstens {0:0} Minuten. Esc oder ein anderes Fenster beendet das Senden sofort.", TxJob.VoiceLimitSeconds / 60));
+            tip.SetToolTip(Key, L.F("Senden mit dem Mikrofon am PC: Ein Klick startet, der nächste beendet. Steht der Mauszeiger auf PTT, sendet auch die Leertaste, solange sie gehalten wird. Nur mit Rufzeichen und in Amateurfunkbändern, höchstens {0:0} Minuten. Esc oder ein anderes Fenster beendet das Senden sofort.", TxJob.VoiceLimitSeconds / 60));
             Key.AccessibleName = "PTT";
 
             rx.Controls.AddRange(new Control[] { rxHead, outputName, Output, volumeName, Volume, volumeValue, rxLevelName, rxLevel, rxNote });
@@ -201,7 +201,7 @@ namespace Ft991aBackup
             string text = message ?? (!TxGuard.TxEnabled ? ReceiverBar.LockedText
                 : keyed ? SendingText()
                 : chosen == null ? L.T("Zuerst ein Mikrofon wählen.")
-                : L.T("Zum Sprechen gedrückt halten, Loslassen beendet das Senden."));
+                : L.T("Klick auf PTT startet und beendet das Senden. Oder Zeiger auf PTT und Leertaste halten."));
             var color = message != null ? Theme.Current.Danger : Theme.Current.Muted;
             if (txNote.ForeColor != color) txNote.ForeColor = color;
             if (txNote.Text != text) { txNote.Text = text; tip.SetToolTip(txNote, text); }
@@ -311,7 +311,7 @@ namespace Ft991aBackup
             if (form != null) form.Deactivate += OnDeactivate;
         }
 
-        private void OnDeactivate(object? sender, EventArgs e) { voice.Abort(); }
+        private void OnDeactivate(object? sender, EventArgs e) { voice.Abort(); Key.Release(); }
 
         private void Ui(Action a)
         {
@@ -327,40 +327,82 @@ namespace Ft991aBackup
         }
     }
 
-    /// <summary>Taste zum Sprechen: meldet Drücken und Loslassen. Verliert sie die Maus (anderes Fenster, gesperrt), gilt sie als losgelassen.</summary>
-    internal sealed class PttKey : Control
+    /// <summary>
+    /// Taste zum Sprechen: Ein Klick sendet, der nächste beendet. Steht der Mauszeiger darauf, sendet auch die Leertaste, solange sie gehalten wird, egal wo
+    /// gerade die Eingabe steht (Wunsch DG1MLK 2027-01-02). Verlässt der Zeiger die Taste, gilt die Leertaste als losgelassen.
+    /// </summary>
+    internal sealed class PttKey : Control, IMessageFilter
     {
         internal enum State { Ready, Waiting, Sending }
-        internal event Action? Pressed, Released;
+        /// <summary>Klick oder Leertaste gedrückt: Senden beginnen, läuft es schon, beenden.</summary>
+        internal event Action? Toggled;
+        /// <summary>Leertaste losgelassen oder Zeiger weg: Senden beenden.</summary>
+        internal event Action? Released;
+        /// <summary>Der Zeiger steht auf der sichtbaren Taste und das Fenster ist vorn. Im Selbsttest ersetzt.</summary>
+        internal Func<bool> Over;
+
+        private const int WmKeyDown = 0x100, WmKeyUp = 0x101, VkSpace = 0x20;
         private readonly Font big = new("Segoe UI Semibold", 18f), small = new("Segoe UI", 9f);
         private State state;
         private int seconds;
-        private bool held, hover;
+        /// <summary>swallow: Dieser Druck der Leertaste gehört der Taste PTT, auch wenn der Zeiger sie inzwischen verlassen hat (sonst schriebe die Wiederholung Leerzeichen).</summary>
+        private bool held, swallow, hover;
 
         internal PttKey()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             SetStyle(ControlStyles.Selectable | ControlStyles.StandardDoubleClick, false);
             Cursor = Cursors.Hand;
+            Over = PointerOver;
         }
 
         internal State Shown => state;
 
         internal void Set(State next, int seconds)
         {
+            if (held && !Over()) Release();
             if (state == next && this.seconds == seconds) return;
             (state, this.seconds) = (next, seconds);
             Invalidate();
         }
 
-        internal void Press() { if (held || !Enabled) return; held = true; Invalidate(); Pressed?.Invoke(); }
+        private bool PointerOver()
+        {
+            if (!Visible || FindForm() is not { } form || Form.ActiveForm != form) return false;
+            var at = Cursor.Position;
+            for (Control? c = this; c != null; c = c.Parent) // auch der herausgerollte Teil zählt nicht
+                if (!c.RectangleToScreen(c.ClientRectangle).Contains(at)) return false;
+            return true;
+        }
+
+        internal void Press() { if (Enabled) Toggled?.Invoke(); }
+
+        /// <summary>Leertaste gilt als losgelassen.</summary>
         internal void Release() { if (!held) return; held = false; Invalidate(); Released?.Invoke(); }
 
-        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (e.Button == MouseButtons.Left) { Capture = true; Press(); } }
-        protected override void OnMouseUp(MouseEventArgs e) { if (e.Button == MouseButtons.Left) Release(); base.OnMouseUp(e); }
-        protected override void OnMouseCaptureChanged(EventArgs e) { base.OnMouseCaptureChanged(e); if (!Capture) Release(); }
+        public bool PreFilterMessage(ref Message m)
+        {
+            if (m.Msg is not (WmKeyDown or WmKeyUp) || (int)m.WParam != VkSpace) return false;
+            if (m.Msg == WmKeyUp)
+            {
+                if (!swallow) return false;
+                swallow = false;
+                Release();
+                return true;
+            }
+            if (((long)m.LParam & 1 << 30) != 0) return swallow || Over(); // Tastenwiederholung
+            Release(); // ein verlorenes Loslassen nachholen
+            swallow = ModifierKeys == Keys.None && Over();
+            if (!swallow) return false;
+            if (Enabled) { held = true; Invalidate(); Toggled?.Invoke(); }
+            return true;
+        }
+
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Application.AddMessageFilter(this); }
+        protected override void OnHandleDestroyed(EventArgs e) { Application.RemoveMessageFilter(this); Release(); base.OnHandleDestroyed(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (e.Button == MouseButtons.Left) Press(); }
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
-        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; if (!Over()) Release(); Invalidate(); base.OnMouseLeave(e); }
         protected override void OnEnabledChanged(EventArgs e) { if (!Enabled) Release(); Invalidate(); base.OnEnabledChanged(e); }
         protected override void OnVisibleChanged(EventArgs e) { if (!Visible) Release(); base.OnVisibleChanged(e); }
 
@@ -374,12 +416,13 @@ namespace Ft991aBackup
             var face = sending ? t.Danger : !Enabled ? Theme.Mix(t.Surface2, t.Surface, 0.55f) : hover || held ? t.Hover : t.Surface2;
             ModernButton.PaintFace(g, ClientRectangle, face, 10);
             var ink = sending ? Color.White : Enabled ? t.Text : t.Muted;
-            string line = sending ? L.T("sendet") + " · " + seconds / 60 + ":" + (seconds % 60).ToString("00", CultureInfo.InvariantCulture) : state == State.Waiting ? L.T("schaltet um …") : L.T("halten = senden");
+            string line = sending ? L.T("sendet") + " · " + seconds / 60 + ":" + (seconds % 60).ToString("00", CultureInfo.InvariantCulture) : state == State.Waiting ? L.T("schaltet um …") : L.T("Klick = senden");
+            string below = sending ? held ? L.T("loslassen = Ende") : L.T("Klick = Ende") : state == State.Waiting ? "" : L.T("oder Leertaste halten");
             const TextFormatFlags Center = TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
             int mid = Height / 2;
             TextRenderer.DrawText(g, "PTT", big, new Rectangle(0, mid - 36, Width, 36), ink, Center | TextFormatFlags.VerticalCenter);
             TextRenderer.DrawText(g, line, small, new Rectangle(2, mid + 2, Width - 4, 20), sending ? Color.White : t.Muted, Center);
-            if (sending) TextRenderer.DrawText(g, L.F("höchstens {0}", "3:00"), small, new Rectangle(2, mid + 22, Width - 4, 20), Theme.Mix(Color.White, t.Danger, 0.2f), Center);
+            TextRenderer.DrawText(g, below, small, new Rectangle(2, mid + 22, Width - 4, 20), sending ? Theme.Mix(Color.White, t.Danger, 0.2f) : t.Muted, Center);
         }
 
         protected override void Dispose(bool disposing) { if (disposing) { big.Dispose(); small.Dispose(); } base.Dispose(disposing); }

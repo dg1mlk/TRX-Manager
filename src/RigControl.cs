@@ -159,6 +159,7 @@ namespace Ft991aBackup
             // Icom immer in den VFO-Betrieb (07): Einen am Gerät aufgerufenen Speicherkanal meldet es nicht
             string cmd = (fromMemory || icom ? "MA;" : "") + (code != '\0' ? "MD0" + code + ";" : "") + "FA" + hz.ToString("D9") + ";" + (icom && !fm ? TxShift.Command + (fromMemory || digital ? "0;" : "1;") : "");
             l.Enqueue(cmd, (fromMemory ? L.F("Speicher → VFO-A (für {0})", what) : "QSY " + what));
+            Commanded?.Invoke(hz);
             return true;
         }
 
@@ -170,6 +171,9 @@ namespace Ft991aBackup
 
         /// <summary>Neue Zielfrequenz zum sofortigen Anzeigen (vor der Rückmeldung des Geräts); 0 = keine.</summary>
         public event Action<long> FrequencyPreview;
+
+        /// <summary>Das Programm hat eine Frequenz eingestellt (Tune, SetFrequencyQuick), egal aus welchem Reiter. Kommt vor der Rückmeldung des Geräts.</summary>
+        internal event Action<long> Commanded;
 
         /// <summary>Angezeigte Frequenz: beim schnellen Abstimmen das Ziel, sonst der Gerätestand.</summary>
         public long DisplayFrequencyHz
@@ -200,6 +204,7 @@ namespace Ft991aBackup
             }
             sendTimer.Stop(); sendTimer.Start();
             var h = FrequencyPreview; if (h != null) h(pendingHz);
+            Commanded?.Invoke(hz);
             return true;
         }
 
