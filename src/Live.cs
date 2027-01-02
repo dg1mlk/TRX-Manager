@@ -1283,6 +1283,7 @@ namespace Ft991aBackup
                 var parts = item.Split('\u0001');
                 var sent = parts[0].Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
                 if (sent.Length == 1 && sent[0].StartsWith(MenuSwitch.Prefix, StringComparison.Ordinal)) { SwitchMenu(s, radio, sent[0], parts[1]); continue; }
+                if (sent.Length == 1 && sent[0].StartsWith(EdgeCommand, StringComparison.Ordinal)) { ChangeEdges(radio, s, sent[0]); continue; }
                 if (sent.Length == 1 && sent[0].StartsWith(TxBandCommand, StringComparison.Ordinal)) { ChangeTxBand(s, radio, sent[0].EndsWith("1", StringComparison.Ordinal)); continue; }
                 if (sent.Length == 1 && sent[0].StartsWith(FilterCommand, StringComparison.Ordinal)) { ChangeFilter(s, radio, sent[0].Substring(FilterCommand.Length)); continue; }
                 if (sent.Length == 1 && sent[0] == TxShift.Command + "0") { ClearShift(radio, parts[1]); continue; }
@@ -1335,7 +1336,7 @@ namespace Ft991aBackup
         private static string ReadMenu(Ft991a radio, string key)
         {
             string a = radio.QueryFast(MenuSwitch.ReadCommand(key), MenuSwitch.Prefix + key);
-            return a != null && a.Length == 9 ? a.Substring(6, 2) : null;
+            return a != null && a.Length > 8 && a.Length % 2 == 1 ? a.Substring(6, a.Length - 7) : null;
         }
 
         /// <summary>

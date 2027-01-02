@@ -28,6 +28,7 @@ namespace Ft991aBackup
             // Menülisten aller Geräte (Bezeichnungen und Klartextwerte im Reiter Menü-Einstellungen)
             new(1, "Menülisten", RigMenuSelfTest.Run),
             new(3, "Menüänderungen", MenuChangesSelfTest.Run),
+            new(3, "Feste Scope-Bereiche", ScopeEdgeSelfTest.Run),
             new(1, "Filter digital", DigitalFilterSelfTest.Run),
             new(1, "Kanäle übertragen", MemoryTransferSelfTest.Run),
             new(3, "Mehrere Fenster", MultiWindowSelfTest.Run),

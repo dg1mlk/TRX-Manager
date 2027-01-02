@@ -395,7 +395,7 @@ namespace Ft991aBackup
         {
             get
             {
-                if (IsIc7110) return new[] { new MenuSwitch("0128", "01"), new MenuSwitch(AveragingMenu, "00"), new MenuSwitch(TxBandKey, "14") };
+                if (IsIc7110) return new[] { new MenuSwitch("0128", "01"), new MenuSwitch(AveragingMenu, "00"), new MenuSwitch(TxBandKey, "14") }.Concat(ScopeEdges.Switches).ToArray();
                 if (IsIc705) return new[] { new MenuSwitch("0119", "01"), new MenuSwitch(AveragingMenu, "00"), new MenuSwitch(TxBandKey, "12") };
                 return AveragingMenu != null ? new[] { new MenuSwitch(AveragingMenu, "00"), new MenuSwitch(TxBandKey, "12") } : base.MenuSwitches;
             }

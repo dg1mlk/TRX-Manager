@@ -74,7 +74,7 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
   Eingabe über `OwnStation` hinter dem Zahnrad oder im Reiter DX-Cluster, `TxGuard.SetCallsign`). Nicht umgehen, kein Rufzeichen vorbelegen.
   Keine Speicher-Schreibbefehle (`MW`, `AM`, `VM`, CI-V 09/0B/1A 00/1A 05, Kenwood MW/EX/QI/SV/SR) beim Abstimmen;
   Icom-/Kenwood-Speicher und -Menüs nur beim Wiederherstellen. Ausnahmen (Entscheidungen DG1MLK 2026-12-29):
-  - Einstellungen aus `RigProfile.MenuSwitches` (Icom DATA MOD, Averaging), nur nach Klick auf einen Knopf (`TxGuard.WithMenuWrite`).
+  - Einstellungen aus `RigProfile.MenuSwitches` (Icom DATA MOD, Averaging, feste Scope-Grenzen No.4), nur nach Klick auf einen Knopf (`TxGuard.WithMenuWrite`).
   - Sendebandbreite im Datenbetrieb (`TxBand`): automatisch mit dem Knopf „DXpedition“ (untere Grenze auf 300 Hz, falls höher) und danach zurück,
     nie beim Senden (Entscheidung DG1MLK 2026-12-30).
   - Kanäle von einem anderen Gerät übernehmen (`MemoryTransfer`), nur nach Bestätigung im Assistenten, nie Menüs.
@@ -95,6 +95,8 @@ Bei einem Problem, das der andere Agent ansehen soll, eine Datei `handoff\JJJJMM
   Beim Senden keine Frequenz verstellen. Uplink-Frequenzen nur aus belegten Quellen.
 - **REF des Band-Scopes (`ScopeReference`):** „Auto“ verstellt REF am Gerät (CI-V 27 19), ab Werk an (Entscheidung DG1MLK 2026-12-30). Nie beim Senden; der Wert von Hand wird
   gemerkt und beim Ausschalten zurückgestellt.
+- **Feste Bereiche im Band-Scope (`ScopeEdges`, `LiveScopeEdges`; Entscheidung DG1MLK 2027-01-02):** nur IC-7110, nur nach Klick und nur die Grenzen No.4 (1A 05, `MenuSwitches`); No.1 bis 3 gehören dem
+  Nutzer. Das Mausrad ändert bei FIX nichts. Nicht lesbar oder beim Senden: nichts schreiben. Die vorher gewählte Nummer merkt `ScopeEdgeNumbers`.
 - **PTT mit dem Mikrofon am PC (`VoiceTransmitter`):** nur über `TxJob.PcVoice` und den `LiveController`. Statt des Menüpunkts DATA OFF MOD zu ändern, geht das Gerät für
   die Dauer in den Datenmodus und danach zurück. Kein Mikrofon von selbst wählen.
   Bedienung (Entscheidung DG1MLK 2027-01-02): Klick schaltet ein und aus, die Leertaste nur mit dem Zeiger auf PTT. Fenster- und Reiterwechsel, Trennung und Esc beenden immer.
