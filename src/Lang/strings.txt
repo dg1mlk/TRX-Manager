@@ -926,7 +926,17 @@ CW mit {0} WpM, Ton {1} Hz¦CW at {0} WPM, tone {1} Hz¦CW à {0} mots/min, tona
 Rufzeichen noch nicht erkannt¦callsign not recognised yet¦indicatif pas encore reconnu¦indicativo aún no reconocido¦nominativo non ancora riconosciuto
 Betriebsart¦Mode¦Mode¦Modo¦Modo
 nichts gehört¦nothing heard¦rien entendu¦nada oído¦niente ascoltato
-Gehört: Auswertung des USB-Audios, Kästchen = hörbare Striche 100 W … 0,1 W¦Heard: analysis of the USB audio, boxes = audible dashes 100 W … 0.1 W¦Entendu : analyse de l’audio USB, cases = traits audibles 100 W … 0,1 W¦Oído: análisis del audio USB, casillas = rayas audibles 100 W … 0,1 W¦Ascoltato: analisi dell’audio USB, caselle = linee udibili 100 W … 0,1 W
+Gehört: Kästchen = hörbare Striche 100 W … 0,1 W¦Heard: boxes = audible dashes 100 W … 0.1 W¦Entendu : cases = traits audibles 100 W … 0,1 W¦Oído: casillas = rayas audibles 100 W … 0,1 W¦Ascoltato: caselle = linee udibili 100 W … 0,1 W
+nicht eingestellt¦not tuned¦non réglé¦no sintonizado¦non sintonizzato
+{0} MHz einstellen¦Tune to {0} MHz¦Régler {0} MHz¦Sintonizar {0} MHz¦Sintonizza {0} MHz
+Es wird nicht mitgehört: Das Gerät steht auf {0} MHz.¦Not listening: the radio is on {0} MHz.¦Pas d'écoute : la radio est sur {0} MHz.¦No se escucha: la radio está en {0} MHz.¦Nessun ascolto: la radio è su {0} MHz.
+Es wird nicht mitgehört: Das Gerät steht auf keiner Bakenfrequenz.¦Not listening: the radio is not on a beacon frequency.¦Pas d'écoute : la radio n'est pas sur une fréquence de balise.¦No se escucha: la radio no está en una frecuencia de baliza.¦Nessun ascolto: la radio non è su una frequenza di radiofaro.
+In {0} sind die Baken so nicht zu hören, bitte CW einstellen.¦The beacons cannot be heard like this in {0}, please set CW.¦En {0}, les balises ne sont pas audibles ainsi, réglez CW.¦En {0} no se oyen así las balizas, seleccione CW.¦In {0} i radiofari così non si sentono, impostare CW.
+Vom Gerät kommt nur Stille. Ist die Rauschsperre zu?¦Only silence from the radio. Is the squelch closed?¦La radio n'envoie que du silence. Le squelch est-il fermé ?¦De la radio solo llega silencio. ¿Está cerrado el squelch?¦Dalla radio arriva solo silenzio. Lo squelch è chiuso?
+Die Uhr geht {0} s falsch, so passen die Baken nicht zum Sendeplan. Bitte im Reiter Digital abgleichen.¦The clock is off by {0} s, so the beacons do not match the schedule. Please synchronise it in the Digital tab.¦L'horloge est décalée de {0} s, les balises ne correspondent pas au plan. Synchronisez-la dans l'onglet Numérique.¦El reloj se desvía {0} s, así las balizas no coinciden con el plan. Sincronícelo en la pestaña Digital.¦L'orologio sbaglia di {0} s, così i radiofari non corrispondono al piano. Sincronizzarlo nella scheda Digitale.
+Hört mit. Nach jeder Sendung steht das Ergebnis in der Spalte „Gehört“.¦Listening. After each transmission the result appears in the “Heard” column.¦À l'écoute. Après chaque émission, le résultat apparaît dans la colonne « Entendu ».¦Escuchando. Tras cada emisión, el resultado aparece en la columna «Oído».¦In ascolto. Dopo ogni trasmissione il risultato appare nella colonna «Ascoltato».
+{0} (teilweise)¦{0} (partly)¦{0} (en partie)¦{0} (en parte)¦{0} (in parte)
+anderes Signal¦other signal¦autre signal¦otra señal¦altro segnale
 Österreich¦Austria¦Autriche¦Austria¦Austria
 Polen¦Poland¦Pologne¦Polonia¦Polonia
 Italien¦Italy¦Italie¦Italia¦Italia
