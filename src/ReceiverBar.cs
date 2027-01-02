@@ -106,8 +106,9 @@ namespace Ft991aBackup
             pcAudio.AccessibleName = L.T("Ton am PC");
             WlanAudioPlayer.StateChanged += OnPcAudioChanged;
             LiveFuncStrip.Published += OnValue;
+            VoiceProcessor.Changed += OnVoiceProcessor;
             LiveFuncStrip.ConnectedChanged += OnConnection;
-            Disposed += (s, e) => { LiveFuncStrip.Published -= OnValue; LiveFuncStrip.ConnectedChanged -= OnConnection; WlanAudioPlayer.StateChanged -= OnPcAudioChanged; HeadButtons.Dispose(); };
+            Disposed += (s, e) => { LiveFuncStrip.Published -= OnValue; VoiceProcessor.Changed -= OnVoiceProcessor; LiveFuncStrip.ConnectedChanged -= OnConnection; WlanAudioPlayer.StateChanged -= OnPcAudioChanged; HeadButtons.Dispose(); };
             Measure();
             Apply(Spacings[0]);
             foreach (var c in strip.Controls.OfType<SplitButton>()) tip.SetToolTip(c, c.AccessibleName + "\n" + SplitHint);
@@ -323,11 +324,13 @@ namespace Ft991aBackup
             get
             {
                 var rig = RigProfiles.Current;
+                if (VoiceProcessor.Chosen)
+                    return L.T("Sprachprozessor im Programm: hebt bei PTT mit dem Mikrofon am PC leise Silben an, Sprechpausen nicht. Nur in SSB.") + "\n" + L.T("Klick schaltet um. Der Pfeil zeigt die Regler für das Mikrofon am PC und für das am Gerät. Es wirkt immer nur einer.");
                 string text = L.T("Sprachprozessor: hebt die mittlere Lautstärke der Stimme an.") + "\n" + SplitHint;
                 if (rig.ProcessorInData) return text;
                 if (!rig.ModeChoices.Contains("DATA-USB")) return text; // IC-910H: kein Datenmodus, kein COMP-Instrument
                 return text + "\n" + L.T("Pegel so wählen, dass das COMP-Instrument am Gerät beim Sprechen 10 bis 20 dB zeigt.")
-                    + "\n" + L.T("Wirkt nur mit dem Mikrofon am Gerät: In USB-D und LSB-D schaltet das Gerät ihn ab, also auch bei PTT mit dem Mikrofon am PC.");
+                    + "\n" + (LiveAudioPanel.Fits(rig) ? L.T("Gilt für das Mikrofon am Gerät. Ist im Live-Reiter ein Mikrofon am PC gewählt, verdichtet bei PTT das Programm, und die Taste heißt „COMP PC“.") : L.T("In USB-D und LSB-D schaltet das Gerät ihn ab."));
             }
         }
 
@@ -350,6 +353,8 @@ namespace Ft991aBackup
             processor.Visible = show;
             FitHeight();
         }
+
+        private void OnVoiceProcessor() { if (processor != null) tip.SetToolTip(processor, ProcessorHint); }
 
         private void OnValue(string key, string value)
         {

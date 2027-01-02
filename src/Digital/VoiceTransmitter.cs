@@ -33,11 +33,15 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
     private string? error;
     private long lastBlock;
     private RateConverter? converter;
+    private SpeechCompressor? compressor;
 
     /// <summary>Durchgang angefordert, sendend oder im Nachlauf.</summary>
     internal bool Active { get { lock (gate) return job is not null; } }
     /// <summary>Das Gerät sendet.</summary>
     internal bool Keyed { get { lock (gate) return job is not null && keyed; } }
+
+    /// <summary>Stufe, mit der das Programm diese Sendung gerade verdichtet; 0 = gar nicht.</summary>
+    internal int Compressing { get { lock (gate) return job is { Ssb: true } && keyed ? VoiceProcessor.Strength : 0; } }
 
     /// <summary>Hinweis vom Gerät während des Sendens, z. B. keine Leistung; null = keiner.</summary>
     internal string? Notice { get; private set; }
@@ -96,7 +100,7 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
             catch (Exception ex) { return new TxResult { Error = ex.Message }; }
             job = mine = next;
             clip = tones;
-            (keyed, ending, error, converter) = (false, false, null, null);
+            (keyed, ending, error, converter, compressor) = (false, false, null, null, null);
             pending.Clear();
             Notice = null;
             mine.Notice = text => { lock (gate) if (job == mine) Notice = text; };
@@ -153,6 +157,7 @@ internal sealed class VoiceTransmitter(Func<TxJob, Task<TxResult>> transmit, Fun
             if (converter is null || converter.From != rate) converter = new RateConverter(rate, IcomNetAudio.SampleRate);
             int from = pending.Count;
             converter.Convert(samples, pending);
+            if (job.Ssb) (compressor ??= new SpeechCompressor(IcomNetAudio.SampleRate)).Process(pending, from, VoiceProcessor.Strength); // nur das Mikrofon, Rufton und DTMF ersetzen es danach
             for (int i = from; i < pending.Count && clip != null; i++) pending[i] = NextTone();
             Flush();
         }
