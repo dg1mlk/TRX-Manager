@@ -728,7 +728,7 @@ namespace Ft991aBackup
             {
                 if (e.Control && e.KeyCode == Keys.S) { Save(false); e.Handled = true; }
                 else if (e.Control && e.KeyCode == Keys.O) { OpenFileDialogAndLoad(); e.Handled = true; }
-                else if (e.KeyCode == Keys.Escape && (livePage.StopScan() | digitalPage.StopTransmission() | receiverBar.StopTransmission() | (liveAudio != null && liveAudio.StopTransmission()))) { e.Handled = e.SuppressKeyPress = true; }
+                else if (e.KeyCode == Keys.Escape && (livePage.StopScan() | digitalPage.StopTransmission() | satPage.StopTransmission() | receiverBar.StopTransmission() | (liveAudio != null && liveAudio.StopTransmission()))) { e.Handled = e.SuppressKeyPress = true; }
                 else if (e.Modifiers == Keys.Control && TabForKey(e.KeyCode) is { } tab) { tab.PerformClick(); e.Handled = e.SuppressKeyPress = true; }
                 else if (e.Modifiers == Keys.Control && e.KeyCode == Keys.F && SearchField() is { } field) { field.Focus(); field.SelectAll(); e.Handled = e.SuppressKeyPress = true; }
                 else if (e.Modifiers == Keys.Control && e.KeyCode == Keys.L) { display.BeginEdit(); e.Handled = e.SuppressKeyPress = true; }
@@ -2156,6 +2156,7 @@ namespace Ft991aBackup
             lc.FilterChanged += r => Ui(() => { if (IsCurrentLive(lc)) rig.OnFilter(r); });
             lc.ScanChanged += r => Ui(() => { if (IsCurrentLive(lc)) livePage.ShowScan(r); });
             lc.TxBandChanged += r => Ui(() => { if (IsCurrentLive(lc)) rig.OnTxBand(r); });
+            lc.SatTxFailed += text => Ui(() => { if (IsCurrentLive(lc)) rig.OnSatTxFailed(text); });
             live = lc;
             if (liveSubscription != null) liveSubscription.Dispose(); // Handler der abgelösten Sitzung lösen
             liveSubscription = BindLive(live, simulate);

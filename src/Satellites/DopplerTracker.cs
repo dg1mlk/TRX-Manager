@@ -35,6 +35,7 @@ namespace Ft991aBackup.Satellites
         internal double AtSatellite { get; private set; }
         internal TrackEnd End { get; private set; }
         internal bool Active => End == TrackEnd.None;
+        internal double? Rate(DateTime utc) => rate(utc);
 
         /// <param name="rate">Änderung der Entfernung in km/s zu einer Zeit; null = Bahn unbekannt.</param>
         internal DopplerTracker(Satellite satellite, SatChannel channel, Pass pass, double atSatellite, Func<DateTime, double?> rate)

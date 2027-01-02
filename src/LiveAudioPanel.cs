@@ -457,7 +457,7 @@ namespace Ft991aBackup
         internal Func<bool> Over;
 
         private const int WmKeyDown = 0x100, WmKeyUp = 0x101, VkSpace = 0x20;
-        private readonly Font big = new("Segoe UI Semibold", 18f), small = new("Segoe UI", 9f);
+        private readonly Font big = new("Segoe UI Semibold", 18f), mid = new("Segoe UI Semibold", 10f), small = new("Segoe UI", 9f);
         private State state;
         private int seconds;
         /// <summary>Rest des Ruftons in Zehntelsekunden, 0 = keiner.</summary>
@@ -537,13 +537,21 @@ namespace Ft991aBackup
             string line = sending && call > 0 ? L.F("Rufton · noch {0:0.0} s", call / 10.0) : sending ? L.T("sendet") + " · " + seconds / 60 + ":" + (seconds % 60).ToString("00", CultureInfo.InvariantCulture) : state == State.Waiting ? L.T("schaltet um …") : L.T("Klick = senden");
             string below = sending ? held ? L.T("loslassen = Ende") : L.T("Klick = Ende") : state == State.Waiting ? "" : L.T("oder Leertaste halten");
             const TextFormatFlags Center = TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
+            if (Height < Px(60)) // eine Zeile (Reiter Satelliten)
+            {
+                var flat = sending ? t.Danger : !Enabled ? Theme.Mix(t.Accent, t.Surface, 0.55f) : hover || held ? t.AccentHover : t.Accent;
+                using (var b = new SolidBrush(Parent?.BackColor ?? t.Surface)) g.FillRectangle(b, ClientRectangle);
+                ModernButton.PaintFace(g, ClientRectangle, flat, Px(6));
+                TextRenderer.DrawText(g, sending ? line + "  ·  " + below : state == State.Waiting ? line : "PTT", sending || state == State.Waiting ? small : mid, ClientRectangle, Enabled || sending ? Color.White : t.Muted, Center | TextFormatFlags.VerticalCenter);
+                return;
+            }
             int top = Math.Max(0, (Height - Px(72)) / 2);
             TextRenderer.DrawText(g, "PTT", big, new Rectangle(0, top, Width, Px(34)), ink, Center | TextFormatFlags.VerticalCenter);
             TextRenderer.DrawText(g, line, small, new Rectangle(Px(2), top + Px(35), Width - Px(4), Px(18)), sending ? Color.White : t.Muted, Center);
             TextRenderer.DrawText(g, below, small, new Rectangle(Px(2), top + Px(53), Width - Px(4), Px(18)), sending ? Theme.Mix(Color.White, t.Danger, 0.2f) : t.Muted, Center);
         }
 
-        protected override void Dispose(bool disposing) { if (disposing) { big.Dispose(); small.Dispose(); } base.Dispose(disposing); }
+        protected override void Dispose(bool disposing) { if (disposing) { big.Dispose(); mid.Dispose(); small.Dispose(); } base.Dispose(disposing); }
     }
 
     /// <summary>Pegelbalken von −60 bis 0 dBFS mit Marke bei −12, daneben der Wert.</summary>

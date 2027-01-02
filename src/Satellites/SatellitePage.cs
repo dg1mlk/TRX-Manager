@@ -12,7 +12,8 @@ namespace Ft991aBackup.Satellites
 {
     /// <summary>
     /// Reiter „Satelliten“: Überflüge der nächsten 24 Stunden am eigenen Locator, rechts der gewählte mit Himmelskarte. „Einstellen“ setzt Empfangsfrequenz und
-    /// Betriebsart und führt die Frequenz dem Doppler nach. Nur Empfang: Die Seite sendet nichts und schaltet weder Split noch Ablage.
+    /// Betriebsart und führt die Frequenz dem Doppler nach. Gesendet wird nur mit PTT, nachdem „Senden vorbereiten“ den Sendeweg auf dem anderen VFO mit Split
+    /// eingerichtet hat; mit dem Ende der Korrektur kommt dort alles zurück.
     /// </summary>
     public sealed class SatellitePage : Panel
     {
@@ -53,10 +54,21 @@ namespace Ft991aBackup.Satellites
         private bool computing, again, autoUpdate = true, filling;
         private DopplerTracker? tracker;
         private bool own;
+        private (SatTxState, bool) shownTx;
+        private (SatTxState, bool) TxNow => (rig.SatTx, transmit.Sending || rig.LastStatus is { Transmitting: true });
+        /// <summary>Für den Selbsttest.</summary>
+        internal PassDetail Detail => detail;
+        internal bool TransmitActive => transmit.Active;
+        private readonly SatTransmit transmit;
+        private readonly Dictionary<string, int> trims = new();
+        /// <summary>Abgleich der laufenden Korrektur; liest auch der Thread der Verbindung.</summary>
+        private volatile int trim;
+        private Form? form;
         private DateTime? fixedTime;
         private string? demoLocator;
         /// <summary>Uhr für den Selbsttest stellen.</summary>
         internal DateTime Clock { set => fixedTime = value; }
+        internal DateTime Time => Now;
         internal DopplerTracker? Tracker => tracker;
         internal int RowCount => list.Items.Count;
         /// <summary>Ersten Überflug dieses Satelliten wählen und einstellen wie mit dem Knopf.</summary>
@@ -79,9 +91,12 @@ namespace Ft991aBackup.Satellites
 
         private static ModernButton View(string text) => new(text, ButtonKind.Segment) { Height = FieldPanel.FieldHeight - Px(6), Margin = Padding.Empty };
 
-        public SatellitePage(RigControl rigControl)
+        public SatellitePage(RigControl rigControl) : this(rigControl, null) { }
+
+        internal SatellitePage(RigControl rigControl, SatTransmit? transmitter)
         {
             rig = rigControl;
+            transmit = transmitter ?? new SatTransmit(rig);
             Dock = DockStyle.Fill;
             Visible = false;
             Padding = Padding.Empty; // Abstand zum Rand hält das Hauptfenster
@@ -122,7 +137,7 @@ namespace Ft991aBackup.Satellites
             Controls.Add(top);
             Controls.Add(viewRow);
 
-            hint.Text = "  " + L.T("Zeiten in Ortszeit") + "   ·   " + L.T("Doppelklick = einstellen, Stern = Merkliste") + "   ·   " + L.T("Nur Empfang, das Programm sendet hier nichts") + "   ·   " + L.T("Gehört: Meldungen der letzten 24 Stunden, AMSAT, status.amsat.org (CC BY 4.0)");
+            hint.Text = "  " + L.T("Zeiten in Ortszeit") + "   ·   " + L.T("Doppelklick = einstellen, Stern = Merkliste") + "   ·   " + L.T("Gesendet wird nur mit PTT") + "   ·   " + L.T("Gehört: Meldungen der letzten 24 Stunden, AMSAT, status.amsat.org (CC BY 4.0)");
 
             elevation.SelectedIndexChanged += (_, _) => { minElevation = Elevations[elevation.SelectedIndex]; SaveSettings(); Compute(); };
             locator.TextChanged += (_, _) =>
@@ -143,6 +158,12 @@ namespace Ft991aBackup.Satellites
             detail.ChannelPicked += c => { chosen[Selected!.Satellite.Norad] = c; StopTracking(TrackEnd.User); ShowSelected(); list.Invalidate(); };
             detail.Moved += hz => { places[Channel(Selected!.Satellite)] = hz; if (TracksSelected) tracker!.MoveTo(hz); ShowNow(); };
             detail.TunePressed += () => { if (TracksSelected) StopTracking(TrackEnd.User); else StartTracking(); };
+            detail.ArmPressed += ToggleSending;
+            detail.PttPressed += () => { if (transmit.Active) transmit.Finish(); else Send(0); };
+            detail.PttReleased += transmit.Finish;
+            detail.WakePressed += () => Send(tracker?.Channel.Up?.ArmTone ?? 0);
+            detail.Trimmed += hz => { trim = hz; if (tracker != null) { if (hz == 0) trims.Remove(tracker.Channel.Report); else trims[tracker.Channel.Report] = hz; SaveSettings(); } ShowNow(); };
+            rig.SatTxFailed += text => { transmit.Abort(); Info?.Invoke(text, true); ShowNow(); };
             detail.Map.Swapped += SaveSettings;
             tip.SetToolTip(detail.Map, L.T("Erdkugel: ziehen dreht, Mausrad vergrößert, Doppelklick stellt zurück. Ein Klick auf die kleine Karte tauscht Erde und Himmel."));
             inner.Resize += (_, _) => detail.Width = Math.Clamp(inner.Width * 28 / 100, Px(312), Px(460));
@@ -156,11 +177,12 @@ namespace Ft991aBackup.Satellites
             VisibleChanged += (_, _) =>
             {
                 tick.Enabled = Visible || tracker != null;
-                if (!Visible) return;
+                if (!Visible) { transmit.Abort(); transmit.Listen(false); return; }
                 TakeLocator();
                 Tick();
             };
-            Disposed += (_, _) => tick.Dispose();
+            Disposed += (_, _) => { tick.Dispose(); transmit.Dispose(); Attach(null); };
+            HandleCreated += (_, _) => Attach(FindForm());
             MarkView();
         }
 
@@ -176,6 +198,9 @@ namespace Ft991aBackup.Satellites
                 if (p.Length != 2) continue;
                 if (p[0] == "ansicht" && int.TryParse(p[1], out int v) && v >= 0 && v < views.Length) view = v;
                 if (p[0] == "hoehe" && int.TryParse(p[1], out int h) && Elevations.Contains(h)) minElevation = h;
+                if (p[0] == "abgleich")
+                    foreach (string one in p[1].Split(','))
+                        if (one.LastIndexOf(':') is > 0 and var at && int.TryParse(one[(at + 1)..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int off) && Math.Abs(off) <= SatLink.MaxTrim) trims[one[..at]] = off;
                 if (p[0] == "karte") detail.Map.SkyLarge = p[1] == "himmel";
                 if (p[0] == "merkliste") foreach (string s in p[1].Split(',')) if (int.TryParse(s, out int n) && SatelliteList.ByNorad.ContainsKey(n)) favorites.Add(n);
             }
@@ -184,7 +209,7 @@ namespace Ft991aBackup.Satellites
         private void SaveSettings()
         {
             if (demoLocator != null) return;
-            try { SafeFile.WriteAllLines(AppPaths.DataFile(SettingsName), new[] { "ansicht=" + view, "hoehe=" + minElevation, "merkliste=" + string.Join(",", favorites.OrderBy(n => n)), "karte=" + (detail.Map.SkyLarge ? "himmel" : "erde") }); }
+            try { SafeFile.WriteAllLines(AppPaths.DataFile(SettingsName), new[] { "ansicht=" + view, "hoehe=" + minElevation, "merkliste=" + string.Join(",", favorites.OrderBy(n => n)), "karte=" + (detail.Map.SkyLarge ? "himmel" : "erde"), "abgleich=" + string.Join(",", trims.Select(t => t.Key + ":" + t.Value.ToString(CultureInfo.InvariantCulture))) }); }
             catch (Exception ex) when (SafeFile.IsFileError(ex)) { }
         }
 
@@ -335,6 +360,7 @@ namespace Ft991aBackup.Satellites
 
         private void ShowNow()
         {
+            shownTx = TxNow;
             if (Selected is not { } r || observer == null || !orbits.TryGetValue(r.Satellite.Norad, out var orbit)) return;
             var now = Now;
             var c = Channel(r.Satellite);
@@ -342,8 +368,70 @@ namespace Ft991aBackup.Satellites
             var at = now < r.Pass.Rise ? orbit.At(r.Pass.Rise, observer) : look;
             bool tracks = TracksSelected;
             detail.Map.Show(now, look, orbit.Below(now), r.Pass.Running(now));
-            detail.Show(now, look, tracks ? tracker!.AtSatellite : Place(c), at?.RateKmS ?? 0, tracks, c.Receivable ? null : L.F("{0} empfängt hier nicht", RigProfiles.Current.Name));
+            detail.Show(now, look, tracks ? tracker!.AtSatellite : Place(c), at?.RateKmS ?? 0, tracks, c.Receivable ? null : L.F("{0} empfängt hier nicht", RigProfiles.Current.Name), tracks && at is { } a ? TxView(c, a) : null);
         }
+
+        /// <summary>Anzeige zum Senden; null = dieses Gerät oder dieser Satellit kann es nicht.</summary>
+        private SatTxView? TxView(SatChannel c, Look at)
+        {
+            if (c.Up is not { } up || !RigProfiles.Current.CanTransmit || tracker is not { } t) return null;
+            int off = demoTx?.Trim ?? trim;
+            double want = SatLink.AtSatellite(c, t.AtSatellite, off);
+            long hz = SatLink.Transmit(want, at.RateKmS);
+            string why = SatLink.Refuse(c, t.AtSatellite, off, at.Elevation, at.RateKmS) ?? "";
+            if (demoTx != null) return demoTx with { Hz = hz, Shift = hz - want, Why = why };
+            var state = rig.SatTx;
+            if (!rig.Transmitting && Now < t.Pass.Rise) why = L.T("Der Satellit steht unter dem Horizont.");
+            return new SatTxView(state == SatTxState.Ready, state == SatTxState.Ready && (transmit.Sending || rig.LastStatus is { Transmitting: true }), state == SatTxState.Busy, hz, hz - want, off, transmit.Since, why, !RigProfiles.Current.HasSplitVfo, transmit.PcMicrophone);
+        }
+        private SatTxView? demoTx;
+
+        // ------------------------------------------------------------ Senden
+
+        /// <summary>„Senden vorbereiten“ bzw. „Senden aus“: Sendeweg mit Split einrichten oder zurückstellen. Gesendet wird dadurch nicht.</summary>
+        private void ToggleSending()
+        {
+            if (tracker is not { } t || t.Channel.Up is not { } up || observer is not { } place || !orbits.TryGetValue(t.Satellite.Norad, out var orbit)) return;
+            if (rig.SatTx != SatTxState.Off) { EndSending(); ShowNow(); return; }
+            if (!TxGuard.TxEnabled && (!OwnStation.Edit() || !TxGuard.TxEnabled)) { Info?.Invoke(ReceiverBar.LockedText, true); return; }
+            var c = t.Channel;
+            // Läuft auf dem Thread der Verbindung: nur rechnen
+            (long, string?) Link()
+            {
+                var now = Now;
+                var look = orbit.At(now < t.Pass.Rise ? t.Pass.Rise : now, place);
+                string? refuse = !t.Active || now < t.Pass.Rise ? L.T("Der Satellit steht unter dem Horizont.") : SatLink.Refuse(c, t.AtSatellite, trim, look?.Elevation, look?.RateKmS);
+                return (SatLink.Transmit(c, t.AtSatellite, trim, look?.RateKmS ?? 0), refuse);
+            }
+            if (!rig.SetSatTx(new SatTxLink(t.Satellite.Name, up.Mode, up.Tone, Link))) Info?.Invoke(L.T("Gerät nicht verbunden – bitte oben rechts „Live“ drücken."), true);
+            ShowNow();
+        }
+
+        private void EndSending() { transmit.Abort(); transmit.Listen(false); rig.SetSatTx(null); }
+
+        private async void Send(int armTone)
+        {
+            if (transmit.Active || rig.SatTx != SatTxState.Ready) return;
+            var sending = transmit.Begin(armTone);
+            ShowNow();
+            var r = await sending;
+            if (IsDisposed) return;
+            string? text = r.MayStillTransmit ? L.T("Das Gerät hat das Ende des Sendens nicht bestätigt – bitte sofort am Gerät prüfen!") : r.Error ?? (r.TimedOut ? L.T("Senden durch die Zeitbegrenzung beendet.") : null);
+            if (text != null) Info?.Invoke(text, true);
+            ShowNow();
+        }
+
+        /// <summary>Senden mit PTT sofort beenden (Esc). true = es gab etwas zu beenden.</summary>
+        public bool StopTransmission() => transmit.Abort();
+
+        private void Attach(Form? next)
+        {
+            if (form == next) return;
+            if (form != null) form.Deactivate -= LeaveWindow;
+            form = next;
+            if (form != null) form.Deactivate += LeaveWindow;
+        }
+        private void LeaveWindow(object? sender, EventArgs e) { transmit.Abort(); detail.Ptt.Release(); }
 
         // ------------------------------------------------------------ Einstellen und Doppler
 
@@ -355,6 +443,7 @@ namespace Ft991aBackup.Satellites
             var t = new DopplerTracker(r.Satellite, c, r.Pass, Place(c), utc => orbit.At(utc, place)?.RateKmS);
             if (!rig.Tune(t.Start(Now), c.Mode, r.Satellite.Name)) return; // Grund steht schon in der Meldung
             tracker = t; // erst jetzt: Commanded kam schon
+            trim = trims.TryGetValue(c.Report, out int off) ? off : 0;
             tick.Enabled = true;
             Info?.Invoke(L.F("{0}: Empfang eingestellt, die Frequenz folgt dem Doppler bis {1}.", r.Satellite.Name, r.Pass.Set.ToLocalTime().ToString("HH:mm")), false);
             ShowNow();
@@ -365,6 +454,7 @@ namespace Ft991aBackup.Satellites
         {
             if (tracker is not { } t) return;
             t.Stop(why);
+            EndSending();
             tracker = null;
             tick.Enabled = Visible;
             places[t.Channel] = Math.Clamp(t.AtSatellite, t.Channel.Low, t.Channel.High);
@@ -400,6 +490,8 @@ namespace Ft991aBackup.Satellites
         {
             var now = Now;
             Track(now);
+            if (Visible && shownTx != TxNow) ShowNow(); // auch wenn am Gerät getastet wurde
+            if (Visible && rig.SatTx == SatTxState.Ready) { transmit.Listen(true); detail.Ptt.Set(transmit.Sending ? PttKey.State.Sending : transmit.Active ? PttKey.State.Waiting : PttKey.State.Ready, (int)transmit.Since.TotalSeconds); }
             var second = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
             if (!Visible || second == lastSecond) return;
             lastSecond = second;
@@ -538,18 +630,21 @@ namespace Ft991aBackup.Satellites
             demoLocator = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_SATELLIT") == "LEER" ? "" : "JO50";
             (view, minElevation) = (0, 10);
             favorites.Clear(); favorites.UnionWith(new[] { 44909, 27607 });
-            bool running = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_SATELLIT") == "LAUF";
-            fixedTime = running ? new DateTime(2026, 12, 31, 17, 56, 0, DateTimeKind.Utc) : new DateTime(2026, 12, 31, 16, 40, 0, DateTimeKind.Utc);
+            string shot = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_SATELLIT") ?? "";
+            // LAUF: Korrektur läuft · VORHER, BEREIT, SENDET: dazu das Senden über RS-44, SO50: über SO-50
+            bool fm = shot == "SO50", running = fm || shot is "LAUF" or "VORHER" or "BEREIT" or "SENDET";
+            fixedTime = fm ? new DateTime(2026, 12, 31, 19, 7, 30, DateTimeKind.Utc) : running ? new DateTime(2026, 12, 31, 17, 56, 0, DateTimeKind.Utc) : new DateTime(2026, 12, 31, 16, 40, 0, DateTimeKind.Utc);
             feed.Use(SatelliteSelfTest.Samples, SatelliteSelfTest.SampleReports, new DateTime(2026, 12, 31, 12, 9, 0, DateTimeKind.Utc));
             TakeLocator();
             TakeOrbits();
             if (!running) return;
-            int i = list.Items.Cast<Row>().ToList().FindIndex(r => r.Satellite.Name == "RS-44");
+            int i = list.Items.Cast<Row>().ToList().FindIndex(r => r.Satellite.Name == (fm ? "SO-50" : "RS-44"));
             if (i < 0) return;
             list.SelectedIndex = i;
             var (s, pass) = (Row)list.Items[i];
             var c = Channel(s);
-            tracker = new DopplerTracker(s, c, pass, c.Middle + 4200, utc => orbits[s.Norad].At(utc, observer!)?.RateKmS);
+            tracker = new DopplerTracker(s, c, pass, c.Linear ? c.Middle + 4200 : c.Middle, utc => orbits[s.Norad].At(utc, observer!)?.RateKmS);
+            if (shot != "LAUF") demoTx = new SatTxView(shot != "VORHER", shot == "SENDET", false, 0, 0, c.Linear && shot != "VORHER" ? 130 : 0, TimeSpan.FromSeconds(9), "", false);
             ShowNow();
         }
     }
