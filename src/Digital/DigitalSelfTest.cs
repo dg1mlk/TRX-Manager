@@ -17,6 +17,38 @@ internal static class DigitalSelfTest
     private const string Figures = "\03\n- '87\r$4\0,!:(5\")2#6019?&\0./;\0";
     private const string RttyMessage = "RYRY CQ CQ DE TEST TEST 599 RYRY";
 
+    /// <summary>Zeitabgleich gegen einen Zeitserver auf diesem PC, während die Oberfläche beschäftigt ist: Die Wartezeit darf nicht als Fehler der PC-Uhr erscheinen.</summary>
+    internal static bool BusyWindowKeepsTime()
+    {
+        using var server = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
+        int port = ((System.Net.IPEndPoint)server.Client.LocalEndPoint!).Port;
+        _ = Task.Run(async () =>
+        {
+            var question = await server.ReceiveAsync();
+            await Task.Delay(200); // sonst ist die Antwort schon da, bevor jemand auf sie wartet
+            await server.SendAsync(TimeSync.TestReply(DateTime.UtcNow), question.RemoteEndPoint);
+        });
+        var before = SynchronizationContext.Current;
+        var busy = new BusyContext();
+        try
+        {
+            SynchronizationContext.SetSynchronizationContext(busy);
+            var asked = TimeSync.AskAsync("127.0.0.1", port);
+            Thread.Sleep(1500); // Oberfläche beschäftigt
+            for (int i = 0; i < 100 && !asked.IsCompleted; i++) { busy.Work(); Thread.Sleep(20); }
+            return asked.Status == TaskStatus.RanToCompletion && asked.Result is { } offset && Math.Abs(offset) < 0.4;
+        }
+        finally { SynchronizationContext.SetSynchronizationContext(before); }
+    }
+
+    /// <summary>Thread der Oberfläche im Kleinen: Aufgaben warten, bis er wieder frei ist.</summary>
+    private sealed class BusyContext : SynchronizationContext
+    {
+        private readonly ConcurrentQueue<(SendOrPostCallback Call, object? State)> waiting = new();
+        public override void Post(SendOrPostCallback d, object? state) => waiting.Enqueue((d, state));
+        internal void Work() { while (waiting.TryDequeue(out var w)) w.Call(w.State); }
+    }
+
     public static bool Run(TextWriter log)
     {
         string auto = AutoModeDetector.SelfTest();
@@ -77,7 +109,7 @@ internal static class DigitalSelfTest
         shown &= CycleBar.ClockText(out _) == L.F("PC-Uhr {0:0.0} s nach", 2.5) && CycleBar.ClockDetails().Contains((-2.5).ToString("0.00", System.Globalization.CultureInfo.CurrentCulture), StringComparison.Ordinal);
         TimeSync.SetCorrection(0);
         TimeSync.SetMeasured(keep.LastOffset, keep.LastOffset is null ? default : DateTime.UtcNow - keep.LastCheckUtc);
-        clock &= shown;
+        clock &= shown & BusyWindowKeepsTime();
         log.WriteLine($"Digital Zeitanzeige: {(shown ? "OK" : "FEHLER")} ({states})");
         log.WriteLine($"Digital Zeitabgleich: {(clock ? "OK" : "FEHLER")} (NTP-Auswertung {ntp:0.000} s, ungültige Antwort abgelehnt {invalid is null}, Korrektur {shifted:0.00} s)");
         psk &= clock;
