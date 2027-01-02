@@ -413,6 +413,7 @@ namespace Ft991aBackup.Satellites
                 page.Visible = true;
                 var t = page.Tracker!;
                 var d = page.Detail;
+                bool Idle() => pump(() => !page.TransmitActive && !live.Transmitting && !rig.LastStatus.Transmitting && d.ArmButton.Enabled, 5000);
                 long Want() => SatLink.Transmit(t.Channel, t.AtSatellite, 0, t.Rate(page.Time) ?? 0);
                 Check("Frequenz steht", pump(() => Math.Abs(sim.FrequencyHz - t.Wanted(page.Time)) <= 10, 8000));
                 sim.SplitHz = 0; // sendet auf dem anderen VFO und meldet es (1C 03)
@@ -449,15 +450,18 @@ namespace Ft991aBackup.Satellites
                 Check("danach ohne Datenmodus", pump(() => pc.IsCompleted, 5000) && pc.Result.Error == null && !sim.Other.Data);
                 // Am Gerät Split ausgeschaltet: nicht senden
                 sim.Shift = 0; sim.KeyedWith = "";
+                Idle();
                 d.Ptt.Press();
                 bool told = pump(() => messages.Contains(L.T("Nicht gesendet: Split ist am Gerät nicht mehr eingeschaltet. Bitte „Senden aus“ und dann „Senden vorbereiten“ drücken.")), 5000);
                 Check("Split fehlt: " + d.Ptt.Enabled + " " + live.SatTx + " " + live.Transmitting + " " + sim.Shift + " " + sim.KeyedWith + " " + string.Join(" | ", messages.TakeLast(3)), told && sim.KeyedWith == "");
+                Check("„Senden aus“ bedienbar", Idle());
                 d.ArmButton.PerformClick();
                 Check("aus", pump(() => live.SatTx == SatTxState.Off, 8000) && sim.Shift == 0 && sim.Other is { Hz: 7074000, Mode: CivMode.Usb, Data: true } && !sim.OnB);
                 // Untergang beim Senden beendet es und stellt alles zurück
-                pump(() => d.ArmButton.Enabled, 5000);
+                Idle();
                 d.ArmButton.PerformClick();
-                Check("wieder bereit", pump(() => live.SatTx == SatTxState.Ready && d.Ptt.Enabled, 8000));
+                bool again = pump(() => live.SatTx == SatTxState.Ready && d.Ptt.Enabled, 8000);
+                Check("wieder bereit: " + d.ArmButton.Enabled + " " + d.ArmButton.Text + " " + d.Ptt.Enabled + d.Ptt.Visible + " " + live.SatTx + " " + live.Transmitting + " " + rig.LastStatus.Transmitting + " " + string.Join(" | ", messages.TakeLast(3)), again);
                 d.Ptt.Press();
                 Check("sendet wieder", pump(() => sim.Transmitting, 5000));
                 page.Clock = t.Pass.Set.AddSeconds(2);
@@ -474,7 +478,7 @@ namespace Ft991aBackup.Satellites
                 d.WakeButton.PerformClick();
                 Check("Umsetzer einschalten: " + sim.KeyedWith, pump(() => sim.Transmitting, 5000) && sim.KeyedWith.StartsWith("4 744 1458", StringComparison.Ordinal));
                 Check("zwei Sekunden", pump(() => !live.Transmitting, 5000) && !sim.Transmitting && Bcd.FromBcd(sim.Other.ToneHz, 0, 3) == 670);
-                pump(() => d.Ptt.Enabled, 3000);
+                Idle();
                 d.Ptt.Press();
                 Check("SO-50 mit 67 Hz: " + sim.KeyedWith, pump(() => sim.KeyedWith.StartsWith("4 670 1458", StringComparison.Ordinal), 5000));
                 page.Visible = false;

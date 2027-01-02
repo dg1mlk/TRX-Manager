@@ -31,7 +31,14 @@ namespace Ft991aBackup
         /// <summary>Der Sendeweg ließ sich nicht einrichten oder zurückstellen (Text). Aus dem CAT-Thread.</summary>
         internal event Action<string>? SatTxFailed;
 
-        internal SatTxState SatTx => satBusy || !ReferenceEquals(satWanted, satActive) ? SatTxState.Busy : satActive != null ? SatTxState.Ready : SatTxState.Off;
+        internal SatTxState SatTx
+        {
+            get
+            {
+                var (wanted, active) = (satWanted, satActive); // satBusy zuletzt lesen: Es gilt noch, wenn satActive gerade erst umgestellt wurde
+                return satBusy || !ReferenceEquals(wanted, active) ? SatTxState.Busy : active != null ? SatTxState.Ready : SatTxState.Off;
+            }
+        }
 
         /// <summary>Sendeweg einrichten bzw. mit null zurückstellen. Gesendet wird dadurch nicht.</summary>
         internal bool SetSatTx(SatTxLink? link)

@@ -55,8 +55,10 @@ namespace Ft991aBackup.Satellites
         private DopplerTracker? tracker;
         private bool own;
         private (SatTxState, bool) shownTx;
+        private (SatTxState, bool) TxNow => (rig.SatTx, transmit.Sending || rig.LastStatus is { Transmitting: true });
         /// <summary>Für den Selbsttest.</summary>
         internal PassDetail Detail => detail;
+        internal bool TransmitActive => transmit.Active;
         private readonly SatTransmit transmit;
         private readonly Dictionary<string, int> trims = new();
         /// <summary>Abgleich der laufenden Korrektur; liest auch der Thread der Verbindung.</summary>
@@ -358,6 +360,7 @@ namespace Ft991aBackup.Satellites
 
         private void ShowNow()
         {
+            shownTx = TxNow;
             if (Selected is not { } r || observer == null || !orbits.TryGetValue(r.Satellite.Norad, out var orbit)) return;
             var now = Now;
             var c = Channel(r.Satellite);
@@ -487,7 +490,7 @@ namespace Ft991aBackup.Satellites
         {
             var now = Now;
             Track(now);
-            if (shownTx != (rig.SatTx, transmit.Sending)) { shownTx = (rig.SatTx, transmit.Sending); if (Visible) ShowNow(); }
+            if (Visible && shownTx != TxNow) ShowNow(); // auch wenn am Gerät getastet wurde
             if (Visible && rig.SatTx == SatTxState.Ready) { transmit.Listen(true); detail.Ptt.Set(transmit.Sending ? PttKey.State.Sending : transmit.Active ? PttKey.State.Waiting : PttKey.State.Ready, (int)transmit.Since.TotalSeconds); }
             var second = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
             if (!Visible || second == lastSecond) return;
