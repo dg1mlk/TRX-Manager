@@ -7,8 +7,14 @@ using System.Threading;
 
 namespace Ft991aBackup
 {
-    /// <summary>Wie lange der Suchlauf auf einem belegten Kanal bleibt (Entscheidung DG1MLK 2027-01-02: wählbar).</summary>
-    public enum ScanHold { UntilClear, ThreeSeconds }
+    /// <summary>Wie lange der Suchlauf auf einem belegten Kanal bleibt (wählbar, Entscheidung DG1MLK 2027-01-02).</summary>
+    public static class ScanHold
+    {
+        /// <summary>Bleibt, solange der Kanal belegt ist; jeder andere Wert ist eine feste Zeit in Sekunden.</summary>
+        public const int UntilClear = 0;
+        /// <summary>Feste Zeiten zur Auswahl; Knöpfe, Texte und Datei richten sich danach (DG1MLK 2027-01-02).</summary>
+        public static readonly int[] Seconds = { 3, 15, 30 };
+    }
 
     /// <summary>Ein Kanal des Suchlaufs; Command = Aufruf in der Zwischensprache (RigProfile.MemoryRecall).</summary>
     public sealed record ScanChannel(string Key, string Label, string Command, long Hz);
@@ -22,7 +28,7 @@ namespace Ft991aBackup
     /// </summary>
     internal sealed class ChannelScan
     {
-        /// <summary>Haltezeit: nach dem Ende des Signals bzw. fest (ms).</summary>
+        /// <summary>So lange bleibt er nach dem Ende des Signals (ms).</summary>
         internal const int HoldMs = 3000;
 
         private readonly object gate = new();
@@ -33,13 +39,15 @@ namespace Ft991aBackup
         private bool ended, held, next;
         private Deadline until;
 
-        internal ScanHold Hold;
+        internal int Hold;
+        /// <summary>Haltezeit ab dem Anhalten.</summary>
+        internal int HoldTime { get { return Hold == ScanHold.UntilClear ? HoldMs : Hold * 1000; } }
         /// <summary>Kanal, auf dem das Gerät bestätigt steht; null = noch keiner.</summary>
         internal ScanChannel? At;
         /// <summary>Aufeinanderfolgende Runden ohne brauchbare Antwort bzw. mit abweichender Frequenz. Nur CAT-Thread.</summary>
         internal int Silent, Moved;
 
-        internal ChannelScan(IReadOnlyList<ScanChannel> channels, string? after, IEnumerable<string> skipped, ScanHold hold)
+        internal ChannelScan(IReadOnlyList<ScanChannel> channels, string? after, IEnumerable<string> skipped, int hold)
         {
             this.channels = channels;
             this.skipped = new HashSet<string>(skipped);
@@ -91,7 +99,7 @@ namespace Ft991aBackup
             {
                 if (ended || next) return false;
                 held = true;
-                until = Deadline.After(HoldMs);
+                until = Deadline.After(HoldTime);
                 return true;
             }
         }
@@ -100,7 +108,7 @@ namespace Ft991aBackup
         internal void Heard(bool open) { lock (gate) if (open && Hold == ScanHold.UntilClear) until = Deadline.After(HoldMs); }
 
         /// <summary>Haltewahl während des Suchlaufs geändert: gilt ab jetzt.</summary>
-        internal void SetHold(ScanHold hold) { lock (gate) { if (Hold == hold) return; Hold = hold; if (held) until = Deadline.After(HoldMs); } }
+        internal void SetHold(int hold) { lock (gate) { if (Hold == hold) return; Hold = hold; if (held) until = Deadline.After(HoldTime); } }
 
         internal void Next() { lock (gate) next = true; }
 
@@ -142,7 +150,7 @@ namespace Ft991aBackup
         /// Suchlauf beginnen, mit dem Kanal nach <paramref name="after"/>. Gesendet, gespeichert und am Gerät eingestellt wird dabei nichts, es werden nur Kanäle
         /// aufgerufen. Er endet mit <see cref="StopScan"/>, mit jedem Befehl, der das Gerät verstellt, beim Senden und wenn am Gerät gedreht wird.
         /// </summary>
-        public bool StartScan(IReadOnlyList<ScanChannel> channels, string? after, IEnumerable<string> skipped, ScanHold hold)
+        public bool StartScan(IReadOnlyList<ScanChannel> channels, string? after, IEnumerable<string> skipped, int hold)
         {
             var s = Active;
             if (s == null || Volatile.Read(ref s.Tx) != null) return false;
@@ -160,7 +168,7 @@ namespace Ft991aBackup
         /// <summary>Sofort weiter, auch wenn der Kanal belegt ist.</summary>
         public void ScanNext() { var s = session; s?.Scan?.Next(); s?.Wake.Set(); }
         public void SetScanSkipped(IEnumerable<string> keys) { var s = session; s?.Scan?.Skip(keys); s?.Wake.Set(); }
-        public void SetScanHold(ScanHold hold) { Scan?.SetHold(hold); }
+        public void SetScanHold(int hold) { Scan?.SetHold(hold); }
 
         private void Report(Session s, ScanState state) { if (s == session) ScanChanged?.Invoke(state); }
 
