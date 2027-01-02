@@ -1,5 +1,5 @@
 // Hört beim FM-Empfang mit und sucht Relaiskennungen im Ton der letzten Sekunden. Der Ton bleibt im Arbeitsspeicher, wird nie gespeichert
-// und beim Wechsel der Frequenz verworfen: Es sind Gespräche Dritter.
+// und beim Wechsel der Frequenz verworfen: Es sind Gespräche Dritter. Einzige Ausnahme: die Aufnahme nach einem Rufton (RelayRecording).
 #nullable enable
 using System;
 using System.Collections.Concurrent;
@@ -82,6 +82,11 @@ internal sealed class RelayListener
     private volatile string[] _listed = [];
     private readonly ConcurrentQueue<(int Generation, DateTime Utc, RelayIdHit Hit)> _hits = new();
 
+    private volatile RelayRecording? _recording;
+
+    /// <summary>Nimmt ab jetzt zusätzlich auf; null beendet das. Anderes Abstimmen und Senden unterbrechen die Aufnahme nicht, das regelt der Aufrufer.</summary>
+    public RelayRecording? Recording { get => _recording; set => _recording = value; }
+
     public bool Running => _session is { Ended: false };
     public AudioInputDevice? Device => _session?.Device;
     /// <summary>Relais der Liste auf dieser Frequenz, werden immer mit geprüft.</summary>
@@ -127,6 +132,7 @@ internal sealed class RelayListener
                 skip = (int)(r * SkipSeconds);
             }, samples =>
             {
+                _recording?.Add(samples, rate);
                 if (generation != _generation) { generation = _generation; buffer.Clear(); skip = (int)(rate * SkipSeconds); }
                 if (skip > 0) { skip -= samples.Length; return; }
                 buffer.Add(samples);
