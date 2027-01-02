@@ -1610,3 +1610,70 @@ Angemeldet, aber noch ist keine Meldung eingetroffen. Die nächste erscheint hie
 Noch keine Meldungen: Der Cluster hat die Anmeldung noch nicht bestätigt. Was er schreibt, steht rechts in der Konsole.¦No spots yet: the cluster has not confirmed the sign-in. Its messages are in the console on the right.¦Pas encore de spots : le cluster n'a pas encore confirmé l'identification. Ses messages figurent dans la console à droite.¦Aún no hay avisos: el cluster todavía no ha confirmado el inicio de sesión. Sus mensajes están en la consola de la derecha.¦Ancora nessuno spot: il cluster non ha ancora confermato l'accesso. I suoi messaggi sono nella console a destra.
 Gerät ein- und ausschalten: erst „Live“ starten¦Switch the radio on or off: start “Live” first¦Allumer ou éteindre la radio : démarrez d'abord « Live »¦Encender o apagar la radio: inicie primero «Live»¦Accendere o spegnere la radio: avviare prima «Live»
 TRX Manager läuft¦TRX Manager is running¦TRX Manager est en cours d'exécution¦TRX Manager está en marcha¦TRX Manager è in esecuzione
+# ---------- Satelliten
+Satelliten¦Satellites¦Satellites¦Satélites¦Satelliti
+Satellit¦Satellite¦Satellite¦Satélite¦Satellite
+Merkliste¦Favourites¦Favoris¦Favoritos¦Preferiti
+Überflüge ab Höhe¦Passes above elevation¦Passages au-dessus de¦Pases por encima de¦Passaggi sopra
+Beginn¦Start¦Début¦Inicio¦Inizio
+Ende¦End¦Fin¦Fin¦Fine
+Dauer¦Duration¦Durée¦Duración¦Durata
+Höhe¦Elevation¦Élévation¦Elevación¦Elevazione
+Verlauf¦Path¦Trajet¦Trayectoria¦Percorso
+Empfang MHz¦Receive MHz¦Réception MHz¦Recepción MHz¦Ricezione MHz
+Sendeweg¦Uplink¦Montée¦Subida¦Uplink
+Sendeweg (nur Angabe): {0}¦Uplink (for information): {0}¦Montée (pour information) : {0}¦Subida (solo informativo): {0}¦Uplink (solo indicazione): {0}
+läuft¦in progress¦en cours¦en curso¦in corso
+vorbei¦over¦terminé¦terminado¦terminato
+nur Telemetrie¦telemetry only¦télémétrie seule¦solo telemetría¦solo telemetria
+{0} über {1} nach {2}¦{0} via {1} to {2}¦{0} par {1} vers {2}¦{0} por {1} a {2}¦{0} via {1} a {2}
+{0} nach {1}¦{0} towards {1}¦{0} vers {1}¦{0} hacia {1}¦{0} verso {1}
+{0} im {1}¦{0} in {1}¦{0} au {1}¦{0} al {1}¦{0} a {1}
+N¦N¦N¦N¦N
+NO¦NE¦NE¦NE¦NE
+O¦E¦E¦E¦E
+SO¦SE¦SE¦SE¦SE
+S¦S¦S¦S¦S
+SW¦SW¦SO¦SO¦SO
+W¦W¦O¦O¦O
+NW¦NW¦NO¦NO¦NO
+Antenne jetzt¦Antenna now¦Antenne maintenant¦Antena ahora¦Antenna ora
+Höhe jetzt¦Elevation now¦Élévation actuelle¦Elevación ahora¦Elevazione ora
+Höchster Punkt¦Highest point¦Point culminant¦Punto más alto¦Punto più alto
+Doppler {0} kHz¦Doppler {0} kHz¦Doppler {0} kHz¦Doppler {0} kHz¦Doppler {0} kHz
+Am {0} einstellen¦Set on {0}¦Régler sur {0}¦Ajustar en {0}¦Imposta su {0}
+Doppler folgt  ·  Anhalten¦Following Doppler  ·  Stop¦Suivi Doppler  ·  Arrêter¦Siguiendo Doppler  ·  Detener¦Doppler attivo  ·  Ferma
+{0} empfängt hier nicht¦{0} cannot receive here¦{0} ne reçoit pas ici¦{0} no recibe aquí¦{0} non riceve qui
+Stelle im Umsetzer¦Position in transponder¦Position transpondeur¦Posición en transpondedor¦Posizione transponder
+Stelle im Umsetzer wählen. Während der Korrektur geht das auch mit dem Abstimmknopf am Gerät.¦Choose the position in the transponder. During correction the tuning knob on the radio works too.¦Choisir la position dans le transpondeur. Pendant la correction, le bouton d’accord de l’appareil fonctionne aussi.¦Elige la posición en el transpondedor. Durante la corrección también funciona el mando de sintonía del equipo.¦Scegli la posizione nel transponder. Durante la correzione funziona anche la manopola di sintonia della radio.
+Bahndaten: AMSAT, {0}¦Orbital data: AMSAT, {0}¦Données orbitales : AMSAT, {0}¦Datos orbitales: AMSAT, {0}¦Dati orbitali: AMSAT, {0}
+Bahndaten veraltet ({0}), Zeiten ungenau¦Orbital data outdated ({0}), times inaccurate¦Données orbitales périmées ({0}), heures imprécises¦Datos orbitales antiguos ({0}), horas inexactas¦Dati orbitali obsoleti ({0}), orari imprecisi
+Die Bahndaten von AMSAT werden geladen …¦Loading orbital data from AMSAT …¦Chargement des données orbitales d’AMSAT …¦Cargando datos orbitales de AMSAT …¦Caricamento dei dati orbitali da AMSAT …
+Die Bahndaten von AMSAT ließen sich nicht laden. Der nächste Versuch folgt von selbst in 15 Minuten.¦The orbital data from AMSAT could not be loaded. The next attempt follows automatically in 15 minutes.¦Impossible de charger les données orbitales d’AMSAT. Nouvel essai automatique dans 15 minutes.¦No se pudieron cargar los datos orbitales de AMSAT. El próximo intento será automático en 15 minutos.¦Impossibile caricare i dati orbitali da AMSAT. Il prossimo tentativo avverrà automaticamente tra 15 minuti.
+Die Bahndaten ließen sich nicht laden. Bitte später noch einmal versuchen.¦The orbital data could not be loaded. Please try again later.¦Impossible de charger les données orbitales. Veuillez réessayer plus tard.¦No se pudieron cargar los datos orbitales. Inténtalo más tarde.¦Impossibile caricare i dati orbitali. Riprova più tardi.
+Jetzt laden¦Load now¦Charger maintenant¦Cargar ahora¦Carica ora
+Locator eintragen¦Enter locator¦Saisir le locator¦Introducir locator¦Inserisci locator
+Hier stehen die Überflüge der Amateurfunksatelliten an deinem Standort. Dafür fehlt noch dein Locator.¦This lists the passes of amateur radio satellites at your location. Your locator is still missing.¦Ici s’affichent les passages des satellites radioamateurs chez vous. Il manque encore votre locator.¦Aquí aparecen los pases de los satélites de radioaficionado en tu ubicación. Falta tu locator.¦Qui compaiono i passaggi dei satelliti radioamatoriali sulla tua posizione. Manca ancora il tuo locator.
+Überflüge werden berechnet …¦Calculating passes …¦Calcul des passages …¦Calculando pases …¦Calcolo dei passaggi …
+In den nächsten 24 Stunden kein Überflug mit dieser Auswahl.¦No pass in the next 24 hours with this selection.¦Aucun passage dans les 24 prochaines heures avec cette sélection.¦Ningún pase en las próximas 24 horas con esta selección.¦Nessun passaggio nelle prossime 24 ore con questa selezione.
+Noch kein Satellit auf der Merkliste. Ein Klick auf den Stern vor dem Namen setzt ihn darauf.¦No favourite satellites yet. Click the star in front of a name to add it.¦Aucun satellite favori. Cliquez sur l’étoile devant le nom pour l’ajouter.¦Aún no hay satélites favoritos. Haz clic en la estrella delante del nombre para añadirlo.¦Ancora nessun satellite preferito. Un clic sulla stella davanti al nome lo aggiunge.
+Zeiten in Ortszeit¦Times in local time¦Heures locales¦Horas locales¦Orari locali
+Doppelklick = einstellen, Stern = Merkliste¦Double-click = tune, star = favourites¦Double-clic = régler, étoile = favoris¦Doble clic = ajustar, estrella = favoritos¦Doppio clic = imposta, stella = preferiti
+Nur Empfang, das Programm sendet hier nichts¦Receive only, nothing is transmitted here¦Réception seule, rien n’est émis ici¦Solo recepción, aquí no se transmite nada¦Solo ricezione, qui non si trasmette nulla
+Gehört: Meldungen der letzten 24 Stunden, AMSAT, status.amsat.org (CC BY 4.0)¦Heard: reports of the last 24 hours, AMSAT, status.amsat.org (CC BY 4.0)¦Entendu : rapports des dernières 24 heures, AMSAT, status.amsat.org (CC BY 4.0)¦Escuchado: informes de las últimas 24 horas, AMSAT, status.amsat.org (CC BY 4.0)¦Ascoltato: rapporti delle ultime 24 ore, AMSAT, status.amsat.org (CC BY 4.0)
+Meldungen in 24 Stunden: {0} gehört, {1} nicht gehört, {2} nur Telemetrie¦Reports in 24 hours: {0} heard, {1} not heard, {2} telemetry only¦Rapports en 24 heures : {0} entendu, {1} non entendu, {2} télémétrie seule¦Informes en 24 horas: {0} escuchado, {1} no escuchado, {2} solo telemetría¦Rapporti in 24 ore: {0} ascoltato, {1} non ascoltato, {2} solo telemetria
+{0}: Empfang eingestellt, die Frequenz folgt dem Doppler bis {1}.¦{0}: receiver set, the frequency follows the Doppler shift until {1}.¦{0} : réception réglée, la fréquence suit l’effet Doppler jusqu’à {1}.¦{0}: recepción ajustada, la frecuencia sigue el Doppler hasta las {1}.¦{0}: ricezione impostata, la frequenza segue il Doppler fino alle {1}.
+{0} ist untergegangen, die Dopplerkorrektur ist beendet.¦{0} has set, Doppler correction has ended.¦{0} s’est couché, la correction Doppler est terminée.¦{0} se ha puesto, la corrección Doppler ha terminado.¦{0} è tramontato, la correzione Doppler è terminata.
+{0}: Dopplerkorrektur angehalten.¦{0}: Doppler correction stopped.¦{0} : correction Doppler arrêtée.¦{0}: corrección Doppler detenida.¦{0}: correzione Doppler fermata.
+{0}: Das Gerät steht auf einer anderen Frequenz, die Dopplerkorrektur ist beendet.¦{0}: the radio is on another frequency, Doppler correction has ended.¦{0} : l’appareil est sur une autre fréquence, la correction Doppler est terminée.¦{0}: el equipo está en otra frecuencia, la corrección Doppler ha terminado.¦{0}: la radio è su un’altra frequenza, la correzione Doppler è terminata.
+{0}: Das Gerät steht auf einem Speicherkanal, die Dopplerkorrektur ist beendet.¦{0}: the radio is on a memory channel, Doppler correction has ended.¦{0} : l’appareil est sur un canal mémoire, la correction Doppler est terminée.¦{0}: el equipo está en un canal de memoria, la corrección Doppler ha terminado.¦{0}: la radio è su un canale di memoria, la correzione Doppler è terminata.
+{0}: Das Gerät nimmt die Frequenz nicht an, die Dopplerkorrektur ist beendet.¦{0}: the radio does not accept the frequency, Doppler correction has ended.¦{0} : l’appareil n’accepte pas la fréquence, la correction Doppler est terminée.¦{0}: el equipo no acepta la frecuencia, la corrección Doppler ha terminado.¦{0}: la radio non accetta la frequenza, la correzione Doppler è terminata.
+{0}: keine Verbindung zum Gerät, die Dopplerkorrektur ist beendet.¦{0}: no connection to the radio, Doppler correction has ended.¦{0} : pas de liaison avec l’appareil, la correction Doppler est terminée.¦{0}: sin conexión con el equipo, la corrección Doppler ha terminado.¦{0}: nessuna connessione alla radio, la correzione Doppler è terminata.
+FM-Umsetzer¦FM repeater¦Répéteur FM¦Repetidor FM¦Ripetitore FM
+SSTV 70 cm¦SSTV 70 cm¦SSTV 70 cm¦SSTV 70 cm¦SSTV 70 cm
+Sprechfunk, SSTV 2 m¦Voice, SSTV 2 m¦Phonie, SSTV 2 m¦Voz, SSTV 2 m¦Fonia, SSTV 2 m
+APRS 70 cm¦APRS 70 cm¦APRS 70 cm¦APRS 70 cm¦APRS 70 cm
+nur bei Sonnenlicht auf dem Satelliten¦only while the satellite is in sunlight¦seulement si le satellite est au soleil¦solo con el satélite al sol¦solo con il satellite al sole
+nur zeitweise eingeschaltet¦switched on only at times¦activé par moments seulement¦activado solo a veces¦acceso solo a volte
+unregelmäßig in Betrieb¦irregular operation¦fonctionnement irrégulier¦funcionamiento irregular¦funzionamento irregolare
+nur bei Sonnenlicht, Mode A/B im Wechsel¦sunlight only, alternates mode A/B¦au soleil seulement, mode A/B alterné¦solo al sol, alterna modo A/B¦solo al sole, alterna modo A/B
