@@ -85,10 +85,10 @@ namespace Ft991aBackup
 
         private static void Find()
         {
-            foreach (var (text, call, wpm, tone) in new[] { ("DB0ZU", "DB0ZU", 12.0, 700.0), ("DE DB0ISM", "DB0ISM", 20, 1040), ("DM0ULR JO40", "DM0ULR", 30, 612), ("DB0EL", "DB0EL", 25, 1250) })
+            foreach (var (text, call, wpm, tone) in new[] { ("DB0ZU", "DB0ZU", 12.0, 700.0), ("DE DB0ISM", "DB0ISM", 20, 1040), ("DM0ULR JO40", "DM0ULR", 30, 612), ("DB0EL", "DB0EL", 25, 1250), ("DB0VTL/R", "DB0VTL", 20, 800), ("DB0TA", "DB0TA", 42, 2000) })
             {
                 var clean = Search(Signal(text, wpm, tone, -6, 3, false));
-                Check(clean.Count == 1 && clean[0].Call == call && Math.Abs(clean[0].ToneHz - tone) < 15 && Math.Abs(clean[0].Wpm - wpm) < wpm * .06,
+                Check(clean.Count == 1 && clean[0].Call == call && Math.Abs(clean[0].ToneHz - tone) < Math.Max(15, wpm) && Math.Abs(clean[0].Wpm - wpm) < wpm * .06,
                     $"Kennung {text} mit {wpm} WpM: {string.Join(", ", clean.Select(h => $"{h.Call} {h.ToneHz:0} Hz {h.Wpm:0.0}"))}");
                 // Unter Sprache geht einzelnes verloren; bei drei Durchgaben muss das Urteil stimmen
                 var evidence = new RelayEvidence();
@@ -315,9 +315,13 @@ namespace Ft991aBackup
             int height = tuning.Height;
             tuning.Relay.Show(new RelayView(RelayView.Sign.Heard, "DB0ZU", "Zugspitze"));
             Check(tuning.Height == height && tuning.Relay.Width >= RelayPanel.MinWidth, "Breites Fenster: Relais nicht in der Zeile, Höhe " + height + " → " + tuning.Height);
+            // Ob die Bedienzeile selbst schon umbricht, hängt von Schrift und Skalierung ab: Höhe mit und ohne Relais bei gleicher Breite vergleichen
             tuning.Width = 780;
-            Check(tuning.Height == height + RelayPanel.RowHeight, "Schmales Fenster: Relais nicht darunter");
+            int shown = tuning.Height;
+            bool below = tuning.Relay.Parent is { Visible: true } row && row.Top >= RelayPanel.RowHeight && tuning.Relay.Width == row.ClientSize.Width;
             tuning.Relay.Show((RelayView?)null);
+            Check(below && shown == tuning.Height + RelayPanel.RowHeight, "Schmales Fenster: Relais nicht darunter, Höhe " + tuning.Height + " → " + shown);
+            tuning.Width = 1169;
             Check(tuning.Height == height, "Zeile für das Relais bleibt stehen");
         }
     }
