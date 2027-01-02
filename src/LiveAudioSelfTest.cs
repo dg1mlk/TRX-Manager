@@ -447,13 +447,15 @@ namespace Ft991aBackup
                     if (rig is IcomProfile { HasScope: true }) page.AddScope(new BandScopePanel(() => null, new ScopeReferenceStore(null, rig.Id)));
                     LiveAudioPanel? audio = null;
                     if (LiveAudioPanel.Fits(rig)) page.AddAudio(audio = new LiveAudioPanel(new PcMicrophone((_, _, _, _) => { }), () => _ => { }, () => [], () => [], new LiveAudioSettings(null)));
+                    page.Dock = DockStyle.None; // Windows macht ein Fenster nie größer als den Bildschirm (GitHub: 1024 × 768), die Seite darin schon
                     form.Controls.Add(page);
                     form.Show();
                     foreach (var (width, height, whole) in new[] { (1512, 610, true), (1900, 800, true), (1512, 480, false), (1150, 560, false), (876, 380, false) })
                         foreach (char mode in "24") // „Relais“ nur in FM
                         {
                             string at = $"{rig.Name}{(network ? " über WLAN" : "")}, {width} × {height}, Betriebsart {mode}: ";
-                            form.Size = new System.Drawing.Size(width, height);
+                            page.Size = new System.Drawing.Size(width, height);
+                            Check(page.Width == width && page.Height == height, at + $"Seite ist {page.Size}");
                             audio?.ShowStatus(new RadioStatus { Valid = true, Mode = mode, State = '0' });
                             audio?.ShowValue(RelayTone.KindKey, "0");
                             Application.DoEvents();
