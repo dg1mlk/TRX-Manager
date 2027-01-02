@@ -361,6 +361,12 @@ internal static class QsoSelfTest
             foreach (var cq in new[] { "CQ OH8XYZ KP34", "CQ G4ABC IO91" }) page.TestReceive(new FtxSpot("FT4", TimeSync.UtcNow, -5, 0, 1500, cq));
             var tiles = page.Tiles;
             int Place(string who) => Enumerable.Range(0, 40).First(i => tiles.Shown(i)?.Call == who);
+            string language = L.Code;
+            L.Set("de");
+            Check(tiles.TestTip(Place("OH8XYZ"), true) == "Finnland" && tiles.TestTip(Place("G4ABC"), true) == "England" && tiles.TestTip(Place("G4ABC"), false).StartsWith("Doppelklick", StringComparison.Ordinal), "Kachel: Land zur Flagge");
+            L.Set("en");
+            Check(tiles.TestTip(Place("OH8XYZ"), true) == "Finland", "Kachel: Land in der eingestellten Sprache");
+            L.Set(language);
             tiles.TestClick(Place("OH8XYZ"), true);
             Check(!bar.Active, "Kachel: Doppelklick ohne ersten Klick sendet");
             tiles.TestClick(Place("OH8XYZ"), false);
