@@ -58,6 +58,9 @@ namespace Ft991aBackup
         private int menuDone, menuTotal, memoryDone, memoryTotal;
 
         public void Start(string? radioId, string created) { lock (sync) { all.RadioId = radioId; all.Created = created; } }
+        /// <summary>„Schnell lesen“: Auch ein zu Ende gelesener Stand ist dann nicht vollständig.</summary>
+        public void Quick() { lock (sync) quick = true; }
+        private bool quick;
         public void StepMenus(int done, int total) { lock (sync) { menuDone = done; menuTotal = total; } }
         public void StepMemories(int done, int total) { lock (sync) { memoryDone = done; memoryTotal = total; } }
         public void Menu(string key, string value) { lock (sync) { all.Menus[key] = value; next.Menus.Add(new KeyValuePair<string, string>(key, value)); } }
@@ -101,7 +104,8 @@ namespace Ft991aBackup
                 if (MemoriesStarted)
                 {
                     d.Memories = all.Memories.ToList();
-                    d.MemoriesIncomplete = memoryDone < memoryTotal;
+                    d.QuickRead = quick && memoryDone >= memoryTotal;
+                    d.MemoriesIncomplete = quick || memoryDone < memoryTotal;
                 }
                 else d.KeepMemories(before);
                 return d;

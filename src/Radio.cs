@@ -194,13 +194,29 @@ namespace Ft991aBackup
         public bool MenusIncomplete { get; set; }
         [System.Text.Json.Serialization.JsonIgnore]
         public bool MemoriesIncomplete { get; set; }
+        /// <summary>
+        /// „Schnell lesen“ (IC-705, IC-7110): Nur die bekannten Speichergruppen wurden gelesen, diese aber ganz. Gilt immer auch als unvollständig
+        /// (<see cref="MemoriesIncomplete"/>), denn in den übrigen Gruppen kann etwas stehen.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool QuickRead { get; set; }
         [System.Text.Json.Serialization.JsonIgnore]
         public bool Incomplete { get { return MenusIncomplete || MemoriesIncomplete; } }
 
         /// <summary>InvalidOperationException, wenn das Lesen abgebrochen wurde.</summary>
         public void RequireFullyRead()
         {
-            if (Incomplete) throw new InvalidOperationException(L.T("Das Lesen wurde abgebrochen, die Daten sind unvollständig. Bitte erst vollständig aus dem Gerät lesen."));
+            if (Incomplete) throw new InvalidOperationException(IncompleteText);
+        }
+
+        /// <summary>Warum sich der Stand nicht sichern oder zurückschreiben lässt.</summary>
+        internal string IncompleteText
+        {
+            get
+            {
+                return QuickRead && !MenusIncomplete ? L.T("Mit „Schnell lesen“ wurden nur die bekannten Gruppen gelesen. Zum Speichern, Zurückschreiben oder Übertragen bitte einmal vollständig aus dem Gerät lesen.")
+                    : L.T("Das Lesen wurde abgebrochen, die Daten sind unvollständig. Bitte erst vollständig aus dem Gerät lesen.");
+            }
         }
 
         /// <summary>Menüs bzw. Kanäle (samt Kennzeichnung) aus einem früheren Stand übernehmen.</summary>
@@ -212,7 +228,7 @@ namespace Ft991aBackup
         public void KeepMemories(BackupData before)
         {
             if (before == null) return;
-            Memories = before.Memories; MemoriesIncomplete = before.MemoriesIncomplete;
+            Memories = before.Memories; MemoriesIncomplete = before.MemoriesIncomplete; QuickRead = before.QuickRead;
         }
 
         public const string FormatName = "FT991A-CAT-Backup";
