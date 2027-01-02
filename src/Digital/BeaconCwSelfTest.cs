@@ -246,13 +246,13 @@ internal static class BeaconCwSelfTest
             // NCDXF-Bake: Die Auswertung geht mit, wenn im Reiter Digital der Toneingang wechselt
             // Vorher steht das Gerät woanders: Das Band sieht nicht gewählt aus, die Zeile nennt den Grund, ihre Schaltfläche stellt ein
             page.ShowBand(0);
-            Check(Pump(() => page.StateButton.Visible && !page.BandLit(0) && page.StateText.Contains("nicht mitgehört", StringComparison.Ordinal), 5000), "Hinweis fehlt: " + page.StateText);
+            Check(Pump(() => page.StateButton.Visible && !page.BandLit(0) && page.StateText == L.F("Es wird nicht mitgehört: Das Gerät steht auf {0} MHz.", (rig.CurrentFrequencyHz / 1e6).ToString("0.000")), 5000), "Hinweis fehlt: " + page.StateText);
             page.StateButton.PerformClick();
             Check(Pump(() => rig.CurrentFrequencyHz == BeaconSchedule.FrequenciesHz[0] && !page.StateButton.Visible && page.BandLit(0), 8000), "Schaltfläche stellt nicht ein: " + page.StateText);
             rig.Tune(BeaconSchedule.FrequenciesHz[0], "FM");
             Check(Pump(() => page.StateButton.Visible && page.StateText.Contains("CW", StringComparison.Ordinal), 8000), "Hinweis auf die Betriebsart fehlt: " + page.StateText);
             page.StateButton.PerformClick();
-            Check(Pump(() => page.StateText.StartsWith("Hört mit", StringComparison.Ordinal), 8000), "hört nicht mit: " + page.StateText);
+            Check(Pump(() => page.StateText == L.T("Hört mit. Nach jeder Sendung steht das Ergebnis in der Spalte „Gehört“."), 8000), "hört nicht mit: " + page.StateText);
             // Am Gerät auf eine andere Bakenfrequenz gedreht: Die Ansicht geht mit
             rig.Tune(BeaconSchedule.FrequenciesHz[2], "CW-U");
             Check(Pump(() => page.BandLit(2) && !page.BandLit(0), 8000), "Ansicht folgt dem Gerät nicht");
