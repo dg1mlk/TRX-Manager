@@ -1,6 +1,7 @@
 // Selbsttest: gewählte Dauerbake mitlesen (Bakenseite) – nur erzeugte Töne und ein simuliertes Gerät.
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -22,6 +23,7 @@ internal static class BeaconCwSelfTest
         {
             FindCall();
             Decode();
+            Plan();
             Page();
             log.WriteLine("Baken mitlesen: OK");
             return true;
@@ -94,6 +96,42 @@ internal static class BeaconCwSelfTest
         }
         var noise = Read(Signal("", 0, 1, .2, 40));
         Check(noise.Length == 0, "Rauschen ergibt Text: " + noise.Text);
+    }
+
+    /// <summary>NCDXF-Baken nach Sendeplan: schwache Signale, verspäteter Ton, falsche Uhr, fremde Zeichen, Stille, Bandwechsel.</summary>
+    private static void Plan()
+    {
+        var begin = new DateTime(2027, 1, 2, 11, 10, 0, DateTimeKind.Utc);
+        List<BeaconHearing> Listen(double late, double noise, Func<int, string> sent, Func<double, int> band)
+        {
+            var slots = new BeaconSlots(Rate);
+            var results = new List<BeaconHearing>();
+            var tone = new List<short>();
+            // Synthesize lässt vor dem Rufzeichen 0,1 s Pause
+            for (int i = 0; i < 4; i++) tone.AddRange(sent(i) is { Length: > 0 } call ? BeaconAnalyzer.Synthesize(call, noise, Rate, 600, i + 1)[..(10 * Rate)] : new short[10 * Rate]);
+            for (int at = 0; at + 960 <= tone.Count; at += 960)
+            {
+                double second = (at + 960) / (double)Rate;
+                if (slots.Feed(tone.GetRange(at, 960).ToArray(), begin.AddSeconds(second + late), band(second)) is { } result) results.Add(result);
+            }
+            return results;
+        }
+        string Scheduled(int i) => BeaconSchedule.OnAir(0, begin.AddSeconds(i * 10 + 1)).Call;
+        foreach (var (late, noise) in new[] { (.1, .02), (.9, .9), (-.4, .9) })
+        {
+            var all = Listen(late, noise, Scheduled, _ => 0);
+            Check(all.Count >= 2 && all.All(r => r.Expected && r.Dashes >= 1 && r.Decoded == BeaconSchedule.OnAir(0, r.SlotUtc.AddSeconds(1)).Call),
+                "Sendeplan, Ton " + late + " s später: " + string.Join(", ", all.Select(r => r.Decoded + "/" + r.Dashes)));
+        }
+        var wrong = Listen(.1, .1, _ => "DL1ABC", _ => 0);
+        Check(wrong.Count >= 2 && wrong.All(r => !r.Expected && !r.Partial), "fremdes Rufzeichen gilt als Bake");
+        var silent = Listen(.1, 0, _ => "", _ => 0);
+        Check(silent.Count >= 2 && silent.All(r => r.NoAudio && !r.Heard), "Stille nicht erkannt");
+        // Mitten in der Sendung umgestellt: Dieser Schlitz zählt nicht, der nächste gehört zum neuen Band
+        var moved = Listen(.1, .02, Scheduled, second => second < 15 ? 0 : 1);
+        Check(moved.All(r => r.SlotUtc != begin.AddSeconds(10)) && moved.Any(r => r.Band == 1 && !r.Expected), "Bandwechsel: " + string.Join(", ", moved.Select(r => r.SlotUtc.ToString("ss") + "/" + r.Band)));
+        Check(BeaconAnalyzer.PartOf("6 E 3B", "CS3B") && !BeaconAnalyzer.PartOf("6 E 3B", "ZL6B") && !BeaconAnalyzer.PartOf("E T", "CS3B") && !BeaconAnalyzer.PartOf("RR9", "VR2B"), "Teil eines Rufzeichens");
+        Check(BeaconPage.HearsTone('3', 0) && !BeaconPage.HearsTone('4', 0) && !BeaconPage.HearsTone('2', 0) && BeaconPage.HearsTone('2', -700), "Betriebsart für den Bakenton");
     }
 
     private static short[] Signal(string text, double carrier, int rounds, double noise, double silence = 1, double fade = 0, double wpm = 16)
@@ -206,6 +244,18 @@ internal static class BeaconCwSelfTest
             Check(!Pump(() => page.Reading, 1500) && page.CwPanel.ShownText.Length == 0 && page.CwPanel.StatusText.Contains("FSK", StringComparison.Ordinal), "FSK: " + page.CwPanel.StatusText);
 
             // NCDXF-Bake: Die Auswertung geht mit, wenn im Reiter Digital der Toneingang wechselt
+            // Vorher steht das Gerät woanders: Das Band sieht nicht gewählt aus, die Zeile nennt den Grund, ihre Schaltfläche stellt ein
+            page.ShowBand(0);
+            Check(Pump(() => page.StateButton.Visible && !page.BandLit(0) && page.StateText.Contains("nicht mitgehört", StringComparison.Ordinal), 5000), "Hinweis fehlt: " + page.StateText);
+            page.StateButton.PerformClick();
+            Check(Pump(() => rig.CurrentFrequencyHz == BeaconSchedule.FrequenciesHz[0] && !page.StateButton.Visible && page.BandLit(0), 8000), "Schaltfläche stellt nicht ein: " + page.StateText);
+            rig.Tune(BeaconSchedule.FrequenciesHz[0], "FM");
+            Check(Pump(() => page.StateButton.Visible && page.StateText.Contains("CW", StringComparison.Ordinal), 8000), "Hinweis auf die Betriebsart fehlt: " + page.StateText);
+            page.StateButton.PerformClick();
+            Check(Pump(() => page.StateText.StartsWith("Hört mit", StringComparison.Ordinal), 8000), "hört nicht mit: " + page.StateText);
+            // Am Gerät auf eine andere Bakenfrequenz gedreht: Die Ansicht geht mit
+            rig.Tune(BeaconSchedule.FrequenciesHz[2], "CW-U");
+            Check(Pump(() => page.BandLit(2) && !page.BandLit(0), 8000), "Ansicht folgt dem Gerät nicht");
             rig.Tune(BeaconSchedule.FrequenciesHz[0], "CW-U");
             Check(Pump(() => page.ListeningTo == DigitalAudioInput.NetworkDevice, 8000), "NCDXF-Auswertung beginnt nicht");
             var other = DigitalAudioInput.NetworkDevice with { Name = "anderer Eingang" };

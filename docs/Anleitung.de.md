@@ -425,7 +425,9 @@ Der Reiter zeigt die 18 Kurzwellenbaken des internationalen Bakenprojekts von NC
 
 **Tipp:** Hörst du von einer Bake nur den ersten Strich (100 W), ist das Band in diese Richtung schwach offen. Hörst du auch den 0,1-W-Strich, sind die Bedingungen sehr gut.
 
-**Gehört:** Steht der FT-991A auf einer der fünf Bakenfrequenzen und ist der Reiter offen, wertet das Programm das USB-Audio aus. Nach jeder 10-Sekunden-Sendung steht in der Spalte das dekodierte Rufzeichen (grün, wenn es zum Plan passt) und vier Kästchen für die Striche 100 W, 10 W, 1 W und 0,1 W. Oben auf der Karte des Bands steht dann „hört mit“.
+**Gehört:** Steht das Gerät auf einer der fünf Bakenfrequenzen und ist der Reiter offen, hört das Programm mit (Ton über USB oder WLAN, wie im Reiter Digital). Die Zeile über der Liste sagt, ob das so ist. Steht das Gerät woanders, nennt sie die Frequenz, und die Schaltfläche daneben stellt das Band in CW ein. Eine Bandtaste ist nur blau, wenn das Gerät wirklich dort steht.
+
+Nach jeder 10-Sekunden-Sendung steht in der Spalte das Ergebnis mit Uhrzeit (UTC): das Rufzeichen in Grün, wenn die Bake erkannt wurde, die laut Sendeplan dran war, dazu vier Kästchen für die Striche 100 W, 10 W, 1 W und 0,1 W. Das klappt auch bei leisen Baken, deren Zeichen sich einzeln nicht mehr lesen lassen. „(teilweise)“ heißt: Nur ein Teil des Rufzeichens war lesbar. „anderes Signal“ heißt: Zu hören war etwas, aber nicht diese Bake.
 
 **Dauerbaken 10 m · 2 m · 70 cm:** Die Knöpfe rechts neben den Bändern zeigen Baken, die ohne Zeitplan auf eigener Frequenz senden: auf 10 m 47 Baken zwischen 28,188 und 28,300 MHz, etwa DL0IGI am Hohenpeißenberg (28 205 kHz, RSGB-Bakenliste, Stand 25.10.2026), auf 2 m und 70 cm Baken aus Süddeutschland und den Nachbarländern (DL8WX-Bakenliste, Stand 08.12.2026). Auf 2 m und 70 cm ist „Empfang“ eine Schätzung für Normalbedingungen nach der Entfernung; Höhe und Gelände sind nicht berücksichtigt. Ein Klick stellt die Frequenz in CW ein.
 
