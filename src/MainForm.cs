@@ -2673,15 +2673,15 @@ namespace Ft991aBackup
             int menuRows = gridMenu.Rows.Count;
             if (rigView != null) { used = rigView.Memories.Rows.Count; menuRows = rigView.MenuCount; }
 
-            string where = currentFile != null ? Path.GetFileName(currentFile) : quickRead && !menusIncomplete ? L.T("schnell gelesen") : menusIncomplete || memoriesIncomplete ? L.T("Unvollständig gelesen") : sourceText == "Gerät" ? L.T("aus dem Gerät gelesen (noch nicht gespeichert)") : L.T("neu");
+            string where = currentFile != null ? Path.GetFileName(currentFile) : quickRead && !menusIncomplete ? L.T("schnell gelesen") : menusIncomplete || memoriesIncomplete ? L.T("Unvollständig gelesen") : sourceText == "Gerät" ? L.T("aus dem Gerät gelesen (noch nicht gespeichert)") : ""; // leer: noch nichts geöffnet oder gelesen
             if (!busy) // ohne Daten sagt es der Hinweis in der leeren Liste
                 lblStatus.Text = menuRows == 0 && used == 0 ? ""
-                    : where + "   ·   " + L.F("{0} belegte Kanäle", used) + "   ·   " + L.F("{0} Menüpunkte", menuRows);
+                    : (where.Length > 0 ? where + "   ·   " : "") + L.F("{0} belegte Kanäle", used) + "   ·   " + L.F("{0} Menüpunkte", menuRows);
             lblChanges.Text = memChanged + menuChanged > 0 ? L.F("● Geändert: {0} Kanäle, {1} Menüpunkte", memChanged, menuChanged) : "";
             tabMem.Text = L.T("Speicherkanäle  ") + used + (memChanged > 0 ? "  •" : "");
             tabMenu.Text = L.T("Menü-Einstellungen  ") + menuRows + (menuChanged > 0 ? "  •" : "");
             FitTabs();
-            titleText = AppInfo.Name + " " + AppInfo.Version + " – " + where + (dirty ? " *" : "");
+            titleText = AppInfo.Name + " " + AppInfo.Version + (where.Length > 0 ? " – " + where : "") + (dirty ? " *" : "");
             UpdateTitle();
         }
 
