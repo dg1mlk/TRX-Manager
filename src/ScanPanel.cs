@@ -20,12 +20,25 @@ namespace Ft991aBackup
         private readonly HashSet<string> skipped = new();
         internal int Hold { get; private set; } = ScanHold.UntilClear;
 
+        /// <summary>Gewählte Bänder der Liste, mehrere zusammen möglich (Wunsch DG1MLK 2027-01-02: 2 m und 70 cm); leer = alle Kanäle.</summary>
+        internal IReadOnlyList<string> Bands { get; private set; } = Array.Empty<string>();
+        private static readonly string[] BandNames = { "KW", "2 m", "70 cm" };
+        private const string BandLine = "baender=";
+
+        /// <summary>Band zuschalten oder wegnehmen. „Alle“ hebt die Wahl auf, ebenso das Wegnehmen des letzten Bandes.</summary>
+        internal void ToggleBand(string band)
+        {
+            Bands = BandNames.Where(b => band != "Alle" && Bands.Contains(b) != (b == band)).ToArray();
+            Save();
+        }
+
         internal ScanSettings(string? file)
         {
             this.file = file;
             if (file == null) return;
             foreach (string line in SafeFile.ReadLinesOrEmpty(file))
                 if (ScanHold.Seconds.FirstOrDefault(s => line == HoldLine(s)) is var hold and > 0) Hold = hold;
+                else if (line.StartsWith(BandLine, StringComparison.Ordinal)) Bands = BandNames.Intersect(line.Substring(BandLine.Length).Split(',')).ToArray();
                 else if (line.Contains(';')) skipped.Add(line);
         }
 
@@ -40,7 +53,7 @@ namespace Ft991aBackup
         private void Save()
         {
             if (file == null) return;
-            try { SafeFile.WriteAllLines(file, skipped.OrderBy(x => x, StringComparer.Ordinal).Prepend(HoldLine(Hold)).ToArray()); }
+            try { SafeFile.WriteAllLines(file, skipped.OrderBy(x => x, StringComparer.Ordinal).Prepend(BandLine + string.Join(",", Bands)).Prepend(HoldLine(Hold)).ToArray()); }
             catch (Exception ex) when (SafeFile.IsFileError(ex)) { } // gilt dann bis zum Beenden
         }
     }
@@ -143,7 +156,7 @@ namespace Ft991aBackup
         }
 
         /// <summary>Einstellungen des gewählten Geräts übernehmen.</summary>
-        internal void UseScanSettings(ScanSettings s) { scanSettings = s; ShowHold(); list.Invalidate(); UpdateHint(); }
+        internal void UseScanSettings(ScanSettings s) { scanSettings = s; ShowHold(); ShowBands(); }
 
         private void SetHold(int hold) { scanSettings.SetHold(hold); Controller?.SetScanHold(hold); ShowHold(); UpdateScan(); }
 
@@ -223,7 +236,6 @@ namespace Ft991aBackup
             foreach (int i in new[] { 2, 8 }) if (memories.Count > i) SetSkipped(memories[i], true);
             values["SQL"] = "020";
             SelectBand(band);
-            foreach (ModernButton x in bandBar.Controls) x.Checked = x.Text == L.T(band);
             var m = (MemItem)list.Items[index];
             ShowStatus(new RadioStatus { Valid = true, State = '1', MemoryKey = m.Key, FrequencyHz = m.FrequencyHz, Mode = '4' });
             if (running) ShowScan(new ScanState(true, held, m.Key, index + 1, list.Items.Count, null));
@@ -248,7 +260,7 @@ namespace Ft991aBackup
                 string note = int.TryParse(sql, out int level) && level == 0 ? L.T("SQL steht auf 0: Der Suchlauf hält auf jedem Kanal.")
                     : scanSettings.Hold != ScanHold.UntilClear ? L.F("Weiter nach {0} s, auch wenn noch Signal da ist", scanSettings.Hold) : L.T("Weiter 3 s, nachdem der Kanal frei ist");
                 if (s.Held) scanStatus.Display(true, L.F("Hält auf {0}", label), scanS >= 0 ? MeterCal.SText(scanS) : "", note, 0);
-                else scanStatus.Display(false, L.T("Suchlauf") + (bandFilter == "Alle" ? "" : " " + bandFilter), s.Index > 0 ? L.F("{0} von {1}", s.Index, s.Count) : "", null, s.Count == 0 ? 0 : s.Index / (double)s.Count);
+                else scanStatus.Display(false, L.T("Suchlauf") + (scanSettings.Bands.Count == 0 ? "" : " " + string.Join(" + ", scanSettings.Bands.Select(b => L.T(b)))), s.Index > 0 ? L.F("{0} von {1}", s.Index, s.Count) : "", null, s.Count == 0 ? 0 : s.Index / (double)s.Count);
             }
             PlaceScan();
         }

@@ -168,6 +168,25 @@ namespace Ft991aBackup
                 s.Skip(m, false); s.SetHold(ScanHold.UntilClear);
                 s = new ScanSettings(file);
                 Check(s.Hold == ScanHold.UntilClear && !s.Skips(m), "zurückgenommen");
+                Check(s.Bands.Count == 0, "ohne Wahl: alle Bänder");
+                s.ToggleBand("70 cm"); s.ToggleBand("2 m"); s.Skip(m, true);
+                s = new ScanSettings(file);
+                Check(s.Bands.SequenceEqual(new[] { "2 m", "70 cm" }) && s.Skips(m), "zwei Bänder gemerkt: " + string.Join(",", s.Bands));
+                using (var page = new LivePage())
+                {
+                    page.SetMemories(new[] { ("00-01", 7074000L), ("00-02", 145500000L), ("00-03", 433500000L), ("00-04", 118100000L) }.Select(x => new MemItem { Key = x.Item1, Label = x.Item1, Name = "", Mode = "FM", Tone = "", Shift = "", FrequencyHz = x.Item2 }));
+                    page.UseScanSettings(s);
+                    string Shown() => string.Join(" ", page.ListedKeys) + " | " + string.Join(" ", page.CheckedBands);
+                    Check(Shown() == "00-02 00-03 | 2 m 70 cm" && page.MemoryHint.Contains(L.F("{0} Kanäle, {1} mit Ton", 2, 0)), "2 m und 70 cm zusammen: " + Shown());
+                    page.PressBand("2 m");
+                    Check(Shown() == "00-03 | 70 cm", "2 m weggenommen: " + Shown());
+                    page.PressBand("70 cm");
+                    Check(Shown() == "00-01 00-02 00-03 00-04 | Alle", "letztes Band weggenommen: " + Shown());
+                    page.PressBand("KW"); page.PressBand("70 cm");
+                    Check(Shown() == "00-01 00-03 | KW 70 cm", "KW und 70 cm: " + Shown());
+                    page.PressBand("Alle");
+                    Check(Shown() == "00-01 00-02 00-03 00-04 | Alle" && new ScanSettings(file).Bands.Count == 0, "Alle: " + Shown());
+                }
             }
             finally { File.Delete(file); }
         }
@@ -293,6 +312,20 @@ namespace Ft991aBackup
                 b.Page.ShowStatus(b.Status);
                 b.Page.PressStep(true);
                 Check(Wait(() => b.Status.FrequencyHz == b.Items[1].FrequencyHz), n + "▲ ruft den Kanal darüber auf");
+                if (rig == RigProfiles.Ic7300)
+                {
+                    // 2 m und 70 cm zusammen: KW bleibt draußen
+                    Interlocked.Exchange(ref b.Busy, 0);
+                    b.Items[3].FrequencyHz = 433500000; b.Civ.Memories["0007"] = b.Civ.MakeMemory(433500000, CivMode.Fm, "K3");
+                    lock (b.States) b.States.Clear();
+                    b.Page.PressBand("2 m"); b.Page.PressBand("70 cm");
+                    b.Page.StartScan();
+                    Check(Wait(() => b.All.Count(x => x.Key != null) > 7) && b.All.Skip(1).All(s => s.Count == 3 && s.Key != b.Items[0].Key) && b.All.Any(s => s.Key == b.Items[3].Key), n + "Suchlauf durch 2 m und 70 cm");
+                    b.Page.ShowScan(b.Last);
+                    Check(b.Page.ScanText.Title == L.T("Suchlauf") + " 2 m + 70 cm", n + "Anzeige " + b.Page.ScanText.Title);
+                    b.Page.PressBand("Alle");
+                    Check(Wait(() => !b.Live.Scanning), n + "andere Auswahl beendet den Suchlauf");
+                }
             }
         }
 
