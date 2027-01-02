@@ -20,14 +20,14 @@ namespace Ft991aBackup.Contests
         private readonly RigControl rig;
         private readonly ModernButton[] views = { View(L.T("Alle")), View(L.T("Kurzwelle")), View(L.T("UKW")), View("DARC"), View(L.T("Merkliste")) };
         private readonly KwViewRow viewRow;
-        private readonly ModernCombo mode = new() { Width = Px(110) }, band = new() { Width = Px(132) };
+        private readonly ModernCombo mode = new() { Width = Px(110) }, band = new() { Width = Px(150) };
         private readonly ContestTimeline timeline = new();
         private readonly Panel header = new() { Dock = DockStyle.Top, Height = Px(54) };
         private readonly ListBox list = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = Px(30), BorderStyle = BorderStyle.None, IntegralHeight = false, Font = new Font("Segoe UI", 9.5f) };
         private readonly HintLabel hint = new();
         private readonly ContestDetail detail = new();
         private readonly EmptyHint nothing;
-        private readonly CardPanel weekendCard = new() { Dock = DockStyle.Top }, listCard = new(), detailCard = new() { Dock = DockStyle.Right };
+        private readonly CardPanel weekendCard = new() { Dock = DockStyle.Top }, listCard = new(), detailCard = new() { Dock = DockStyle.Right }, emptyCard = new() { Visible = false };
         private readonly Panel left = new() { Dock = DockStyle.Fill };
         private readonly Timer tick = new() { Interval = 1000 };
 
@@ -91,7 +91,7 @@ namespace Ft991aBackup.Contests
             listSide.Controls.Add(list);
             listSide.Controls.Add(header);
             listSide.Controls.Add(hint);
-            listSide.Controls.Add(nothing);
+            emptyCard.Controls.Add(nothing);
             listCard.Controls.Add(listSide);
             weekendCard.Controls.Add(timeline);
             detailCard.Controls.Add(detail);
@@ -100,6 +100,7 @@ namespace Ft991aBackup.Contests
             left.Controls.Add(gap);
             left.Controls.Add(weekendCard);
             var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, Px(6), 0, 0) };
+            body.Controls.Add(emptyCard);
             body.Controls.Add(left);
             body.Controls.Add(new Panel { Dock = DockStyle.Right, Width = Px(8) });
             body.Controls.Add(detailCard);
@@ -197,6 +198,7 @@ namespace Ft991aBackup.Contests
                 if (first > a) a = first.Date.AddHours(first.Hour / 6 * 6);
                 if (last < b) b = last.Date.AddHours((int)Math.Ceiling(last.TimeOfDay.TotalHours / 6) * 6);
             }
+            if ((b - a).TotalHours < 24) (a, b) = (a.Date, a.Date.AddDays(1)); // ein kurzer Contest: der ganze Tag als Maßstab
             var saturday = from.Date.AddDays(1);
             timeline.Show(L.T("Dieses Wochenende") + "  ·  " + ContestText.Day(saturday) + " – " + ContestText.Day(saturday.AddDays(1)), weekend, a, b);
             FitWeekend();
@@ -212,7 +214,8 @@ namespace Ft991aBackup.Contests
             nothing.Message = view == 4 && favorites.Count == 0 ? L.T("Noch kein Contest auf der Merkliste. Ein Klick auf den Stern vor dem Namen setzt ihn darauf, das Programm erinnert dich dann 15 Minuten vor Beginn.")
                 : L.T("In den nächsten zwölf Monaten ist in dieser Auswahl kein Contest.");
             nothing.Present = fits.Count == 0 || later.Count == 0 && weekend.Count == 0;
-            if (nothing.Present) nothing.BringToFront();
+            emptyCard.Visible = nothing.Present;
+            left.Visible = detailCard.Visible = !nothing.Present;
             Select(selected != null && (weekend.Contains(selected) || later.Contains(selected)) ? selected
                 : weekend.FirstOrDefault(o => o.Running(now)) ?? weekend.FirstOrDefault(o => o.Over > now) ?? later.FirstOrDefault() ?? weekend.FirstOrDefault());
         }
