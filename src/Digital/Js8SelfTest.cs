@@ -262,8 +262,12 @@ internal static class Js8SelfTest
         foreach (var (call, text) in new[] { ("SP5ABC", "HB KO02"), (Other, "CQ CQ CQ FN42") })
             foreach (var p in Js8Text.Frames(call, "", text, false)) page.TestReceive(Spot(p, slot++, 1200, 2));
         Check(page.Js8.List.Items.Length == 2, "Meldungen in der Liste");
-        int polish = Array.IndexOf(page.Js8.Stations.Calls, "SP5ABC");
-        Check(page.Js8.Stations.TestTip(polish, true) == Countries.Of("SP5ABC")!.Name && page.Js8.Stations.TestTip(polish, false) == L.T("Klick wählt die Station für das Gespräch. Das Mausrad blättert."), "Kachel: Land zur Flagge");
+        using (var stations = new Js8Stations(page.Js8.Log) { Dock = DockStyle.None, Size = new System.Drawing.Size(500, 300) }) // feste Größe: Im Reiter ist auf einem kleinen Bildschirm nur Platz für eine Kachel
+        {
+            stations.Renew();
+            int polish = Array.IndexOf(stations.Calls, "SP5ABC");
+            Check(stations.TestTip(polish, true) == Countries.Of("SP5ABC")!.Name && stations.TestTip(polish, false) == L.T("Klick wählt die Station für das Gespräch. Das Mausrad blättert."), "Kachel: Land zur Flagge");
+        }
         page.Js8.List.ShowHeartbeats = false;
         Check(page.Js8.List.Items is [{ From: Other }], "Lebenszeichen ausgeblendet");
         page.Js8.Answer(Other);
