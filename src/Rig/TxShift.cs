@@ -12,8 +12,11 @@ namespace Ft991aBackup
     /// </summary>
     public sealed class TxShift
     {
-        /// <summary>Unknown: Das Gerät hat nicht oder unverständlich geantwortet. Zählt nie als „aus“.</summary>
-        public enum Kind { None, Split, Minus, Plus, Unknown }
+        /// <summary>
+        /// Unknown: Das Gerät hat nicht oder unverständlich geantwortet. NotReported: Es hat Split und DUP, beantwortet die Abfrage aber grundsätzlich
+        /// nicht (IC-910H). Beides zählt nie als „aus“.
+        /// </summary>
+        public enum Kind { None, Split, Minus, Plus, Unknown, NotReported }
 
         public readonly Kind State;
         /// <summary>Wirkliche Sendefrequenz, -1 = unbekannt.</summary>
@@ -26,7 +29,7 @@ namespace Ft991aBackup
 
         /// <summary>Ablage oder Split ist sicher eingeschaltet. false heißt nicht „aus“, siehe Known.</summary>
         public bool Active { get { return Known && State != Kind.None; } }
-        public bool Known { get { return State != Kind.Unknown; } }
+        public bool Known { get { return State != Kind.Unknown && State != Kind.NotReported; } }
 
         /// <summary>„Split“, „DUP−“ (Icom) bzw. „Ablage −“.</summary>
         public string Name
@@ -42,7 +45,8 @@ namespace Ft991aBackup
         {
             get
             {
-                return !Known ? L.T("Das Gerät meldet gerade nicht, ob Ablage (DUP) oder Split eingeschaltet ist. Die Sendefrequenz ist damit unbekannt, bitte gleich noch einmal versuchen.")
+                return State == Kind.NotReported ? L.T("Dieses Gerät meldet nicht, ob Ablage (DUP) oder Split eingeschaltet ist. Die Sendefrequenz ist damit unbekannt, deshalb sendet das Programm nicht. Die Sprechtaste am Gerät geht wie immer.")
+                    : !Known ? L.T("Das Gerät meldet gerade nicht, ob Ablage (DUP) oder Split eingeschaltet ist. Die Sendefrequenz ist damit unbekannt, bitte gleich noch einmal versuchen.")
                     : !Active ? null
                     : TxHz > 0 ? L.F("{0} ist am Gerät eingeschaltet, gesendet würde auf {1} MHz. Digital wird so nicht gesendet: bitte {0} ausschalten.", Name, RigControl.FormatMHz(TxHz))
                     : L.F("{0} ist am Gerät eingeschaltet, gesendet würde auf einer anderen Frequenz. Digital wird so nicht gesendet: bitte {0} ausschalten.", Name);
@@ -61,12 +65,12 @@ namespace Ft991aBackup
         /// <summary>Kann das Programm Ablage und Split auf Knopfdruck ausschalten? Nur bei Icom belegt (0F 00 bzw. 0F 10).</summary>
         public static bool CanClear(RigProfile rig) { return rig.Protocol == RigProtocol.IcomCiv && rig.CanTransmit; }
 
-        /// <summary>Antwort der Brücken: ZD + Zustand (0–4) + Sendefrequenz (9 Ziffern, --------- = unbekannt).</summary>
+        /// <summary>Antwort der Brücken: ZD + Zustand (0–5) + Sendefrequenz (9 Ziffern, --------- = unbekannt).</summary>
         public static string Answer(Kind state, long txHz) { return Command + (int)state + (txHz > 0 ? txHz.ToString("D9", CultureInfo.InvariantCulture) : "---------") + ";"; }
 
         public static TxShift Parse(RigProfile rig, string answer)
         {
-            var m = answer == null ? null : Regex.Match(answer, @"^ZD([0-4])(\d{9}|-{9});$");
+            var m = answer == null ? null : Regex.Match(answer, @"^ZD([0-5])(\d{9}|-{9});$");
             if (m == null || !m.Success) return null;
             long hz;
             return new TxShift((Kind)(m.Groups[1].Value[0] - '0'), long.TryParse(m.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out hz) ? hz : -1, rig.Protocol == RigProtocol.IcomCiv);

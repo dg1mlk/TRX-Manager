@@ -76,6 +76,8 @@ namespace Ft991aBackup
         public virtual string AmpMark(int amp) { return amp == 1 ? "AMP1" : amp == 2 ? "AMP2" : ""; }
 
         // ---- Gerät ein/aus
+        /// <summary>Lässt sich das Gerät per Befehl ein- und ausschalten? Sonst bleibt ⏻ ausgegraut.</summary>
+        public virtual bool CanSwitchPower { get { return true; } }
         /// <summary>Befehl zum Ein- bzw. Ausschalten, wie er im Protokoll steht.</summary>
         public virtual string PowerCommandText(bool on) { return on ? "PS1;" : "PS0;"; }
         /// <summary>
@@ -107,6 +109,8 @@ namespace Ft991aBackup
         /// Jedes neue Gerät braucht das eine oder das andere (Selbsttest).
         /// </summary>
         public virtual string MenusUnavailableText { get { return null; } }
+        /// <summary>Nur für Geräte, deren Speicherkanäle sich nicht lesen lassen: Erklärung für den Reiter; null = lesbar.</summary>
+        public virtual string MemoriesUnavailableText { get { return null; } }
         /// <summary>Menüeinstellungen, die das Programm auf Knopfdruck ändern darf (mit Werkswert zum Zurücksetzen, siehe MenuSwitch).</summary>
         public virtual IReadOnlyList<MenuSwitch> MenuSwitches { get { return new MenuSwitch[0]; } }
         /// <summary>Sendebandbreite im Datenbetrieb (siehe TxBand), auch in MenuSwitches; null = das Handbuch nennt keine Einstellung dafür.</summary>
@@ -163,7 +167,9 @@ namespace Ft991aBackup
         public static readonly KenwoodProfile Ts590s = new KenwoodProfile();
         /// <summary>Icom IC-R8500: reiner Empfänger über RS-232C, auch übers Netzwerk (seriell über TCP).</summary>
         public static readonly IcomProfile IcR8500 = new IcomProfile("IC-R8500", 0x4A);
-        public static readonly RigProfile[] All = { Ft991a, Ic7300, Ic705, Ic7110, Ts590s, IcR8500 };
+        /// <summary>Icom IC-910H: 2 m und 70 cm (23 cm mit UX-910) über CI-V-Buchse und Pegelwandler bzw. USB-CI-V-Kabel.</summary>
+        public static readonly IcomProfile Ic910h = new IcomProfile("IC-910H", 0x60);
+        public static readonly RigProfile[] All = { Ft991a, Ic7300, Ic705, Ic7110, Ic910h, Ts590s, IcR8500 };
 
         /// <summary>Aktives Gerät (für den Selbsttest immer FT-991A).</summary>
         public static RigProfile Current = Ft991a;
@@ -267,6 +273,9 @@ namespace Ft991aBackup
         private static readonly string[] bauds = { "4800", "9600", "19200", "38400", "57600", "115200" };
         /// <summary>IC-R8500: „CIV BAUD“ steht ab Werk auf AUTO (höchstens 19200).</summary>
         private static readonly string[] baudsR8500 = { "1200", "4800", "9600", "19200" };
+        /// <summary>IC-910H: Auto, 300, 1200, 4800, 9600 und 19200 (Handbuch Seite 59).</summary>
+        private static readonly string[] bauds910 = { "1200", "4800", "9600", "19200" };
+        private static readonly string[] modes910 = { "LSB", "USB", "CW-U", "FM" };
         private static readonly string[] modesR8500 = { "LSB", "USB", "CW-U", "FM", "FM-N", "WFM", "AM", "AM-N" };
         private readonly string id;
         private List<LiveFunc> funcs;
@@ -288,29 +297,33 @@ namespace Ft991aBackup
         public bool IsIc7110 { get { return id == "IC-7110"; } }
         /// <summary>IC-R8500: reiner Empfänger mit älterem, kleinerem CI-V-Befehlssatz (eigene Übersetzung in CivCatBridge.R8500.cs).</summary>
         public bool IsR8500 { get { return id == "IC-R8500"; } }
+        /// <summary>IC-910H: älterer CI-V-Befehlssatz, kein Datenmodus, kein Band-Scope-Datenstrom, keine Menüs (CivCatBridge.Ic910.cs).</summary>
+        public bool IsIc910 { get { return id == "IC-910H"; } }
         public override bool CanTransmit { get { return !IsR8500; } }
         /// <summary>Gerät liefert Spektrumdaten (27 00) für den Band-Scope.</summary>
-        public bool HasScope { get { return !IsR8500; } }
+        public bool HasScope { get { return !IsR8500 && !IsIc910; } }
         /// <summary>Speicher in Gruppen (Adresse 4 Byte: Gruppe + Kanal), Namen mit 16 Zeichen: IC-705 und IC-7110.</summary>
         public bool HasMemoryGroups { get { return IsIc705 || IsIc7110; } }
         /// <summary>Höchste Sendeleistung (IC-7300 und IC-7110: 100 W, IC-705: 10 W) – für die Leistung in Watt (14 0A, 15 11).</summary>
         public double MaxPowerWatts { get { return IsIc705 ? 10 : 100; } }
         /// <summary>
-        /// Höchste Sendeleistung auf der Frequenz: IC-7110 KW/50 MHz 100 W, 70/144/430 MHz 50 W; sonst wie MaxPowerWatts.
+        /// Höchste Sendeleistung auf der Frequenz: IC-910H 2 m 100 W, 70 cm 75 W, 23 cm 10 W; IC-7110 KW/50 MHz 100 W, 70/144/430 MHz 50 W; sonst wie MaxPowerWatts.
         /// 14 0A und 15 11 sind Prozent der Höchstleistung des Bands. // ungeprüft am Gerät (IC-7110)
         /// </summary>
-        public override double MaxPowerWattsAt(long hz) { return IsIc7110 && hz >= 60000000 ? 50 : MaxPowerWatts; }
+        public override double MaxPowerWattsAt(long hz) { return IsIc910 ? (hz >= 1000000000 ? 10 : hz >= 300000000 ? 75 : 100) : IsIc7110 && hz >= 60000000 ? 50 : MaxPowerWatts; }
         /// <summary>
         /// IC-705: Höchstleistung hängt von der Versorgung ab (Akku höchstens 5 W, Menü „Max TX Power“). IC-7300 auf 70 MHz: weniger als 100 W,
         /// hier nicht hinterlegt. In beiden Fällen lässt sich aus den Prozent des Geräts keine sichere Wattzahl rechnen.
         /// </summary>
-        public override bool SetPowerKnown(long hz) { return base.SetPowerKnown(hz) && !IsIc705 && (IsIc7110 || hz < 60000000); }
+        public override bool SetPowerKnown(long hz) { return base.SetPowerKnown(hz) && !IsIc705 && !IsIc910 && (IsIc7110 || hz < 60000000); }
         /// <summary>
         /// Wert für „Abschwächer ein“ (11 xx): 20 dB; IC-7110 auf VHF/UHF nur 10 dB (CI-V Reference Guide: 10 = VHF/UHF, 20 = KW/50/70 MHz).
         /// </summary>
         public byte AttenuatorOn(long hz) { return IsIc7110 && hz >= 100000000 ? (byte)0x10 : (byte)0x20; }
         public override string PowerCommandText(bool on) { return on ? "CI-V 18 01" : "CI-V 18 00"; }
         public override bool PortMayVanish { get { return true; } }
+        /// <summary>IC-910H: Das Handbuch nennt den Befehl 18 nicht.</summary>
+        public override bool CanSwitchPower { get { return !IsIc910; } }
 
         public override string Id { get { return id; } }
         public override RigProtocol Protocol { get { return RigProtocol.IcomCiv; } }
@@ -321,13 +334,15 @@ namespace Ft991aBackup
         /// </summary>
         public override bool InRxRange(long hz)
         {
+            // IC-910H: weitester Bereich laut technischen Daten (US-Ausführung); die europäische empfängt 144–146, 430–440 und 1240–1300 MHz
+            if (IsIc910) return (hz >= 136000000 && hz <= 174000000) || (hz >= 420000000 && hz <= 480000000) || (hz >= 1240000000 && hz <= 1320000000);
             if (IsR8500) return hz >= 100000 && hz <= 1999999990; // 0,1–2000 MHz (Handbuch); einzelne Länderversionen haben Lücken
             if (IsIc705 || IsIc7110) return (hz >= 30000 && hz <= 199999999) || (hz >= 400000000 && hz <= 470000000);
             return hz >= 30000 && hz <= 74800000;
         }
 
         public override string OutOfRangeText { get { return L.F("Frequenz außerhalb des Bereichs des {0}: ", Name); } }
-        public override List<LiveFunc> LiveFuncs { get { return funcs ?? (funcs = IsR8500 ? IcomLiveFuncs.CreateR8500() : IcomLiveFuncs.Create((int)MaxPowerWatts, AveragingMenu, Menus)); } }
+        public override List<LiveFunc> LiveFuncs { get { return funcs ?? (funcs = IsR8500 ? IcomLiveFuncs.CreateR8500() : IsIc910 ? IcomLiveFuncs.CreateIc910() : IcomLiveFuncs.Create((int)MaxPowerWatts, AveragingMenu, Menus)); } }
 
         /// <summary>Menünummer der Mittelung im Band-Scope („Averaging“); null = nicht belegt.</summary>
         public string AveragingMenu { get { return IsIc7110 ? "0196" : IsIc705 ? "0178" : id == "IC-7300" ? "0102" : null; } }
@@ -348,15 +363,15 @@ namespace Ft991aBackup
         }
         /// <summary>SSB-D TX bandwidth: IC-7110 und IC-705 1A 05 0022, IC-7300 1A 05 0196 (CI-V-Handbücher).</summary>
         public override string TxBandKey { get { return IsIc7110 || IsIc705 ? "0022" : id == "IC-7300" ? "0196" : null; } }
-        public override IFilterTable Filters { get { return IsR8500 ? (IFilterTable)FixedFilters.Instance : IcomFilters.Instance; } }
-        public override string[] Bauds { get { return IsR8500 ? baudsR8500 : bauds; } }
+        public override IFilterTable Filters { get { return IsR8500 || IsIc910 ? (IFilterTable)FixedFilters.Instance : IcomFilters.Instance; } }
+        public override string[] Bauds { get { return IsR8500 ? baudsR8500 : IsIc910 ? bauds910 : bauds; } }
 
         public override ICatTransport OpenSerial(string port, int baud, StopBits stop)
         {
             return new CivCatBridge(new SerialCivPort(port, baud, stop), this);
         }
 
-        public override ICatTransport CreateSimulation() { return IsR8500 ? new CivCatBridge(new SimulatedR8500(Address), this) : new CivCatBridge(new SimulatedCivRadio(Address, HasMemoryGroups ? 4 : 2, IsIc7110), this); }
+        public override ICatTransport CreateSimulation() { return IsIc910 ? new CivCatBridge(new SimulatedIc910(Address), this) : IsR8500 ? new CivCatBridge(new SimulatedR8500(Address), this) : new CivCatBridge(new SimulatedCivRadio(Address, HasMemoryGroups ? 4 : 2, IsIc7110), this); }
 
         /// <summary>Fernsteuerung über WLAN (Remote Settings / RS-BA1-Protokoll): IC-705 und IC-7110. Der IC-7300 hat kein WLAN.</summary>
         public bool SupportsNetwork { get { return IsIc705 || IsIc7110; } }
@@ -378,11 +393,20 @@ namespace Ft991aBackup
             return new CivCatBridge(new TcpCivPort(host, port, cancel), this);
         }
 
-        public override string[] ModeChoices { get { return IsR8500 ? modesR8500 : null; } }
+        public override string[] ModeChoices { get { return IsR8500 ? modesR8500 : IsIc910 ? modes910 : null; } }
 
         /// <summary>FM-N/AM-N gibt es als eigene Betriebsart nicht (Filter FIL1–3), C4FM gar nicht.</summary>
         public override char MapMode(char code)
         {
+            if (IsIc910)
+                switch (code)
+                {
+                    case '1': case '6': case '8': return '1'; // kein Datenmodus, kein RTTY: LSB bzw. USB
+                    case '2': case '9': case 'C': return '2';
+                    case '3': case '7': return '3';
+                    case '4': case 'A': case 'B': return '4'; // FM schmal nennt die Befehlstabelle nicht
+                    default: return '\0';                     // AM, C4FM, WFM gibt es nicht
+                }
             if (IsR8500)
                 switch (code)
                 {
@@ -400,7 +424,7 @@ namespace Ft991aBackup
         }
 
         /// <summary>Die Brücke meldet als ID die CI-V-Adresse aus 19 00 (hex).</summary>
-        public override bool IsExpectedId(string id) { return id == Address.ToString("X2") || IsR8500 && id == DefaultAddress.ToString("X2"); }
+        public override bool IsExpectedId(string id) { return id == Address.ToString("X2") || (IsR8500 || IsIc910) && id == DefaultAddress.ToString("X2"); }
         public override string ConnectedLog(string id)
         {
             return IsExpectedId(id) ? L.F("Verbunden über CI-V, Adresse {0}h ({1})", id, Name)
@@ -413,15 +437,21 @@ namespace Ft991aBackup
             get
             {
                 if (IsR8500) return L.F("Keine Antwort vom Empfänger. Verbindung (COM-Port bzw. Netzwerkadresse), Baudrate (am Gerät CIV BAUD), CI-V-Adresse ({0}h) und RS-232-Kabel prüfen.", Address.ToString("X2"));
+                if (IsIc910) return L.F("Keine Antwort vom Funkgerät. COM-Port, Baudrate und CI-V-Adresse ({0}h) im Set-Modus des Geräts und das CI-V-Kabel an der Buchse REMOTE prüfen.", Address.ToString("X2"));
                 return L.F("Keine Antwort vom Funkgerät. COM-Port, Baudrate (CI-V USB Baud Rate), CI-V-Adresse ({0}h) und USB-Kabel prüfen.", Address.ToString("X2"));
             }
         }
         public override string MenusUnavailableText
         {
-            get { return IsR8500 ? L.T("Der IC-R8500 gibt seine Menü-Einstellungen über CI-V nicht heraus. Auslesen lassen sich die Speicherkanäle (Reiter „Speicherkanäle“).") : null; }
+            get { return IsIc910 ? L.T("Der IC-910H gibt seine Menü-Einstellungen (Set-Modus) über CI-V nicht heraus, das Handbuch nennt dafür keinen Befehl. Ändern lassen sie sich nur am Gerät.") : IsR8500 ? L.T("Der IC-R8500 gibt seine Menü-Einstellungen über CI-V nicht heraus. Auslesen lassen sich die Speicherkanäle (Reiter „Speicherkanäle“).") : null; }
+        }
+        /// <summary>IC-910H: Den Lesebefehl 1A 00 nennt das Handbuch, den Aufbau der Daten nicht.</summary>
+        public override string MemoriesUnavailableText
+        {
+            get { return IsIc910 ? L.T("Die Speicherkanäle des IC-910H kann das Programm noch nicht lesen: Das Handbuch beschreibt nicht, wie das Gerät sie überträgt. Aufrufen lassen sie sich im Live-Betrieb mit ▲ und ▼.") : null; }
         }
         /// <summary>Sicherung als Datei über IcomBackup (1A 00/1A 05); die Reiter zeigen die Daten nur an.</summary>
-        public override bool SupportsBackup { get { return true; } }
+        public override bool SupportsBackup { get { return !IsIc910; } }
         /// <summary>IC-705/IC-7110: Gruppe und Kanal, IC-R8500: Bank und Kanal (MCgggccc).</summary>
         public override string MemoryRecall(string key)
         {
@@ -434,7 +464,7 @@ namespace Ft991aBackup
         public override IRigBackup CreateBackup(ICatTransport transport, Action<string> log, Func<bool> cancel)
         {
             var b = transport as CivCatBridge;
-            return b != null ? new IcomBackup(b, this, log, cancel) : null;
+            return b != null && SupportsBackup ? new IcomBackup(b, this, log, cancel) : null;
         }
     }
 
@@ -585,6 +615,34 @@ namespace Ft991aBackup
                 Level(fm, "SQL", "SQL", "Rauschsperre", "SQ0", 255, 3, Pct, 0),
                 Choice(fm, "BANK", "BANK", "Speicherbank für ▲/▼", "BK0",
                     Enumerable.Range(0, 20).Select(i => new[] { i.ToString("00", CultureInfo.InvariantCulture), i.ToString("00", CultureInfo.InvariantCulture) }).ToArray(), "00"),
+            };
+        }
+
+        /// <summary>IC-910H: Befehle 11, 14 und 16 aus dem Handbuch. Rauschminderung und Auto-Notch brauchen die DSP-Einheit UT-106.</summary>
+        public static List<LiveFunc> CreateIc910()
+        {
+            string rx = LiveFuncs.GRx, fm = LiveFuncs.GFm, tx = LiveFuncs.GSend;
+            return new List<LiveFunc>
+            {
+                new LiveFunc { Group = tx, Key = "PWR", Label = "RF PWR", Hint = L.T("Sendeleistung"), ReadCmd = "PC", Prefix = "PC", Kind = LiveKind.Level,
+                    Min = 1, Max = 100, Digits = 3, Format = v => v + " W", SimDefault = "050" },
+                Hide(Level(tx, "MICG", "MIC GAIN", "Mikrofonverstärkung", "MG", 255, 3, Pct, 128)),
+                Hide(Choice(tx, "VOX", "VOX", "Sprachsteuerung", "VX", OnOff("0", "1"), "0")),
+                Choice(tx, "PROC", "PROC", "Sprachprozessor", "PR0", OnOff("0", "1"), "0"),
+                Level(rx, "AF", "AF GAIN", "Lautstärke", "AG0", 255, 3, Pct, 80),
+                Level(rx, "RFG", "RF GAIN", "HF-Verstärkung", "RG0", 255, 3, Pct, 255),
+                Choice(rx, "AGC", "AGC", "Regelzeit", "GT0", new[] { new[] { "1", "FAST" }, new[] { "3", "SLOW" } }, "3"),
+                Choice(rx, "DNR", "NR", "Rauschminderung (nur mit DSP-Einheit UT-106)", "NR0", OnOff("0", "1"), "0"),
+                Level(rx, "DNRL", "NR-Stufe", "Stufe der Rauschminderung", "RL0", 255, 3, Pct, 128),
+                Choice(rx, "DNF", "ANF", "Auto-Notch (nur mit DSP-Einheit UT-106)", "BC0", OnOff("0", "1"), "0"),
+                Choice(rx, "NB", "NB", "Störaustaster", "NB0", OnOff("0", "1"), "0"),
+                new LiveFunc { Group = rx, Key = "SHIFT", Label = "IF SHIFT", Hint = L.T("Filter verschieben"), ReadCmd = "IS0", Prefix = "IS0", Kind = LiveKind.Level,
+                    Min = -1200, Max = 1200, Digits = 4, Step = 20, Signed = true, Format = v => (v > 0 ? "+" : "") + v + " Hz", SimDefault = "+0000" },
+                Choice(rx, "ATT", "ATT", "Abschwächer", "RA0", OnOff("0", "1"), "0"),
+                Choice(rx, "AMP", "P.AMP", "Vorverstärker", "PA0", new[] { new[] { "0", "OFF" }, new[] { "1", "P.AMP" } }, "0"),
+                Level(fm, "SQL", "SQL", "Rauschsperre", "SQ0", 255, 3, Pct, 0),
+                Choice(fm, "AFC", "AFC", "automatische Frequenznachführung in FM", "AF0", OnOff("0", "1"), "0"),
+                new LiveFunc { Group = fm, Key = "MOX", Label = "MOX", Hint = L.T("Senden – mit dem Knopf TX oben rechts"), Kind = LiveKind.Fixed },
             };
         }
 

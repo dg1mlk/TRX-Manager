@@ -32,7 +32,7 @@ namespace Ft991aBackup
         // ------------------------------------------------------------ Gerätedaten
 
         /// <summary>Höchste abgefragte Menünummer (1A 05 0001 … ); nicht vorhandene Nummern antworten mit NG.</summary>
-        public int MenuLast { get { return profile.IsR8500 ? 0 : profile.IsIc7110 ? 440 : profile.IsIc705 ? 400 : 250; } }
+        public int MenuLast { get { return profile.IsR8500 || profile.IsIc910 ? 0 : profile.IsIc7110 ? 440 : profile.IsIc705 ? 400 : 250; } }
 
         /// <summary>
         /// Menüs der Verbindung (CI-V, USB) – werden beim Wiederherstellen nie geschrieben, sonst reißt die Verbindung ab.

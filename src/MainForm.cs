@@ -53,7 +53,7 @@ namespace Ft991aBackup
         private readonly ModernButton btnConn = new ModernButton(L.T("⚙  Verbindung"), ButtonKind.Ghost);
         private readonly ModernButton btnHelp = new ModernButton(L.T("❔  Hilfe"), ButtonKind.Ghost);
         private int currentPage;
-        private const int PageCount = 8;
+        private const int PageCount = 9;
         private TuningPanel tuning;
         /// <summary>Band-Scope des Geräts (nur Icom, CI-V 27 00); null bei FT-991A und Kenwood.</summary>
         private BandScopePanel bandScope;
@@ -93,6 +93,7 @@ namespace Ft991aBackup
         private readonly ModernButton tabDigital = new ModernButton("Digital", ButtonKind.Tab);
         private readonly ModernButton tabKw = new ModernButton(L.T("KW-Hörplan"), ButtonKind.Tab);
         private readonly ModernButton tabBeacon = new ModernButton(L.T("Baken"), ButtonKind.Tab);
+        private readonly ModernButton tabSat = new ModernButton(L.T("Satelliten"), ButtonKind.Tab);
         private readonly ModernButton tabMem = new ModernButton(L.T("Speicherkanäle"), ButtonKind.Tab);
         private readonly ModernButton tabMenu = new ModernButton(L.T("Menü-Einstellungen"), ButtonKind.Tab);
 
@@ -109,6 +110,7 @@ namespace Ft991aBackup
         private readonly Digital.DigitalPage digitalPage;
         private readonly KwSchedulePage kwPage;
         private readonly BeaconPage beaconPage;
+        private readonly Satellites.SatellitePage satPage;
         private readonly Logbook.LogbookPage logbookPage;
         private readonly Panel memPage = new Panel { Dock = DockStyle.Fill, Visible = false };
         private readonly Panel menuPage = new Panel { Dock = DockStyle.Fill, Visible = false };
@@ -146,6 +148,8 @@ namespace Ft991aBackup
         private DataGridViewTextBoxColumn mNr, mName, mHelp, mValue, mMeaning, mFactory, mOrig;
         /// <summary>FT-991A: Menütabelle mit dem Feld für die Einzelheiten.</summary>
         private MenuDetailPanel menuPanel;
+        /// <summary>Tabs über der Menütabelle.</summary>
+        private MenuGroupBar menuGroups;
 
         // ================================================================ Zustand
         private class MemRowInfo { public string BaseRaw; public char VfoMem = '1'; public string Reserved = "00"; public char Fixed = '0'; public string Error; }
@@ -249,6 +253,8 @@ namespace Ft991aBackup
             digitalPage = new Digital.DigitalPage(rig);
             kwPage = new KwSchedulePage(rig) { AudioInput = () => digitalPage.CurrentInput };
             beaconPage = new BeaconPage(rig) { AudioInput = () => digitalPage.CurrentInput };
+            satPage = new Satellites.SatellitePage(rig);
+            satPage.Info += (text, problem) => { Log(text); if (problem) Refused(text); };
             logbookPage = new Logbook.LogbookPage(rig, () => chkSim.Checked);
             logbookPage.Info += (text, problem) => { Log(text); if (problem) Refused(text); };
             digitalPage.Contacts.Completed += logbookPage.Record;
@@ -433,6 +439,7 @@ namespace Ft991aBackup
             tabBar.Controls.Add(tabLog);
             tabBar.Controls.Add(tabKw);
             tabBar.Controls.Add(tabBeacon);
+            tabBar.Controls.Add(tabSat);
             tabBar.Controls.Add(tabMem);
             tabBar.Controls.Add(tabMenu);
             foreach (ModernButton b in tabBar.Controls)
@@ -442,7 +449,7 @@ namespace Ft991aBackup
             }
             btnCancel.Height = btnUpdate.Height = TabStrip.BarHeight - 8;
             tabBar.SizeChanged += (s, e) => FitTabs();
-            tabLive.Margin = tabDx.Margin = tabDigital.Margin = tabLog.Margin = tabKw.Margin = tabBeacon.Margin = tabMem.Margin = tabMenu.Margin = new Padding(0, 0, 4, 0);
+            tabLive.Margin = tabDx.Margin = tabDigital.Margin = tabLog.Margin = tabKw.Margin = tabBeacon.Margin = tabSat.Margin = tabMem.Margin = tabMenu.Margin = new Padding(0, 0, 4, 0);
         }
 
         private static Control Spacer(int w = 16)
@@ -543,9 +550,10 @@ namespace Ft991aBackup
                 btnTransfer.Click += (s, e) => { if (to) TransferFromFile(null); else TransferToOtherRig(); };
                 memTop.Controls.Add(btnTransfer);
             }
-            memPage.Controls.Add(Card(rigView != null ? rigView.Memories : gridMem));
-            memPage.Controls.Add(memTop);
-            if (rigView != null) emptyHints.Add(ReadHint(L.T("Hier stehen die Speicherkanäle des Geräts."), rigView.Memories)); // FT-991A: leere Zeilen zum Ausfüllen
+            bool noMemories = rigView != null && rigView.MemoriesUnavailable != null;
+            memPage.Controls.Add(Card(noMemories ? rigView.MemoriesUnavailable : rigView != null ? rigView.Memories : gridMem));
+            if (!noMemories) memPage.Controls.Add(memTop);
+            if (rigView != null && !noMemories) emptyHints.Add(ReadHint(L.T("Hier stehen die Speicherkanäle des Geräts."), rigView.Memories)); // FT-991A: leere Zeilen zum Ausfüllen
 
             // Seite Menü
             var menuTop = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 42, WrapContents = false, Padding = new Padding(0, 2, 0, 6) };
@@ -567,6 +575,9 @@ namespace Ft991aBackup
             menuPage.Controls.Add(Card(noMenus ? rigView.MenusUnavailable : rigView != null ? rigView.MenuPanel : menuPanel));
             if (!noMenus)
             {
+                menuGroups = rigView != null ? rigView.Groups : new MenuGroupBar(RigProfiles.Current.Id);
+                if (rigView == null) menuGroups.SelectionChanged += ApplyMenuFilter;
+                menuPage.Controls.Add(menuGroups);
                 menuPage.Controls.Add(menuTop);
                 emptyHints.Add(ReadHint(L.T("Hier stehen die Menü-Einstellungen des Geräts mit Erklärung und Werkseinstellung."), rigView != null ? rigView.Menus : gridMenu));
             }
@@ -576,6 +587,7 @@ namespace Ft991aBackup
             content.Controls.Add(digitalPage);
             content.Controls.Add(kwPage);
             content.Controls.Add(beaconPage);
+            content.Controls.Add(satPage);
             content.Controls.Add(logbookPage);
             content.Controls.Add(memPage);
             content.Controls.Add(menuPage);
@@ -603,6 +615,7 @@ namespace Ft991aBackup
             btnSave.Click += (s, e) => Save(false);
             btnSaveAs.Click += (s, e) => Save(true);
             btnCsv.Click += (s, e) => ExportCsv();
+            foreach (var b in new[] { btnRead, btnWrite, btnOpen, btnSave, btnSaveAs, btnCsv }) b.Visible = RigProfiles.Current.SupportsBackup;
             btnRead.Click += (s, e) => ReadFromRadio();
             btnWrite.Click += (s, e) => WriteToRadio();
             btnCancel.Click += (s, e) => { updateCancel?.Cancel(); var c = opController; if (c != null) { c.CancelExclusive(); Log(L.T("Abbruch angefordert …")); } };
@@ -629,6 +642,7 @@ namespace Ft991aBackup
             tabKw.Click += (s, e) => ShowPage(5);
             tabBeacon.Click += (s, e) => ShowPage(6);
             tabLog.Click += (s, e) => ShowPage(7);
+            tabSat.Click += (s, e) => ShowPage(8);
             btnConn.Click += (s, e) => ShowConnectionDialog();
             livePage.SetupPressed += ManageStations;
             livePage.SimulationPressed += () => { chkSim.Checked = true; StartLive(); };
@@ -737,7 +751,7 @@ namespace Ft991aBackup
             };
         }
 
-        /// <summary>Strg+1 bis Strg+8: Reiter in der Reihenfolge der Leiste; null = andere Taste.</summary>
+        /// <summary>Strg+1 bis Strg+9: Reiter in der Reihenfolge der Leiste; null = andere Taste.</summary>
         private ModernButton TabForKey(Keys key)
         {
             int i = key >= Keys.D1 && key <= Keys.D9 ? key - Keys.D1 : key >= Keys.NumPad1 && key <= Keys.NumPad9 ? key - Keys.NumPad1 : -1;
@@ -827,13 +841,13 @@ namespace Ft991aBackup
             Close();
         }
 
-        /// <summary>Reiter: 0 Live-Betrieb, 1 DX-Cluster, 2 Digital, 3 Speicherkanäle, 4 Menü-Einstellungen, 5 KW-Hörplan, 6 Baken, 7 Logbuch (stehen in der Leiste hinter Digital).</summary>
+        /// <summary>Reiter: 0 Live-Betrieb, 1 DX-Cluster, 2 Digital, 3 Speicherkanäle, 4 Menü-Einstellungen, 5 KW-Hörplan, 6 Baken, 7 Logbuch (steht in der Leiste hinter Digital), 8 Satelliten (hinter Baken).</summary>
         private void ShowPage(int i)
         {
             gridMem.EndEdit(); gridMenu.EndEdit();
             currentPage = i;
-            Control[] pages = { livePage, dxPage, digitalPage, memPage, menuPage, kwPage, beaconPage, logbookPage };
-            ModernButton[] tabs = { tabLive, tabDx, tabDigital, tabMem, tabMenu, tabKw, tabBeacon, tabLog };
+            Control[] pages = { livePage, dxPage, digitalPage, memPage, menuPage, kwPage, beaconPage, logbookPage, satPage };
+            ModernButton[] tabs = { tabLive, tabDx, tabDigital, tabMem, tabMenu, tabKw, tabBeacon, tabLog, tabSat };
             // Knopfleiste (Öffnen … CSV-Export) gehört zu Speicherkanälen und Menü – oben in die gerade sichtbare der beiden Seiten
             var host = i == 3 ? memPage : i == 4 ? menuPage : null;
             if (host != null && actions.Parent != host)
@@ -913,6 +927,7 @@ namespace Ft991aBackup
             digitalPage.ApplyTheme();
             kwPage.ApplyTheme();
             beaconPage.ApplyTheme();
+            satPage.ApplyTheme();
             logbookPage.ApplyTheme();
             foreach (DataGridViewRow r in gridMem.Rows) UpdateMemRowState(r);
             foreach (DataGridViewRow r in gridMenu.Rows) UpdateMenuRowState(r);
@@ -1352,7 +1367,11 @@ namespace Ft991aBackup
                 loading = false;
                 foreach (DataGridViewRow row in memsBegin ? gridMem.Rows.Cast<DataGridViewRow>() : rows) UpdateMemRowState(row);
                 if ((memsBegin || rows.Count > 0) && (chkOnlyUsed.Checked || txtMemSearch.Text.Length > 0)) ApplyMemFilter();
-                if (u.Menus.Count > 0 && (chkOnlyChanged.Checked || txtMenuSearch.Text.Length > 0)) ApplyMenuFilter();
+                if (menusBegin || u.Menus.Count > 0)
+                {
+                    if (chkOnlyChanged.Checked || txtMenuSearch.Text.Length > 0 || menuGroups.Filtering) ApplyMenuFilter();
+                    else menuGroups.ShowCounts(gridMenu.Rows.Cast<DataGridViewRow>().Select(MenuKey).ToList(), gridMenu.Rows.Count > 0);
+                }
             }
             UpdateUi();
         }
@@ -1631,15 +1650,22 @@ namespace Ft991aBackup
         private void ApplyMenuFilter()
         {
             if (rigView != null) { rigView.FilterChanged(chkOnlyChanged.Checked); rigView.FilterMenus(txtMenuSearch.Text); return; }
-            string q = txtMenuSearch.Text.Trim().ToLowerInvariant();
+            string q = txtMenuSearch.Text;
+            menuGroups.Search(!string.IsNullOrWhiteSpace(q));
+            var hits = new List<string>();
             gridMenu.CurrentCell = null;
             foreach (DataGridViewRow row in gridMenu.Rows)
             {
-                string text = (Convert.ToString(row.Cells[mNr.Index].Value) + " " + Convert.ToString(row.Cells[mName.Index].Value) + " " + Convert.ToString(row.Cells[mHelp.Index].Value)).ToLowerInvariant();
-                bool changed = row.DefaultCellStyle.BackColor != Color.Empty;
-                row.Visible = (!chkOnlyChanged.Checked || changed) && (q.Length == 0 || text.Contains(q));
+                string text = string.Join(" ", new[] { mNr, mName, mHelp, mMeaning }.Select(c => Convert.ToString(row.Cells[c.Index].Value)));
+                bool changed = row.DefaultCellStyle.BackColor != Color.Empty, hit = (!chkOnlyChanged.Checked || changed) && RigDataView.Matches(text, q);
+                if (hit) hits.Add(MenuKey(row));
+                row.Visible = hit && menuGroups.Shows(MenuKey(row));
             }
+            menuGroups.ShowCounts(hits, gridMenu.Rows.Count > 0);
+            ShowMenuDetail();
         }
+
+        private string MenuKey(DataGridViewRow row) { return Convert.ToString(row.Cells[mNr.Index].Value); }
 
         // ================================================================ Dateien
 
@@ -1792,6 +1818,7 @@ namespace Ft991aBackup
         private void ReadFromIcom()
         {
             if (!ConfirmDiscard()) return;
+            if (!RigProfiles.Current.SupportsBackup) { Log(RigProfiles.Current.MemoriesUnavailableText); return; }
             bool menus, mems, noMenus = rigView.MenusUnavailable != null;
             if (!AskAreas(L.T("Aus Gerät lesen"), L.F("Was soll aus dem Gerät {0} gelesen werden?\nAlle Speicherkanäle zu lesen kann mehrere Minuten dauern.", RigProfiles.Current.Name),
                           "Lesen", out menus, out mems, noMenus ? 0 : -1, -1, currentPage != 3, currentPage == 3 || noMenus)) return;
@@ -2271,16 +2298,16 @@ namespace Ft991aBackup
             btnLive.Invalidate();
             bool on = running && live.RadioOn != false;
             btnPower.Visible = true;
-            btnPower.Ready = running; // ohne Live-Betrieb keine Verbindung zum Schalten
+            btnPower.Ready = running && RigProfiles.Current.CanSwitchPower; // ohne Live-Betrieb keine Verbindung zum Schalten
             btnPower.On = on;
             btnPower.Invalidate();
-            powerTip.SetToolTip(btnPower, !running ? L.T("Gerät ein- und ausschalten: erst „Live“ starten") : on ? RigProfiles.Brand(L.T("FT-991A ausschalten")) : RigProfiles.Brand(L.T("FT-991A einschalten")));
+            powerTip.SetToolTip(btnPower, !RigProfiles.Current.CanSwitchPower ? L.F("Der {0} lässt sich nur am Gerät ein- und ausschalten", RigProfiles.Current.Name) : !running ? L.T("Gerät ein- und ausschalten: erst „Live“ starten") : on ? RigProfiles.Brand(L.T("FT-991A ausschalten")) : RigProfiles.Brand(L.T("FT-991A einschalten")));
             PlaceHeader();
         }
 
         private void TogglePower()
         {
-            if (live == null || !live.Running) return;
+            if (live == null || !live.Running || !RigProfiles.Current.CanSwitchPower) return;
             if (live.RadioOn == false)
             {
                 Log(RigProfiles.Brand(L.T("FT-991A wird eingeschaltet – das dauert einige Sekunden …")));
@@ -2393,6 +2420,8 @@ namespace Ft991aBackup
         public void SelectTab(int i)
         {
             ShowPage(i);
+            int group; if (menuGroups != null && int.TryParse(Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_GRUPPE"), out group)) menuGroups.Select(group); // Tab, 0 = Alle
+            txtMenuSearch.Text = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_SUCHE") ?? "";
             string menu = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_MENUE"); // Nummer des Menüpunkts, „ABWEICHEND“ = nur vom Werk abweichende
             if (menu == null) return;
             if (rigView == null)
@@ -2433,6 +2462,7 @@ namespace Ft991aBackup
             dxPage.DemoSpots();
             kwPage.Demo();
             beaconPage.Demo();
+            satPage.Demo();
             logbookPage.Demo();
             digitalPage.Demo();
             var contact = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_DIGITAL"); if (contact == "FT8" || contact == "FT4" || contact == "PSK31") digitalPage.DemoContact(contact); else if (contact == "WSPR") digitalPage.DemoReports(); else if (contact == "FT8FRAGE" || contact == "FT4FRAGE") digitalPage.DemoContact(contact.Substring(0, 3), true); else if (contact == "FT8BELEGT" || contact == "FT8WARTET") digitalPage.DemoContact("FT8", true, busy: true, waiting: contact == "FT8WARTET"); else if (contact == "FT8LAUF" || contact == "FT4LAUF") digitalPage.DemoContact(contact.Substring(0, 3), running: true); else if (contact == "JS8" || contact == "JS8TX") digitalPage.DemoJs8(contact == "JS8TX"); else if (contact == "FT8DX" || contact == "FT8DXRAPPORT") digitalPage.DemoDxpedition(contact == "FT8DXRAPPORT");

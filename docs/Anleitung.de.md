@@ -1,7 +1,7 @@
 # Anleitung TRX-Manager
 
 ## Überblick
-Der TRX-Manager (bis Version 0.0.10 „FT-991A Manager“) bedient und sichert den Yaesu FT-991A über das USB-Kabel (CAT-Schnittstelle), außerdem Icom IC-7300, IC-705 und IC-7110 (USB, IC-705/IC-7110 auch über WLAN), den Kenwood TS-590S und den Empfänger Icom IC-R8500 (RS-232, auch übers Netzwerk).
+Der TRX-Manager (bis Version 0.0.10 „FT-991A Manager“) bedient und sichert den Yaesu FT-991A über das USB-Kabel (CAT-Schnittstelle), außerdem Icom IC-7300, IC-705 und IC-7110 (USB, IC-705/IC-7110 auch über WLAN), den Icom IC-910H (CI-V-Kabel), den Kenwood TS-590S und den Empfänger Icom IC-R8500 (RS-232, auch übers Netzwerk).
 
 Was das Programm kann:
 - **Live-Betrieb:** Speicherkanäle aufrufen und alle wichtigen Funktionen (Filter, DNR, ATT, Leistung, CW …) vom PC aus schalten.
@@ -9,6 +9,7 @@ Was das Programm kann:
 - **Digital:** CW, RTTY, Wetterfax, SSTV und WSPR über die USB-Soundkarte des Geräts dekodieren.
 - **Logbuch:** Funkkontakte aus dem Reiter Digital von selbst eintragen, andere von Hand, und als ADIF-Datei ausgeben.
 - **KW-Hörplan:** deutschsprachige Kurzwellensendungen anzeigen und per Klick einstellen.
+- **Satelliten:** Überflüge der Amateurfunksatelliten am eigenen Standort anzeigen, Empfang einstellen und dem Doppler nachführen.
 - **Speicherkanäle und Menü-Einstellungen:** aus dem Gerät lesen, bearbeiten, als Datei sichern und zurückschreiben.
 
 Das Programm sendet nur auf ausdrückliche Anforderung (Reiter **Digital** oder Knopf **TX** oben rechts) und nur mit eingetragenem Rufzeichen. Mehr dazu im Kapitel „Sicherheit“.
@@ -48,6 +49,15 @@ Normalerweise ist nichts einzustellen:
 **Eigene Station:** Links unten im Fenster hinter dem Zahnrad stehen das eigene Rufzeichen und der Locator. Das Rufzeichen ist nötig zum Senden und für den DX-Cluster, der Locator für Entfernungen und für WSPR. Beides lässt sich weiterhin auch in den Reitern DX-Cluster, KW-Hörplan und Baken eintragen, es sind dieselben Angaben.
 
 **Andere CAT-Programme** (WSJT-X, Logbuch, ADMS) können den COM-Port nicht gleichzeitig benutzen. Entweder diese vorher schließen oder oben rechts **„Live“** drücken; dann ist der Port frei.
+
+**Icom IC-910H** (2 m, 70 cm und mit der Einheit UX-910 auch 23 cm): bisher nur mit simuliertem Gerät geprüft.
+- **Kabel:** ein USB-CI-V-Kabel (oder der Pegelwandler CT-17) an die 3,5-mm-Buchse **REMOTE** auf der Rückseite. Es überträgt nur die Steuerung, keinen Ton.
+- **Am Gerät**, Set-Modus: CI-V-Baudrate **Auto** oder **19200**, CI-V-Adresse **60h** (ab Werk).
+- **Im Programm:** unter ⚙ das Gerät **IC-910H** anlegen und den COM-Port des Kabels wählen. Baudrate 19200 und Adresse 60 sind schon eingetragen.
+- Gesteuert wird das Hauptband (MAIN). Liegt die gewünschte Frequenz im Nebenband (SUB), tauscht das Programm beide. Ein Band, das in keinem von beiden gewählt ist, musst du am Gerät wählen, falls es die Frequenz nicht annimmt.
+- Es gibt LSB, USB, CW und FM. Einen Datenmodus hat das Gerät nicht, digital wird deshalb in USB gesendet. Der Ton dafür muss über die DATA-Buchse des Geräts kommen.
+- Manche Werte kann man laut Handbuch nur setzen, nicht abfragen. Antwortet das Gerät darauf nicht, zeigt das Programm den zuletzt hier gesetzten Wert, vorher „–“. Meldet es nicht, ob Split oder Ablage eingeschaltet ist, sendet das Programm nicht.
+- Nicht möglich sind Ein- und Ausschalten, Band-Scope, das Lesen der Speicherkanäle und der Menü-Einstellungen sowie das Senden auf 23 cm vom Programm aus. Der Satellitenmodus des Geräts (MAIN und SUB gekoppelt) wird nicht gesteuert.
 
 ## IC-R8500 und Netzwerk (seriell über TCP)
 Der IC-R8500 hat eine RS-232C-Buchse. Es gibt zwei Wege:
@@ -155,7 +165,7 @@ Bedienung:
 **Ton am PC und PTT (IC-7110 und IC-705 über WLAN):** Unter den Funktionen stehen zwei Karten.
 - **Empfang (RX):** Ausgabegerät und Lautstärke am PC. Ein und aus geht der Ton mit der Taste **„Ton am PC“** im Kopf. AF am Gerät bleibt davon unberührt.
 - **Senden (TX):** Zuerst das Mikrofon wählen. Es läuft nur, solange dieser Reiter zu sehen und das Gerät verbunden ist. Die Verstärkung am besten so einstellen, dass die ALC beim Sprechen gerade nicht anzeigt.
-- **PTT:** Zum Sprechen gedrückt halten. Das Gerät schaltet in den Datenmodus derselben Betriebsart (USB wird USB-D, FM wird FM-D), nach dem Loslassen zurück. Das geht in SSB und FM. DATA MOD muss am Gerät auf Wi-Fi bzw. WLAN stehen (Knopf im Reiter Digital). Der Ton kommt rund 0,3 Sekunden verzögert an.
+- **PTT:** Ein Klick startet das Senden, der nächste beendet es. Oder den Mauszeiger auf PTT stellen und die **Leertaste** halten; loslassen oder den Zeiger wegbewegen beendet. Steht der Zeiger woanders, schreibt die Leertaste wie gewohnt. Das Gerät schaltet in den Datenmodus derselben Betriebsart (USB wird USB-D, FM wird FM-D), nach dem Senden zurück. Das geht in SSB und FM. DATA MOD muss am Gerät auf Wi-Fi bzw. WLAN stehen (Knopf im Reiter Digital). Der Ton kommt rund 0,3 Sekunden verzögert an.
 - Gesendet wird nur mit Rufzeichen, nur in Amateurfunkbändern und höchstens 3 Minuten. **Esc**, ein anderes Fenster oder ein anderer Reiter beenden das Senden sofort. Der Lautsprecher am PC ist beim Senden stumm.
 - Der Knopf **TX** im Kopf sendet weiter mit dem Mikrofon am Gerät.
 
@@ -400,6 +410,31 @@ Der Reiter zeigt die 18 Kurzwellenbaken des internationalen Bakenprojekts von NC
 
 **Empfänger:** ATT, IPO/AMP, DNR und DNR-Stufe stehen in der Empfängerleiste oben im Fenster.
 
+## Satelliten
+
+Der Reiter zeigt, wann in den nächsten 24 Stunden Amateurfunksatelliten über deinen Standort fliegen, und stellt das Gerät auf ihren Empfang ein. Er ist nur zum Hören da: Das Programm sendet hier nichts und schaltet weder Split noch Ablage ein. Nötig ist dein Locator (oben im Reiter oder im Zahnrad unter „Eigene Station“).
+
+**Liste:** Jede Zeile ist ein Überflug, in Ortszeit. Je höher der Satellit steigt (Spalte „Höhe“, Balken), desto stärker und länger ist er meist zu hören. „Verlauf“ nennt die Himmelsrichtungen von Aufgang, höchstem Punkt und Untergang. Der laufende Überflug ist grün hinterlegt. Graue Satelliten kann das gewählte Gerät nicht empfangen. Die Spalte „Sendeweg“ ist nur eine Angabe.
+
+**Oben:** „Alle“, „FM“ und „SSB/CW“ wählen die Art des Umsetzers. Ein Klick auf den Stern vor dem Namen setzt einen Satelliten auf die **Merkliste**. „Überflüge ab Höhe“ blendet flache Überflüge aus; unter 10° ist selten etwas zu hören.
+
+**Gehört:** „20 von 21“ heißt: 20 von 21 Meldungen der letzten 24 Stunden sagen, dass der Satellit gehört wurde. Die Meldungen schreiben Funkamateure aus aller Welt auf status.amsat.org. Ein Strich bedeutet: keine Meldung.
+
+**Erdkugel:** Rechts siehst du die Erde mit deinem Standort (orange) in der Mitte. Die dicke Linie ist der Weg des Satelliten, solange du ihn hören kannst, gepunktet der Weg davor und danach. Der Punkt ist der Satellit selbst, der Kreis um ihn das Gebiet, in dem er gerade über dem Horizont steht: Liegt dein Standort darin, ist er hörbar. Der dunkle Teil ist die Nachtseite. Ziehen dreht die Kugel, das Mausrad vergrößert, ein Doppelklick stellt sie zurück. Ist der Satellit noch auf der anderen Seite der Erde, siehst du ihn erst nach dem Drehen.
+
+**Himmel:** Die kleine Karte daneben ist für die Antenne: Norden oben, der äußere Kreis ist der Horizont, die Mitte der Himmel genau über dir. Der Punkt ist der Aufgang, der Pfeil der Untergang. Ein Klick darauf tauscht beide Karten, das Programm merkt sich die Wahl. Während des Überflugs stehen darunter Richtung und Höhe für die Antenne.
+
+**Aussendung:** Hat ein Satellit mehrere Aussendungen (ISS, AO-7), wählst du sie darunter aus. Vorgewählt ist die, die zuletzt am häufigsten gehört wurde.
+
+**Einstellen:** Der Knopf **„Am … einstellen“** oder ein Doppelklick auf die Zeile setzt Empfangsfrequenz und Betriebsart. Danach führt das Programm die Frequenz bis zum Untergang dem Doppler nach, auch wenn du in einen anderen Reiter wechselst, etwa nach Digital für SSTV von der ISS. Du kannst schon vor dem Aufgang einstellen.
+- **SSB/CW-Umsetzer** sind 20 bis 100 kHz breit. Die Stelle darin wählst du mit dem Regler, mit dem Mausrad auf der Frequenz im Kopf oder mit dem Abstimmknopf am Gerät. Das Programm merkt das und führt ab da nach.
+- **Ende:** Die Nachführung endet mit dem Untergang, mit „Anhalten“, auf einem Speicherkanal und sobald das Gerät mehr als 5 kHz neben dem Umsetzer steht, zum Beispiel nach einem Klick auf eine DX-Meldung. Die Betriebsart darfst du ändern.
+- Sendet das Gerät, wartet das Programm mit der Nachführung, bis es wieder empfängt.
+
+**Bahndaten** kommen von AMSAT (orbdata.amsat.org). Das Programm lädt sie höchstens zweimal am Tag und nur, wenn der Reiter offen ist; **⟳** holt sie früher, wenn sie älter als zwei Stunden sind. Ohne Internet rechnet es mit dem letzten Stand weiter. Nach zehn Tagen warnt es, weil die Zeiten dann ungenau werden. Übertragen wird dabei nichts über dich, auch nicht dein Locator.
+
+**Frequenzen** stehen fest im Programm (Stand 02.01.2027, nach AMSAT und ARISS). SSTV von der ISS kam zuletzt auf 437,550 MHz, davor auf 145,800 MHz.
+
 ## Speicherkanäle
 Der Reiter zeigt alle 117 Speicherkanäle des FT-991A in einer Tabelle.
 
@@ -441,6 +476,11 @@ Der Reiter zeigt alle 153 Menüpunkte des FT-991A.
 - Werte stehen im CAT-Format (Befehl `EX` im CAT-Handbuch). Die Länge des Werts muss gleich bleiben.
 - Gelb = geändert, Rot = ungültig, wie bei den Speicherkanälen.
 
+**Gruppen:** Die Tabs über der Tabelle teilen die Menüpunkte auf, beim FT-991A nach Betriebsart (SSB, CW, DATA …), bei den anderen Geräten nach Themen (Ton & Filter, Senden, PC & Anschlüsse …). „Alle“ zeigt die ganze Liste.
+- Die Zahl im Tab sagt, wie viele Zeilen zu Suche und Filter passen.
+- Die Suche geht über alle Gruppen: Beim Tippen springt die Anzeige auf „Alle“, ein Klick auf einen Tab engt die Treffer ein. Ist das Suchfeld wieder leer, kommt der vorige Tab zurück.
+- Die Aufteilung ist eine eigene Ordnung des Programms. Die Nummern sind die des Geräts.
+
 **Eigene Bezeichnungen:** Weichen einzelne Bezeichnungen von deinem Gerät ab (Firmware), kannst du sie mit einer Datei `menu_names.txt` neben der Programmdatei korrigieren, eine Zeile je Punkt: `154=PRT/WIRES FREQ`.
 
 **IC-7110, IC-705, IC-7300, TS-590S:** Nach „Aus Gerät lesen“ (Menüs) zeigt der Reiter alle Menüpunkte, die das Gerät meldet.
@@ -460,6 +500,8 @@ Der Reiter zeigt alle 153 Menüpunkte des FT-991A.
 - „Werkseinstellung nicht bekannt“ heißt, dass die vorliegenden Handbücher den Wert nicht nennen. „Zurück auf vorher“ geht trotzdem.
 
 **IC-R8500:** Das Gerät gibt seine Menü-Einstellungen nicht heraus. Lesen lassen sich nur die Speicherkanäle.
+
+**IC-910H:** Das Gerät gibt seine Menü-Einstellungen nicht heraus, sie lassen sich nur am Gerät ändern.
 
 ## Sichern und zurückschreiben
 Der Ablauf für Speicherkanäle und Menü-Einstellungen:
@@ -489,7 +531,7 @@ Tipp: Vor größeren Änderungen am Gerät zusätzlich die SD-Karten-Sicherung d
 ## Sicherheit
 Das Programm ist so gebaut, dass es am Gerät nichts Unerwartetes auslöst:
 - **Senden nur auf Anforderung:** Ohne gültiges Rufzeichen kommt kein Sendebefehl zum Gerät. Mit Rufzeichen sendet das Programm nur nach einem Klick auf „TX“ neben der Frequenz oder im Reiter Digital auf „Senden“ oder „Pegelton“. In FT8/FT4 folgen nach „Senden“ die weiteren Meldungen desselben Kontakts von selbst, je Meldung höchstens dreimal (beim Anrufen einer DXpedition mit Fox/Hound viermal), dann fragt das Programm nach. Gesendet wird immer mit Zeitbegrenzung und Kontrolle, ob das Gerät wieder auf Empfang ist. Mit eingeschalteter VOX sendet das Gerät dagegen von selbst, sobald es Ton hört. Der Tuner wird nur ein- und ausgeschaltet, nicht abgestimmt (das würde senden).
-- **Beim Abstimmen** (DX-Cluster, KW-Hörplan, Digital) werden nur Frequenz und Betriebsart gesetzt. Aus dem Speicherbetrieb wechselt es vorher in den VFO, damit kein Speicherkanal überschrieben wird.
+- **Beim Abstimmen** (DX-Cluster, KW-Hörplan, Satelliten, Digital) werden nur Frequenz und Betriebsart gesetzt. Von selbst verstellt das Programm die Frequenz nur im Reiter Satelliten, nachdem du dort „Einstellen“ gedrückt hast. Aus dem Speicherbetrieb wechselt es vorher in den VFO, damit kein Speicherkanal überschrieben wird.
 - **Ins Gerät geschrieben** wird nur über „Ins Gerät schreiben“ und beim Übertragen von Speicherkanälen (IC-7110), mit automatischer Sicherung vorher und Kontrolllesen danach.
 - **Updates** werden vor dem Start per SHA-256 geprüft.
 
@@ -520,7 +562,7 @@ Für ein vollständiges Abbild gibt es die SD-Karten-Sicherung am Gerät.
 
 ## Tastenkürzel und Maus
 - **F1** – diese Hilfe, passend zum gerade offenen Reiter.
-- **Strg+1** bis **Strg+8** – Reiter wechseln, in der Reihenfolge der Leiste.
+- **Strg+1** bis **Strg+9** – Reiter wechseln, in der Reihenfolge der Leiste.
 - **Strg+F** – ins Suchfeld des Reiters springen.
 - **Strg+L** oder **Klick auf die Frequenz** (Kopfanzeige) – Frequenz eingeben, **Enter** stellt ein.
 - **Mausrad über einer Ziffer** (Kopfanzeige) – abstimmen.

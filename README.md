@@ -1,6 +1,6 @@
 # TRX-Manager
 
-Windows-Programm (C#, .NET 10) für den Yaesu FT-991A, Icom IC-7300/IC-705/IC-7110 (IC-705/IC-7110 auch über WLAN), Kenwood TS-590S und den Empfänger Icom IC-R8500 (RS-232, auch übers Netzwerk mit ser2net). Bis Version 0.0.10 hieß es „FT-991A Manager“. Es kann Menü-Einstellungen und Speicherkanäle über CAT (USB) **lesen, anzeigen, bearbeiten, als Datei speichern und zurück ins Gerät schreiben**.
+Windows-Programm (C#, .NET 10) für den Yaesu FT-991A, Icom IC-7300/IC-705/IC-7110 (IC-705/IC-7110 auch über WLAN), Icom IC-910H (CI-V-Kabel), Kenwood TS-590S und den Empfänger Icom IC-R8500 (RS-232, auch übers Netzwerk mit ser2net). Bis Version 0.0.10 hieß es „FT-991A Manager“. Es kann Menü-Einstellungen und Speicherkanäle über CAT (USB) **lesen, anzeigen, bearbeiten, als Datei speichern und zurück ins Gerät schreiben**.
 
 ## Start
 
@@ -33,6 +33,10 @@ Während des Funkbetriebs lassen sich Speicher und Funktionen direkt vom PC aus 
 ## Digital
 
 Empfang digitaler Betriebsarten über die USB-Soundkarte des FT-991A („USB Audio CODEC“), übernommen aus dem Shortwave Decoder: Spektrum, automatische Erkennung der Betriebsart, Decoder für CW, RTTY, PSK31, MFSK, Olivia, FT8, FT4, JS8, Wetterfax, SSTV und WSPR mit Text- und Bildanzeige. Gesendet wird in CW, RTTY, SSTV, PSK31, MFSK, Olivia, FT8, FT4, JS8 und WSPR nur auf Knopfdruck.
+
+## Satelliten
+
+Überflüge von Amateurfunksatelliten am eigenen Locator mit Himmelskarte, Empfang per Klick und Dopplerkorrektur, nur Empfang. Bahndaten und Empfangsmeldungen von AMSAT.
 
 ## Verbindung (Knopf „Verbindung“)
 
