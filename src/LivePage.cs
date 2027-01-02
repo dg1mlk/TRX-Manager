@@ -128,6 +128,9 @@ namespace Ft991aBackup
             wheelTimer.Stop(); wheelTimer.Start();
         }
 
+        /// <summary>Läuft noch eine Änderung mit Rad oder Tasten, gilt sie jetzt schon als bestätigt.</summary>
+        internal void CommitNow() { if (!Dragging) return; drag = false; wheelTimer.Stop(); var h = Committed; if (h != null) h(value); }
+
         public int Value { get { return value; } set { this.value = Math.Max(Min, Math.Min(Max, value)); Invalidate(); } }
         /// <summary>Zeigt einen laufenden Wert: gesperrt (Enabled = false), aber nicht ausgegraut.</summary>
         public bool ShowsLive { get { return showsLive; } set { if (showsLive == value) return; showsLive = value; Invalidate(); } }

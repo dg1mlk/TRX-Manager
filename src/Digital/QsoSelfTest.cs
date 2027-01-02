@@ -29,12 +29,63 @@ internal static class QsoSelfTest
             TxGuard.SetCallsign(Call);
             Flow();
             Runner();
-            if (OperatingSystem.IsWindows()) { Callers(); Clicks(); Retune(); Waits(); Follow(); }
+            if (OperatingSystem.IsWindows()) { OwnTexts(); Callers(); Clicks(); Retune(); Waits(); Follow(); }
         }
         catch (Exception ex) { Check(false, ex.ToString()); }
         finally { TxGuard.SetCallsign(keep); }
         log.WriteLine("Rufe beantworten: Ablauf CQ bis 73, drei Versuche und Rückfrage, Rufzeichen im Text, Klick füllt Text, Ton und Takt " + (ok ? "OK" : "FEHLER"));
         return ok;
+    }
+
+    /// <summary>Eigener Text: Eingabe beim ersten Klick, danach Einsetzen; gesendet wird nichts, gemerkt wird er für alle Betriebsarten.</summary>
+    private static void OwnTexts()
+    {
+        Check(OwnText.Clean(" a\r\nb\t ") == "a  b" && OwnText.Clean(new string('x', 900)).Length == OwnText.MaxLength, "eigener Text: Bereinigen");
+        var rig = new RigControl(() => null);
+        using var form = new System.Windows.Forms.Form { ShowInTaskbar = false, Opacity = 0, Size = new System.Drawing.Size(1300, 860) };
+        using var page = new DigitalPage(rig) { Automatic = false, Visible = true };
+        form.Controls.Add(page);
+        form.Show();
+        var (insert, edit) = page.Contact.OwnTextButtons;
+        var bar = page.TransmitBar;
+        try
+        {
+            OwnText.Save("");
+            foreach (string mode in new[] { "CW", "RTTY", "MFSK", "OLIVIA", "PSK31" })
+            {
+                page.TestSelect(mode);
+                Check(insert.Visible && edit.Visible && !insert.Checked && edit.Right <= edit.Parent!.ClientSize.Width, "eigener Text: Schaltfläche in " + mode);
+            }
+            int asked = 0;
+            string? answer = null;
+            page.TestOwnText = _ => { asked++; return answer; };
+            insert.PerformClick();
+            Check(asked == 1 && bar.Prepared.Text == "" && !insert.Checked, "eigener Text: abgebrochen");
+            answer = "Rig IC-7110 10 W";
+            insert.PerformClick();
+            Check(asked == 2 && bar.Prepared.Text == answer && insert.Checked && OwnText.Load() == answer, "eigener Text: eingeben und einsetzen");
+            page.TestText("W9XYZ DE G4ABC PSE K");
+            page.Flow.ClickText("W9XYZ DE G4ABC PSE K", 10, Call);
+            bar.TestType("selbst geschrieben");
+            insert.PerformClick();
+            Check(asked == 2 && bar.Prepared.Text == answer && page.Flow.Partner == "G4ABC" && !bar.Active, "eigener Text: fragt erneut oder verliert die Gegenstation");
+            page.TestSelect("RTTY");
+            Check(bar.Prepared.Text == "" && !insert.Checked, "eigener Text: nach Wechsel der Betriebsart");
+            answer = "50 € für alle";
+            edit.PerformClick();
+            Check(asked == 3 && bar.Prepared.Text == "" && OwnText.Load() == answer, "eigener Text: Ändern setzt ungefragt ein");
+            insert.PerformClick();
+            Check(bar.Prepared.Text == answer && bar.StatusText.Contains('€'), "eigener Text: nicht sendbare Zeichen, " + bar.StatusText);
+            using var dialog = new OwnTextDialog("TNX", bar.ProblemOf);
+            string hint = dialog.Note;
+            dialog.TestType("5 €");
+            Check(dialog.Note != hint && dialog.Note.Contains('€'), "eigener Text: Hinweis bei der Eingabe");
+            dialog.TestType("TNX");
+            Check(dialog.Note == hint && dialog.Value == "TNX", "eigener Text: Hinweis verschwindet");
+            page.TestSelect("FT8");
+            Check(!insert.Visible, "eigener Text: in FT8 sichtbar");
+        }
+        finally { OwnText.Save(""); }
     }
 
     /// <summary>Ablauf eines Kontakts von beiden Seiten, Wiederholungen, Rufzeichen im Klartext.</summary>

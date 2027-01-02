@@ -279,6 +279,9 @@ namespace Ft991aBackup
             digitalPage.Contacts.Completed += logbookPage.Record;
             digitalPage.ImageInfo += (text, problem) => { Log(text); if (problem) Refused(text); };
             digitalPage.WorkedBefore = logbookPage.WorkedBefore;
+            digitalPage.Contest.Logbook = logbookPage.Since;
+            digitalPage.Contest.Save = logbookPage.Record;
+            digitalPage.Contest.Simulation = () => chkSim.Checked;
             if (!NoAutoConnect) OwnStation.Ask = EditOwnStation; // nicht bei Bildschirmfotos
 
             BuildHeader();
@@ -1189,7 +1192,7 @@ namespace Ft991aBackup
             string modeText = s != null && s.Valid ? MemoryFields.ModeText(s.Mode) : "";
             FilterWidth.Remember(s);
             display.SetStatus(s, modeText);
-            if (s != null && s.Valid) receiverBar.SetFrequency(s.FrequencyHz);
+            if (s != null && s.Valid) { receiverBar.SetFrequency(s.FrequencyHz); receiverBar.SetMode(s.Mode, s.Transmitting); }
             // AM und FM haben mehr NF-Bandbreite: Spektrum, Kurve und Equalizer bis 5 kHz
             waterfall.Transmitting = s != null && s.Transmitting;
             waterfall.MaxHz = modeText.StartsWith("AM") || modeText.StartsWith("FM") || modeText.Contains("C4FM") || modeText == "WFM" || modeText == "DV" || modeText == "DATA-AM" ? 5000 : 3000;
@@ -2597,12 +2600,19 @@ namespace Ft991aBackup
             logbookPage.Demo();
             digitalPage.Demo();
             var contact = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_DIGITAL"); if (contact == "FT8" || contact == "FT4" || contact == "PSK31") digitalPage.DemoContact(contact); else if (contact == "WSPR") digitalPage.DemoReports(); else if (contact == "FT8FRAGE" || contact == "FT4FRAGE") digitalPage.DemoContact(contact.Substring(0, 3), true); else if (contact == "FT8BELEGT" || contact == "FT8WARTET") digitalPage.DemoContact("FT8", true, busy: true, waiting: contact == "FT8WARTET"); else if (contact == "FT8LAUF" || contact == "FT4LAUF") digitalPage.DemoContact(contact.Substring(0, 3), running: true); else if (contact == "JS8" || contact == "JS8TX") digitalPage.DemoJs8(contact == "JS8TX"); else if (contact == "FT8DX" || contact == "FT8DXRAPPORT") digitalPage.DemoDxpedition(contact == "FT8DXRAPPORT");
+            if (contact == "RTTYCONTEST" || contact == "RTTYCONTESTLEER") Shown += (s, e) => BeginInvoke(() => digitalPage.DemoRttyContest(contact == "RTTYCONTESTLEER"));
             if (Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_SCAN") is { } demoScan) Shown += (s, e) => BeginInvoke(() => livePage.DemoScan("70 cm", 6, demoScan == "HALT", demoScan != "AUS")); // die Datei wird erst dann geladen
             receiverBar.Demo();
             tuning.Demo(145600000, MemoryFields.ModeText(demo[0]));
             filter.Demo(); filter.ShowStatus(shown);
             var st = new RadioStatus { Valid = true, Channel = "000", FrequencyHz = 7012500, Mode = '3', State = '0', SMeter = 90 };
             rig.OnStatus(st);
+        }
+
+        /// <summary>Im RTTY-Contest-Modus gehören F1 bis F8 und Strg + Enter ihm, sonst bleibt F1 die Hilfe. Bit 30: Die Taste war schon gedrückt.</summary>
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            return currentPage == 2 && digitalPage != null && digitalPage.ContestKey(keyData, (msg.LParam.ToInt64() >> 30 & 1) != 0) || base.ProcessCmdKey(ref msg, keyData);
         }
 
         public void DemoStatus() { ShowRadioStatus(new RadioStatus { Valid = true, Channel = "010", FrequencyHz = 145600000, Mode = '4', State = '1' }); }

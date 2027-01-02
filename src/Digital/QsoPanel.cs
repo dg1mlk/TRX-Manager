@@ -20,6 +20,9 @@ internal sealed class QsoPanel : Panel
     private readonly Label station = new() { Dock = DockStyle.Top, Height = Px(22), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly FlowLayoutPanel steps = new() { Dock = DockStyle.Top, Height = Px(28), WrapContents = false };
     private readonly Dictionary<QsoStep, ModernButton> buttons = [];
+    /// <summary>Gespeicherter eigener Text, daneben der Knopf zum Ändern.</summary>
+    private readonly ModernButton ownText = new(L.T("Text"), ButtonKind.Tab) { Height = Px(28), Margin = Padding.Empty };
+    private readonly ModernButton editText = new("✎", ButtonKind.Tab) { Height = Px(28), Width = Px(30), Margin = Padding.Empty, AccessibleName = L.T("Eigenen Text ändern") };
     private readonly ListBox list = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = Px(22), BorderStyle = BorderStyle.None, IntegralHeight = false, Cursor = Cursors.Hand };
 
     // Rückfrage nach drei Versuchen: bleibt stehen, bis sie beantwortet ist; solange wird nicht gesendet. Auch der Wartezustand steht hier
@@ -41,6 +44,9 @@ internal sealed class QsoPanel : Panel
     /// <summary>Gegenstation, Schritt oder Zustand neu gezeigt.</summary>
     internal event Action? FlowShown;
     internal event Action<QsoStep>? StepChosen;
+    internal event Action? OwnTextClicked, EditTextClicked;
+    /// <summary>Im Sendefeld steht der eigene Text statt der Meldung des Schritts.</summary>
+    internal bool OwnTextChosen { get; set; }
     internal event Action<FtxSpot>? SpotClicked;
 
     internal QsoPanel(QsoFlow flow, QsoRunner runner)
@@ -60,6 +66,14 @@ internal sealed class QsoPanel : Panel
             buttons.Add(step, button);
             steps.Controls.Add(button);
         }
+        ownText.Width = TextRenderer.MeasureText(ownText.Text, ownText.Font).Width + Px(14);
+        ownText.Click += (_, _) => OwnTextClicked?.Invoke();
+        ownText.MouseEnter += (_, _) => tip.SetToolTip(ownText, OwnText.Load() is { Length: > 0 } saved
+            ? L.T("Eigenen Text in das Sendefeld einsetzen. Gesendet wird erst mit „Senden“.") + "\n" + (saved.Length > 80 ? saved[..80] + " …" : saved)
+            : L.T("Noch kein eigener Text gespeichert: Ein Klick öffnet die Eingabe."));
+        editText.Click += (_, _) => EditTextClicked?.Invoke();
+        tip.SetToolTip(editText, L.T("Eigenen Text ändern"));
+        steps.Controls.AddRange([ownText, editText]);
         card = new QsoCard(flow, runner) { Visible = false };
         card.StepChosen += step => StepChosen?.Invoke(step);
         bubbles.AccessibleName = L.T("Eigener Funkverkehr");
@@ -172,6 +186,7 @@ internal sealed class QsoPanel : Panel
     /// <summary>Für den Selbsttest.</summary>
     internal QsoCard Card => card;
     internal bool BubblesShown { get; private set; }
+    internal (ModernButton Insert, ModernButton Edit) OwnTextButtons => (ownText, editText);
 
     /// <summary>Teile je nach Betriebsart, Ansicht und Platz anordnen.</summary>
     private void Arrange()
@@ -234,9 +249,11 @@ internal sealed class QsoPanel : Panel
         {
             button.Visible = available.Contains(step);
             button.Enabled = step == QsoStep.Cq || flow.Partner.Length > 0;
-            button.Checked = button.Enabled && step == flow.Step;
+            button.Checked = button.Enabled && step == flow.Step && !OwnTextChosen;
             button.Invalidate();
         }
+        ownText.Checked = OwnTextChosen;
+        ownText.Invalidate();
         station.Text = Describe();
         bool asked = question.Visible;
         question.Visible = Asks;

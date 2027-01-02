@@ -214,7 +214,7 @@ namespace Ft991aBackup
 
         private static readonly Ic910Func[] Ic910Funcs =
         {
-            Level910("AG0", 0x01), Level910("RG0", 0x02), Level910("SQ0", 0x03), Level910("RL0", 0x06), Level910("MG", 0x0B),
+            Level910("AG0", 0x01), Level910("RG0", 0x02), Level910("SQ0", 0x03), Level910("RL0", 0x06), Level910("MG", 0x0B), Level910("PL", 0x0E),
             // IF-Shift 0128 = Mitte; an den Anschlägen sind ±1200 Hz angenommen (technische Daten: mehr als ±1,2 kHz)
             Level910("IS0", 0x04,
                 (b, v) => { int hz = (int)Math.Round((v - 128) * 1200 / 127.0 / 20) * 20; return (hz < 0 ? "-" : "+") + Math.Min(1200, Math.Abs(hz)).ToString("0000", CultureInfo.InvariantCulture); },

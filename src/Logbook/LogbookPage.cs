@@ -228,6 +228,13 @@ internal sealed class LogbookPage : Panel
         return pending.Concat(all).Where(r => r.Start >= from && r.Band == band && string.Equals(r.Call, call, StringComparison.OrdinalIgnoreCase)).MaxBy(r => r.Start);
     }
 
+    /// <summary>Alle Kontakte ab einem Zeitpunkt, auch aus anderen Fenstern und noch nicht gespeicherte.</summary>
+    internal IEnumerable<QsoRecord> Since(DateTime from)
+    {
+        Reload(false);
+        return pending.Concat(all).Where(r => r.Start >= from);
+    }
+
     private void Flush()
     {
         while (pending.Count > 0)

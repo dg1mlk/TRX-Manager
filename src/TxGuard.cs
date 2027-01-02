@@ -215,7 +215,7 @@ namespace Ft991aBackup
         }
 
         private static readonly Regex KenwoodAllowed = new Regex(
-            @"^(ID|FV|AI0?|IF|BY|FA(\d{11})?|FB|FR[012]?|FT|MD[1-79]?|DA[01]?|SM0?|RM[123]?|AG0(\d{3})?|RG(\d{3})?|SQ0(\d{3})?|PC(\d{3})?|MG(\d{3})?" +
+            @"^(ID|FV|AI0?|IF|BY|FA(\d{11})?|FB|FR[012]?|FT|MD[1-79]?|DA[01]?|SM0?|RM[123]?|AG0(\d{3})?|RG(\d{3})?|SQ0(\d{3})?|PC(\d{3})?|MG(\d{3})?|PR[01]?|PL(\d{6})?" +
             @"|GC[0-3]?|GT(\d{2})?|NB[0-2]?|NL(\d{3})?|NR[0-2]?|RL(\d{2})?|BC[0-2]?|NT([0-2][01])?|BP(\d{3})?|RA(0[01])?|PA[01]?|FL[12]?" +
             @"|FW(\d{4})?|SH(\d{2})?|SL(\d{2})?|IS( \d{4})?|MC([0-9 ]\d{2})?|MR[01][0-9 ]\d{2}|PS[01]?|RX|PB0?|VX0?|KY|AC|EX\d{3}0000)$",
             RegexOptions.CultureInvariant);
