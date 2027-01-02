@@ -2634,6 +2634,7 @@ namespace Ft991aBackup
             if (normal) kwPage.Demo();
             if (bake) beaconPage.Demo();
             if (sat) satPage.Demo();
+            if (scene == "contest") contestPage.Demo();
             bandScope.SetConnected(true);
             foreach (var (k, v) in new[] { ("SREF", "+000"), ("SSPD", "1"), ("SVBW", "0"), ("SAVG", "00"), ("SHLD", "0") }) bandScope.ShowValue(k, v);
             bandScope.MarkerHz = hz;
