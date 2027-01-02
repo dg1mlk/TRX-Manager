@@ -4,8 +4,13 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen:
 
 ## Unveröffentlicht
 
+## [0.26] – 2027-01-02
+
 ### Hinweis
-- Bisher nur mit simulierten Geräten geprüft, nicht am Funkgerät.
+- Senden über Satelliten (IC-7110 und IC-705) ist noch nicht am Funkgerät erprobt, nur mit simuliertem Gerät. Bitte zuerst mit kleiner Leistung oder an einer Kunstantenne senden und die Sendefrequenz am Gerät prüfen.
+- Auch die anderen Neuerungen sind überwiegend nur mit simulierten Geräten geprüft, besonders „Schnell lesen“, der Suchlauf und die scharfe Schrift.
+- Noch offen: Am IC-7110 öffnete ein Relais mit Ablage (DUP−) beim Rufton 1750 Hz nicht. Die Ursache ist nicht geklärt. Das Programm prüft die Sendefrequenz jetzt und bricht mit einer Meldung ab, wenn sie nicht stimmt.
+- Die Aufnahme nach dem Rufton ist ab Werk aus.
 
 ### Neu
 - Reiter „Satelliten“: Senden über Satelliten mit IC-7110 und IC-705. „Senden vorbereiten“ stellt den Sendeweg auf dem anderen VFO ein und schaltet Split ein, mit CTCSS für SO-50, AO-123 und ISS. Beide Frequenzen folgen dem Doppler, bei SSB/CW-Umsetzern wie RS-44 und FO-29 wandert der Sendeweg mit der Empfangsfrequenz. Gesendet wird nur mit PTT, mit dem Mikrofon am PC oder am Gerät, und nur über dem Horizont, im Umsetzer und im Amateurfunkband. Danach stellt das Programm Split und VFO zurück. Andere Geräte zeigen nur die berechnete Sendefrequenz. Mit simuliertem Gerät geprüft, noch nicht am Funkgerät.
