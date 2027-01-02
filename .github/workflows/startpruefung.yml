@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        alt: ['0.20', '0.20.1', '0.21', '0.22', '0.23']
+        alt: ['0.20', '0.20.1', '0.21', '0.22', '0.23', '0.24']
     steps:
       - uses: actions/setup-dotnet@v4
         with:
@@ -133,18 +133,35 @@ jobs:
             if (-not ((Get-Content "$data\geraete.txt" -Raw) -match 'Modell=IC-7110')) { Write-Host 'FEHLER: IC-7110 nicht erhalten'; $script:bad++ }
             # Neu in 0.24: Fensterlage und Reiter (fenster.txt), Eigene Station (dxcluster.txt, locator.txt), Merkdatei nach einem Absturz
             $fenster = [ordered]@{ 'gut' = '20;20;1000;700;0;3'; 'maximiert' = '20;20;1000;700;1;7'; 'fehlender Bildschirm' = '-9000;5000;1400;900;0;5'; 'Reiter 99' = '0;0;1000;700;0;99'; 'Unsinn' = 'a;b;;'; 'leer' = '' }
-            0..7 | ForEach-Object { $fenster["Reiter $_"] = "20;20;1000;700;0;$_" }
+            0..8 | ForEach-Object { $fenster["Reiter $_"] = "20;20;1000;700;0;$_" }
             foreach ($k in $fenster.Keys) {
               [IO.File]::WriteAllText("$data\fenster.txt", $fenster[$k])
               Try-Start "$ver Fenster $k" $null $true
               Write-Host "   fenster: $(Get-Content "$data\fenster.txt")"
-              if (-not ((Get-Content "$data\fenster.txt" -Raw) -match '^-?\d+;-?\d+;\d+;\d+;[01];[0-7]\s*$')) { Write-Host 'FEHLER: fenster.txt nicht gespeichert'; $script:bad++ }
+              if (-not ((Get-Content "$data\fenster.txt" -Raw) -match '^-?\d+;-?\d+;\d+;\d+;[01];[0-8]\s*$')) { Write-Host 'FEHLER: fenster.txt nicht gespeichert'; $script:bad++ }
             }
             $station = [ordered]@{ 'gut' = @("`r`nDL0ABC`r`n0`r`n0`r`n", 'JO31'); 'falsch' = @("x`r`n???`r`n99`r`nz`r`n", 'quatsch'); 'leer' = @('', '') }
             foreach ($k in $station.Keys) {
               [IO.File]::WriteAllText("$data\dxcluster.txt", $station[$k][0]); [IO.File]::WriteAllText("$data\locator.txt", $station[$k][1])
               Try-Start "$ver Station $k" $null $true
             }
+            # Neu in 0.25: Reiter Satelliten (satelliten.txt, gespeicherte Bahndaten und Empfangsmeldungen), mit Reiter 8 offen; danach echter Abruf bei AMSAT
+            [IO.File]::WriteAllText("$data\locator.txt", 'JO31')
+            $sat = [ordered]@{ 'gut' = @("ansicht=3`r`nhoehe=10`r`nmerkliste=44909,27607`r`nkarte=himmel`r`n", '[]', '{}'); 'falsch' = @("ansicht=99`r`nhoehe=x`r`nmerkliste=,abc,-1`r`nkarte=`r`nUnsinn`r`n", '[{"NORAD_CAT_ID":"x"},7,null]', '<html>'); 'abgeschnitten' = @("ansicht", '[{"OBJECT_NAME":"RS-44","NORAD_', '{"'); 'leer' = @('', '', '') }
+            foreach ($k in $sat.Keys) {
+              [IO.File]::WriteAllText("$data\satelliten.txt", $sat[$k][0]); [IO.File]::WriteAllText("$data\satelliten-bahndaten.json", $sat[$k][1]); [IO.File]::WriteAllText("$data\satelliten-gehoert.json", $sat[$k][2])
+              [IO.File]::WriteAllText("$data\fenster.txt", '20;20;1000;700;0;8')
+              Try-Start "$ver Satelliten $k" $null $true
+            }
+            Remove-Item "$data\satelliten.txt","$data\satelliten-bahndaten.json","$data\satelliten-gehoert.json"
+            [IO.File]::WriteAllText("$data\fenster.txt", '20;20;1000;700;0;8')
+            Try-Start "$ver Satelliten Abruf" $null $true
+            foreach ($f in 'satelliten-bahndaten.json','satelliten-gehoert.json') { Write-Host "   $f $(if (Test-Path "$data\$f") { (Get-Item "$data\$f").Length } else { 'nicht geladen' })" }
+            Try-Start "$ver Satelliten nochmal" $null $true -again
+            # Neu in 0.25: IC-910H gespeichert, Kabel nicht angesteckt
+            [IO.File]::WriteAllText("$data\geraete.txt", "Aktiv=b1`r`n[Gerät]`r`nId=b1`r`nName=IC-910H`r`nModell=IC-910H`r`nCI-V=60`r`nPort=COM9`r`nBaud=19200`r`nStoppbits=1`r`nWLAN-Adresse=`r`nWLAN-Benutzer=`r`nWLAN-Kennwort=`r`n")
+            0,2,3,4,8 | ForEach-Object { [IO.File]::WriteAllText("$data\fenster.txt", "20;20;1000;700;0;$_"); Try-Start "$ver IC-910H Reiter $_" $null $true }
+            if (-not ((Get-Content "$data\geraete.txt" -Raw) -match 'Modell=IC-910H')) { Write-Host 'FEHLER: IC-910H nicht erhalten'; $script:bad++ }
             [IO.File]::WriteAllText("$data\absturz.txt", '')
             Try-Start "$ver nach Absturz" $null $true
             if (Test-Path "$data\absturz.txt") { Write-Host 'FEHLER: absturz.txt nicht entfernt'; $script:bad++ }
