@@ -18,6 +18,10 @@ namespace Ft991aBackup
         private bool onlyChanged;
         /// <summary>Tabelle der Menüpunkte und darunter die Einzelheiten zur gewählten Zeile.</summary>
         public readonly MenuDetailPanel MenuPanel;
+        /// <summary>Tabs über der Tabelle; leer, wenn das Gerät keine Gruppen hat.</summary>
+        public readonly MenuGroupBar Groups;
+        /// <summary>Nummern der Zeilen, die zu Suche und Filter passen, auch wenn ihr Tab nicht gewählt ist.</summary>
+        private readonly HashSet<string> hits = new HashSet<string>();
         private Theme theme;
         private string menuQuery = "", memQuery = "";
 
@@ -48,6 +52,8 @@ namespace Ft991aBackup
 
             MenuPanel = new MenuDetailPanel(Menus);
             Menus.SelectionChanged += (s, e) => ShowDetail();
+            Groups = new MenuGroupBar(rig.Id);
+            Groups.SelectionChanged += ApplyMenuFilter;
 
             var ch = Column(L.T("KANAL"), 90); ch.DefaultCellStyle.Font = semi;
             var fq = Column(L.T("FREQUENZ (MHz)"), 150); fq.DefaultCellStyle.Font = mono;
@@ -122,10 +128,22 @@ namespace Ft991aBackup
 
         private void ApplyMenuFilter()
         {
-            Filter(Menus, menuQuery);
-            if (onlyChanged) foreach (DataGridViewRow r in Menus.Rows) if (r.Visible && !Changed(r)) r.Visible = false;
+            Menus.CurrentCell = null;
+            hits.Clear();
+            foreach (DataGridViewRow r in Menus.Rows) r.Visible = Passes(r);
+            ShowCounts();
             ShowDetail();
         }
+
+        /// <summary>Soll die Zeile zu sehen sein? Merkt sie nebenbei als Treffer für die Zahlen an den Tabs.</summary>
+        private bool Passes(DataGridViewRow r)
+        {
+            if (!Matches(RowText(r), menuQuery) || (onlyChanged && !Changed(r))) return false;
+            hits.Add(Cell(r, 0));
+            return Groups.Shows(Cell(r, 0));
+        }
+
+        private void ShowCounts() { Groups.ShowCounts(hits, Menus.Rows.Count > 0); }
 
         /// <summary>Einzelheiten zur gewählten Zeile: Pfad, ganze Beschreibung, mögliche Werte, Rohwert.</summary>
         private void ShowDetail()
@@ -152,6 +170,7 @@ namespace Ft991aBackup
                 string raw;
                 if (data.Menus.TryGetValue(key, out raw)) AddMenu(key, raw); else AddGap(key, gaps[key]);
             }
+            ShowCounts();
             foreach (var m in data.Memories) AddMemory(m);
             ScrollTo(Menus, menuTop); ScrollTo(Memories, memTop);
             ShowDetail();
@@ -177,7 +196,7 @@ namespace Ft991aBackup
 
         // ------------------------------------------------------------ Anzeige während des Lesens
 
-        public void ClearMenus() { Menus.Rows.Clear(); MenuCount = 0; }
+        public void ClearMenus() { Menus.Rows.Clear(); hits.Clear(); MenuCount = 0; ShowCounts(); }
         public void ClearMemories() { Memories.Rows.Clear(); }
 
         /// <summary>Neu gelesene Einträge anhängen (kommen aufsteigend); die Suche gilt auch für sie, Auswahl und Bildlauf bleiben.</summary>
@@ -190,22 +209,24 @@ namespace Ft991aBackup
                 string raw;
                 if (values.TryGetValue(key, out raw)) AddMenu(key, raw); else AddGap(key, gaps[key]);
             }
+            if (values.Count + gaps.Count > 0) ShowCounts();
             foreach (var m in u.Memories) AddMemory(m);
         }
 
         private void AddMenu(string key, string raw)
         {
-            var r = Add(Menus, menuQuery, MenuRow(rig, key, raw));
+            var r = Menus.Rows[Menus.Rows.Add(MenuRow(rig, key, raw))];
             MarkChanged(r); MenuCount++;
-            if (onlyChanged && !Changed(r)) r.Visible = false;
+            if (!Passes(r)) Hide(r);
         }
 
         private void AddGap(string key, MenuGap gap)
         {
             var item = rig.Menus.Find(key);
             var c = MenuRow(rig, key, ""); c[3] = GapText(gap);
-            var r = Add(Menus, menuQuery, c);
+            var r = Menus.Rows[Menus.Rows.Add(c)];
             r.Tag = gap;
+            if (!Passes(r)) Hide(r);
             if (theme != null) { r.DefaultCellStyle.ForeColor = theme.Muted; r.Cells[colValue.Index].Style.ForeColor = theme.Muted; }
         }
 
@@ -214,9 +235,17 @@ namespace Ft991aBackup
         private static DataGridViewRow Add(DataGridView g, string query, params string[] cells)
         {
             var r = g.Rows[g.Rows.Add(cells)];
-            if (!Matches(string.Join(" ", cells), query)) { if (g.CurrentRow == r) g.CurrentCell = null; r.Visible = false; }
+            if (!Matches(string.Join(" ", cells), query)) Hide(r);
             return r;
         }
+
+        private static void Hide(DataGridViewRow r)
+        {
+            if (r.DataGridView.CurrentRow == r) r.DataGridView.CurrentCell = null;
+            r.Visible = false;
+        }
+
+        private static string RowText(DataGridViewRow r) { return string.Join(" ", r.Cells.Cast<DataGridViewCell>().Select(c => Convert.ToString(c.Value))); }
 
         private static void ScrollTo(DataGridView g, int row)
         {
@@ -224,7 +253,7 @@ namespace Ft991aBackup
                 try { g.FirstDisplayedScrollingRowIndex = row; } catch (InvalidOperationException) { } // Tabelle zu klein zum Blättern
         }
 
-        public void FilterMenus(string q) { menuQuery = q; ApplyMenuFilter(); }
+        public void FilterMenus(string q) { menuQuery = q; Groups.Search(!string.IsNullOrWhiteSpace(q)); ApplyMenuFilter(); }
         public void FilterMemories(string q) { memQuery = q; Filter(Memories, q); }
 
         /// <summary>Jedes Suchwort muss irgendwo in der Zeile vorkommen („mod usb“ findet DATA MOD = USB).</summary>
@@ -237,7 +266,7 @@ namespace Ft991aBackup
         {
             g.CurrentCell = null;
             foreach (DataGridViewRow r in g.Rows)
-                r.Visible = Matches(string.Join(" ", r.Cells.Cast<DataGridViewCell>().Select(c => Convert.ToString(c.Value))), query);
+                r.Visible = Matches(RowText(r), query);
         }
     }
 }

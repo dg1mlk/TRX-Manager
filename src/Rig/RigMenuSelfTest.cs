@@ -27,6 +27,7 @@ namespace Ft991aBackup
                 Values();
                 Rows();
                 Help();
+                Groups();
             }
             catch (Exception ex) { ok = false; o.WriteLine("  Menülisten FEHLER: " + ex); }
             finally { L.Set(lang); }
@@ -129,6 +130,40 @@ namespace Ft991aBackup
             foreach (var rig in RigProfiles.All)
                 foreach (var s in rig.MenuSwitches.Where(s => s.Factory != null))
                     Check(RigMenuHelp.For(rig.Id)[MenuSwitch.Item(rig, s.Key).Key].Default == MenuSwitch.Text(rig, s.Key, s.Factory), rig.Id + " " + s.Key + ": Werkswert im Geräteprofil und in der Beschreibung verschieden");
+        }
+
+        /// <summary>Tabs (src\Data\menues\gruppen.txt): jeder Menüpunkt in genau einer Gruppe, Suche über alle Gruppen, Zahlen und Rücksprung.</summary>
+        private static void Groups()
+        {
+            foreach (var rig in RigProfiles.All)
+            {
+                var groups = RigMenuGroups.For(rig.Id);
+                var keys = rig.Protocol == RigProtocol.YaesuCat ? MenuData.Items.Select(i => i[0]).ToArray() : rig.Menus.Items.Select(i => i.Key).ToArray();
+                // Regel für neue Geräte: Wer Menüs hat, hat auch Gruppen
+                Check((groups.Count > 0) == (keys.Length > 0), rig.Id + ": Gruppen fehlen oder gehören zu keiner Menüliste");
+                foreach (var k in keys) { int n = groups.Count(g => g.Contains(k)); Check(groups.Count == 0 || n == 1, rig.Id + " " + k + ": in " + n + " Gruppen statt in einer"); }
+                foreach (var g in groups) Check(keys.Any(g.Contains), rig.Id + ": Gruppe „" + g.Name + "“ ist leer");
+                Check(groups.Select(g => g.Name).Distinct().Count() == groups.Count, rig.Id + ": Gruppenname doppelt");
+            }
+
+            using (var menus = new System.Windows.Forms.DataGridView { AllowUserToAddRows = false })
+            using (var memories = new System.Windows.Forms.DataGridView { AllowUserToAddRows = false })
+            {
+                var view = new RigDataView(RigProfiles.Ts590s, menus, memories);
+                Func<string> shown = () => string.Join(",", menus.Rows.Cast<System.Windows.Forms.DataGridViewRow>().Where(r => r.Visible).Select(r => r.Cells[0].Value));
+                var data = new BackupData();
+                data.Menus["025"] = "0"; data.Menus["060"] = "0"; data.Menus["063"] = "1"; data.Menus["999"] = "0";
+                view.Show(data);
+                Check(shown() == "025,060,063,999" && !view.Groups.Filtering, "Tab Alle zeigt " + shown());
+                view.Groups.Select(1); Check(shown() == "025", "Tab Ton & Filter zeigt " + shown());
+                view.Show(data); Check(shown() == "025", "Tab nach neuem Lesen zeigt " + shown());
+                view.FilterMenus("modulation"); Check(shown() == "063", "Suche aus einem anderen Tab zeigt " + shown());
+                view.FilterMenus(""); Check(shown() == "025", "nach der Suche zeigt der Tab " + shown());
+                view.FilterMenus("modulation"); view.Groups.Select(4); view.FilterMenus("");
+                Check(shown() == "063", "beim Suchen gewählter Tab zeigt danach " + shown());
+                view.Groups.Select(0); Check(shown() == "025,060,063,999", "zurück auf Alle zeigt " + shown());
+                view.MenuPanel.Dispose(); view.Groups.Dispose();
+            }
         }
 
         private static void Factory(RigProfile rig, string key, string raw, bool? differs)

@@ -2,6 +2,12 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Versionen: 0.0.01 … 0.0.06, danach 0.0.7, 0.0.8, … bis 0.0.18, ab dann zweistellig: 0.19, 0.20, …
 
+## [Unveröffentlicht]
+
+### Neu
+- Menü-Einstellungen: Die Menüpunkte sind in Gruppen geteilt, zwischen denen man mit Tabs über der Tabelle wechselt. Beim FT-991A richten sie sich nach der Betriebsart (SSB, CW, DATA, RTTY, AM, FM …), bei IC-7110, IC-705, IC-7300 und TS-590S nach Themen (Ton & Filter, Senden, PC & Anschlüsse …). „Alle“ zeigt wie bisher die ganze Liste, die Zahl im Tab sagt, wie viele Zeilen dort stehen.
+- Menü-Einstellungen: Die Suche geht immer über alle Gruppen, jeder Tab zeigt seine Treffer. Beim FT-991A findet sie jetzt auch mehrere Wörter (`ssb filter`) und die Bedeutung eines Werts.
+
 ## [0.24] – 2027-01-01
 
 ### Hinweis

@@ -146,6 +146,8 @@ namespace Ft991aBackup
         private DataGridViewTextBoxColumn mNr, mName, mHelp, mValue, mMeaning, mFactory, mOrig;
         /// <summary>FT-991A: Menütabelle mit dem Feld für die Einzelheiten.</summary>
         private MenuDetailPanel menuPanel;
+        /// <summary>Tabs über der Menütabelle.</summary>
+        private MenuGroupBar menuGroups;
 
         // ================================================================ Zustand
         private class MemRowInfo { public string BaseRaw; public char VfoMem = '1'; public string Reserved = "00"; public char Fixed = '0'; public string Error; }
@@ -567,6 +569,9 @@ namespace Ft991aBackup
             menuPage.Controls.Add(Card(noMenus ? rigView.MenusUnavailable : rigView != null ? rigView.MenuPanel : menuPanel));
             if (!noMenus)
             {
+                menuGroups = rigView != null ? rigView.Groups : new MenuGroupBar(RigProfiles.Current.Id);
+                if (rigView == null) menuGroups.SelectionChanged += ApplyMenuFilter;
+                menuPage.Controls.Add(menuGroups);
                 menuPage.Controls.Add(menuTop);
                 emptyHints.Add(ReadHint(L.T("Hier stehen die Menü-Einstellungen des Geräts mit Erklärung und Werkseinstellung."), rigView != null ? rigView.Menus : gridMenu));
             }
@@ -1352,7 +1357,11 @@ namespace Ft991aBackup
                 loading = false;
                 foreach (DataGridViewRow row in memsBegin ? gridMem.Rows.Cast<DataGridViewRow>() : rows) UpdateMemRowState(row);
                 if ((memsBegin || rows.Count > 0) && (chkOnlyUsed.Checked || txtMemSearch.Text.Length > 0)) ApplyMemFilter();
-                if (u.Menus.Count > 0 && (chkOnlyChanged.Checked || txtMenuSearch.Text.Length > 0)) ApplyMenuFilter();
+                if (menusBegin || u.Menus.Count > 0)
+                {
+                    if (chkOnlyChanged.Checked || txtMenuSearch.Text.Length > 0 || menuGroups.Filtering) ApplyMenuFilter();
+                    else menuGroups.ShowCounts(gridMenu.Rows.Cast<DataGridViewRow>().Select(MenuKey).ToList(), gridMenu.Rows.Count > 0);
+                }
             }
             UpdateUi();
         }
@@ -1631,15 +1640,22 @@ namespace Ft991aBackup
         private void ApplyMenuFilter()
         {
             if (rigView != null) { rigView.FilterChanged(chkOnlyChanged.Checked); rigView.FilterMenus(txtMenuSearch.Text); return; }
-            string q = txtMenuSearch.Text.Trim().ToLowerInvariant();
+            string q = txtMenuSearch.Text;
+            menuGroups.Search(!string.IsNullOrWhiteSpace(q));
+            var hits = new List<string>();
             gridMenu.CurrentCell = null;
             foreach (DataGridViewRow row in gridMenu.Rows)
             {
-                string text = (Convert.ToString(row.Cells[mNr.Index].Value) + " " + Convert.ToString(row.Cells[mName.Index].Value) + " " + Convert.ToString(row.Cells[mHelp.Index].Value)).ToLowerInvariant();
-                bool changed = row.DefaultCellStyle.BackColor != Color.Empty;
-                row.Visible = (!chkOnlyChanged.Checked || changed) && (q.Length == 0 || text.Contains(q));
+                string text = string.Join(" ", new[] { mNr, mName, mHelp, mMeaning }.Select(c => Convert.ToString(row.Cells[c.Index].Value)));
+                bool changed = row.DefaultCellStyle.BackColor != Color.Empty, hit = (!chkOnlyChanged.Checked || changed) && RigDataView.Matches(text, q);
+                if (hit) hits.Add(MenuKey(row));
+                row.Visible = hit && menuGroups.Shows(MenuKey(row));
             }
+            menuGroups.ShowCounts(hits, gridMenu.Rows.Count > 0);
+            ShowMenuDetail();
         }
+
+        private string MenuKey(DataGridViewRow row) { return Convert.ToString(row.Cells[mNr.Index].Value); }
 
         // ================================================================ Dateien
 
@@ -2393,6 +2409,8 @@ namespace Ft991aBackup
         public void SelectTab(int i)
         {
             ShowPage(i);
+            int group; if (menuGroups != null && int.TryParse(Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_GRUPPE"), out group)) menuGroups.Select(group); // Tab, 0 = Alle
+            txtMenuSearch.Text = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_SUCHE") ?? "";
             string menu = Environment.GetEnvironmentVariable("FT991A_SNAPSHOT_MENUE"); // Nummer des Menüpunkts, „ABWEICHEND“ = nur vom Werk abweichende
             if (menu == null) return;
             if (rigView == null)
